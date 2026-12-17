@@ -5,10 +5,12 @@
 **Updated:** 2026-12-17
 
 **Now:**
-- Link layer for USB and Wi-Fi (`docs/LINK.md`, `feat/phase-2-link-protocol`), then both apps and the firmware side
+- Phase 2 over USB and Wi-Fi: link layer (pull/6), virtual deck (pull/7), macOS (pull/8), Windows (pull/9), firmware
+  (`feat/phase-2-firmware-link`)
 - Waiting for boards: pull/3 (display + touch), pull/4 (tile grid), pull/5 (HID)
 
 **Next:**
+- The macOS app against the simulator's serial link; the mock host follows LINK.md rule 7 (one large message at a time)
 - On-device check of the three boards, fixes from it
 - Risk test R1 on a board (our GATT data next to the OS's HID connection), then Bluetooth data
 
@@ -19,6 +21,17 @@
 - Decide on .NET 8 (D-040): its support ended in November 2026
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-17 — USB and Wi-Fi links in the firmware (branch `feat/phase-2-firmware-link`)
+
+Done: frames on the USB data port, shared safely with the log; encrypted Wi-Fi link with mDNS, back-off and settings in
+NVS; one link manager for all transports (best link, Hello / Ping, 15 s timeout, interrupted uploads); Wi-Fi icon; key
+events go to the host. The same code runs in the simulator, which can also open a pseudo terminal (`--pty`).
+New simulator-only dependency: mbedTLS 3.6.7 (Apache-2.0).
+Checked: CTest 51/51 with ASan and UBSan (golden examples, lost and damaged frames, a real pseudo terminal session), six
+firmware builds without warnings. Nothing was run on a board.
+Left: the ESP32-2424S012 is built without the Wi-Fi link: the image is 108 KB larger than its app slot, and the estimated
+free memory (40-60 KB) is too small for a full layout page. USB ports, joining a network, mDNS and free memory need boards.
 
 ## 2026-12-17 — Link layer definition (branch `feat/phase-2-link-protocol`)
 

@@ -39,15 +39,23 @@ PlatformIO + Arduino core 3.x (pioarduino) + LVGL. Owner: Opus.
   - `panel_init_st77922_es3c35p.c` — the ES3C35P panel's init table (MIT, from xiaozhi-esp32; see the file header);
   - `hw_logic.c` — pure logic (touch records, mapping, backlight values, expander guard), unit-tested in `simulator/`;
   - `links.cpp` — the queue that carries USB / BLE events from their tasks to the loop task, and the report dispatch;
-    `usb_hid.cpp` (S3 boards with `capabilities.usb_hid`) and `ble_hid.c` (`capabilities.ble`) — see "Keyboard output".
+    `usb_hid.cpp` (S3 boards with `capabilities.usb_hid`) and `ble_hid.c` (`capabilities.ble`) — see "Keyboard output";
+  - `usb_link.cpp` (every board) and `wifi_link.cpp` (`capabilities.wifi`), interface `device_link.h` — the data
+    links to the host app, see "Host link".
+- `src/link/` — the host link as plain C, compiled and tested by the simulator too (docs/LINK.md): `link_frame.c`
+  (USB frames: COBS + CRC-32, streaming decoder), `link_channel.c` + `link_crypto_mbedtls.c` (Wi-Fi handshake and
+  AES-256-GCM; mbedTLS from the core on the device), `link_session.c` (Hello, HelloAck, Ping/Pong, timeouts, rule 2),
+  `link_manager.c` (best link, KeyEvents once, uploads and lost links, WifiConfig, WifiStatus), `wifi_logic.c`
+  (join / find host / back-off decisions, disconnect reasons).
+- `src/version.h` — the firmware version sent in `Hello` (the one place it is written).
 - `src/vendor/` — Espressif esp_lcd panel drivers, copied unmodified (licence and `idf_component.yml` with version and
   commit next to each): `esp_lcd_gc9a01` 2.0.4, `esp_lcd_st77922` 2.1.1, both Apache-2.0. Vendored rather than pulled
   by the component manager, which needs a full ESP-IDF rebuild under pioarduino.
 - `src/proto/` — generated nanopb code + vendored nanopb 0.4.9.3 runtime. Do not edit; regenerate with
   `scripts/gen-proto.sh`. Built with `PB_ENABLE_MALLOC` (pages, tiles, icon data are `FT_POINTER`).
 - `src/main.cpp` — boot, USB, display, touch, LVGL, LittleFS + deck + UI (or the test screen), backlight on after the
-  first frame, then Bluetooth. The loop task runs link events, the HID engine and LVGL. KeyEvents only log (no data
-  link yet).
+  first frame, then the host links and Bluetooth. The loop task runs link events, the link manager, the HID engine and
+  LVGL. KeyEvents go to the host on the best link.
 
 | Env | Board profile | Display | Touch |
 |---|---|---|---|
@@ -127,7 +135,9 @@ Build output goes to `firmware/.pio/` (gitignored).
   download mode over USB by itself. For the very first flash (other firmware on the board), or if the upload cannot
   find or open the port: hold **BOOT**, press and release **RESET** (or plug the cable in while holding BOOT), release
   BOOT, upload, then press RESET.
-- **Log:** the firmware's own USB serial port (TinyUSB CDC; the board is a CDC + HID keyboard composite device). It
+- **Log:** the firmware's own USB serial port (TinyUSB CDC; the board is a CDC + HID keyboard composite device), which
+  is also the host app's data port: frames and log lines share it, each log line ends with a 0x00 byte (a monitor
+  shows it as `\0` or nothing), and an open DeckPult app shows the log lines in its own log. It
   appears a second or two after reset and may have a different name than the port used for flashing; pick it with
   `pio device monitor -p <port>` if asked. Lines printed
   before the monitor opened the port are replayed between `--- boot log ---` markers when it connects. Messages from
@@ -139,19 +149,101 @@ Build output goes to `firmware/.pio/` (gitignored).
 - **Flashing:** `pio run -e esp32-2424s012-test -t upload`; reset into download mode is automatic. If the port is
   missing or the upload fails (for example a crashing firmware): hold **BOOT**, press and release **RST**, release
   BOOT, upload, press RST.
-- **Log:** `pio device monitor` on the same port. As on the ES3C35P, the boot log is replayed when the monitor connects.
+- **Log:** `pio device monitor` on the same port. As on the ES3C35P, the boot log is replayed when the monitor connects,
+  and the port is shared with the host app's frames (log lines end with 0x00). The monitor and the app cannot have the
+  port open at the same time.
 
 ### Why these USB settings (`platformio.ini`)
 - 7B: `ARDUINO_USB_MODE=0` (TinyUSB, needed for USB HID on the native port), `ARDUINO_USB_CDC_ON_BOOT=0`: `Serial` is
   UART0, which goes to the CH343 connector.
 - ES3C35P: `ARDUINO_USB_MODE=0`, `ARDUINO_USB_CDC_ON_BOOT=0`, `DECKPULT_LOG_USB_CDC=1`: the log goes to a TinyUSB CDC
-  port (`LogSerial` in `usb_hid.cpp`) on the native connector, next to the HID keyboard. CDC-on-boot is off because
+  port (`DataSerial` in `usb_hid.cpp`, the host app's data port too) on the native connector, next to the HID keyboard.
+  The 7B has the same CDC port for the app's data; its log stays on UART0. CDC-on-boot is off because
   with it the core starts USB before `setup()`, and the configuration descriptor (remote wakeup) can no longer be set.
 - ESP32-2424S012: `ARDUINO_USB_MODE=1`, `ARDUINO_USB_CDC_ON_BOOT=1`: `Serial` is the C3's USB Serial/JTAG. The C3 has
   no USB OTG, so HID will go over BLE and this setting stays.
-- ESP-IDF driver logs are routed to the log port too, so they appear on the same port on every board.
+- ESP-IDF driver logs are routed to the log port too, so they appear on the same port on every board. Where the log
+  shares the data port, the ROM printf path is switched off (`setDebugOutput(false)`) so nothing writes past the mux.
 - The S3 envs add the core's `USB` library (`lib_deps_usb`) and the `FS` include path (`usb_build_flags`): the USB
   library's MSC header includes `FS.h`, which PlatformIO's dependency finder does not resolve.
+
+## Host link (USB serial and Wi-Fi)
+The deck talks to the DeckPult app as docs/LINK.md describes. The link code is plain C in `src/link/` (tested in the
+simulator); `src/hw/usb_link.cpp` and `src/hw/wifi_link.cpp` run it on the device; `main.cpp` wires the link manager
+to the deck core (`deck_handle_host_message`, `deck_link_lost`, the `send_key_event` sink). Not in the `*-test` envs.
+
+**Hello.** `device_id` = `dp-` + the Wi-Fi station MAC as 12 lowercase hex digits (the same on every link),
+`board_id` and screen from the board profile, capabilities from the profile (`usb_hid`, `ble`, `wifi`,
+`touch.points`, `memory.psram_mb > 0`), `firmware_version` from `src/version.h`.
+
+**Threads.** The loop task owns the link manager, the deck and LVGL. A USB task (`usb_io`, priority 3) owns the port;
+a Wi-Fi task (`wifi`, priority 2, 6 KB stack) does joining, mDNS, connecting, the WebSocket and the encryption. They
+hand envelopes and events to loop() through FreeRTOS queues; nothing on the loop task waits for a port or the network.
+
+**USB.** S3 boards: a TinyUSB CDC port next to HID (`DataSerial`). ESP32-C3: the USB Serial/JTAG port (`Serial`).
+- Sending: frames and log lines go into one ring buffer (8 KB on S3, 4 KB on C3), each unit whole or not at all, under
+  a spinlock, from any task. The USB task writes only what the port can take now (`availableForWrite`, write timeout 0),
+  so a computer that does not read never blocks anything; while the port is closed the ring is emptied. Log lines and
+  frames are therefore never interleaved, also not from other tasks (ESP-IDF logs, LVGL logs, Wi-Fi task).
+- Receiving: the core's driver queues 4 KB (`setRxBufferSize(4096)`, default 256); the USB task empties it every 2 ms
+  (or sooner) into the streaming frame decoder. Envelopes go to loop() through a 16-entry queue; their memory comes from
+  a receive budget shared with Wi-Fi: 44 KB internal RAM on the C3 (one 33 KB envelope + CRC, including the moment it grows from 8 KB),
+  256 KB PSRAM on the S3 boards. When the budget is nearly used, the task stops reading and the bytes wait in the
+  driver's 4 KB. loop() takes up to 8 envelopes per pass. If the app sends faster than that for long (many full layout
+  pages while the deck writes flash), the driver's buffer overflows and a frame is lost (the deck answers the next
+  layout message with `BAD_LAYOUT`): see "Known limits".
+- Rate: at full speed USB the C3 can receive about 1 MB/s, so 4 KB lasts ~4 ms: the USB task (priority 3, above the
+  loop task) keeps up as long as nothing at a higher priority runs for longer; flash erases stall it but the USB
+  hardware then refuses (NAKs) further packets, so nothing is lost there.
+- Session: the USB session listens from boot; Ping `seq` 1 opens it. On S3 boards closing the port (DTR) ends it.
+
+**Wi-Fi** (all three boards have `capabilities.wifi`; on the ESP32-2424S012 the Wi-Fi link is left out of the build
+for now, `DECKPULT_WIFI_LINK=0`, because it does not fit the OTA slot: see "Memory").
+- Station mode only, started only when a network is configured. `WifiConfig` is accepted over USB only (Bluetooth
+  data link later); over Wi-Fi or with a key that is not 32 bytes it gets `Error` `UNEXPECTED_MESSAGE`. Stored in NVS
+  namespace `dp-wifi` (ssid, pass, host, key, addr, port), plain form (docs/LINK.md); `esp_wifi` keeps the
+  credentials in RAM only (`WIFI_STORAGE_RAM`). An empty `ssid` forgets everything. The password and the key are never
+  logged; the log shows the ssid and the host id.
+- `WifiStatus` on every change (state, ssid, ip) to the best link, and after a link's HelloAck if it is the best one.
+  Wrong password vs network not found: ESP-IDF reasons 201/210/211 → `NETWORK_NOT_FOUND` at once; 15/204/202/14
+  (handshake failures) → `WRONG_PASSWORD` after two in a row before the deck ever joined; others → `CONNECTING`.
+- Host: mDNS query `_deckpult._tcp`, the answer with TXT `id=<host_id>`; else `host_address`:`port` (a `.local` name is
+  resolved with mDNS). WebSocket client at `/deck` with ESP-IDF's `esp_transport_ws` (in the pinned core, no new
+  dependency, no Origin header, no HTTP server), then the DPW1 handshake and AES-256-GCM (`link_channel.c`). Anything
+  malformed, text, fragmented, too long or not decrypting ends the connection. Back-off 1 s, 2 s, 4 s … 30 s for both
+  joining and finding the host.
+- ESP32-C3 with Bluetooth: `esp_wifi_set_ps(WIFI_PS_MIN_MODEM)` (the IDF default, set explicitly). ESP-IDF v5.5 Wi-Fi
+  guide, "Station Sleep": in coexistence mode Wi-Fi is only active in its time slice even with `WIFI_PS_NONE`
+  (https://docs.espressif.com/projects/esp-idf/en/v5.5/esp32c3/api-guides/wifi.html); the coexistence guide's memory
+  advice is in https://docs.espressif.com/projects/esp-idf/en/v5.5/esp32c3/api-guides/coexist.html.
+- Status icon: dim = off, blue = joining or looking for the computer, bright = connected to the app, amber = wrong
+  password or network not found.
+
+**Known limits.** No application-level flow control: the app should wait for an answer (or at least pace) between big
+`LayoutPage` messages. Only the hardware can confirm: USB CDC data next to HID on both S3 boards, the C3's shared port
+under load, Wi-Fi + Bluetooth together on the C3 (heap), mDNS on real networks, the 15 s timeout with a sleeping Mac.
+
+### Memory
+Static RAM / flash (app image) from `pio run`, before → after the host link:
+
+| Env | RAM | Flash |
+|---|---|---|
+| waveshare-7b | 67 044 → 100 556 | 1 303 009 → 1 941 137 (of 6 553 600) |
+| es3c35p | 68 520 → 102 752 | 1 307 998 → 1 936 926 (of 6 553 600) |
+| esp32-2424s012 (as built: `DECKPULT_WIFI_LINK=0`) | 24 956 → 31 492 | 1 206 557 → 1 223 775 (of 1 835 008) |
+| esp32-2424s012 with the Wi-Fi link | 24 956 → 55 580 | 1 206 557 → 1 942 685: **does not fit**, 107 677 over |
+| *-test envs | 66 276 → 74 644, 67 752 → 76 832, 24 204 → 29 508 | 1 288 573 → 1 293 881, 1 277 686 → 1 274 334, 1 182 999 → 1 187 981 |
+
+The ESP32-2424S012 with Wi-Fi is 1 900 417 bytes without mDNS, still 65 KB over. ESP-IDF's Wi-Fi stack (net80211,
+lwIP, wpa_supplicant, pp, the rest of mbedTLS) is about 0.6 MB. Decision D-028: this
+env builds with `DECKPULT_WIFI_LINK=0` (Hello says `wifi: false`) and keeps two app slots (D-044). Ways back, if R1 fails:
+one app slot of ~3.6 MB with another update scheme, or an image at least 110 KB smaller (a digits-only font for the
+pairing code saves 97 KB, no mDNS 42 KB); both also need more free memory, see below.
+
+Receive memory on the ESP32-C3: the frame decoder grows 256 B … 8 KB, then straight to the maximum (33 028 B), so the
+largest moment is one realloc holding 8 KB + 33 KB; the receive budget (44 KB) counts that peak. A contiguous 33 KB
+block must be free at that moment: with Bluetooth on and no Wi-Fi that is likely but only the device can show it
+(`heap_caps_get_largest_free_block` in the boot log line "UI ready").
 
 ## Keyboard output (HID over USB and Bluetooth)
 A key's HID actions (hotkey, text, media key, with delays) become keyboard and consumer-control reports
@@ -159,7 +251,8 @@ A key's HID actions (hotkey, text, media key, with delays) become keyboard and c
 - **Link:** USB when a computer has configured the USB device (and is not suspended while a computer is connected over
   Bluetooth), else Bluetooth when a bonded computer is connected and
   encrypted, else nothing: the press is dropped and the screen shows "No computer connected" (at most once per 5 s in
-  the log). The status bar's USB / Bluetooth icons are bright while that link is up; Wi-Fi stays dim (Phase 2).
+  the log). The status bar's USB / Bluetooth icons are bright while that link is up (USB also while the app has a USB
+  session); the Wi-Fi icon shows the Wi-Fi state (see "Host link").
 - **Reports:** a hotkey sends modifiers, modifiers + keys, modifiers, all up; text sends each character down and up; a
   media key sends the usage and 0. Delays wait on the loop task's clock, never blocking it.
 - **Checks:** a press with any invalid action is dropped whole (more than 6 keys, modifier bits above GUI, usages

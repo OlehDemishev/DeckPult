@@ -10,6 +10,10 @@ set(DECKPULT_LVGL_VERSION 9.6.1)
 set(DECKPULT_LVGL_SHA256 5ceff62b9d773b9c7b6e4f5ff062433c38283a5cc902ebff31dcc8ff19d9d7b8)
 set(DECKPULT_JSON_VERSION 3.12.0)
 set(DECKPULT_JSON_SHA256 42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa)
+# Same mbedTLS version as ESP-IDF 5.5 in the pinned Arduino core (the Wi-Fi link's AES-GCM and HKDF, link_crypto.h).
+# Apache-2.0 OR GPL-2.0-or-later. Built here only for the simulator and the tests.
+set(DECKPULT_MBEDTLS_VERSION 3.6.7)
+set(DECKPULT_MBEDTLS_SHA256 a7e8bcbec0e6f761b4af24f25677626b35f762f68eef79c08677a363212d11f6)
 
 option(DECKPULT_SIM_SDL "Build the SDL window mode (needs SDL2 or sdl2-compat). Headless --screenshot works without it." ON)
 option(DECKPULT_SANITIZE "Build the protocol fixture test with AddressSanitizer + UBSan" ON)
@@ -35,7 +39,21 @@ FetchContent_Declare(nlohmann_json
     URL_HASH SHA256=${DECKPULT_JSON_SHA256}
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SOURCE_SUBDIR _not_a_cmake_project)
-FetchContent_MakeAvailable(lvgl nlohmann_json)
+FetchContent_Declare(mbedtls
+    URL https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-${DECKPULT_MBEDTLS_VERSION}/mbedtls-${DECKPULT_MBEDTLS_VERSION}.tar.bz2
+    URL_HASH SHA256=${DECKPULT_MBEDTLS_SHA256}
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    SOURCE_SUBDIR _not_a_cmake_project)
+FetchContent_MakeAvailable(lvgl nlohmann_json mbedtls)
+
+# --- mbedTLS: only the crypto library, no programs or tests -------------------------------------------------------
+set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
+set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
+set(MBEDTLS_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
+set(GEN_FILES OFF CACHE BOOL "" FORCE)
+set(CMAKE_POLICY_VERSION_MINIMUM 3.10)  # mbedTLS 3.6 still asks for CMake 3.5, which newer CMake warns about
+add_subdirectory("${mbedtls_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/mbedtls" EXCLUDE_FROM_ALL SYSTEM)
+unset(CMAKE_POLICY_VERSION_MINIMUM)
 
 # --- LVGL, built with the firmware's lv_conf.h --------------------------------------------------------------------
 file(GLOB_RECURSE LVGL_SOURCES CONFIGURE_DEPENDS "${lvgl_SOURCE_DIR}/src/*.c")
@@ -87,16 +105,26 @@ set(DECK_SOURCES ${NANOPB_SOURCES}
     "${GEN_DIR}/deck_strings.h")
 set(DECK_INCLUDES "${FIRMWARE_SRC}" "${FIRMWARE_SRC}/proto" "${FIRMWARE_SRC}/proto/nanopb" "${GEN_DIR}")
 
+# --- Link layer (firmware/src/link): USB frames, Wi-Fi channel, sessions, link manager, Wi-Fi logic ----------------
+set(LINK_SOURCES
+    "${FIRMWARE_SRC}/link/link_frame.c"
+    "${FIRMWARE_SRC}/link/link_crypto_mbedtls.c"
+    "${FIRMWARE_SRC}/link/link_channel.c"
+    "${FIRMWARE_SRC}/link/link_session.c"
+    "${FIRMWARE_SRC}/link/link_manager.c"
+    "${FIRMWARE_SRC}/link/wifi_logic.c")
+
 # --- Simulator ----------------------------------------------------------------------------------------------------
 
 file(GLOB DECK_FONTS CONFIGURE_DEPENDS "${FIRMWARE_SRC}/ui/fonts/*.c")
 # HID engine (firmware/src/hid): plain C, no LVGL; hid_link.c is the glue to the screen (ui/link_ui.c).
 set(HID_SOURCES "${FIRMWARE_SRC}/hid/hid_engine.c")
-add_executable(deckpult-sim src/main.cpp src/json_proto.cpp src/png_write.c ${DECK_SOURCES} ${DECK_FONTS} ${HID_SOURCES}
+add_executable(deckpult-sim src/main.cpp src/json_proto.cpp src/png_write.c src/sim_link.cpp ${DECK_SOURCES}
+    ${DECK_FONTS} ${HID_SOURCES} ${LINK_SOURCES}
     "${FIRMWARE_SRC}/hid/hid_link.c" "${FIRMWARE_SRC}/ui/deck_ui.c" "${FIRMWARE_SRC}/ui/link_ui.c"
     "${FIRMWARE_SRC}/ui/test_screen.c")
 target_include_directories(deckpult-sim PRIVATE ${DECK_INCLUDES} "${nlohmann_json_SOURCE_DIR}/single_include")
-target_link_libraries(deckpult-sim PRIVATE lvgl)
+target_link_libraries(deckpult-sim PRIVATE lvgl mbedcrypto)
 target_compile_definitions(deckpult-sim PRIVATE PB_ENABLE_MALLOC LV_LVGL_H_INCLUDE_SIMPLE
     DECKPULT_REPO_DIR="${REPO_DIR}" DECKPULT_APP_NAME="${DECKPULT_APP_NAME}")
 if(NOT MSVC)
@@ -261,3 +289,32 @@ add_test(NAME flash_persist_read
 set_tests_properties(flash_persist_clean PROPERTIES FIXTURES_SETUP flash_clean)
 set_tests_properties(flash_persist_write PROPERTIES FIXTURES_REQUIRED flash_clean FIXTURES_SETUP flash_written)
 set_tests_properties(flash_persist_read PROPERTIES FIXTURES_REQUIRED flash_written)
+
+# Link layer (firmware/src/link): golden vectors (tests/link-vectors.json), garbage and truncated USB streams, the
+# Wi-Fi channel, sessions and failover with the real deck core, Wi-Fi back-off and state. C++ tests (JSON), ASan + UBSan.
+foreach(test link_frame_test link_channel_test link_manager_test wifi_logic_test)
+    add_executable(${test} tests/${test}.cpp ${DECK_SOURCES} ${LINK_SOURCES})
+    target_include_directories(${test} PRIVATE ${DECK_INCLUDES} "${nlohmann_json_SOURCE_DIR}/single_include")
+    target_compile_definitions(${test} PRIVATE PB_ENABLE_MALLOC)
+    target_link_libraries(${test} PRIVATE mbedcrypto)
+    if(NOT MSVC)
+        target_compile_options(${test} PRIVATE -Wall -Wextra)
+    endif()
+    if(DECKPULT_SANITIZE AND NOT MSVC)
+        target_compile_options(${test} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer
+                                               -fno-sanitize-recover=undefined)
+        target_link_options(${test} PRIVATE -fsanitize=address,undefined)
+    endif()
+endforeach()
+add_test(NAME link_frame COMMAND link_frame_test "${REPO_DIR}/tests/link-vectors.json")
+add_test(NAME link_channel COMMAND link_channel_test "${REPO_DIR}/tests/link-vectors.json")
+add_test(NAME link_manager COMMAND link_manager_test)
+add_test(NAME wifi_logic COMMAND wifi_logic_test)
+# The link layer in the simulator: a USB session through the frame codec (garbage, a half frame, rule 2), key events on
+# the best link, failover to Wi-Fi, WifiConfig over Wi-Fi refused, the 15 s timeout, the hint without any link.
+add_test(NAME script_link_sessions
+    COMMAND deckpult-sim --board lcdwiki-es3c35p --layout "${SHOWCASE}" --script "${SCRIPTS}/link_sessions.json"
+            --screenshot "${SHOTS}/link-sessions.png")
+# --pty: a real pseudo terminal; a script plays the host app (Ping seq 1 -> Hello, HelloAck -> WifiStatus, log lines).
+add_test(NAME pty_session
+    COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tests/pty_check.py" $<TARGET_FILE:deckpult-sim>)

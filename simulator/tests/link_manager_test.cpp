@@ -1,0 +1,616 @@
+// Sessions and the link manager (firmware/src/link/link_session.c, link_manager.c) with the real deck core on a temp
+// directory. A fake host speaks to the deck over a fake USB port (through the real frame codec, both ways) and a fake
+// Wi-Fi link (envelope bytes; the encryption has its own test). Covers docs/LINK.md: opening on USB, rule 2, protocol
+// mismatch, timeouts, sessions one after another, Error with in_reply_to, failover between two links, key events
+// during failover (never twice), an upload interrupted by link loss, WifiConfig on the wrong link, two hosts, and that
+// the password and the link key never reach the log.
+#include <algorithm>
+#include <unistd.h>
+
+#include "deck/deck_core.h"
+#include "deck/deck_fs.h"
+#include "link/link_frame.h"
+#include "link/link_manager.h"
+#include "link/wifi_logic.h"
+#include "pb_decode.h"
+#include "pb_encode.h"
+
+#include "link_test_util.h"
+
+namespace {
+
+using Env = deckpult_v0_Envelope;
+
+// ---- Fake host and links ------------------------------------------------------------------------------------------
+
+struct Out {
+    link_id_t link;
+    Env env;  // deck -> host bodies have no heap fields
+};
+
+struct World {
+    link_manager_t m;
+    deck_t *deck = nullptr;
+    deck_store_t store;
+    deck_fs_t fs;
+    deck_fs_posix_t posix;
+    char dir[256];
+    uint32_t now = 1000;
+    std::vector<Out> out;                    // what the deck sent, decoded
+    std::vector<uint8_t> usb_wire;           // deck -> host bytes on the USB port (frames)
+    link_frame_decoder_t host_rx;            // the host app's decoder for usb_wire
+    link_frame_decoder_t deck_rx;            // the deck's decoder for bytes from the host
+    bool refuse_send[LINK_COUNT] = {};       // a link whose queue is full
+    int drops[LINK_COUNT] = {};
+    int lost_calls = 0;
+    std::vector<deckpult_v0_WifiConfig> configs;
+    uint32_t host_seq[LINK_COUNT] = {};
+};
+
+World *g_world;
+
+bool host_got_frame(void *ctx, uint8_t *data, size_t len, size_t) {
+    auto *w = static_cast<World *>(ctx);
+    Out o{LINK_USB, deckpult_v0_Envelope_init_zero};
+    pb_istream_t is = pb_istream_from_buffer(data, len);
+    CHECK(pb_decode(&is, deckpult_v0_Envelope_fields, &o.env));
+    w->out.push_back(o);
+    return false;
+}
+
+bool io_send(void *ctx, link_id_t link, const uint8_t *data, size_t len) {
+    auto *w = static_cast<World *>(ctx);
+    if (w->refuse_send[link]) return false;
+    if (link == LINK_USB) {  // as on the device: one frame per envelope on the shared port, decoded by the "app"
+        std::vector<uint8_t> frame(link_frame_max_size(len));
+        size_t n = link_frame_encode(data, len, frame.data(), frame.size());
+        CHECK(n > 0);
+        w->usb_wire.insert(w->usb_wire.end(), frame.begin(), frame.begin() + (long)n);
+        link_frame_decoder_feed(&w->host_rx, frame.data(), n, host_got_frame, w);
+        return true;
+    }
+    Out o{link, deckpult_v0_Envelope_init_zero};
+    pb_istream_t is = pb_istream_from_buffer(data, len);
+    CHECK(pb_decode(&is, deckpult_v0_Envelope_fields, &o.env));
+    w->out.push_back(o);
+    return true;
+}
+
+void io_drop(void *ctx, link_id_t link) { static_cast<World *>(ctx)->drops[link]++; }
+
+bool io_deck_message(void *ctx, const Env *msg, deckpult_v0_Error *error) {
+    return deck_handle_host_message(static_cast<World *>(ctx)->deck, msg, error);
+}
+
+void io_deck_link_lost(void *ctx) {
+    auto *w = static_cast<World *>(ctx);
+    w->lost_calls++;
+    deck_link_lost(w->deck);
+}
+
+bool io_wifi_config(void *ctx, const deckpult_v0_WifiConfig *c, deckpult_v0_Error *error) {
+    if (!wifi_config_check(c, error)) return false;
+    static_cast<World *>(ctx)->configs.push_back(*c);
+    deck_log("wifi: network '%s' set", c->ssid);  // what the firmware logs: the ssid, never the secrets
+    return true;
+}
+
+void key_sink(void *, const deckpult_v0_KeyEvent *e) { link_manager_send_key_event(&g_world->m, e); }
+
+void world_init(World &w) {
+    g_world = &w;
+    const char *base = std::getenv("TMPDIR");
+    std::snprintf(w.dir, sizeof(w.dir), "%s/deckpult-link-XXXXXX", base && base[0] ? base : "/tmp");
+    if (!mkdtemp(w.dir)) std::exit(2);
+    deck_fs_posix_init(&w.fs, &w.posix, w.dir);
+    deck_store_open(&w.store, &w.fs);
+    deck_screen_t screen = {320, 480, false, DECK_SCREEN_MEDIUM};
+    deck_sinks_t sinks = {nullptr, nullptr, key_sink, nullptr};
+    w.deck = deck_create(&w.store, &screen, &sinks);
+    link_device_info_t info = {};
+    uint8_t mac[6] = {0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0xf6};
+    link_device_id(mac, info.device_id, sizeof(info.device_id));
+    std::snprintf(info.board_id, sizeof(info.board_id), "lcdwiki-es3c35p");
+    std::snprintf(info.firmware_version, sizeof(info.firmware_version), "0.0.0");
+    info.width = 320;
+    info.height = 480;
+    info.shape = deckpult_v0_ScreenShape_SCREEN_SHAPE_RECT;
+    info.capabilities.usb_hid = true;
+    info.capabilities.ble = true;
+    info.capabilities.wifi = true;
+    info.capabilities.touch_points = 1;
+    info.capabilities.psram = true;
+    link_manager_io_t io = {&w, io_send, io_drop, io_deck_message, io_deck_link_lost, io_wifi_config, nullptr};
+    link_manager_init(&w.m, &info, &io);
+    link_frame_decoder_init(&w.host_rx, nullptr, LINK_MAX_ENVELOPE);
+    link_frame_decoder_init(&w.deck_rx, nullptr, LINK_MAX_ENVELOPE);
+}
+
+void world_free(World &w) {
+    link_frame_decoder_free(&w.host_rx);
+    link_frame_decoder_free(&w.deck_rx);
+    deck_destroy(w.deck);
+    deck_store_close(&w.store);
+    std::string cmd = std::string("rm -rf '") + w.dir + "'";
+    CHECK(std::system(cmd.c_str()) == 0);
+}
+
+struct DeckRx {
+    World *w;
+};
+bool deck_got_frame(void *ctx, uint8_t *data, size_t len, size_t) {
+    auto *w = static_cast<World *>(ctx);
+    link_manager_receive(&w->m, LINK_USB, data, len, w->now);
+    return false;
+}
+
+// The host sends one envelope on a link. seq 0 = the next one for that link.
+void host_send(World &w, link_id_t link, Env e, uint32_t seq = 0) {
+    e.seq = seq ? seq : ++w.host_seq[link];
+    w.host_seq[link] = e.seq;
+    uint8_t buf[2048];
+    pb_ostream_t os = pb_ostream_from_buffer(buf, sizeof(buf));
+    CHECK(pb_encode(&os, deckpult_v0_Envelope_fields, &e));
+    if (link == LINK_USB) {
+        std::vector<uint8_t> frame(link_frame_max_size(os.bytes_written));
+        size_t n = link_frame_encode(buf, os.bytes_written, frame.data(), frame.size());
+        link_frame_decoder_feed(&w.deck_rx, frame.data(), n, deck_got_frame, &w);
+    } else {
+        link_manager_receive(&w.m, link, buf, os.bytes_written, w.now);
+    }
+}
+
+Env ping(uint64_t ts) {
+    Env e = deckpult_v0_Envelope_init_zero;
+    e.which_body = deckpult_v0_Envelope_ping_tag;
+    e.body.ping.timestamp_ms = ts;
+    return e;
+}
+
+Env hello_ack(const char *host_id, uint32_t version = deckpult_v0_ProtocolVersion_PROTOCOL_VERSION_CURRENT) {
+    Env e = deckpult_v0_Envelope_init_zero;
+    e.which_body = deckpult_v0_Envelope_hello_ack_tag;
+    e.body.hello_ack.protocol_version = version;
+    std::snprintf(e.body.hello_ack.host_name, sizeof(e.body.hello_ack.host_name), "Mac mini");
+    std::snprintf(e.body.hello_ack.app_version, sizeof(e.body.hello_ack.app_version), "0.0.0");
+    std::snprintf(e.body.hello_ack.host_id, sizeof(e.body.hello_ack.host_id), "%s", host_id);
+    return e;
+}
+
+Env active_page(const char *page) {
+    Env e = deckpult_v0_Envelope_init_zero;
+    e.which_body = deckpult_v0_Envelope_active_page_tag;
+    std::snprintf(e.body.active_page.page_id, sizeof(e.body.active_page.page_id), "%s", page);
+    return e;
+}
+
+Env layout_begin(uint32_t revision, uint32_t pages) {
+    Env e = deckpult_v0_Envelope_init_zero;
+    e.which_body = deckpult_v0_Envelope_layout_begin_tag;
+    std::snprintf(e.body.layout_begin.layout_id, sizeof(e.body.layout_begin.layout_id), "test");
+    e.body.layout_begin.revision = revision;
+    e.body.layout_begin.page_count = pages;
+    return e;
+}
+
+deckpult_v0_Tile g_tiles[2];
+Env layout_page(uint32_t revision, uint32_t index, const char *page_id) {
+    Env e = deckpult_v0_Envelope_init_zero;
+    e.which_body = deckpult_v0_Envelope_layout_page_tag;
+    e.body.layout_page.revision = revision;
+    e.body.layout_page.index = index;
+    e.body.layout_page.has_page = true;
+    deckpult_v0_Page &p = e.body.layout_page.page;
+    std::snprintf(p.page_id, sizeof(p.page_id), "%s", page_id);
+    for (int i = 0; i < 2; i++) {
+        g_tiles[i] = deckpult_v0_Tile_init_zero;
+        std::snprintf(g_tiles[i].key_id, sizeof(g_tiles[i].key_id), "k%d", i + 1);
+        g_tiles[i].col = (uint32_t)i;
+        g_tiles[i].col_span = g_tiles[i].row_span = 1;
+        g_tiles[i].kind = deckpult_v0_TileKind_TILE_KIND_HOST;
+    }
+    p.tiles = g_tiles;  // only encoded, never released
+    p.tiles_count = 2;
+    return e;
+}
+
+Env layout_commit(uint32_t revision) {
+    Env e = deckpult_v0_Envelope_init_zero;
+    e.which_body = deckpult_v0_Envelope_layout_commit_tag;
+    e.body.layout_commit.revision = revision;
+    return e;
+}
+
+Env wifi_config(const char *ssid, const char *password, size_t key_size = 32) {
+    Env e = deckpult_v0_Envelope_init_zero;
+    e.which_body = deckpult_v0_Envelope_wifi_config_tag;
+    deckpult_v0_WifiConfig &c = e.body.wifi_config;
+    std::snprintf(c.ssid, sizeof(c.ssid), "%s", ssid);
+    std::snprintf(c.password, sizeof(c.password), "%s", password);
+    std::snprintf(c.host_id, sizeof(c.host_id), "host-a");
+    std::snprintf(c.host_address, sizeof(c.host_address), "192.168.1.20");
+    c.port = 52710;
+    c.link_key.size = (pb_size_t)key_size;
+    for (size_t i = 0; i < key_size; i++) c.link_key.bytes[i] = (uint8_t)(0xA0 + i);
+    return e;
+}
+
+// Opens USB (and Wi-Fi) sessions up to READY with host `host_id`.
+void open_usb(World &w, const char *host_id = "host-a") {
+    link_manager_up(&w.m, LINK_USB, w.now);
+    w.host_seq[LINK_USB] = 0;
+    host_send(w, LINK_USB, ping(1));
+    host_send(w, LINK_USB, hello_ack(host_id));
+}
+
+void open_wifi(World &w, const char *host_id = "host-a") {
+    link_manager_up(&w.m, LINK_WIFI, w.now);  // the deck sends Hello at once
+    w.host_seq[LINK_WIFI] = 0;
+    host_send(w, LINK_WIFI, hello_ack(host_id));
+}
+
+int count(const World &w, link_id_t link, pb_size_t body) {
+    return (int)std::count_if(w.out.begin(), w.out.end(),
+                              [&](const Out &o) { return o.link == link && o.env.which_body == body; });
+}
+
+const Out *last(const World &w, pb_size_t body) {
+    for (auto it = w.out.rbegin(); it != w.out.rend(); ++it)
+        if (it->env.which_body == body) return &*it;
+    return nullptr;
+}
+
+// ---- Tests ---------------------------------------------------------------------------------------------------------
+
+void usb_opening() {
+    std::printf("usb opening\n");
+    World w;
+    world_init(w);
+    link_manager_up(&w.m, LINK_USB, w.now);
+    CHECK(w.out.empty());  // never Hello unasked on USB
+
+    // A message before the host opened a session is ignored.
+    host_send(w, LINK_USB, ping(9), 5);
+    CHECK(w.out.empty());
+
+    // Ping seq 1 opens the session: answered with Hello, not Pong.
+    host_send(w, LINK_USB, ping(7), 1);
+    CHECK_EQ(w.out.size(), (size_t)1);
+    const Env &h = w.out[0].env;
+    CHECK_EQ(h.which_body, (pb_size_t)deckpult_v0_Envelope_hello_tag);
+    CHECK_EQ(h.seq, 1u);
+    CHECK_EQ(h.ack, 1u);
+    CHECK_EQ(std::string(h.body.hello.device_id), std::string("dp-a1b2c3d4e5f6"));
+    CHECK_EQ((int)h.body.hello.transport, (int)deckpult_v0_Transport_TRANSPORT_USB);
+    CHECK_EQ(h.body.hello.protocol_version, (uint32_t)deckpult_v0_ProtocolVersion_PROTOCOL_VERSION_CURRENT);
+    CHECK(h.body.hello.has_capabilities && h.body.hello.capabilities.wifi && h.body.hello.capabilities.usb_hid);
+    CHECK_EQ(std::string(h.body.hello.board_id), std::string("lcdwiki-es3c35p"));
+    CHECK_EQ(h.body.hello.width, 320u);
+    CHECK(!link_manager_ready(&w.m, LINK_USB));
+
+    // Rule 2: before HelloAck a deck message is refused with Error, in_reply_to its seq.
+    host_send(w, LINK_USB, active_page("home"));
+    const Out *err = last(w, deckpult_v0_Envelope_error_tag);
+    CHECK(err && err->env.body.error.code == deckpult_v0_ErrorCode_ERROR_CODE_UNEXPECTED_MESSAGE &&
+          err->env.body.error.in_reply_to == 2);
+
+    // Ping is valid before HelloAck: Pong with the same timestamp.
+    host_send(w, LINK_USB, ping(4242));
+    const Out *pong = last(w, deckpult_v0_Envelope_pong_tag);
+    CHECK(pong && pong->env.body.pong.timestamp_ms == 4242);
+
+    // HelloAck: READY, and the Wi-Fi status follows at once.
+    host_send(w, LINK_USB, hello_ack("host-a"));
+    CHECK(link_manager_ready(&w.m, LINK_USB));
+    CHECK_EQ(link_manager_best(&w.m), (int)LINK_USB);
+    const Out *st = last(w, deckpult_v0_Envelope_wifi_status_tag);
+    CHECK(st && st->env.body.wifi_status.state == deckpult_v0_WifiState_WIFI_STATE_OFF);
+
+    // Deck errors answer with in_reply_to; seq numbers keep rising; ack is the host's last seq.
+    host_send(w, LINK_USB, active_page("nope"));
+    err = last(w, deckpult_v0_Envelope_error_tag);
+    CHECK(err && err->env.body.error.code == deckpult_v0_ErrorCode_ERROR_CODE_UNKNOWN_PAGE &&
+          err->env.body.error.in_reply_to == w.host_seq[LINK_USB] && err->env.ack == w.host_seq[LINK_USB]);
+    for (size_t i = 1; i < w.out.size(); i++) CHECK_EQ(w.out[i].env.seq, w.out[i - 1].env.seq + 1);
+
+    // An undecodable frame (valid CRC, not protobuf) gets Error with in_reply_to 0.
+    const uint8_t junk[] = {0xff, 0xff, 0xff};
+    std::vector<uint8_t> frame(link_frame_max_size(sizeof(junk)));
+    size_t n = link_frame_encode(junk, sizeof(junk), frame.data(), frame.size());
+    size_t before = w.out.size();
+    link_frame_decoder_feed(&w.deck_rx, frame.data(), n, deck_got_frame, &w);
+    CHECK_EQ(w.out.size(), before + 1);
+    CHECK(w.out.back().env.which_body == deckpult_v0_Envelope_error_tag && w.out.back().env.body.error.in_reply_to == 0);
+
+    // Log text from the deck's own port never confuses the host's decoder: every frame the deck wrote decoded.
+    CHECK_EQ(w.host_rx.frames, (uint32_t)w.out.size());
+    world_free(w);
+}
+
+void sessions_and_timeouts() {
+    std::printf("sessions and timeouts\n");
+    World w;
+    world_init(w);
+    open_usb(w);
+    CHECK(link_manager_ready(&w.m, LINK_USB));
+
+    // Pings keep it alive; 15 s of silence drops it.
+    for (int i = 0; i < 5; i++) {
+        w.now += 5000;
+        link_manager_poll(&w.m, w.now);
+        host_send(w, LINK_USB, ping((uint64_t)w.now));
+    }
+    CHECK(link_manager_ready(&w.m, LINK_USB));
+    w.now += 14999;
+    link_manager_poll(&w.m, w.now);
+    CHECK(link_manager_ready(&w.m, LINK_USB));
+    w.now += 1;
+    link_manager_poll(&w.m, w.now);
+    CHECK(!link_manager_ready(&w.m, LINK_USB));
+    CHECK_EQ((int)link_manager_session(&w.m, LINK_USB)->state, (int)LINK_SESSION_LISTENING);
+
+    // Any decodable envelope counts as activity, even one refused by rule 2; undecodable bytes do not.
+    host_send(w, LINK_USB, ping(1), 1);  // new session
+    w.now += 10000;
+    host_send(w, LINK_USB, active_page("home"));  // refused before HelloAck, but decodable
+    w.now += 10000;
+    link_manager_poll(&w.m, w.now);
+    CHECK_EQ((int)link_manager_session(&w.m, LINK_USB)->state, (int)LINK_SESSION_HELLO_SENT);
+    {
+        const uint8_t junk[] = {0xff, 0xff, 0xff};
+        std::vector<uint8_t> frame(link_frame_max_size(sizeof(junk)));
+        size_t n = link_frame_encode(junk, sizeof(junk), frame.data(), frame.size());
+        link_frame_decoder_feed(&w.deck_rx, frame.data(), n, deck_got_frame, &w);
+    }
+    w.now += 5000;
+    link_manager_poll(&w.m, w.now);
+    CHECK_EQ((int)link_manager_session(&w.m, LINK_USB)->state, (int)LINK_SESSION_LISTENING);
+
+    // Sessions one after another: each starts at seq 1 with a fresh Hello; a half-sent layout is discarded.
+    open_usb(w);
+    host_send(w, LINK_USB, layout_begin(5, 2));
+    host_send(w, LINK_USB, layout_page(5, 0, "a"));
+    w.out.clear();
+    host_send(w, LINK_USB, ping(3), 1);  // the app restarted
+    CHECK_EQ(w.out.size(), (size_t)1);
+    CHECK(w.out[0].env.which_body == deckpult_v0_Envelope_hello_tag && w.out[0].env.seq == 1);
+    CHECK_EQ(w.lost_calls, 1);
+    w.host_seq[LINK_USB] = 1;
+    host_send(w, LINK_USB, hello_ack("host-a"));
+    host_send(w, LINK_USB, layout_page(5, 1, "b"));
+    const Out *err = last(w, deckpult_v0_Envelope_error_tag);
+    CHECK(err && err->env.body.error.code == deckpult_v0_ErrorCode_ERROR_CODE_BAD_LAYOUT);
+
+    // Protocol mismatch: only rule-2 messages; no key events on that link.
+    link_manager_up(&w.m, LINK_USB, w.now);
+    w.host_seq[LINK_USB] = 0;
+    host_send(w, LINK_USB, ping(1));
+    host_send(w, LINK_USB, hello_ack("host-a", 2));
+    CHECK_EQ((int)link_manager_session(&w.m, LINK_USB)->state, (int)LINK_SESSION_MISMATCH);
+    CHECK(!link_manager_ready(&w.m, LINK_USB));
+    host_send(w, LINK_USB, layout_begin(6, 1));
+    err = last(w, deckpult_v0_Envelope_error_tag);
+    CHECK(err && err->env.body.error.code == deckpult_v0_ErrorCode_ERROR_CODE_UNEXPECTED_MESSAGE &&
+          err->env.body.error.in_reply_to == w.host_seq[LINK_USB]);
+    host_send(w, LINK_USB, ping(77));
+    CHECK(last(w, deckpult_v0_Envelope_pong_tag)->env.body.pong.timestamp_ms == 77);
+    deckpult_v0_KeyEvent k = deckpult_v0_KeyEvent_init_zero;
+    CHECK(!link_manager_send_key_event(&w.m, &k));
+
+    // Transport gone: nothing more is sent on it.
+    link_manager_down(&w.m, LINK_USB);
+    size_t before = w.out.size();
+    host_send(w, LINK_USB, ping(1), 1);
+    CHECK_EQ(w.out.size(), before);
+    world_free(w);
+}
+
+// A committed layout with HOST tiles k1, k2 on page "p".
+void commit_layout(World &w, link_id_t link, uint32_t revision) {
+    host_send(w, link, layout_begin(revision, 1));
+    host_send(w, link, layout_page(revision, 0, "p"));
+    host_send(w, link, layout_commit(revision));
+    CHECK_EQ(std::string(deck_current_page(w.deck)->page_id), std::string("p"));
+}
+
+void failover() {
+    std::printf("failover and key events\n");
+    World w;
+    world_init(w);
+    open_wifi(w);
+    CHECK(w.out[0].link == LINK_WIFI && w.out[0].env.which_body == deckpult_v0_Envelope_hello_tag &&
+          w.out[0].env.body.hello.transport == deckpult_v0_Transport_TRANSPORT_WIFI);
+    commit_layout(w, LINK_WIFI, 1);
+    open_usb(w);
+    CHECK_EQ(link_manager_best(&w.m), (int)LINK_USB);
+
+    // Best link: USB. Each event once, on USB only.
+    w.out.clear();
+    deck_press(w.deck, "k1", deckpult_v0_PressType_PRESS_TYPE_DOWN);
+    deck_press(w.deck, "k1", deckpult_v0_PressType_PRESS_TYPE_UP);
+    CHECK_EQ(count(w, LINK_USB, deckpult_v0_Envelope_key_event_tag), 2);
+    CHECK_EQ(count(w, LINK_WIFI, deckpult_v0_Envelope_key_event_tag), 0);
+
+    // USB dies between DOWN and UP: UP goes on Wi-Fi; DOWN is not sent again.
+    w.out.clear();
+    deck_press(w.deck, "k2", deckpult_v0_PressType_PRESS_TYPE_DOWN);
+    link_manager_down(&w.m, LINK_USB);
+    deck_press(w.deck, "k2", deckpult_v0_PressType_PRESS_TYPE_UP);
+    CHECK_EQ(count(w, LINK_USB, deckpult_v0_Envelope_key_event_tag), 1);
+    CHECK_EQ(count(w, LINK_WIFI, deckpult_v0_Envelope_key_event_tag), 1);
+    CHECK(last(w, deckpult_v0_Envelope_key_event_tag)->env.body.key_event.press == deckpult_v0_PressType_PRESS_TYPE_UP);
+
+    // The best link cannot take it (queue full): the event is lost, not moved to another link.
+    open_usb(w);
+    w.out.clear();
+    w.refuse_send[LINK_USB] = true;
+    deck_press(w.deck, "k1", deckpult_v0_PressType_PRESS_TYPE_DOWN);
+    deck_press(w.deck, "k1", deckpult_v0_PressType_PRESS_TYPE_UP);
+    CHECK_EQ(count(w, LINK_WIFI, deckpult_v0_Envelope_key_event_tag), 0);
+    CHECK_EQ(w.m.key_events_lost, 2u);
+    w.refuse_send[LINK_USB] = false;
+
+    // Host messages are taken from every link to the active host; Wi-Fi still works while USB is best.
+    host_send(w, LINK_WIFI, active_page("p"));
+    CHECK(last(w, deckpult_v0_Envelope_error_tag) == nullptr);
+
+    // Wi-Fi times out too: the transport is asked to close; then no link: presses are lost, counted.
+    link_manager_down(&w.m, LINK_USB);
+    w.now += LINK_TIMEOUT_MS;
+    link_manager_poll(&w.m, w.now);
+    CHECK_EQ(w.drops[LINK_WIFI], 1);
+    CHECK_EQ(link_manager_best(&w.m), -1);
+    uint32_t lost = w.m.key_events_lost;
+    deck_press(w.deck, "k1", deckpult_v0_PressType_PRESS_TYPE_DOWN);
+    deck_press(w.deck, "k1", deckpult_v0_PressType_PRESS_TYPE_UP);
+    CHECK_EQ(w.m.key_events_lost, lost + 2);
+
+    // An undecodable Wi-Fi message ends that connection (no Error answer on Wi-Fi).
+    open_wifi(w);
+    size_t before = w.out.size();
+    const uint8_t junk[] = {0xff, 0xff};
+    link_manager_receive(&w.m, LINK_WIFI, junk, sizeof(junk), w.now);
+    CHECK_EQ(w.out.size(), before);
+    CHECK_EQ(w.drops[LINK_WIFI], 2);
+    CHECK(!link_manager_ready(&w.m, LINK_WIFI));
+    world_free(w);
+}
+
+void interrupted_upload() {
+    std::printf("upload interrupted by link loss\n");
+    World w;
+    world_init(w);
+    open_usb(w);
+    open_wifi(w);
+
+    // Upload on Wi-Fi; USB dies meanwhile: the upload goes on.
+    host_send(w, LINK_WIFI, layout_begin(3, 2));
+    host_send(w, LINK_WIFI, layout_page(3, 0, "a"));
+    link_manager_down(&w.m, LINK_USB);
+    CHECK_EQ(w.lost_calls, 0);
+    host_send(w, LINK_WIFI, layout_page(3, 1, "b"));
+    host_send(w, LINK_WIFI, layout_commit(3));
+    CHECK_EQ(std::string(deck_manifest(w.deck)->layout_id), std::string("test"));
+    CHECK_EQ(deck_manifest(w.deck)->revision, 3u);
+    CHECK(last(w, deckpult_v0_Envelope_error_tag) == nullptr);
+
+    // Upload on USB; USB dies: staged pages are discarded; a commit on Wi-Fi then fails, the old layout stays.
+    open_usb(w);
+    host_send(w, LINK_USB, layout_begin(4, 1));
+    host_send(w, LINK_USB, layout_page(4, 0, "c"));
+    link_manager_down(&w.m, LINK_USB);
+    CHECK_EQ(w.lost_calls, 1);
+    host_send(w, LINK_WIFI, layout_commit(4));
+    const Out *err = last(w, deckpult_v0_Envelope_error_tag);
+    CHECK(err && err->link == LINK_WIFI && err->env.body.error.code == deckpult_v0_ErrorCode_ERROR_CODE_BAD_LAYOUT &&
+          err->env.body.error.in_reply_to == w.host_seq[LINK_WIFI]);
+    CHECK_EQ(deck_manifest(w.deck)->revision, 3u);
+
+    // The host switches links in the middle (USB plugged in during a Wi-Fi upload): the upload follows the link
+    // of its latest message; Wi-Fi dying afterwards does not discard it.
+    open_usb(w);
+    host_send(w, LINK_WIFI, layout_begin(5, 2));
+    host_send(w, LINK_WIFI, layout_page(5, 0, "d"));
+    host_send(w, LINK_USB, layout_page(5, 1, "e"));
+    link_manager_down(&w.m, LINK_WIFI);
+    host_send(w, LINK_USB, layout_commit(5));
+    CHECK_EQ(deck_manifest(w.deck)->revision, 5u);
+
+    // A timeout on the upload's link discards it, as a lost link does.
+    open_wifi(w);
+    host_send(w, LINK_WIFI, layout_begin(6, 1));
+    int lost = w.lost_calls;
+    for (int i = 0; i < 3; i++) {  // USB stays alive, Wi-Fi goes silent
+        w.now += 6000;
+        host_send(w, LINK_USB, ping(i));
+        link_manager_poll(&w.m, w.now);
+    }
+    CHECK_EQ(w.lost_calls, lost + 1);
+    CHECK(link_manager_ready(&w.m, LINK_USB));
+    world_free(w);
+}
+
+bool log_contains(const std::string &needle) {
+    for (const auto &l : g_log)
+        if (l.find(needle) != std::string::npos) return true;
+    return false;
+}
+
+void wifi_config_rules() {
+    std::printf("WifiConfig and two hosts\n");
+    World w;
+    world_init(w);
+    g_log.clear();
+    const char *password = "Sup3r-Secret-Passw0rd";
+    open_usb(w);
+    open_wifi(w);
+
+    // Over Wi-Fi: refused (docs/LINK.md: only USB or Bluetooth).
+    host_send(w, LINK_WIFI, wifi_config("HomeNet", password));
+    const Out *err = last(w, deckpult_v0_Envelope_error_tag);
+    CHECK(err && err->link == LINK_WIFI && err->env.body.error.in_reply_to == w.host_seq[LINK_WIFI]);
+    CHECK(w.configs.empty());
+
+    // Over USB: taken. A bad key length is refused with an Error.
+    host_send(w, LINK_USB, wifi_config("HomeNet", password, 16));
+    CHECK(w.configs.empty());
+    CHECK(last(w, deckpult_v0_Envelope_error_tag)->link == LINK_USB);
+    host_send(w, LINK_USB, wifi_config("HomeNet", password));
+    CHECK_EQ(w.configs.size(), (size_t)1);
+
+    // Status changes go to the best link, once per change.
+    deckpult_v0_WifiStatus s = deckpult_v0_WifiStatus_init_zero;
+    s.state = deckpult_v0_WifiState_WIFI_STATE_CONNECTING;
+    std::snprintf(s.ssid, sizeof(s.ssid), "HomeNet");
+    w.out.clear();
+    link_manager_set_wifi_status(&w.m, &s);
+    link_manager_set_wifi_status(&w.m, &s);
+    CHECK_EQ(count(w, LINK_USB, deckpult_v0_Envelope_wifi_status_tag), 1);
+    CHECK_EQ(count(w, LINK_WIFI, deckpult_v0_Envelope_wifi_status_tag), 0);
+
+    // Two hosts: USB to host A, Wi-Fi to host B. The deck talks to A (best link); B's messages get Error, its pings
+    // are answered.
+    link_manager_down(&w.m, LINK_WIFI);
+    open_wifi(w, "host-b");
+    host_send(w, LINK_WIFI, active_page("home"));
+    err = last(w, deckpult_v0_Envelope_error_tag);
+    CHECK(err && err->link == LINK_WIFI && std::string(err->env.body.error.message).find("another computer") == 0);
+    host_send(w, LINK_WIFI, ping(5));
+    CHECK(last(w, deckpult_v0_Envelope_pong_tag)->link == LINK_WIFI);
+    // USB gone: B is the active host now.
+    link_manager_down(&w.m, LINK_USB);
+    w.out.clear();
+    host_send(w, LINK_WIFI, active_page("home"));
+    CHECK(last(w, deckpult_v0_Envelope_error_tag) == nullptr);
+
+    // Neither the password nor the key reached the log, in any form.
+    std::string key_hex;
+    for (int i = 0; i < 32; i++) {
+        char b[3];
+        std::snprintf(b, sizeof(b), "%02x", 0xA0 + i);
+        key_hex += b;
+    }
+    std::string key_raw;
+    for (int i = 0; i < 32; i++) key_raw += (char)(0xA0 + i);
+    std::string key_hex_upper = key_hex;
+    for (auto &ch : key_hex_upper) ch = (char)std::toupper(ch);
+    CHECK(!g_log.empty());
+    CHECK(log_contains("HomeNet"));  // the ssid may be logged
+    CHECK(!log_contains(password));
+    CHECK(!log_contains(key_hex.substr(0, 8)));
+    CHECK(!log_contains(key_hex_upper.substr(0, 8)));
+    CHECK(!log_contains(key_raw.substr(0, 4)));
+    world_free(w);
+}
+
+}  // namespace
+
+int main() {
+    g_print_log = std::getenv("LINK_TEST_LOG") != nullptr;  // quiet unless asked
+    usb_opening();
+    sessions_and_timeouts();
+    failover();
+    interrupted_upload();
+    wifi_config_rules();
+    return test_summary("link_manager");
+}

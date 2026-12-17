@@ -31,6 +31,7 @@ To change one, open a PR that adds a new entry superseding it; do not silently d
 - **D-025 USB data runs over the native USB port next to HID**, as CRC-checked frames between zero bytes, so the text log can share the port. The app opens only ports with Espressif's vendor ID. *(Phase 2)*
 - **D-026 The Wi-Fi link is encrypted and authenticated with a random key per deck** (AES-256-GCM, HKDF), which the app hands over by USB or Bluetooth. No TLS: a home computer has no certificate a deck could check, and .NET has no pre-shared-key TLS. *(Phase 2)*
 - **D-027 Bluetooth data uses an own GATT service on the keyboard's connection** and carries the same frames as USB. The pairing code protects it; the app neither scans nor pairs. Provisional until R1 is tested on a board. *(Phase 2)*
+- **D-028 The ESP32-2424S012 is built without the Wi-Fi link**; its data runs over USB and Bluetooth. Wi-Fi would cost the second firmware slot that safe updates need (D-044), and the estimated free memory is too small for a full layout page. Look at it again if risk test R1 fails. *(Phase 2)*
 
 ## Storage, rendering, security
 - **D-030 Hybrid storage.** On device: layout, appearance, HID actions (hotkey, text, media). On each computer: host actions (apps, URLs, scripts, plugins) keyed by slot + action ID. Preset export/import.

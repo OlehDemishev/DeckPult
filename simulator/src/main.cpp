@@ -36,6 +36,7 @@
 #include "lvgl.h"
 #include "pb_decode.h"
 #include "png_write.h"
+#include "sim_link.h"
 #include "ui/deck_ui.h"
 #include "ui/link_ui.h"
 #include "ui/test_screen.h"
@@ -44,15 +45,18 @@ using nlohmann::json;
 namespace fs = std::filesystem;
 
 extern "C" void deck_log(const char *fmt, ...) {
+    char line[512];
     va_list args;
     va_start(args, fmt);
-    std::fputs("log: ", stderr);
-    std::vfprintf(stderr, fmt, args);
-    std::fputc('\n', stderr);
+    std::vsnprintf(line, sizeof(line), fmt, args);
     va_end(args);
+    std::fprintf(stderr, "log: %s\n", line);
+    sim_link_log_line(line);  // the USB port carries the log too (fake port or --pty)
 }
 
 namespace {
+
+deckpult_v0_Capabilities g_caps;  // Hello.capabilities, from the profile
 
 // Reads the fields the UI needs from boards/<id>.json (same checks as firmware/scripts/board_profile.py).
 deck_ui_config_t load_profile(const std::string &path, const std::string &board_id) {
@@ -79,6 +83,14 @@ deck_ui_config_t load_profile(const std::string &path, const std::string &board_
     else throw std::runtime_error(path + ": screen_class must be small, medium or large");
     const auto &usb = need(ptr("/capabilities/usb_hid"));
     if (!usb.is_boolean()) throw std::runtime_error(path + ": capabilities.usb_hid must be true or false");
+    g_caps = deckpult_v0_Capabilities_init_zero;
+    g_caps.usb_hid = usb.get<bool>();
+    g_caps.ble = p.value(ptr("/capabilities/ble"), false);
+    g_caps.wifi = p.value(ptr("/capabilities/wifi"), false);
+    const json &points = p.value(ptr("/touch/points"), json(0));
+    g_caps.touch_points = points.is_number_integer() ? points.get<uint32_t>() : 0;
+    const json &psram = p.value(ptr("/memory/psram_mb"), json(0));
+    g_caps.psram = psram.is_number() && psram.get<double>() > 0;
 
     deck_ui_config_t cfg{};
     cfg.width = w.get<int32_t>();
@@ -175,9 +187,11 @@ const char *press_name(deckpult_v0_PressType p) {
     }
 }
 
+// As on the device (main.cpp): to the host over the best link; without one the screen says so.
 void send_key_event(void *, const deckpult_v0_KeyEvent *e) {
     g_key_count++;
     std::printf("key_event %s/%s %s\n", e->page_id, e->key_id, press_name(e->press));
+    if (!sim_link_key_event(e)) link_ui_hint_no_computer();
 }
 
 bool g_ui_ready;
@@ -215,7 +229,8 @@ void touch_read(lv_indev_t *, lv_indev_data_t *data) {
 void advance(uint32_t ms) {
     for (uint32_t t = 0; t < ms; t += 5) {
         g_ms += 5;
-        hid_engine_poll(&g_engine, g_ms);  // main.cpp loop(): HID first, then LVGL
+        hid_engine_poll(&g_engine, g_ms);  // main.cpp loop(): links and HID first, then LVGL
+        sim_link_poll(g_ms);
         lv_timer_handler();
     }
 }
@@ -339,6 +354,9 @@ int check(const json &want) {
     expect("idle", hid_engine_idle(&g_engine));
     expect("hint", link_ui_hint_visible());
     expect("pairing", link_ui_pairing_visible());
+    expect("sent", sim_link_sent());
+    expect("ready", sim_link_ready());
+    expect("usbClean", sim_link_usb_clean());
     if (failures == 0) std::printf("ok   expect %s\n", want.dump().c_str());
     return failures;
 }
@@ -411,6 +429,27 @@ int run_script(const json &steps, const deck_ui_config_t &cfg, bool headless, co
                     busy.is_boolean() ? (busy.get<bool>() ? 0 : -1) : busy.get<int>();
         } else if (step.contains("clearReports")) {
             g_reports.clear();
+        } else if (step.contains("linkUp")) {  // a transport to a host app appears: "usb", "wifi"
+            sim_link_up(sim_link_id(step["linkUp"]), g_ms);
+            advance(20);
+        } else if (step.contains("linkDown")) {
+            sim_link_down(sim_link_id(step["linkDown"]));
+            advance(20);
+        } else if (step.contains("usb") || step.contains("wifi") || step.contains("ble")) {
+            // {"usb": {envelope}}: the host app sends one envelope on that link ("seq" optional)
+            const char *name = step.contains("usb") ? "usb" : step.contains("wifi") ? "wifi" : "ble";
+            sim_link_host(sim_link_id(name), step[name], g_ms);
+            advance(20);
+        } else if (step.contains("usbText")) {  // bytes that are not frames: text, garbage, half frames
+            std::string t = step["usbText"].get<std::string>();
+            sim_link_usb_bytes(std::vector<uint8_t>(t.begin(), t.end()), g_ms);
+        } else if (step.contains("usbHex")) {
+            std::string h = step["usbHex"].get<std::string>();
+            std::vector<uint8_t> bytes;
+            for (size_t i = 0; i + 1 < h.size(); i += 2) bytes.push_back((uint8_t)std::stoul(h.substr(i, 2), nullptr, 16));
+            sim_link_usb_bytes(bytes, g_ms);
+        } else if (step.contains("clearSent")) {
+            sim_link_clear_sent();
         } else if (step.contains("expect")) {
             failures += check(step["expect"]);
         } else if (step.contains("screenshot")) {  // saved as <main screenshot>-<name>.png
@@ -460,7 +499,9 @@ lv_display_t *create_headless(const deck_ui_config_t &cfg, std::vector<uint8_t> 
 }
 
 [[noreturn]] void run_window() {
-    for (;;) {  // closing the window exits the process (LV_SDL_DIRECT_EXIT)
+    for (;;) {  // closing the window exits the process (LV_SDL_DIRECT_EXIT); with --pty and no SDL: Ctrl-C
+        sim_link_pty_poll(tick());
+        sim_link_poll(tick());
         hid_engine_poll(&g_engine, tick());
         uint32_t idle_ms = lv_timer_handler();
         std::this_thread::sleep_for(std::chrono::milliseconds(idle_ms < 5 ? idle_ms : 5));
@@ -473,7 +514,7 @@ int usage() {
     std::fprintf(stderr,
                  "usage: deckpult-sim --board <id> [--screenshot out.png] [--flash <dir>] [--layout <file.json>]\n"
                  "                    [--host <file.pb>]... [--script <file.json>] [--test-screen] [--boards-dir <dir>]\n"
-                 "                    [--connect usb|ble]...\n");
+                 "                    [--connect usb|ble]... [--pty]\n");
     return 2;
 }
 
@@ -482,11 +523,15 @@ int usage() {
 int main(int argc, char **argv) {
     std::string board, out, flash_dir, layout_path, script_path, boards_dir = std::string(DECKPULT_REPO_DIR) + "/boards";
     std::vector<std::string> host_files, connect;
-    bool test_screen = false;
+    bool test_screen = false, pty = false;
     for (int i = 1; i < argc; i++) {
         std::string arg = argv[i];
         if (arg == "--test-screen") {
             test_screen = true;
+            continue;
+        }
+        if (arg == "--pty") {
+            pty = true;
             continue;
         }
         if (i + 1 >= argc) return usage();
@@ -502,9 +547,13 @@ int main(int argc, char **argv) {
     }
     if (board.empty()) return usage();
     bool headless = !out.empty();
+    if (pty && headless) {
+        std::fprintf(stderr, "deckpult-sim: --pty runs in real time; it does not go with --screenshot\n");
+        return 2;
+    }
 #if !LV_USE_SDL
-    if (!headless) {
-        std::fprintf(stderr, "deckpult-sim: built without SDL; use --screenshot <file.png>\n");
+    if (!headless && !pty) {
+        std::fprintf(stderr, "deckpult-sim: built without SDL; use --screenshot <file.png> (or --pty)\n");
         return 2;
     }
 #endif
@@ -518,13 +567,14 @@ int main(int argc, char **argv) {
     }
 
     g_virtual_time = headless;
+    [[maybe_unused]] bool window = !headless && LV_USE_SDL;
     lv_init();
     lv_tick_set_cb(tick);
     lv_log_register_print_cb(log_print);
     std::vector<uint8_t> fb;
     lv_display_t *display;
 #if LV_USE_SDL
-    if (!headless) {
+    if (window) {
         display = lv_sdl_window_create(cfg.width, cfg.height);
         lv_sdl_mouse_create();
     } else
@@ -601,6 +651,10 @@ int main(int argc, char **argv) {
     if (!test_screen) {
         deck_ui_build(lv_display_get_screen_active(display), &cfg, g_deck, backlight);
         g_ui_ready = true;
+        // The USB port exists on every board (CDC next to HID on the S3, USB Serial/JTAG on the C3): listening.
+        sim_link_init(g_deck, board.c_str(), (uint32_t)cfg.width, (uint32_t)cfg.height, cfg.round, g_caps);
+        if (pty && !sim_link_open_pty()) return 1;
+        sim_link_up(LINK_USB, tick());
         if (cfg.round) add_round_mask(display, std::min(cfg.width, cfg.height));
         backlight((uint8_t)deck_settings(g_deck)->brightness);  // main.cpp: after the first frame
         try {
@@ -617,6 +671,7 @@ int main(int argc, char **argv) {
         if (!failures) failures += write_screenshot(cfg, out);
     }
 
+    sim_link_free();
     deck_destroy(g_deck);
     deck_store_close(&store);
     if (temp_flash) fs::remove_all(flash_dir, ec);
