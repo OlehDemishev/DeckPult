@@ -8,20 +8,42 @@ public sealed record DeckSnapshot(
     Hello Hello,
     LinkKind ActiveLink,
     IReadOnlyList<LinkKind> Links,
-    bool VersionMismatch)
+    bool VersionMismatch,
+    LinkToken ActiveToken = default)
 {
     public bool HasLink(LinkKind kind) => Links.Contains(kind);
 }
 
 /// <summary>A message from a deck, with the link it came on.</summary>
-public sealed record DeckMessage(string DeviceId, LinkKind Link, Envelope Envelope);
+public sealed record DeckMessage(string DeviceId, LinkKind Link, Envelope Envelope, LinkToken Token = default);
+
+/// <summary>The deck handled our messages on the link <paramref name="Token"/> up to seq <paramref name="Ack"/>.</summary>
+public sealed record DeckAck(string DeviceId, LinkToken Token, uint Ack);
+
+/// <summary>What the layout sync needs from the links: <see cref="DeckRegistry"/>, or a fake deck in tests.</summary>
+public interface IDeckLinks
+{
+    event Action? Changed;
+    event Action<DeckMessage>? MessageReceived;
+    event Action<DeckAck>? AckReceived;
+    event Action<string>? SessionStarted;
+    IReadOnlyList<DeckSnapshot> Decks { get; }
+    DeckSnapshot? Find(string deviceId);
+
+    /// <summary>
+    /// Sends on the best live link, or only on the link session <paramref name="only"/> if given (Closed if that one is
+    /// gone), and tells which link and seq carried the message.
+    /// </summary>
+    Task<SentMessage> SendTrackedAsync(string deviceId, Envelope body, LinkToken? only = null,
+        CancellationToken cancellationToken = default);
+}
 
 /// <summary>
 /// All decks with at least one established link. A deck with several links (USB, Bluetooth, Wi-Fi) is one entry;
 /// sending uses the best live link and falls back to the next one when it is gone (LINK.md, "Session").
 /// Thread-safe. Events are raised outside the lock, on whichever thread caused the change.
 /// </summary>
-public sealed class DeckRegistry
+public sealed class DeckRegistry : IDeckLinks
 {
     private readonly object _gate = new();
     private readonly Dictionary<string, List<HostSession>> _links = new(StringComparer.Ordinal);
@@ -38,6 +60,9 @@ public sealed class DeckRegistry
     /// <summary>A deck (re)started its session; whatever it had staged (a half-sent layout) is gone.</summary>
     public event Action<string>? SessionStarted;
 
+    /// <summary>A deck acknowledged our messages on one of its links (LINK.md rule 7).</summary>
+    public event Action<DeckAck>? AckReceived;
+
     /// <summary>
     /// Follows a session: it joins the registry once established and leaves when closed. Call before
     /// <see cref="HostSession.Start"/>.
@@ -46,6 +71,7 @@ public sealed class DeckRegistry
     {
         session.Established += OnEstablished;
         session.MessageReceived += OnMessage;
+        session.AckReceived += OnAck;
         session.Closed += OnClosed;
     }
 
@@ -93,6 +119,24 @@ public sealed class DeckRegistry
         return result;
     }
 
+    public async Task<SentMessage> SendTrackedAsync(string deviceId, Envelope body, LinkToken? only = null,
+        CancellationToken cancellationToken = default)
+    {
+        List<HostSession> candidates;
+        lock (_gate)
+        {
+            if (!_links.TryGetValue(deviceId, out var links)) return SentMessage.NotSent(SendResult.Closed);
+            candidates = links.Where(s => only is null || s.Token == only).OrderBy(s => s.Kind).ToList();
+        }
+        var result = SentMessage.NotSent(SendResult.Closed);
+        foreach (var session in candidates)
+        {
+            result = await session.SendTrackedAsync(body, cancellationToken).ConfigureAwait(false);
+            if (result.Result is SendResult.Sent or SendResult.Failed) return result;
+        }
+        return result;
+    }
+
     /// <summary>Closes the deck's links of one kind (e.g. Wi-Fi after its key was deleted).</summary>
     public void CloseLinks(string deviceId, LinkKind kind, CloseReason reason = CloseReason.Requested)
     {
@@ -130,13 +174,25 @@ public sealed class DeckRegistry
         {
             if (!_links.TryGetValue(deviceId, out var links) || !links.Contains(session)) return;
         }
-        SafeRaise(() => MessageReceived?.Invoke(new DeckMessage(deviceId, session.Kind, envelope)));
+        var token = session.Token;
+        SafeRaise(() => MessageReceived?.Invoke(new DeckMessage(deviceId, session.Kind, envelope, token)));
+    }
+
+    private void OnAck(HostSession session, LinkToken token, uint ack)
+    {
+        if (session.DeviceId is not { } deviceId) return;
+        lock (_gate)
+        {
+            if (!_links.TryGetValue(deviceId, out var links) || !links.Contains(session)) return;
+        }
+        SafeRaise(() => AckReceived?.Invoke(new DeckAck(deviceId, token, ack)));
     }
 
     private void OnClosed(HostSession session, CloseReason reason)
     {
         session.Established -= OnEstablished;
         session.MessageReceived -= OnMessage;
+        session.AckReceived -= OnAck;
         session.Closed -= OnClosed;
         if (session.DeviceId is not { } deviceId) return;
         bool removed;
@@ -154,7 +210,7 @@ public sealed class DeckRegistry
     {
         var best = links.OrderBy(s => s.Kind).First();
         return new DeckSnapshot(deviceId, best.Hello!, best.Kind, links.Select(s => s.Kind).Distinct().Order().ToList(),
-            best.VersionMismatch);
+            best.VersionMismatch, best.Token);
     }
 
     private void SafeRaise(Action action)

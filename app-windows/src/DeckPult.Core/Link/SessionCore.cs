@@ -70,6 +70,13 @@ public sealed class SessionCore
     public Hello? Hello { get; private set; }
     public uint LastReceivedSeq { get; private set; }
 
+    /// <summary>Highest <c>ack</c> the deck sent in this session: the last of our seqs it has handled (LINK.md rule 7).
+    /// Starts again at 0 when the deck restarts its session.</summary>
+    public uint LastReceivedAck { get; private set; }
+
+    /// <summary>Seq of the last message queued by <see cref="TrySend(Envelope, out uint)"/>.</summary>
+    private uint _lastQueuedSeq;
+
     /// <summary>Number of times the deck sent Hello again on an established link (it restarted its session).</summary>
     public int Restarts { get; private set; }
 
@@ -160,8 +167,10 @@ public sealed class SessionCore
         // Rule 3: every decodable Envelope counts as activity, even one that is not allowed at this point.
         _lastValidAt = now;
         LastReceivedSeq = envelope.Seq;
-        if (State == SessionState.Opening) ReceiveOpening(envelope, now);
-        else ReceiveEstablished(envelope, now);
+        var accepted = State == SessionState.Opening ? ReceiveOpening(envelope, now) : ReceiveEstablished(envelope, now);
+        if (!accepted || State != SessionState.Established) return;
+        if (envelope.BodyCase == Envelope.BodyOneofCase.Hello) LastReceivedAck = 0; // a new session counts from 0
+        else if (envelope.Ack > LastReceivedAck) LastReceivedAck = envelope.Ack;
     }
 
     private bool ReceiveOpening(Envelope envelope, DateTimeOffset now)
@@ -253,10 +262,15 @@ public sealed class SessionCore
         && (!VersionMismatch || body is Envelope.BodyOneofCase.Ping or Envelope.BodyOneofCase.Pong or Envelope.BodyOneofCase.Error);
 
     /// <summary>Queues a message from the app (seq and ack are set here). False if it may not be sent now.</summary>
-    public bool TrySend(Envelope body)
+    public bool TrySend(Envelope body) => TrySend(body, out _);
+
+    /// <summary>As <see cref="TrySend(Envelope)"/>, and tells the seq the message got.</summary>
+    public bool TrySend(Envelope body, out uint seq)
     {
+        seq = 0;
         if (!CanSend(body.BodyCase)) return false;
         Queue(body.Clone());
+        seq = _lastQueuedSeq;
         return true;
     }
 
@@ -271,6 +285,7 @@ public sealed class SessionCore
     private void Queue(Envelope envelope)
     {
         envelope.Seq = _nextSeq++;
+        _lastQueuedSeq = envelope.Seq;
         if (_nextSeq == 0) _nextSeq = 2; // wrap without ever producing seq 0 or a session-restarting seq 1
         envelope.Ack = LastReceivedSeq;
         _outgoing.Enqueue(envelope);

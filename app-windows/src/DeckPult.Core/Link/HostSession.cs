@@ -16,6 +16,21 @@ public enum SendResult
 }
 
 /// <summary>
+/// Names one session on one link. A deck that restarts its session on the same link (sends Hello again, its seqs start
+/// over) gets a new token, so an <c>ack</c> of the old session is never taken for one of the new.
+/// </summary>
+public readonly record struct LinkToken(long Session, int Epoch)
+{
+    public override string ToString() => $"{Session}.{Epoch}";
+}
+
+/// <summary>Outcome of a send that the caller wants to follow (LINK.md rule 7): the link and the seq it used.</summary>
+public readonly record struct SentMessage(SendResult Result, LinkKind Link, LinkToken Token, uint Seq)
+{
+    public static SentMessage NotSent(SendResult result) => new(result, default, default, 0);
+}
+
+/// <summary>
 /// Runs a <see cref="SessionCore"/> over one <see cref="IEnvelopeChannel"/>. Every state change happens on one internal
 /// loop, so the core needs no locks and writes to the channel never overlap. Timing uses the given
 /// <see cref="TimeProvider"/> (a fake one in tests).
@@ -31,6 +46,10 @@ public sealed class HostSession : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly TaskCompletionSource<CloseReason> _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private ITimer? _timer;
+    private static long s_nextId;
+    private readonly long _id = Interlocked.Increment(ref s_nextId);
+    private volatile int _epoch;
+    private uint _reportedAck;
     private int _started;
     private volatile bool _established;
     private volatile Hello? _hello;
@@ -45,6 +64,9 @@ public sealed class HostSession : IAsyncDisposable
     }
 
     public LinkKind Kind => _channel.Kind;
+
+    /// <summary>This session on this link; changes when the deck restarts its session.</summary>
+    public LinkToken Token => new(_id, _epoch);
     public string Description => _channel.Description;
     public bool IsEstablished => _established && !_completion.Task.IsCompleted;
 
@@ -64,6 +86,9 @@ public sealed class HostSession : IAsyncDisposable
 
     public event Action<HostSession, CloseReason>? Closed;
 
+    /// <summary>The deck acknowledged our messages up to this seq (raised after the messages of the same envelope).</summary>
+    public event Action<HostSession, LinkToken, uint>? AckReceived;
+
     /// <summary>Starts the loop; <see cref="Completion"/> tells when it ended.</summary>
     public void Start()
     {
@@ -74,12 +99,16 @@ public sealed class HostSession : IAsyncDisposable
     }
 
     /// <summary>Sends a message on this link. Seq and ack are filled in.</summary>
-    public async ValueTask<SendResult> SendAsync(Envelope body, CancellationToken cancellationToken = default)
+    public async ValueTask<SendResult> SendAsync(Envelope body, CancellationToken cancellationToken = default) =>
+        (await SendTrackedAsync(body, cancellationToken).ConfigureAwait(false)).Result;
+
+    /// <summary>As <see cref="SendAsync"/>, and tells the token and seq the message went out with.</summary>
+    public async ValueTask<SentMessage> SendTrackedAsync(Envelope body, CancellationToken cancellationToken = default)
     {
-        if (_completion.Task.IsCompleted) return SendResult.Closed;
-        if (Volatile.Read(ref _started) == 0) return SendResult.NotReady;
-        var request = new Work(WorkKind.Send, body, new TaskCompletionSource<SendResult>(TaskCreationOptions.RunContinuationsAsynchronously));
-        if (!_work.Writer.TryWrite(request)) return SendResult.Closed;
+        if (_completion.Task.IsCompleted) return SentMessage.NotSent(SendResult.Closed);
+        if (Volatile.Read(ref _started) == 0) return SentMessage.NotSent(SendResult.NotReady);
+        var request = new Work(WorkKind.Send, body, new TaskCompletionSource<SentMessage>(TaskCreationOptions.RunContinuationsAsynchronously));
+        if (!_work.Writer.TryWrite(request)) return SentMessage.NotSent(SendResult.Closed);
         using (cancellationToken.Register(() => request.Reply!.TrySetCanceled(cancellationToken)))
             return await request.Reply!.Task.ConfigureAwait(false);
     }
@@ -144,6 +173,8 @@ public sealed class HostSession : IAsyncDisposable
                         && _core.State == SessionState.Established)
                     {
                         _hello = hello;
+                        _epoch = _core.Restarts;
+                        _reportedAck = 0;
                         _established = true;
                         _log.Write(LogLevel.Info, $"{Kind} {Description}: session with {hello.DeviceId}"
                             + (_core.VersionMismatch ? $" (protocol {hello.ProtocolVersion}, app speaks {SessionCore.CurrentProtocolVersion})" : ""));
@@ -158,9 +189,14 @@ public sealed class HostSession : IAsyncDisposable
                 case WorkKind.Send:
                     var envelope = (Envelope)work.Payload!;
                     if (work.Reply!.Task.IsCompleted) break; // cancelled by the caller
-                    if (_core.State == SessionState.Closed) work.Reply.TrySetResult(SendResult.Closed);
-                    else if (!_core.TrySend(envelope)) work.Reply.TrySetResult(SendResult.NotReady);
-                    else work.Reply.TrySetResult(await FlushAsync().ConfigureAwait(false) ? SendResult.Sent : SendResult.Failed);
+                    if (_core.State == SessionState.Closed) work.Reply.TrySetResult(SentMessage.NotSent(SendResult.Closed));
+                    else if (!_core.TrySend(envelope, out var seq)) work.Reply.TrySetResult(SentMessage.NotSent(SendResult.NotReady));
+                    else
+                    {
+                        var token = Token;
+                        var sent = await FlushAsync().ConfigureAwait(false) ? SendResult.Sent : SendResult.Failed;
+                        work.Reply.TrySetResult(new SentMessage(sent, Kind, token, seq));
+                    }
                     break;
                 case WorkKind.ChannelEnded:
                     _core.Close(CloseReason.ChannelClosed);
@@ -171,6 +207,12 @@ public sealed class HostSession : IAsyncDisposable
             }
 
             while (_core.DequeueDelivered() is { } message) Raise(() => MessageReceived?.Invoke(this, message));
+            if (_established && _core.State == SessionState.Established && _core.LastReceivedAck > _reportedAck)
+            {
+                _reportedAck = _core.LastReceivedAck;
+                var (token, ack) = (Token, _reportedAck);
+                Raise(() => AckReceived?.Invoke(this, token, ack));
+            }
             if (_core.State != SessionState.Closed) await FlushAsync().ConfigureAwait(false);
             if (_core.State == SessionState.Closed) break;
             Reschedule(now);
@@ -223,7 +265,7 @@ public sealed class HostSession : IAsyncDisposable
         {
         }
         // Fail sends that were queued after the close.
-        while (_work.Reader.TryRead(out var left)) left.Reply?.TrySetResult(SendResult.Closed);
+        while (_work.Reader.TryRead(out var left)) left.Reply?.TrySetResult(SentMessage.NotSent(SendResult.Closed));
         var reason = _core.CloseReason;
         _log.Write(reason is CloseReason.NoHello or CloseReason.Silence or CloseReason.Protocol ? LogLevel.Info : LogLevel.Debug,
             $"{Kind} {Description}: closed ({reason})");
@@ -246,7 +288,7 @@ public sealed class HostSession : IAsyncDisposable
 
     private enum WorkKind { Received, Tick, Send, ChannelEnded, Close }
 
-    private sealed record Work(WorkKind Kind, object? Payload = null, TaskCompletionSource<SendResult>? Reply = null)
+    private sealed record Work(WorkKind Kind, object? Payload = null, TaskCompletionSource<SentMessage>? Reply = null)
     {
         public static readonly Work Tick = new(WorkKind.Tick);
     }

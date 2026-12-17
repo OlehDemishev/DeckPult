@@ -7,6 +7,55 @@ Phase 2 state: the app finds decks over USB, Bluetooth and Wi-Fi ([docs/LINK.md]
 Hello/HelloAck/Ping/Pong with them and lists them in the tray menu (link name, "firmware update needed"), with a Wi-Fi
 set-up window per deck that has USB or Bluetooth. Bluetooth stays provisional until risk test R1 passed on a board.
 
+Phase 3 state: one layout document per deck, kept in step with the deck, and the shared editor in a WebView2 window
+([docs/EDITOR.md](../docs/EDITOR.md)). The tray menu has "Edit layouts…" and, per deck, "Edit layout…".
+
+## Layouts, icons, editor (DeckPult.Core, tested on macOS/Linux)
+
+| File | What |
+|---|---|
+| `Layouts/LayoutStore.cs` | `decks/<device_id>.json` (document, name, last Hello, `syncedRevision`, `edited`, `sendRequested`) and `icons/<icon_id>.dpi`. Temporary file + rename for every write; an unreadable file becomes `*.bad` (`.2.bad`, … never overwritten) and is logged; ids are checked against their exact form before they become paths; leftovers of interrupted writes are removed. |
+| `Layouts/LayoutDocument.cs` | The document (format 1, pages as canonical proto3 JSON through Google.Protobuf; unknown fields or format refused) and `LayoutRules`, the limits of EDITOR.md plus the deck's field sizes (icon ids 23 bytes, 6 keys per hotkey). |
+| `Layouts/IconFile.cs` | `DPI1` checks and ids (`i-` + 10 bytes of SHA-256); `tests/icons/` good and bad. |
+| `Layouts/LayoutSync.cs` | The decision table on every `LayoutState` and user action; send (Begin, pages, Commit, each followed by `Ping` and its ack, LINK.md rule 7; success = `LayoutState` with id and revision); missing-icon upload (4 096-byte chunks, confirmed the same way; refused icons not retried on that link); pull (pages one by one, then icons the app lacks; 15 s per answer); conflicts; progress; known decks and names. One loop, no locks. |
+| `Editor/EditorBridge.cs` | The JSON bridge of EDITOR.md, independent of WebView2: strict params (unknown/missing/wrong type → `bad_request`), no events before `app.info`, `Reset` when the page reloads. |
+| `Editor/EditorOrigin.cs` | The editor's origin and the `DECKPULT_EDITOR_URL` rules. |
+
+Choices where EDITOR.md leaves room:
+- A transfer is bound to the link session (token) it started on. If the deck's best link changes, or the deck restarts
+  its session, it fails (`link`) and starts again on the next `LayoutState` on the new link.
+- After a failed send or pull, a `LayoutState` on the same link does not start it again (no loop); a new link (reconnect)
+  or the user's "Send" / "Resolve" does; `layout.save` never does. Icon uploads do not change the state; a failed one is
+  not retried on that link, and neither is an icon the deck still lists as missing after all its chunks were confirmed.
+  `STORAGE_FULL` shows as `synced` with error `storage_full`.
+- `layout.save` keeps the app's `layoutId` and `revision`. A new document without a UUID (or with `default`) gets one
+  and revision 0; a save naming another `layoutId` than the stored one is refused (`invalid_layout`: the editor missed
+  a pull). An edit saved during a pull wins: the pulled layout is not stored and the table decides again (usually
+  `conflict`).
+- `layout.resolve` works with or without a conflict, and when the deck is not connected (then on the next connection);
+  `busy` while a send or pull runs. `layout.send` during a conflict is `busy`; during a send it runs after it.
+- Default name: "DeckPult " and the last four digits of the device id in upper case (`shell.deck.default_name`).
+- The document folder is roaming (`%APPDATA%\DeckPult`, as EDITOR.md says); keys, host id, logs and the WebView2 data stay
+  in `%LOCALAPPDATA%\DeckPult`.
+
+**Editor window** (`src/DeckPult.App/EditorWindow.xaml.cs`): WebView2 with `SetVirtualHostNameToFolderMapping` of
+`editor\` next to `DeckPult.exe` on `https://editor.deckpult.invalid/` (other origins denied), user data in
+`%LOCALAPPDATA%\DeckPult\WebView2`. Messages only from the editor origin's main frame (`CoreWebView2.WebMessageReceived`
+plus a check of `Source`); other navigation (frames too), new windows, downloads and permission requests are refused;
+every `http(s)` request to another host is answered 403; SmartScreen look-ups, autofill and password saving are off.
+Developer tools, the context menu and browser keys exist only in debug builds, and so does `DECKPULT_EDITOR_URL`
+(`http://localhost:<port>` or `http://127.0.0.1:<port>` only, e.g. Vite's dev server). Without the WebView2 runtime
+(it ships with Windows 11 and current Windows 10) the window says so instead of crashing. Closing hides the window
+first and closes it two seconds later, so the editor's last save (half a second after the last change) arrives.
+
+**Bundling.** The build copies `editor/dist` (from `npm ci && npm run build` in `editor/`) to `editor\` in the output
+when it exists. Without it the app builds, and its editor window says "The editor is missing from this build." CI
+builds the editor first.
+
+**Dependency.** `Microsoft.Web.WebView2` (WebView2Loader.dll and the managed wrappers), BSD-3-Clause-style licence
+from Microsoft (`LICENSE.txt` in the package; `NOTICE.txt` lists Antlr3.Runtime and StringTemplate4, both BSD-3-Clause):
+GPL-3.0-compatible. The WebView2 runtime is part of Windows and is not shipped with the app.
+
 ## Link layer (DeckPult.Core, platform-neutral, tested on macOS/Linux)
 
 | File | What |
@@ -56,7 +105,8 @@ rights, no new dependency; the small HTTP part is strict and covered by tests. P
 Limits: 8 unauthenticated connections, 5 s to authenticate, 33 040-byte packets. There is no unencrypted mode.
 
 **Files** in `%LOCALAPPDATA%\DeckPult\`: `host-id` (UUID), `link-keys.json` (DPAPI-protected keys),
-`logs\deckpult.log`. Logs never contain keys, passwords or message contents.
+`logs\deckpult.log`, `WebView2\` (the editor's browser data); in `%APPDATA%\DeckPult\`: `decks\`, `icons\`. Logs never
+contain keys, passwords or message contents, and of layouts only ids, revisions and counts (text actions may hold secrets).
 
 **Windows Firewall.** The first time a deck gets Wi-Fi, Windows may ask whether DeckPult may communicate on networks.
 Allow **private** networks (that is where the deck is); public is not needed. If the prompt was dismissed, allow
@@ -68,10 +118,10 @@ deck stays on "Looking for this computer…".
 | Path | Target | What |
 |---|---|---|
 | `src/DeckPult.Protocol/` | net8.0 | Protocol messages. `Generated/` is written by `scripts/gen-proto.sh`; never edit it. |
-| `src/DeckPult.Core/` | net8.0 | Platform-neutral logic: `Strings` (i18n), link layer (above). |
+| `src/DeckPult.Core/` | net8.0 | Platform-neutral logic: `Strings` (i18n), link layer, layouts, editor bridge (above). |
 | `src/DeckPult.Windows/` | net8.0-windows10.0.17763.0 | Windows platform code (COM ports, DPAPI, DNS-SD, WinRT Bluetooth). No WPF; builds on macOS too. |
-| `src/DeckPult.App/` | net8.0-windows10.0.17763.0 | WPF app: tray icon (WinForms `NotifyIcon`), Wi-Fi set-up window. Output: `DeckPult.exe`. |
-| `tests/DeckPult.Tests/` | net8.0 | xUnit: protocol fixtures, link vectors (`tests/link-vectors.json`), sessions, registry, serial over an in-memory stream, Bluetooth over a fake GATT deck, Wi-Fi end to end on loopback, i18n. Runs on macOS/Linux too. |
+| `src/DeckPult.App/` | net8.0-windows10.0.17763.0 | WPF app: tray icon (WinForms `NotifyIcon`), Wi-Fi set-up window, editor window (WebView2). Output: `DeckPult.exe`. |
+| `tests/DeckPult.Tests/` | net8.0 | xUnit: protocol fixtures, link vectors (`tests/link-vectors.json`), sessions, registry, serial over an in-memory stream, Bluetooth over a fake GATT deck, Wi-Fi end to end on loopback, i18n; layouts against an in-memory deck that follows EDITOR.md (every row of the table, icons, pull, failures, conflicts, store damage, bridge) and end to end against `tools/virtual-deck` over loopback Wi-Fi (skipped unless node and a built virtual deck are found: `npm ci && npm run build` in `tools/virtual-deck`). No fixed sleeps: the sync tests run on a fake clock and wait until the sync loop is idle. Runs on macOS/Linux too. |
 
 `i18n/` at the repo root is the only source of the UI strings: `DeckPult.Core` embeds `i18n/*.json` as resources at
 build time, no copies are committed here. Language: the Windows display language if a catalog exists for it

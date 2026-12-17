@@ -52,4 +52,16 @@ public class StringsTests
         Assert.Subset(new HashSet<string>(bundled.Keys), new HashSet<string> { "en", "de", "uk" });
         Assert.Subset(new HashSet<string>(bundled["en"].Keys), new HashSet<string> { "app.name", "menu.no_device", "menu.quit" });
     }
+
+    [Fact]
+    public void EditorShellStringsExistInEveryLanguage()
+    {
+        // Used by the tray menu and the editor window; the keys are shared with the macOS app.
+        string[] keys = ["shell.editor.open", "shell.editor.edit_deck", "shell.editor.title", "shell.editor.missing",
+            "shell.editor.webview_missing", "shell.editor.failed", "shell.deck.default_name"];
+        foreach (var (_, table) in Strings.BundledCatalogs())
+            Assert.Subset(new HashSet<string>(table.Keys), new HashSet<string>(keys));
+        var format = new Strings(Strings.BundledCatalogs(), ["en"])["shell.deck.default_name"];
+        Assert.Equal("DeckPult 3F2A", DeckPult.Core.Link.DeckNames.Default("dp-0c1d2e4f3f2a", format));
+    }
 }

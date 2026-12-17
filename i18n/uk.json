@@ -6,6 +6,8 @@
   "security.allow_command": "Дозволити виконання цієї команди з DeckPult?",
   "menu.no_device": "Пристрій не підключено",
   "menu.quit": "Вийти з DeckPult",
+  "shell.editor.webview_missing": "Редакторові розкладок потрібне середовище Microsoft Edge WebView2 Runtime. Установіть його із сайту Microsoft і знову відкрийте редактор.",
+  "shell.editor.failed": "Не вдалося запустити редактор розкладок. Закрийте це вікно й відкрийте його знову.",
   "editor.placeholder": "Редактор макетів з’явиться у фазі 3.",
   "deck.page.home": "Головна",
   "deck.tile.search": "Пошук",
@@ -43,5 +45,17 @@
   "wifi.state.connected": "Під’єднано",
   "wifi.needs_cable": "Під’єднайте пульт через USB або Bluetooth, щоб налаштувати Wi-Fi.",
   "wifi.error.send": "Не вдалося надіслати налаштування на пульт.",
-  "wifi.error.listen": "Цей комп’ютер зараз не може приймати з’єднання через Wi-Fi."
+  "wifi.error.listen": "Цей комп’ютер зараз не може приймати з’єднання через Wi-Fi.",
+  "shell.editor.open": "Відкрити редактор розкладок…",
+  "shell.editor.edit_deck": "Редагувати розкладку…",
+  "shell.editor.title": "Редактор розкладок DeckPult",
+  "shell.editor.missing": "У цій збірці немає редактора розкладок. Зберіть його в теці editor (npm run build), а потім зберіть застосунок знову.",
+  "shell.deck.default_name": "DeckPult {suffix}",
+  "shell.menu.edit": "Редагування",
+  "shell.menu.undo": "Відмінити",
+  "shell.menu.redo": "Повторити",
+  "shell.menu.cut": "Вирізати",
+  "shell.menu.copy": "Копіювати",
+  "shell.menu.paste": "Вставити",
+  "shell.menu.select_all": "Вибрати все"
 }
