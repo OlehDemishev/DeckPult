@@ -28,6 +28,7 @@ message Envelope {
     Pong pong = 13;
     KeyEvent key_event = 20;
     EncoderEvent encoder_event = 21;
+    WifiStatus wifi_status = 22;
     LayoutBegin layout_begin = 30;
     TileUpdate tile_update = 31;
     IconChunk icon_chunk = 32;
@@ -35,6 +36,7 @@ message Envelope {
     ActivePage active_page = 34;
     LayoutPage layout_page = 35;
     LayoutCommit layout_commit = 36;
+    WifiConfig wifi_config = 37;
     Error error = 90;
   }
 }
@@ -82,6 +84,35 @@ message HelloAck {
   string host_name = 2;
   string app_version = 3;
   bool firmware_update_available = 4;
+  string host_id = 5;             // stable unique id of this installation (docs/LINK.md)
+}
+
+// host -> device, accepted only over USB or BLE (docs/LINK.md, "Wi-Fi"). Never log password or link_key.
+// The device stores it and answers with WifiStatus, again whenever the state changes.
+message WifiConfig {
+  string ssid = 1;                // empty = forget the network and the key, Wi-Fi off
+  string password = 2;            // empty = open network
+  string host_id = 3;             // HelloAck.host_id of the host to connect to
+  bytes link_key = 4;             // 32 random bytes, made by the host for this device only
+  string host_address = 5;        // last known IP address, used when mDNS finds nothing
+  uint32 port = 6;                // the host's WebSocket port
+}
+
+enum WifiState {
+  WIFI_STATE_UNSPECIFIED = 0;
+  WIFI_STATE_OFF = 1;             // not set up
+  WIFI_STATE_CONNECTING = 2;      // joining the network
+  WIFI_STATE_WRONG_PASSWORD = 3;
+  WIFI_STATE_NETWORK_NOT_FOUND = 4;
+  WIFI_STATE_SEARCHING_HOST = 5;  // in the network, host not reached yet
+  WIFI_STATE_CONNECTED = 6;       // authenticated link to the host
+}
+
+// device -> host, after HelloAck and on every change
+message WifiStatus {
+  WifiState state = 1;
+  string ssid = 2;
+  string ip = 3;
 }
 
 // either side; the receiver answers with Pong carrying the same timestamp

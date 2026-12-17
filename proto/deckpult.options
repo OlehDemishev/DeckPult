@@ -6,6 +6,14 @@ deckpult.v0.Hello.device_id              max_size:40
 deckpult.v0.Hello.board_id               max_size:48
 deckpult.v0.HelloAck.host_name           max_size:64
 deckpult.v0.HelloAck.app_version         max_size:24
+deckpult.v0.HelloAck.host_id             max_size:40
+deckpult.v0.WifiConfig.ssid              max_size:33
+deckpult.v0.WifiConfig.password          max_size:65
+deckpult.v0.WifiConfig.host_id           max_size:40
+deckpult.v0.WifiConfig.link_key          max_size:32
+deckpult.v0.WifiConfig.host_address      max_size:46
+deckpult.v0.WifiStatus.ssid              max_size:33
+deckpult.v0.WifiStatus.ip                max_size:46
 deckpult.v0.KeyEvent.*                   max_size:24
 deckpult.v0.EncoderEvent.*               max_size:24
 deckpult.v0.Hotkey.keycodes              max_count:6
