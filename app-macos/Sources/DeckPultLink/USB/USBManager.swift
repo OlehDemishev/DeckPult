@@ -59,7 +59,7 @@ public final class USBManager {
     }
 
     /// The default opener: a real serial port.
-    nonisolated static func openSerialPort(_ path: String) async -> OpenResult {
+    public nonisolated static func openSerialPort(_ path: String) async -> OpenResult {
         await SerialChannel.open(path: path).map { ($0.0, $0.1) }
     }
 
