@@ -119,7 +119,8 @@ void link_ble_poll(link_ble_t *b, size_t max, const link_ble_sink_t *sink) {
 
 static size_t ring_used(const link_ble_t *b) { return b->head - b->tail; }
 
-size_t link_ble_tx_queued(const link_ble_t *b) { return ring_used(b); }
+// A large envelope being sent counts too: its marker has left the ring already.
+size_t link_ble_tx_queued(const link_ble_t *b) { return ring_used(b) + (b->big_sending ? 1 : 0); }
 
 static void ring_write(link_ble_t *b, const uint8_t *data, size_t len) {
     for (size_t i = 0; i < len; i++) b->ring[(b->head + i) % b->ring_size] = data[i];

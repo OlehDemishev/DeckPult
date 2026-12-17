@@ -119,7 +119,7 @@ bool link_ble_send_owned(link_ble_t *b, uint8_t *envelope, size_t len);
 // Sends up to `max_pieces` pieces of at most `mtu` - 3 bytes, never across a frame boundary. Stops at the first piece
 // the stack cannot take, and when the transport changed since the last poll. Returns the pieces sent.
 size_t link_ble_pump(link_ble_t *b, size_t mtu, size_t max_pieces, link_ble_piece_fn fn, void *ctx);
-size_t link_ble_tx_queued(const link_ble_t *b);  // bytes waiting in TX (headers included)
+size_t link_ble_tx_queued(const link_ble_t *b);  // bytes waiting in TX (headers included); 0 = nothing to send
 // Releases what the inbox still holds and the decoder's buffer. Only when neither side runs any more.
 void link_ble_free(link_ble_t *b);
 

@@ -223,6 +223,78 @@ void tx_failed_piece() {
     CHECK(got == (std::vector<Bytes>{sent[0], sent[2], sent[3]}));
 }
 
+// Large envelopes (link_ble_send_owned): framed piece by piece while they are sent, in order with the small ones, also
+// when the stack is busy or a piece fails; dropped (and freed) when the connection ends.
+void tx_large() {
+    for (size_t mtu : {23u, 185u, 247u}) {
+        Ble ble(4096);
+        Loop loop;
+        link_ble_open(&ble.b);
+        poll_all(&ble.b, loop);
+        Host host;
+        host.busy_every = 4;
+        std::vector<Bytes> sent;
+        for (uint32_t i = 0; i < 30; i++) {
+            Bytes env = payload(i % 3 == 1 ? (i == 4 ? LINK_MAX_ENVELOPE : rnd(600, 9000)) : rnd(0, 200), i);
+            if (env.size() > LINK_BLE_MAX_ENVELOPE) {
+                auto *copy = static_cast<uint8_t *>(std::malloc(env.size()));
+                std::memcpy(copy, env.data(), env.size());
+                if (link_ble_send_owned(&ble.b, copy, env.size())) sent.push_back(env);
+            } else if (link_ble_send(&ble.b, env.data(), env.size())) {
+                sent.push_back(env);
+            }
+            link_ble_pump(&ble.b, mtu, rnd(1, 40), host_piece, &host);
+        }
+        while (link_ble_tx_queued(&ble.b)) link_ble_pump(&ble.b, mtu, 8, host_piece, &host);
+        CHECK(sent.size() > 20);
+        size_t biggest = 0;
+        for (const Bytes &p : host.pieces) biggest = std::max(biggest, p.size());
+        CHECK(biggest <= mtu - 3);
+        CHECK(decode_pieces(host.pieces) == sent);
+    }
+    // A failed piece of a large envelope costs that envelope only.
+    {
+        Ble ble;
+        Loop loop;
+        link_ble_open(&ble.b);
+        poll_all(&ble.b, loop);
+        Host host;
+        host.fail_piece = 20;
+        Bytes small1 = payload(50, 1), big = payload(3000, 2), small2 = payload(60, 3);
+        auto *copy = static_cast<uint8_t *>(std::malloc(big.size()));
+        std::memcpy(copy, big.data(), big.size());
+        CHECK(link_ble_send(&ble.b, small1.data(), small1.size()));
+        CHECK(link_ble_send_owned(&ble.b, copy, big.size()));
+        CHECK(link_ble_send(&ble.b, small2.data(), small2.size()));
+        while (link_ble_tx_queued(&ble.b)) link_ble_pump(&ble.b, 23, 4, host_piece, &host);
+        CHECK(decode_pieces(host.pieces) == (std::vector<Bytes>{small1, small2}));
+    }
+    // Too many waiting, too large, or not connected: refused (and freed: ASan would see a leak or a double free).
+    {
+        Ble ble;
+        Loop loop;
+        auto big = [] { return static_cast<uint8_t *>(std::calloc(1, 1000)); };
+        CHECK(!link_ble_send_owned(&ble.b, big(), 1000));  // not up
+        link_ble_open(&ble.b);
+        poll_all(&ble.b, loop);
+        for (int i = 0; i < LINK_BLE_BIG_MAX; i++) CHECK(link_ble_send_owned(&ble.b, big(), 1000));
+        CHECK(!link_ble_send_owned(&ble.b, big(), 1000));
+        CHECK(!link_ble_send_owned(&ble.b, big(), LINK_MAX_ENVELOPE + 1));
+        Host host;
+        link_ble_pump(&ble.b, 23, 3, host_piece, &host);  // the first one is on its way
+        link_ble_close(&ble.b);
+        poll_all(&ble.b, loop);  // the loop sees "down": everything queued is dropped
+        CHECK_EQ(link_ble_tx_queued(&ble.b), 0u);
+        link_ble_open(&ble.b);
+        poll_all(&ble.b, loop);
+        Bytes small = payload(30, 9);
+        CHECK(link_ble_send(&ble.b, small.data(), small.size()));
+        Host fresh;
+        while (link_ble_tx_queued(&ble.b)) link_ble_pump(&ble.b, 23, 4, host_piece, &fresh);
+        CHECK(decode_pieces(fresh.pieces) == std::vector<Bytes>{small});
+    }
+}
+
 // ---- Full queues ----------------------------------------------------------------------------------------------------
 
 void full_queues() {
@@ -648,6 +720,7 @@ int main() {
     rx_random_pieces();
     tx_pieces();
     tx_failed_piece();
+    tx_large();
     full_queues();
     reconnects();
     two_threads();
