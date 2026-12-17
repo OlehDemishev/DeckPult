@@ -15,6 +15,7 @@ let package = Package(
     products: [
         .library(name: "DeckPultProtocol", targets: ["DeckPultProtocol"]),
         .library(name: "DeckPultLink", targets: ["DeckPultLink"]),
+        .library(name: "DeckPultLayouts", targets: ["DeckPultLayouts"]),
         .executable(name: "DeckPult", targets: ["DeckPultApp"]),
     ],
     dependencies: [
@@ -41,9 +42,18 @@ let package = Package(
             ],
             linkerSettings: [.linkedFramework("IOKit"), .linkedFramework("CoreBluetooth")]
         ),
+        // Layouts and icons: the files, the sync with decks (docs/EDITOR.md) and the editor bridge. No UI, no WebKit.
+        .target(
+            name: "DeckPultLayouts",
+            dependencies: [
+                "DeckPultLink",
+                "DeckPultProtocol",
+                .product(name: "SwiftProtobuf", package: "swift-protobuf"),
+            ]
+        ),
         .executableTarget(
             name: "DeckPultApp",
-            dependencies: ["DeckPultCore", "DeckPultLink", "DeckPultProtocol"],
+            dependencies: ["DeckPultCore", "DeckPultLink", "DeckPultLayouts", "DeckPultProtocol"],
             linkerSettings: [
                 .unsafeFlags(["-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__info_plist",
                               "-Xlinker", infoPlist]),
@@ -54,6 +64,15 @@ let package = Package(
             name: "DeckPultTests",
             dependencies: [
                 "DeckPultCore",
+                "DeckPultProtocol",
+                .product(name: "SwiftProtobuf", package: "swift-protobuf"),
+            ]
+        ),
+        .testTarget(
+            name: "DeckPultLayoutsTests",
+            dependencies: [
+                "DeckPultLayouts",
+                "DeckPultLink",
                 "DeckPultProtocol",
                 .product(name: "SwiftProtobuf", package: "swift-protobuf"),
             ]
