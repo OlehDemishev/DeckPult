@@ -24,106 +24,120 @@ namespace DeckPult.Protocol {
     static DeckpultReflection() {
       byte[] descriptorData = global::System.Convert.FromBase64String(
           string.Concat(
-            "Cg5kZWNrcHVsdC5wcm90bxILZGVja3B1bHQudjAipAUKCEVudmVsb3BlEgsK",
+            "Cg5kZWNrcHVsdC5wcm90bxILZGVja3B1bHQudjAihAYKCEVudmVsb3BlEgsK",
             "A3NlcRgBIAEoDRILCgNhY2sYAiABKA0SIwoFaGVsbG8YCiABKAsyEi5kZWNr",
             "cHVsdC52MC5IZWxsb0gAEioKCWhlbGxvX2FjaxgLIAEoCzIVLmRlY2twdWx0",
             "LnYwLkhlbGxvQWNrSAASIQoEcGluZxgMIAEoCzIRLmRlY2twdWx0LnYwLlBp",
             "bmdIABIhCgRwb25nGA0gASgLMhEuZGVja3B1bHQudjAuUG9uZ0gAEioKCWtl",
             "eV9ldmVudBgUIAEoCzIVLmRlY2twdWx0LnYwLktleUV2ZW50SAASMgoNZW5j",
             "b2Rlcl9ldmVudBgVIAEoCzIZLmRlY2twdWx0LnYwLkVuY29kZXJFdmVudEgA",
-            "EjAKDGxheW91dF9iZWdpbhgeIAEoCzIYLmRlY2twdWx0LnYwLkxheW91dEJl",
-            "Z2luSAASLgoLdGlsZV91cGRhdGUYHyABKAsyFy5kZWNrcHVsdC52MC5UaWxl",
-            "VXBkYXRlSAASLAoKaWNvbl9jaHVuaxggIAEoCzIWLmRlY2twdWx0LnYwLklj",
-            "b25DaHVua0gAEjYKD3NldHRpbmdzX3VwZGF0ZRghIAEoCzIbLmRlY2twdWx0",
-            "LnYwLlNldHRpbmdzVXBkYXRlSAASLgoLYWN0aXZlX3BhZ2UYIiABKAsyFy5k",
-            "ZWNrcHVsdC52MC5BY3RpdmVQYWdlSAASLgoLbGF5b3V0X3BhZ2UYIyABKAsy",
-            "Fy5kZWNrcHVsdC52MC5MYXlvdXRQYWdlSAASMgoNbGF5b3V0X2NvbW1pdBgk",
-            "IAEoCzIZLmRlY2twdWx0LnYwLkxheW91dENvbW1pdEgAEiMKBWVycm9yGFog",
-            "ASgLMhIuZGVja3B1bHQudjAuRXJyb3JIAEIGCgRib2R5Il8KDENhcGFiaWxp",
-            "dGllcxIPCgd1c2JfaGlkGAEgASgIEgsKA2JsZRgCIAEoCBIMCgR3aWZpGAMg",
-            "ASgIEhQKDHRvdWNoX3BvaW50cxgEIAEoDRINCgVwc3JhbRgFIAEoCCKXAgoF",
-            "SGVsbG8SGAoQcHJvdG9jb2xfdmVyc2lvbhgBIAEoDRIYChBmaXJtd2FyZV92",
-            "ZXJzaW9uGAIgASgJEhEKCWRldmljZV9pZBgDIAEoCRIQCghib2FyZF9pZBgE",
-            "IAEoCRINCgV3aWR0aBgFIAEoDRIOCgZoZWlnaHQYBiABKA0SJwoFc2hhcGUY",
-            "ByABKA4yGC5kZWNrcHVsdC52MC5TY3JlZW5TaGFwZRIvCgxjYXBhYmlsaXRp",
-            "ZXMYCCABKAsyGS5kZWNrcHVsdC52MC5DYXBhYmlsaXRpZXMSKQoJdHJhbnNw",
-            "b3J0GAkgASgOMhYuZGVja3B1bHQudjAuVHJhbnNwb3J0EhEKCWhvc3Rfc2xv",
-            "dBgKIAEoDSJvCghIZWxsb0FjaxIYChBwcm90b2NvbF92ZXJzaW9uGAEgASgN",
-            "EhEKCWhvc3RfbmFtZRgCIAEoCRITCgthcHBfdmVyc2lvbhgDIAEoCRIhChlm",
-            "aXJtd2FyZV91cGRhdGVfYXZhaWxhYmxlGAQgASgIIhwKBFBpbmcSFAoMdGlt",
-            "ZXN0YW1wX21zGAEgASgEIhwKBFBvbmcSFAoMdGltZXN0YW1wX21zGAEgASgE",
-            "IlIKCEtleUV2ZW50Eg8KB3BhZ2VfaWQYASABKAkSDgoGa2V5X2lkGAIgASgJ",
-            "EiUKBXByZXNzGAMgASgOMhYuZGVja3B1bHQudjAuUHJlc3NUeXBlImIKDEVu",
-            "Y29kZXJFdmVudBIPCgdwYWdlX2lkGAEgASgJEhIKCmVuY29kZXJfaWQYAiAB",
-            "KAkSDQoFZGVsdGEYAyABKBESDQoFbGF5ZXIYBCABKA0SDwoHcHJlc3NlZBgF",
-            "IAEoCCJyCglIaWRBY3Rpb24SJQoGaG90a2V5GAEgASgLMhMuZGVja3B1bHQu",
-            "djAuSG90a2V5SAASDgoEdGV4dBgCIAEoCUgAEiYKBW1lZGlhGAMgASgOMhUu",
-            "ZGVja3B1bHQudjAuTWVkaWFLZXlIAEIGCgRraW5kIi0KBkhvdGtleRIRCglt",
-            "b2RpZmllcnMYASABKA0SEAoIa2V5Y29kZXMYAiADKA0irQIKBFRpbGUSDgoG",
-            "a2V5X2lkGAEgASgJEgsKA2NvbBgCIAEoDRILCgNyb3cYAyABKA0SEAoIY29s",
-            "X3NwYW4YBCABKA0SEAoIcm93X3NwYW4YBSABKA0SIwoEa2luZBgGIAEoDjIV",
-            "LmRlY2twdWx0LnYwLlRpbGVLaW5kEg0KBWxhYmVsGAcgASgJEg8KB2ljb25f",
-            "aWQYCCABKAkSEAoIYmdfY29sb3IYCSABKA0SKwoLaGlkX2FjdGlvbnMYCiAD",
-            "KAsyFi5kZWNrcHVsdC52MC5IaWRBY3Rpb24SEQoJZGVsYXlzX21zGAsgAygN",
-            "EhYKDnRhcmdldF9wYWdlX2lkGAwgASgJEigKCXRvZ2dsZV9vbhgNIAEoCzIV",
-            "LmRlY2twdWx0LnYwLlRvZ2dsZU9uInwKCFRvZ2dsZU9uEg0KBWxhYmVsGAEg",
-            "ASgJEg8KB2ljb25faWQYAiABKAkSEAoIYmdfY29sb3IYAyABKA0SKwoLaGlk",
-            "X2FjdGlvbnMYBCADKAsyFi5kZWNrcHVsdC52MC5IaWRBY3Rpb24SEQoJZGVs",
-            "YXlzX21zGAUgAygNIogBCgRQYWdlEg8KB3BhZ2VfaWQYASABKAkSDAoEbmFt",
-            "ZRgCIAEoCRIjCgRtb2RlGAMgASgOMhUuZGVja3B1bHQudjAuUGFnZU1vZGUS",
-            "DAoEY29scxgEIAEoDRIMCgRyb3dzGAUgASgNEiAKBXRpbGVzGAYgAygLMhEu",
-            "ZGVja3B1bHQudjAuVGlsZSJdCgtMYXlvdXRCZWdpbhIRCglsYXlvdXRfaWQY",
-            "ASABKAkSEAoIcmV2aXNpb24YAiABKA0SEgoKcGFnZV9jb3VudBgDIAEoDRIV",
-            "Cg1zdGFydF9wYWdlX2lkGAQgASgJIk4KCkxheW91dFBhZ2USEAoIcmV2aXNp",
-            "b24YASABKA0SDQoFaW5kZXgYAiABKA0SHwoEcGFnZRgDIAEoCzIRLmRlY2tw",
-            "dWx0LnYwLlBhZ2UiIAoMTGF5b3V0Q29tbWl0EhAKCHJldmlzaW9uGAEgASgN",
-            "IokCCgpUaWxlVXBkYXRlEg8KB3BhZ2VfaWQYASABKAkSDgoGa2V5X2lkGAIg",
-            "ASgJEhIKBWxhYmVsGAMgASgJSACIAQESFwoKdmFsdWVfdGV4dBgEIAEoCUgB",
-            "iAEBEhUKCHByb2dyZXNzGAUgASgCSAKIAQESFQoIYmdfY29sb3IYBiABKA1I",
-            "A4gBARIUCgdpY29uX2lkGAcgASgJSASIAQESGQoMdG9nZ2xlX3N0YXRlGAgg",
-            "ASgISAWIAQFCCAoGX2xhYmVsQg0KC192YWx1ZV90ZXh0QgsKCV9wcm9ncmVz",
-            "c0ILCglfYmdfY29sb3JCCgoIX2ljb25faWRCDwoNX3RvZ2dsZV9zdGF0ZSJO",
-            "CglJY29uQ2h1bmsSDwoHaWNvbl9pZBgBIAEoCRIOCgZvZmZzZXQYAiABKA0S",
-            "EgoKdG90YWxfc2l6ZRgDIAEoDRIMCgRkYXRhGAQgASgMIugBCg5TZXR0aW5n",
-            "c1VwZGF0ZRIXCgpicmlnaHRuZXNzGAEgASgNSACIAQESGgoNc2xlZXBfYWZ0",
-            "ZXJfcxgCIAEoDUgBiAEBEhgKC3NjcmVlbnNhdmVyGAMgASgJSAKIAQESHQoQ",
-            "aG9zdF9zd2l0Y2hfbW9kZRgEIAEoCUgDiAEBEhUKCGxhbmd1YWdlGAUgASgJ",
-            "SASIAQFCDQoLX2JyaWdodG5lc3NCEAoOX3NsZWVwX2FmdGVyX3NCDgoMX3Nj",
-            "cmVlbnNhdmVyQhMKEV9ob3N0X3N3aXRjaF9tb2RlQgsKCV9sYW5ndWFnZSId",
-            "CgpBY3RpdmVQYWdlEg8KB3BhZ2VfaWQYASABKAkiUwoFRXJyb3ISJAoEY29k",
-            "ZRgBIAEoDjIWLmRlY2twdWx0LnYwLkVycm9yQ29kZRIPCgdtZXNzYWdlGAIg",
-            "ASgJEhMKC2luX3JlcGx5X3RvGAMgASgNKlEKD1Byb3RvY29sVmVyc2lvbhIg",
-            "ChxQUk9UT0NPTF9WRVJTSU9OX1VOU1BFQ0lGSUVEEAASHAoYUFJPVE9DT0xf",
-            "VkVSU0lPTl9DVVJSRU5UEAEqYAoJVHJhbnNwb3J0EhkKFVRSQU5TUE9SVF9V",
-            "TlNQRUNJRklFRBAAEhEKDVRSQU5TUE9SVF9VU0IQARIRCg1UUkFOU1BPUlRf",
-            "QkxFEAISEgoOVFJBTlNQT1JUX1dJRkkQAypaCgtTY3JlZW5TaGFwZRIcChhT",
-            "Q1JFRU5fU0hBUEVfVU5TUEVDSUZJRUQQABIVChFTQ1JFRU5fU0hBUEVfUkVD",
-            "VBABEhYKElNDUkVFTl9TSEFQRV9ST1VORBACKmQKCVByZXNzVHlwZRIaChZQ",
-            "UkVTU19UWVBFX1VOU1BFQ0lGSUVEEAASEwoPUFJFU1NfVFlQRV9ET1dOEAES",
-            "EQoNUFJFU1NfVFlQRV9VUBACEhMKD1BSRVNTX1RZUEVfTE9ORxADKq8BCghN",
-            "ZWRpYUtleRIZChVNRURJQV9LRVlfVU5TUEVDSUZJRUQQABIYChRNRURJQV9L",
-            "RVlfUExBWV9QQVVTRRABEhIKDk1FRElBX0tFWV9ORVhUEAISEgoOTUVESUFf",
-            "S0VZX1BSRVYQAxIXChNNRURJQV9LRVlfVk9MVU1FX1VQEAQSGQoVTUVESUFf",
-            "S0VZX1ZPTFVNRV9ET1dOEAUSEgoOTUVESUFfS0VZX01VVEUQBiqlAQoIVGls",
-            "ZUtpbmQSGQoVVElMRV9LSU5EX1VOU1BFQ0lGSUVEEAASEQoNVElMRV9LSU5E",
-            "X0hJRBABEhIKDlRJTEVfS0lORF9IT1NUEAISFAoQVElMRV9LSU5EX0ZPTERF",
-            "UhADEhQKEFRJTEVfS0lORF9UT0dHTEUQBBIUChBUSUxFX0tJTkRfV0lER0VU",
-            "EAUSFQoRVElMRV9LSU5EX0VOQ09ERVIQBiqCAQoIUGFnZU1vZGUSGQoVUEFH",
-            "RV9NT0RFX1VOU1BFQ0lGSUVEEAASEgoOUEFHRV9NT0RFX0dSSUQQARISCg5Q",
-            "QUdFX01PREVfUklORxACEhYKElBBR0VfTU9ERV9DQVJPVVNFTBADEhsKF1BB",
-            "R0VfTU9ERV9TSU5HTEVfV0lER0VUEAQqvgEKCUVycm9yQ29kZRIaChZFUlJP",
-            "Ul9DT0RFX1VOU1BFQ0lGSUVEEAASIQodRVJST1JfQ09ERV9VTkVYUEVDVEVE",
-            "X01FU1NBR0UQARIbChdFUlJPUl9DT0RFX1VOS05PV05fUEFHRRACEhsKF0VS",
-            "Uk9SX0NPREVfVU5LTk9XTl9USUxFEAMSHQoZRVJST1JfQ09ERV9CQURfSUNP",
-            "Tl9DSFVOSxAEEhkKFUVSUk9SX0NPREVfQkFEX0xBWU9VVBAFQhmqAhFEZWNr",
-            "UHVsdC5Qcm90b2NvbLoCAkRQYgZwcm90bzM="));
+            "Ei4KC3dpZmlfc3RhdHVzGBYgASgLMhcuZGVja3B1bHQudjAuV2lmaVN0YXR1",
+            "c0gAEjAKDGxheW91dF9iZWdpbhgeIAEoCzIYLmRlY2twdWx0LnYwLkxheW91",
+            "dEJlZ2luSAASLgoLdGlsZV91cGRhdGUYHyABKAsyFy5kZWNrcHVsdC52MC5U",
+            "aWxlVXBkYXRlSAASLAoKaWNvbl9jaHVuaxggIAEoCzIWLmRlY2twdWx0LnYw",
+            "Lkljb25DaHVua0gAEjYKD3NldHRpbmdzX3VwZGF0ZRghIAEoCzIbLmRlY2tw",
+            "dWx0LnYwLlNldHRpbmdzVXBkYXRlSAASLgoLYWN0aXZlX3BhZ2UYIiABKAsy",
+            "Fy5kZWNrcHVsdC52MC5BY3RpdmVQYWdlSAASLgoLbGF5b3V0X3BhZ2UYIyAB",
+            "KAsyFy5kZWNrcHVsdC52MC5MYXlvdXRQYWdlSAASMgoNbGF5b3V0X2NvbW1p",
+            "dBgkIAEoCzIZLmRlY2twdWx0LnYwLkxheW91dENvbW1pdEgAEi4KC3dpZmlf",
+            "Y29uZmlnGCUgASgLMhcuZGVja3B1bHQudjAuV2lmaUNvbmZpZ0gAEiMKBWVy",
+            "cm9yGFogASgLMhIuZGVja3B1bHQudjAuRXJyb3JIAEIGCgRib2R5Il8KDENh",
+            "cGFiaWxpdGllcxIPCgd1c2JfaGlkGAEgASgIEgsKA2JsZRgCIAEoCBIMCgR3",
+            "aWZpGAMgASgIEhQKDHRvdWNoX3BvaW50cxgEIAEoDRINCgVwc3JhbRgFIAEo",
+            "CCKXAgoFSGVsbG8SGAoQcHJvdG9jb2xfdmVyc2lvbhgBIAEoDRIYChBmaXJt",
+            "d2FyZV92ZXJzaW9uGAIgASgJEhEKCWRldmljZV9pZBgDIAEoCRIQCghib2Fy",
+            "ZF9pZBgEIAEoCRINCgV3aWR0aBgFIAEoDRIOCgZoZWlnaHQYBiABKA0SJwoF",
+            "c2hhcGUYByABKA4yGC5kZWNrcHVsdC52MC5TY3JlZW5TaGFwZRIvCgxjYXBh",
+            "YmlsaXRpZXMYCCABKAsyGS5kZWNrcHVsdC52MC5DYXBhYmlsaXRpZXMSKQoJ",
+            "dHJhbnNwb3J0GAkgASgOMhYuZGVja3B1bHQudjAuVHJhbnNwb3J0EhEKCWhv",
+            "c3Rfc2xvdBgKIAEoDSKAAQoISGVsbG9BY2sSGAoQcHJvdG9jb2xfdmVyc2lv",
+            "bhgBIAEoDRIRCglob3N0X25hbWUYAiABKAkSEwoLYXBwX3ZlcnNpb24YAyAB",
+            "KAkSIQoZZmlybXdhcmVfdXBkYXRlX2F2YWlsYWJsZRgEIAEoCBIPCgdob3N0",
+            "X2lkGAUgASgJInMKCldpZmlDb25maWcSDAoEc3NpZBgBIAEoCRIQCghwYXNz",
+            "d29yZBgCIAEoCRIPCgdob3N0X2lkGAMgASgJEhAKCGxpbmtfa2V5GAQgASgM",
+            "EhQKDGhvc3RfYWRkcmVzcxgFIAEoCRIMCgRwb3J0GAYgASgNIk0KCldpZmlT",
+            "dGF0dXMSJQoFc3RhdGUYASABKA4yFi5kZWNrcHVsdC52MC5XaWZpU3RhdGUS",
+            "DAoEc3NpZBgCIAEoCRIKCgJpcBgDIAEoCSIcCgRQaW5nEhQKDHRpbWVzdGFt",
+            "cF9tcxgBIAEoBCIcCgRQb25nEhQKDHRpbWVzdGFtcF9tcxgBIAEoBCJSCghL",
+            "ZXlFdmVudBIPCgdwYWdlX2lkGAEgASgJEg4KBmtleV9pZBgCIAEoCRIlCgVw",
+            "cmVzcxgDIAEoDjIWLmRlY2twdWx0LnYwLlByZXNzVHlwZSJiCgxFbmNvZGVy",
+            "RXZlbnQSDwoHcGFnZV9pZBgBIAEoCRISCgplbmNvZGVyX2lkGAIgASgJEg0K",
+            "BWRlbHRhGAMgASgREg0KBWxheWVyGAQgASgNEg8KB3ByZXNzZWQYBSABKAgi",
+            "cgoJSGlkQWN0aW9uEiUKBmhvdGtleRgBIAEoCzITLmRlY2twdWx0LnYwLkhv",
+            "dGtleUgAEg4KBHRleHQYAiABKAlIABImCgVtZWRpYRgDIAEoDjIVLmRlY2tw",
+            "dWx0LnYwLk1lZGlhS2V5SABCBgoEa2luZCItCgZIb3RrZXkSEQoJbW9kaWZp",
+            "ZXJzGAEgASgNEhAKCGtleWNvZGVzGAIgAygNIq0CCgRUaWxlEg4KBmtleV9p",
+            "ZBgBIAEoCRILCgNjb2wYAiABKA0SCwoDcm93GAMgASgNEhAKCGNvbF9zcGFu",
+            "GAQgASgNEhAKCHJvd19zcGFuGAUgASgNEiMKBGtpbmQYBiABKA4yFS5kZWNr",
+            "cHVsdC52MC5UaWxlS2luZBINCgVsYWJlbBgHIAEoCRIPCgdpY29uX2lkGAgg",
+            "ASgJEhAKCGJnX2NvbG9yGAkgASgNEisKC2hpZF9hY3Rpb25zGAogAygLMhYu",
+            "ZGVja3B1bHQudjAuSGlkQWN0aW9uEhEKCWRlbGF5c19tcxgLIAMoDRIWCg50",
+            "YXJnZXRfcGFnZV9pZBgMIAEoCRIoCgl0b2dnbGVfb24YDSABKAsyFS5kZWNr",
+            "cHVsdC52MC5Ub2dnbGVPbiJ8CghUb2dnbGVPbhINCgVsYWJlbBgBIAEoCRIP",
+            "CgdpY29uX2lkGAIgASgJEhAKCGJnX2NvbG9yGAMgASgNEisKC2hpZF9hY3Rp",
+            "b25zGAQgAygLMhYuZGVja3B1bHQudjAuSGlkQWN0aW9uEhEKCWRlbGF5c19t",
+            "cxgFIAMoDSKIAQoEUGFnZRIPCgdwYWdlX2lkGAEgASgJEgwKBG5hbWUYAiAB",
+            "KAkSIwoEbW9kZRgDIAEoDjIVLmRlY2twdWx0LnYwLlBhZ2VNb2RlEgwKBGNv",
+            "bHMYBCABKA0SDAoEcm93cxgFIAEoDRIgCgV0aWxlcxgGIAMoCzIRLmRlY2tw",
+            "dWx0LnYwLlRpbGUiXQoLTGF5b3V0QmVnaW4SEQoJbGF5b3V0X2lkGAEgASgJ",
+            "EhAKCHJldmlzaW9uGAIgASgNEhIKCnBhZ2VfY291bnQYAyABKA0SFQoNc3Rh",
+            "cnRfcGFnZV9pZBgEIAEoCSJOCgpMYXlvdXRQYWdlEhAKCHJldmlzaW9uGAEg",
+            "ASgNEg0KBWluZGV4GAIgASgNEh8KBHBhZ2UYAyABKAsyES5kZWNrcHVsdC52",
+            "MC5QYWdlIiAKDExheW91dENvbW1pdBIQCghyZXZpc2lvbhgBIAEoDSKJAgoK",
+            "VGlsZVVwZGF0ZRIPCgdwYWdlX2lkGAEgASgJEg4KBmtleV9pZBgCIAEoCRIS",
+            "CgVsYWJlbBgDIAEoCUgAiAEBEhcKCnZhbHVlX3RleHQYBCABKAlIAYgBARIV",
+            "Cghwcm9ncmVzcxgFIAEoAkgCiAEBEhUKCGJnX2NvbG9yGAYgASgNSAOIAQES",
+            "FAoHaWNvbl9pZBgHIAEoCUgEiAEBEhkKDHRvZ2dsZV9zdGF0ZRgIIAEoCEgF",
+            "iAEBQggKBl9sYWJlbEINCgtfdmFsdWVfdGV4dEILCglfcHJvZ3Jlc3NCCwoJ",
+            "X2JnX2NvbG9yQgoKCF9pY29uX2lkQg8KDV90b2dnbGVfc3RhdGUiTgoJSWNv",
+            "bkNodW5rEg8KB2ljb25faWQYASABKAkSDgoGb2Zmc2V0GAIgASgNEhIKCnRv",
+            "dGFsX3NpemUYAyABKA0SDAoEZGF0YRgEIAEoDCLoAQoOU2V0dGluZ3NVcGRh",
+            "dGUSFwoKYnJpZ2h0bmVzcxgBIAEoDUgAiAEBEhoKDXNsZWVwX2FmdGVyX3MY",
+            "AiABKA1IAYgBARIYCgtzY3JlZW5zYXZlchgDIAEoCUgCiAEBEh0KEGhvc3Rf",
+            "c3dpdGNoX21vZGUYBCABKAlIA4gBARIVCghsYW5ndWFnZRgFIAEoCUgEiAEB",
+            "Qg0KC19icmlnaHRuZXNzQhAKDl9zbGVlcF9hZnRlcl9zQg4KDF9zY3JlZW5z",
+            "YXZlckITChFfaG9zdF9zd2l0Y2hfbW9kZUILCglfbGFuZ3VhZ2UiHQoKQWN0",
+            "aXZlUGFnZRIPCgdwYWdlX2lkGAEgASgJIlMKBUVycm9yEiQKBGNvZGUYASAB",
+            "KA4yFi5kZWNrcHVsdC52MC5FcnJvckNvZGUSDwoHbWVzc2FnZRgCIAEoCRIT",
+            "Cgtpbl9yZXBseV90bxgDIAEoDSpRCg9Qcm90b2NvbFZlcnNpb24SIAocUFJP",
+            "VE9DT0xfVkVSU0lPTl9VTlNQRUNJRklFRBAAEhwKGFBST1RPQ09MX1ZFUlNJ",
+            "T05fQ1VSUkVOVBABKmAKCVRyYW5zcG9ydBIZChVUUkFOU1BPUlRfVU5TUEVD",
+            "SUZJRUQQABIRCg1UUkFOU1BPUlRfVVNCEAESEQoNVFJBTlNQT1JUX0JMRRAC",
+            "EhIKDlRSQU5TUE9SVF9XSUZJEAMqWgoLU2NyZWVuU2hhcGUSHAoYU0NSRUVO",
+            "X1NIQVBFX1VOU1BFQ0lGSUVEEAASFQoRU0NSRUVOX1NIQVBFX1JFQ1QQARIW",
+            "ChJTQ1JFRU5fU0hBUEVfUk9VTkQQAirQAQoJV2lmaVN0YXRlEhoKFldJRklf",
+            "U1RBVEVfVU5TUEVDSUZJRUQQABISCg5XSUZJX1NUQVRFX09GRhABEhkKFVdJ",
+            "RklfU1RBVEVfQ09OTkVDVElORxACEh0KGVdJRklfU1RBVEVfV1JPTkdfUEFT",
+            "U1dPUkQQAxIgChxXSUZJX1NUQVRFX05FVFdPUktfTk9UX0ZPVU5EEAQSHQoZ",
+            "V0lGSV9TVEFURV9TRUFSQ0hJTkdfSE9TVBAFEhgKFFdJRklfU1RBVEVfQ09O",
+            "TkVDVEVEEAYqZAoJUHJlc3NUeXBlEhoKFlBSRVNTX1RZUEVfVU5TUEVDSUZJ",
+            "RUQQABITCg9QUkVTU19UWVBFX0RPV04QARIRCg1QUkVTU19UWVBFX1VQEAIS",
+            "EwoPUFJFU1NfVFlQRV9MT05HEAMqrwEKCE1lZGlhS2V5EhkKFU1FRElBX0tF",
+            "WV9VTlNQRUNJRklFRBAAEhgKFE1FRElBX0tFWV9QTEFZX1BBVVNFEAESEgoO",
+            "TUVESUFfS0VZX05FWFQQAhISCg5NRURJQV9LRVlfUFJFVhADEhcKE01FRElB",
+            "X0tFWV9WT0xVTUVfVVAQBBIZChVNRURJQV9LRVlfVk9MVU1FX0RPV04QBRIS",
+            "Cg5NRURJQV9LRVlfTVVURRAGKqUBCghUaWxlS2luZBIZChVUSUxFX0tJTkRf",
+            "VU5TUEVDSUZJRUQQABIRCg1USUxFX0tJTkRfSElEEAESEgoOVElMRV9LSU5E",
+            "X0hPU1QQAhIUChBUSUxFX0tJTkRfRk9MREVSEAMSFAoQVElMRV9LSU5EX1RP",
+            "R0dMRRAEEhQKEFRJTEVfS0lORF9XSURHRVQQBRIVChFUSUxFX0tJTkRfRU5D",
+            "T0RFUhAGKoIBCghQYWdlTW9kZRIZChVQQUdFX01PREVfVU5TUEVDSUZJRUQQ",
+            "ABISCg5QQUdFX01PREVfR1JJRBABEhIKDlBBR0VfTU9ERV9SSU5HEAISFgoS",
+            "UEFHRV9NT0RFX0NBUk9VU0VMEAMSGwoXUEFHRV9NT0RFX1NJTkdMRV9XSURH",
+            "RVQQBCq+AQoJRXJyb3JDb2RlEhoKFkVSUk9SX0NPREVfVU5TUEVDSUZJRUQQ",
+            "ABIhCh1FUlJPUl9DT0RFX1VORVhQRUNURURfTUVTU0FHRRABEhsKF0VSUk9S",
+            "X0NPREVfVU5LTk9XTl9QQUdFEAISGwoXRVJST1JfQ09ERV9VTktOT1dOX1RJ",
+            "TEUQAxIdChlFUlJPUl9DT0RFX0JBRF9JQ09OX0NIVU5LEAQSGQoVRVJST1Jf",
+            "Q09ERV9CQURfTEFZT1VUEAVCGaoCEURlY2tQdWx0LlByb3RvY29sugICRFBi",
+            "BnByb3RvMw=="));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { },
-          new pbr::GeneratedClrTypeInfo(new[] {typeof(global::DeckPult.Protocol.ProtocolVersion), typeof(global::DeckPult.Protocol.Transport), typeof(global::DeckPult.Protocol.ScreenShape), typeof(global::DeckPult.Protocol.PressType), typeof(global::DeckPult.Protocol.MediaKey), typeof(global::DeckPult.Protocol.TileKind), typeof(global::DeckPult.Protocol.PageMode), typeof(global::DeckPult.Protocol.ErrorCode), }, null, new pbr::GeneratedClrTypeInfo[] {
-            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Envelope), global::DeckPult.Protocol.Envelope.Parser, new[]{ "Seq", "Ack", "Hello", "HelloAck", "Ping", "Pong", "KeyEvent", "EncoderEvent", "LayoutBegin", "TileUpdate", "IconChunk", "SettingsUpdate", "ActivePage", "LayoutPage", "LayoutCommit", "Error" }, new[]{ "Body" }, null, null, null),
+          new pbr::GeneratedClrTypeInfo(new[] {typeof(global::DeckPult.Protocol.ProtocolVersion), typeof(global::DeckPult.Protocol.Transport), typeof(global::DeckPult.Protocol.ScreenShape), typeof(global::DeckPult.Protocol.WifiState), typeof(global::DeckPult.Protocol.PressType), typeof(global::DeckPult.Protocol.MediaKey), typeof(global::DeckPult.Protocol.TileKind), typeof(global::DeckPult.Protocol.PageMode), typeof(global::DeckPult.Protocol.ErrorCode), }, null, new pbr::GeneratedClrTypeInfo[] {
+            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Envelope), global::DeckPult.Protocol.Envelope.Parser, new[]{ "Seq", "Ack", "Hello", "HelloAck", "Ping", "Pong", "KeyEvent", "EncoderEvent", "WifiStatus", "LayoutBegin", "TileUpdate", "IconChunk", "SettingsUpdate", "ActivePage", "LayoutPage", "LayoutCommit", "WifiConfig", "Error" }, new[]{ "Body" }, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Capabilities), global::DeckPult.Protocol.Capabilities.Parser, new[]{ "UsbHid", "Ble", "Wifi", "TouchPoints", "Psram" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Hello), global::DeckPult.Protocol.Hello.Parser, new[]{ "ProtocolVersion", "FirmwareVersion", "DeviceId", "BoardId", "Width", "Height", "Shape", "Capabilities", "Transport", "HostSlot" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.HelloAck), global::DeckPult.Protocol.HelloAck.Parser, new[]{ "ProtocolVersion", "HostName", "AppVersion", "FirmwareUpdateAvailable" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.HelloAck), global::DeckPult.Protocol.HelloAck.Parser, new[]{ "ProtocolVersion", "HostName", "AppVersion", "FirmwareUpdateAvailable", "HostId" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.WifiConfig), global::DeckPult.Protocol.WifiConfig.Parser, new[]{ "Ssid", "Password", "HostId", "LinkKey", "HostAddress", "Port" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.WifiStatus), global::DeckPult.Protocol.WifiStatus.Parser, new[]{ "State", "Ssid", "Ip" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Ping), global::DeckPult.Protocol.Ping.Parser, new[]{ "TimestampMs" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Pong), global::DeckPult.Protocol.Pong.Parser, new[]{ "TimestampMs" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.KeyEvent), global::DeckPult.Protocol.KeyEvent.Parser, new[]{ "PageId", "KeyId", "Press" }, null, null, null, null),
@@ -168,6 +182,36 @@ namespace DeckPult.Protocol {
     [pbr::OriginalName("SCREEN_SHAPE_UNSPECIFIED")] Unspecified = 0,
     [pbr::OriginalName("SCREEN_SHAPE_RECT")] Rect = 1,
     [pbr::OriginalName("SCREEN_SHAPE_ROUND")] Round = 2,
+  }
+
+  public enum WifiState {
+    [pbr::OriginalName("WIFI_STATE_UNSPECIFIED")] Unspecified = 0,
+    /**
+     * <summary>
+     *  not set up
+     * </summary>
+     */
+    [pbr::OriginalName("WIFI_STATE_OFF")] Off = 1,
+    /**
+     * <summary>
+     *  joining the network
+     * </summary>
+     */
+    [pbr::OriginalName("WIFI_STATE_CONNECTING")] Connecting = 2,
+    [pbr::OriginalName("WIFI_STATE_WRONG_PASSWORD")] WrongPassword = 3,
+    [pbr::OriginalName("WIFI_STATE_NETWORK_NOT_FOUND")] NetworkNotFound = 4,
+    /**
+     * <summary>
+     *  in the network, host not reached yet
+     * </summary>
+     */
+    [pbr::OriginalName("WIFI_STATE_SEARCHING_HOST")] SearchingHost = 5,
+    /**
+     * <summary>
+     *  authenticated link to the host
+     * </summary>
+     */
+    [pbr::OriginalName("WIFI_STATE_CONNECTED")] Connected = 6,
   }
 
   public enum PressType {
@@ -298,6 +342,9 @@ namespace DeckPult.Protocol {
         case BodyOneofCase.EncoderEvent:
           EncoderEvent = other.EncoderEvent.Clone();
           break;
+        case BodyOneofCase.WifiStatus:
+          WifiStatus = other.WifiStatus.Clone();
+          break;
         case BodyOneofCase.LayoutBegin:
           LayoutBegin = other.LayoutBegin.Clone();
           break;
@@ -318,6 +365,9 @@ namespace DeckPult.Protocol {
           break;
         case BodyOneofCase.LayoutCommit:
           LayoutCommit = other.LayoutCommit.Clone();
+          break;
+        case BodyOneofCase.WifiConfig:
+          WifiConfig = other.WifiConfig.Clone();
           break;
         case BodyOneofCase.Error:
           Error = other.Error.Clone();
@@ -439,6 +489,18 @@ namespace DeckPult.Protocol {
       }
     }
 
+    /// <summary>Field number for the "wifi_status" field.</summary>
+    public const int WifiStatusFieldNumber = 22;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::DeckPult.Protocol.WifiStatus WifiStatus {
+      get { return bodyCase_ == BodyOneofCase.WifiStatus ? (global::DeckPult.Protocol.WifiStatus) body_ : null; }
+      set {
+        body_ = value;
+        bodyCase_ = value == null ? BodyOneofCase.None : BodyOneofCase.WifiStatus;
+      }
+    }
+
     /// <summary>Field number for the "layout_begin" field.</summary>
     public const int LayoutBeginFieldNumber = 30;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -523,6 +585,18 @@ namespace DeckPult.Protocol {
       }
     }
 
+    /// <summary>Field number for the "wifi_config" field.</summary>
+    public const int WifiConfigFieldNumber = 37;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::DeckPult.Protocol.WifiConfig WifiConfig {
+      get { return bodyCase_ == BodyOneofCase.WifiConfig ? (global::DeckPult.Protocol.WifiConfig) body_ : null; }
+      set {
+        body_ = value;
+        bodyCase_ = value == null ? BodyOneofCase.None : BodyOneofCase.WifiConfig;
+      }
+    }
+
     /// <summary>Field number for the "error" field.</summary>
     public const int ErrorFieldNumber = 90;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -545,6 +619,7 @@ namespace DeckPult.Protocol {
       Pong = 13,
       KeyEvent = 20,
       EncoderEvent = 21,
+      WifiStatus = 22,
       LayoutBegin = 30,
       TileUpdate = 31,
       IconChunk = 32,
@@ -552,6 +627,7 @@ namespace DeckPult.Protocol {
       ActivePage = 34,
       LayoutPage = 35,
       LayoutCommit = 36,
+      WifiConfig = 37,
       Error = 90,
     }
     private BodyOneofCase bodyCase_ = BodyOneofCase.None;
@@ -591,6 +667,7 @@ namespace DeckPult.Protocol {
       if (!object.Equals(Pong, other.Pong)) return false;
       if (!object.Equals(KeyEvent, other.KeyEvent)) return false;
       if (!object.Equals(EncoderEvent, other.EncoderEvent)) return false;
+      if (!object.Equals(WifiStatus, other.WifiStatus)) return false;
       if (!object.Equals(LayoutBegin, other.LayoutBegin)) return false;
       if (!object.Equals(TileUpdate, other.TileUpdate)) return false;
       if (!object.Equals(IconChunk, other.IconChunk)) return false;
@@ -598,6 +675,7 @@ namespace DeckPult.Protocol {
       if (!object.Equals(ActivePage, other.ActivePage)) return false;
       if (!object.Equals(LayoutPage, other.LayoutPage)) return false;
       if (!object.Equals(LayoutCommit, other.LayoutCommit)) return false;
+      if (!object.Equals(WifiConfig, other.WifiConfig)) return false;
       if (!object.Equals(Error, other.Error)) return false;
       if (BodyCase != other.BodyCase) return false;
       return Equals(_unknownFields, other._unknownFields);
@@ -615,6 +693,7 @@ namespace DeckPult.Protocol {
       if (bodyCase_ == BodyOneofCase.Pong) hash ^= Pong.GetHashCode();
       if (bodyCase_ == BodyOneofCase.KeyEvent) hash ^= KeyEvent.GetHashCode();
       if (bodyCase_ == BodyOneofCase.EncoderEvent) hash ^= EncoderEvent.GetHashCode();
+      if (bodyCase_ == BodyOneofCase.WifiStatus) hash ^= WifiStatus.GetHashCode();
       if (bodyCase_ == BodyOneofCase.LayoutBegin) hash ^= LayoutBegin.GetHashCode();
       if (bodyCase_ == BodyOneofCase.TileUpdate) hash ^= TileUpdate.GetHashCode();
       if (bodyCase_ == BodyOneofCase.IconChunk) hash ^= IconChunk.GetHashCode();
@@ -622,6 +701,7 @@ namespace DeckPult.Protocol {
       if (bodyCase_ == BodyOneofCase.ActivePage) hash ^= ActivePage.GetHashCode();
       if (bodyCase_ == BodyOneofCase.LayoutPage) hash ^= LayoutPage.GetHashCode();
       if (bodyCase_ == BodyOneofCase.LayoutCommit) hash ^= LayoutCommit.GetHashCode();
+      if (bodyCase_ == BodyOneofCase.WifiConfig) hash ^= WifiConfig.GetHashCode();
       if (bodyCase_ == BodyOneofCase.Error) hash ^= Error.GetHashCode();
       hash ^= (int) bodyCase_;
       if (_unknownFields != null) {
@@ -674,6 +754,10 @@ namespace DeckPult.Protocol {
         output.WriteRawTag(170, 1);
         output.WriteMessage(EncoderEvent);
       }
+      if (bodyCase_ == BodyOneofCase.WifiStatus) {
+        output.WriteRawTag(178, 1);
+        output.WriteMessage(WifiStatus);
+      }
       if (bodyCase_ == BodyOneofCase.LayoutBegin) {
         output.WriteRawTag(242, 1);
         output.WriteMessage(LayoutBegin);
@@ -701,6 +785,10 @@ namespace DeckPult.Protocol {
       if (bodyCase_ == BodyOneofCase.LayoutCommit) {
         output.WriteRawTag(162, 2);
         output.WriteMessage(LayoutCommit);
+      }
+      if (bodyCase_ == BodyOneofCase.WifiConfig) {
+        output.WriteRawTag(170, 2);
+        output.WriteMessage(WifiConfig);
       }
       if (bodyCase_ == BodyOneofCase.Error) {
         output.WriteRawTag(210, 5);
@@ -748,6 +836,10 @@ namespace DeckPult.Protocol {
         output.WriteRawTag(170, 1);
         output.WriteMessage(EncoderEvent);
       }
+      if (bodyCase_ == BodyOneofCase.WifiStatus) {
+        output.WriteRawTag(178, 1);
+        output.WriteMessage(WifiStatus);
+      }
       if (bodyCase_ == BodyOneofCase.LayoutBegin) {
         output.WriteRawTag(242, 1);
         output.WriteMessage(LayoutBegin);
@@ -775,6 +867,10 @@ namespace DeckPult.Protocol {
       if (bodyCase_ == BodyOneofCase.LayoutCommit) {
         output.WriteRawTag(162, 2);
         output.WriteMessage(LayoutCommit);
+      }
+      if (bodyCase_ == BodyOneofCase.WifiConfig) {
+        output.WriteRawTag(170, 2);
+        output.WriteMessage(WifiConfig);
       }
       if (bodyCase_ == BodyOneofCase.Error) {
         output.WriteRawTag(210, 5);
@@ -814,6 +910,9 @@ namespace DeckPult.Protocol {
       if (bodyCase_ == BodyOneofCase.EncoderEvent) {
         size += 2 + pb::CodedOutputStream.ComputeMessageSize(EncoderEvent);
       }
+      if (bodyCase_ == BodyOneofCase.WifiStatus) {
+        size += 2 + pb::CodedOutputStream.ComputeMessageSize(WifiStatus);
+      }
       if (bodyCase_ == BodyOneofCase.LayoutBegin) {
         size += 2 + pb::CodedOutputStream.ComputeMessageSize(LayoutBegin);
       }
@@ -834,6 +933,9 @@ namespace DeckPult.Protocol {
       }
       if (bodyCase_ == BodyOneofCase.LayoutCommit) {
         size += 2 + pb::CodedOutputStream.ComputeMessageSize(LayoutCommit);
+      }
+      if (bodyCase_ == BodyOneofCase.WifiConfig) {
+        size += 2 + pb::CodedOutputStream.ComputeMessageSize(WifiConfig);
       }
       if (bodyCase_ == BodyOneofCase.Error) {
         size += 2 + pb::CodedOutputStream.ComputeMessageSize(Error);
@@ -893,6 +995,12 @@ namespace DeckPult.Protocol {
           }
           EncoderEvent.MergeFrom(other.EncoderEvent);
           break;
+        case BodyOneofCase.WifiStatus:
+          if (WifiStatus == null) {
+            WifiStatus = new global::DeckPult.Protocol.WifiStatus();
+          }
+          WifiStatus.MergeFrom(other.WifiStatus);
+          break;
         case BodyOneofCase.LayoutBegin:
           if (LayoutBegin == null) {
             LayoutBegin = new global::DeckPult.Protocol.LayoutBegin();
@@ -934,6 +1042,12 @@ namespace DeckPult.Protocol {
             LayoutCommit = new global::DeckPult.Protocol.LayoutCommit();
           }
           LayoutCommit.MergeFrom(other.LayoutCommit);
+          break;
+        case BodyOneofCase.WifiConfig:
+          if (WifiConfig == null) {
+            WifiConfig = new global::DeckPult.Protocol.WifiConfig();
+          }
+          WifiConfig.MergeFrom(other.WifiConfig);
           break;
         case BodyOneofCase.Error:
           if (Error == null) {
@@ -1024,6 +1138,15 @@ namespace DeckPult.Protocol {
             EncoderEvent = subBuilder;
             break;
           }
+          case 178: {
+            global::DeckPult.Protocol.WifiStatus subBuilder = new global::DeckPult.Protocol.WifiStatus();
+            if (bodyCase_ == BodyOneofCase.WifiStatus) {
+              subBuilder.MergeFrom(WifiStatus);
+            }
+            input.ReadMessage(subBuilder);
+            WifiStatus = subBuilder;
+            break;
+          }
           case 242: {
             global::DeckPult.Protocol.LayoutBegin subBuilder = new global::DeckPult.Protocol.LayoutBegin();
             if (bodyCase_ == BodyOneofCase.LayoutBegin) {
@@ -1085,6 +1208,15 @@ namespace DeckPult.Protocol {
             }
             input.ReadMessage(subBuilder);
             LayoutCommit = subBuilder;
+            break;
+          }
+          case 298: {
+            global::DeckPult.Protocol.WifiConfig subBuilder = new global::DeckPult.Protocol.WifiConfig();
+            if (bodyCase_ == BodyOneofCase.WifiConfig) {
+              subBuilder.MergeFrom(WifiConfig);
+            }
+            input.ReadMessage(subBuilder);
+            WifiConfig = subBuilder;
             break;
           }
           case 722: {
@@ -1177,6 +1309,15 @@ namespace DeckPult.Protocol {
             EncoderEvent = subBuilder;
             break;
           }
+          case 178: {
+            global::DeckPult.Protocol.WifiStatus subBuilder = new global::DeckPult.Protocol.WifiStatus();
+            if (bodyCase_ == BodyOneofCase.WifiStatus) {
+              subBuilder.MergeFrom(WifiStatus);
+            }
+            input.ReadMessage(subBuilder);
+            WifiStatus = subBuilder;
+            break;
+          }
           case 242: {
             global::DeckPult.Protocol.LayoutBegin subBuilder = new global::DeckPult.Protocol.LayoutBegin();
             if (bodyCase_ == BodyOneofCase.LayoutBegin) {
@@ -1238,6 +1379,15 @@ namespace DeckPult.Protocol {
             }
             input.ReadMessage(subBuilder);
             LayoutCommit = subBuilder;
+            break;
+          }
+          case 298: {
+            global::DeckPult.Protocol.WifiConfig subBuilder = new global::DeckPult.Protocol.WifiConfig();
+            if (bodyCase_ == BodyOneofCase.WifiConfig) {
+              subBuilder.MergeFrom(WifiConfig);
+            }
+            input.ReadMessage(subBuilder);
+            WifiConfig = subBuilder;
             break;
           }
           case 722: {
@@ -2208,6 +2358,7 @@ namespace DeckPult.Protocol {
       hostName_ = other.hostName_;
       appVersion_ = other.appVersion_;
       firmwareUpdateAvailable_ = other.firmwareUpdateAvailable_;
+      hostId_ = other.hostId_;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -2265,6 +2416,23 @@ namespace DeckPult.Protocol {
       }
     }
 
+    /// <summary>Field number for the "host_id" field.</summary>
+    public const int HostIdFieldNumber = 5;
+    private string hostId_ = "";
+    /**
+     * <summary>
+     *  stable unique id of this installation (docs/LINK.md)
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string HostId {
+      get { return hostId_; }
+      set {
+        hostId_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override bool Equals(object other) {
@@ -2284,6 +2452,7 @@ namespace DeckPult.Protocol {
       if (HostName != other.HostName) return false;
       if (AppVersion != other.AppVersion) return false;
       if (FirmwareUpdateAvailable != other.FirmwareUpdateAvailable) return false;
+      if (HostId != other.HostId) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -2295,6 +2464,7 @@ namespace DeckPult.Protocol {
       if (HostName.Length != 0) hash ^= HostName.GetHashCode();
       if (AppVersion.Length != 0) hash ^= AppVersion.GetHashCode();
       if (FirmwareUpdateAvailable != false) hash ^= FirmwareUpdateAvailable.GetHashCode();
+      if (HostId.Length != 0) hash ^= HostId.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -2329,6 +2499,10 @@ namespace DeckPult.Protocol {
         output.WriteRawTag(32);
         output.WriteBool(FirmwareUpdateAvailable);
       }
+      if (HostId.Length != 0) {
+        output.WriteRawTag(42);
+        output.WriteString(HostId);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -2355,6 +2529,10 @@ namespace DeckPult.Protocol {
         output.WriteRawTag(32);
         output.WriteBool(FirmwareUpdateAvailable);
       }
+      if (HostId.Length != 0) {
+        output.WriteRawTag(42);
+        output.WriteString(HostId);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -2376,6 +2554,9 @@ namespace DeckPult.Protocol {
       }
       if (FirmwareUpdateAvailable != false) {
         size += 1 + 1;
+      }
+      if (HostId.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(HostId);
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -2400,6 +2581,9 @@ namespace DeckPult.Protocol {
       }
       if (other.FirmwareUpdateAvailable != false) {
         FirmwareUpdateAvailable = other.FirmwareUpdateAvailable;
+      }
+      if (other.HostId.Length != 0) {
+        HostId = other.HostId;
       }
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
@@ -2434,6 +2618,10 @@ namespace DeckPult.Protocol {
           }
           case 32: {
             FirmwareUpdateAvailable = input.ReadBool();
+            break;
+          }
+          case 42: {
+            HostId = input.ReadString();
             break;
           }
         }
@@ -2471,6 +2659,706 @@ namespace DeckPult.Protocol {
             FirmwareUpdateAvailable = input.ReadBool();
             break;
           }
+          case 42: {
+            HostId = input.ReadString();
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /**
+   * <summary>
+   *  host -> device, accepted only over USB or BLE (docs/LINK.md, "Wi-Fi"). Never log password or link_key.
+   *  The device stores it and answers with WifiStatus, again whenever the state changes.
+   * </summary>
+   */
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class WifiConfig : pb::IMessage<WifiConfig>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<WifiConfig> _parser = new pb::MessageParser<WifiConfig>(() => new WifiConfig());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<WifiConfig> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[4]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public WifiConfig() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public WifiConfig(WifiConfig other) : this() {
+      ssid_ = other.ssid_;
+      password_ = other.password_;
+      hostId_ = other.hostId_;
+      linkKey_ = other.linkKey_;
+      hostAddress_ = other.hostAddress_;
+      port_ = other.port_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public WifiConfig Clone() {
+      return new WifiConfig(this);
+    }
+
+    /// <summary>Field number for the "ssid" field.</summary>
+    public const int SsidFieldNumber = 1;
+    private string ssid_ = "";
+    /**
+     * <summary>
+     *  empty = forget the network and the key, Wi-Fi off
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string Ssid {
+      get { return ssid_; }
+      set {
+        ssid_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "password" field.</summary>
+    public const int PasswordFieldNumber = 2;
+    private string password_ = "";
+    /**
+     * <summary>
+     *  empty = open network
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string Password {
+      get { return password_; }
+      set {
+        password_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "host_id" field.</summary>
+    public const int HostIdFieldNumber = 3;
+    private string hostId_ = "";
+    /**
+     * <summary>
+     *  HelloAck.host_id of the host to connect to
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string HostId {
+      get { return hostId_; }
+      set {
+        hostId_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "link_key" field.</summary>
+    public const int LinkKeyFieldNumber = 4;
+    private pb::ByteString linkKey_ = pb::ByteString.Empty;
+    /**
+     * <summary>
+     *  32 random bytes, made by the host for this device only
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public pb::ByteString LinkKey {
+      get { return linkKey_; }
+      set {
+        linkKey_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "host_address" field.</summary>
+    public const int HostAddressFieldNumber = 5;
+    private string hostAddress_ = "";
+    /**
+     * <summary>
+     *  last known IP address, used when mDNS finds nothing
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string HostAddress {
+      get { return hostAddress_; }
+      set {
+        hostAddress_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "port" field.</summary>
+    public const int PortFieldNumber = 6;
+    private uint port_;
+    /**
+     * <summary>
+     *  the host's WebSocket port
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint Port {
+      get { return port_; }
+      set {
+        port_ = value;
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as WifiConfig);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(WifiConfig other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (Ssid != other.Ssid) return false;
+      if (Password != other.Password) return false;
+      if (HostId != other.HostId) return false;
+      if (LinkKey != other.LinkKey) return false;
+      if (HostAddress != other.HostAddress) return false;
+      if (Port != other.Port) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (Ssid.Length != 0) hash ^= Ssid.GetHashCode();
+      if (Password.Length != 0) hash ^= Password.GetHashCode();
+      if (HostId.Length != 0) hash ^= HostId.GetHashCode();
+      if (LinkKey.Length != 0) hash ^= LinkKey.GetHashCode();
+      if (HostAddress.Length != 0) hash ^= HostAddress.GetHashCode();
+      if (Port != 0) hash ^= Port.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (Ssid.Length != 0) {
+        output.WriteRawTag(10);
+        output.WriteString(Ssid);
+      }
+      if (Password.Length != 0) {
+        output.WriteRawTag(18);
+        output.WriteString(Password);
+      }
+      if (HostId.Length != 0) {
+        output.WriteRawTag(26);
+        output.WriteString(HostId);
+      }
+      if (LinkKey.Length != 0) {
+        output.WriteRawTag(34);
+        output.WriteBytes(LinkKey);
+      }
+      if (HostAddress.Length != 0) {
+        output.WriteRawTag(42);
+        output.WriteString(HostAddress);
+      }
+      if (Port != 0) {
+        output.WriteRawTag(48);
+        output.WriteUInt32(Port);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (Ssid.Length != 0) {
+        output.WriteRawTag(10);
+        output.WriteString(Ssid);
+      }
+      if (Password.Length != 0) {
+        output.WriteRawTag(18);
+        output.WriteString(Password);
+      }
+      if (HostId.Length != 0) {
+        output.WriteRawTag(26);
+        output.WriteString(HostId);
+      }
+      if (LinkKey.Length != 0) {
+        output.WriteRawTag(34);
+        output.WriteBytes(LinkKey);
+      }
+      if (HostAddress.Length != 0) {
+        output.WriteRawTag(42);
+        output.WriteString(HostAddress);
+      }
+      if (Port != 0) {
+        output.WriteRawTag(48);
+        output.WriteUInt32(Port);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (Ssid.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(Ssid);
+      }
+      if (Password.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(Password);
+      }
+      if (HostId.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(HostId);
+      }
+      if (LinkKey.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeBytesSize(LinkKey);
+      }
+      if (HostAddress.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(HostAddress);
+      }
+      if (Port != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(Port);
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(WifiConfig other) {
+      if (other == null) {
+        return;
+      }
+      if (other.Ssid.Length != 0) {
+        Ssid = other.Ssid;
+      }
+      if (other.Password.Length != 0) {
+        Password = other.Password;
+      }
+      if (other.HostId.Length != 0) {
+        HostId = other.HostId;
+      }
+      if (other.LinkKey.Length != 0) {
+        LinkKey = other.LinkKey;
+      }
+      if (other.HostAddress.Length != 0) {
+        HostAddress = other.HostAddress;
+      }
+      if (other.Port != 0) {
+        Port = other.Port;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 10: {
+            Ssid = input.ReadString();
+            break;
+          }
+          case 18: {
+            Password = input.ReadString();
+            break;
+          }
+          case 26: {
+            HostId = input.ReadString();
+            break;
+          }
+          case 34: {
+            LinkKey = input.ReadBytes();
+            break;
+          }
+          case 42: {
+            HostAddress = input.ReadString();
+            break;
+          }
+          case 48: {
+            Port = input.ReadUInt32();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 10: {
+            Ssid = input.ReadString();
+            break;
+          }
+          case 18: {
+            Password = input.ReadString();
+            break;
+          }
+          case 26: {
+            HostId = input.ReadString();
+            break;
+          }
+          case 34: {
+            LinkKey = input.ReadBytes();
+            break;
+          }
+          case 42: {
+            HostAddress = input.ReadString();
+            break;
+          }
+          case 48: {
+            Port = input.ReadUInt32();
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /**
+   * <summary>
+   *  device -> host, after HelloAck and on every change
+   * </summary>
+   */
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class WifiStatus : pb::IMessage<WifiStatus>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<WifiStatus> _parser = new pb::MessageParser<WifiStatus>(() => new WifiStatus());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<WifiStatus> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[5]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public WifiStatus() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public WifiStatus(WifiStatus other) : this() {
+      state_ = other.state_;
+      ssid_ = other.ssid_;
+      ip_ = other.ip_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public WifiStatus Clone() {
+      return new WifiStatus(this);
+    }
+
+    /// <summary>Field number for the "state" field.</summary>
+    public const int StateFieldNumber = 1;
+    private global::DeckPult.Protocol.WifiState state_ = global::DeckPult.Protocol.WifiState.Unspecified;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::DeckPult.Protocol.WifiState State {
+      get { return state_; }
+      set {
+        state_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "ssid" field.</summary>
+    public const int SsidFieldNumber = 2;
+    private string ssid_ = "";
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string Ssid {
+      get { return ssid_; }
+      set {
+        ssid_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "ip" field.</summary>
+    public const int IpFieldNumber = 3;
+    private string ip_ = "";
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string Ip {
+      get { return ip_; }
+      set {
+        ip_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as WifiStatus);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(WifiStatus other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (State != other.State) return false;
+      if (Ssid != other.Ssid) return false;
+      if (Ip != other.Ip) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (State != global::DeckPult.Protocol.WifiState.Unspecified) hash ^= State.GetHashCode();
+      if (Ssid.Length != 0) hash ^= Ssid.GetHashCode();
+      if (Ip.Length != 0) hash ^= Ip.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (State != global::DeckPult.Protocol.WifiState.Unspecified) {
+        output.WriteRawTag(8);
+        output.WriteEnum((int) State);
+      }
+      if (Ssid.Length != 0) {
+        output.WriteRawTag(18);
+        output.WriteString(Ssid);
+      }
+      if (Ip.Length != 0) {
+        output.WriteRawTag(26);
+        output.WriteString(Ip);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (State != global::DeckPult.Protocol.WifiState.Unspecified) {
+        output.WriteRawTag(8);
+        output.WriteEnum((int) State);
+      }
+      if (Ssid.Length != 0) {
+        output.WriteRawTag(18);
+        output.WriteString(Ssid);
+      }
+      if (Ip.Length != 0) {
+        output.WriteRawTag(26);
+        output.WriteString(Ip);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (State != global::DeckPult.Protocol.WifiState.Unspecified) {
+        size += 1 + pb::CodedOutputStream.ComputeEnumSize((int) State);
+      }
+      if (Ssid.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(Ssid);
+      }
+      if (Ip.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(Ip);
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(WifiStatus other) {
+      if (other == null) {
+        return;
+      }
+      if (other.State != global::DeckPult.Protocol.WifiState.Unspecified) {
+        State = other.State;
+      }
+      if (other.Ssid.Length != 0) {
+        Ssid = other.Ssid;
+      }
+      if (other.Ip.Length != 0) {
+        Ip = other.Ip;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 8: {
+            State = (global::DeckPult.Protocol.WifiState) input.ReadEnum();
+            break;
+          }
+          case 18: {
+            Ssid = input.ReadString();
+            break;
+          }
+          case 26: {
+            Ip = input.ReadString();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 8: {
+            State = (global::DeckPult.Protocol.WifiState) input.ReadEnum();
+            break;
+          }
+          case 18: {
+            Ssid = input.ReadString();
+            break;
+          }
+          case 26: {
+            Ip = input.ReadString();
+            break;
+          }
         }
       }
     }
@@ -2498,7 +3386,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[4]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[6]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -2696,7 +3584,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[5]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[7]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -2901,7 +3789,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[6]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[8]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -3178,7 +4066,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[7]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[9]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -3524,7 +4412,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[8]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[10]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -3875,7 +4763,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[9]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[11]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -4111,7 +4999,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[10]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[12]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -4786,7 +5674,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[11]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[13]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -5112,7 +6000,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[12]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[14]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -5494,7 +6382,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[13]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[15]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -5803,7 +6691,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[14]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[16]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -6094,7 +6982,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[15]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[17]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -6300,7 +7188,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[16]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[18]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -6860,7 +7748,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[17]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[19]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -7180,7 +8068,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[18]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[20]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -7624,7 +8512,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[19]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[21]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -7822,7 +8710,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[20]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[22]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]

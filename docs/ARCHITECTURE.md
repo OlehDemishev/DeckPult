@@ -43,8 +43,8 @@
 
 ## Transports
 Priority: USB (if data link present) → BLE → Wi-Fi. One logical session per host; the same protobuf `Envelope` over all
-three. Framing: length-prefixed on USB; one `Envelope` per binary message on WebSocket; GATT uses write/notify characteristics
-with chunking. On Wi-Fi the host app is the WebSocket server and the deck connects to it (a browser deck can only be a client).
+three. Framing, sessions, discovery and Wi-Fi encryption: [LINK.md](LINK.md). GATT uses write/notify characteristics with
+chunking. On Wi-Fi the host app is the WebSocket server and the deck connects to it (a browser deck can only be a client).
 
 ## Versions
 Single product version for all parts. `PROTOCOL_VERSION` exchanged in `Hello`; mismatch → app offers firmware update.

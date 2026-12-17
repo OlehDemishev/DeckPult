@@ -5,6 +5,7 @@
     "protocolVersion": 1,
     "hostName": "Mac mini – Büro",
     "appVersion": "0.1.0",
-    "firmwareUpdateAvailable": true
+    "firmwareUpdateAvailable": true,
+    "hostId": "3f2b8c1e-5d47-4a90-9c6e-1b7a2d8e4f05"
   }
 }

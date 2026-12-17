@@ -29,6 +29,16 @@ typedef enum _deckpult_v0_ScreenShape {
     deckpult_v0_ScreenShape_SCREEN_SHAPE_ROUND = 2
 } deckpult_v0_ScreenShape;
 
+typedef enum _deckpult_v0_WifiState {
+    deckpult_v0_WifiState_WIFI_STATE_UNSPECIFIED = 0,
+    deckpult_v0_WifiState_WIFI_STATE_OFF = 1, /* not set up */
+    deckpult_v0_WifiState_WIFI_STATE_CONNECTING = 2, /* joining the network */
+    deckpult_v0_WifiState_WIFI_STATE_WRONG_PASSWORD = 3,
+    deckpult_v0_WifiState_WIFI_STATE_NETWORK_NOT_FOUND = 4,
+    deckpult_v0_WifiState_WIFI_STATE_SEARCHING_HOST = 5, /* in the network, host not reached yet */
+    deckpult_v0_WifiState_WIFI_STATE_CONNECTED = 6 /* authenticated link to the host */
+} deckpult_v0_WifiState;
+
 typedef enum _deckpult_v0_PressType {
     deckpult_v0_PressType_PRESS_TYPE_UNSPECIFIED = 0,
     deckpult_v0_PressType_PRESS_TYPE_DOWN = 1,
@@ -105,7 +115,27 @@ typedef struct _deckpult_v0_HelloAck {
     char host_name[64];
     char app_version[24];
     bool firmware_update_available;
+    char host_id[40]; /* stable unique id of this installation (docs/LINK.md) */
 } deckpult_v0_HelloAck;
+
+typedef PB_BYTES_ARRAY_T(32) deckpult_v0_WifiConfig_link_key_t;
+/* host -> device, accepted only over USB or BLE (docs/LINK.md, "Wi-Fi"). Never log password or link_key.
+ The device stores it and answers with WifiStatus, again whenever the state changes. */
+typedef struct _deckpult_v0_WifiConfig {
+    char ssid[33]; /* empty = forget the network and the key, Wi-Fi off */
+    char password[65]; /* empty = open network */
+    char host_id[40]; /* HelloAck.host_id of the host to connect to */
+    deckpult_v0_WifiConfig_link_key_t link_key; /* 32 random bytes, made by the host for this device only */
+    char host_address[46]; /* last known IP address, used when mDNS finds nothing */
+    uint32_t port; /* the host's WebSocket port */
+} deckpult_v0_WifiConfig;
+
+/* device -> host, after HelloAck and on every change */
+typedef struct _deckpult_v0_WifiStatus {
+    deckpult_v0_WifiState state;
+    char ssid[33];
+    char ip[46];
+} deckpult_v0_WifiStatus;
 
 /* either side; the receiver answers with Pong carrying the same timestamp */
 typedef struct _deckpult_v0_Ping {
@@ -280,6 +310,7 @@ typedef struct _deckpult_v0_Envelope {
         deckpult_v0_Pong pong;
         deckpult_v0_KeyEvent key_event;
         deckpult_v0_EncoderEvent encoder_event;
+        deckpult_v0_WifiStatus wifi_status;
         deckpult_v0_LayoutBegin layout_begin;
         deckpult_v0_TileUpdate tile_update;
         deckpult_v0_IconChunk icon_chunk;
@@ -287,6 +318,7 @@ typedef struct _deckpult_v0_Envelope {
         deckpult_v0_ActivePage active_page;
         deckpult_v0_LayoutPage layout_page;
         deckpult_v0_LayoutCommit layout_commit;
+        deckpult_v0_WifiConfig wifi_config;
         deckpult_v0_Error error;
     } body;
 } deckpult_v0_Envelope;
@@ -308,6 +340,10 @@ extern "C" {
 #define _deckpult_v0_ScreenShape_MIN deckpult_v0_ScreenShape_SCREEN_SHAPE_UNSPECIFIED
 #define _deckpult_v0_ScreenShape_MAX deckpult_v0_ScreenShape_SCREEN_SHAPE_ROUND
 #define _deckpult_v0_ScreenShape_ARRAYSIZE ((deckpult_v0_ScreenShape)(deckpult_v0_ScreenShape_SCREEN_SHAPE_ROUND+1))
+
+#define _deckpult_v0_WifiState_MIN deckpult_v0_WifiState_WIFI_STATE_UNSPECIFIED
+#define _deckpult_v0_WifiState_MAX deckpult_v0_WifiState_WIFI_STATE_CONNECTED
+#define _deckpult_v0_WifiState_ARRAYSIZE ((deckpult_v0_WifiState)(deckpult_v0_WifiState_WIFI_STATE_CONNECTED+1))
 
 #define _deckpult_v0_PressType_MIN deckpult_v0_PressType_PRESS_TYPE_UNSPECIFIED
 #define _deckpult_v0_PressType_MAX deckpult_v0_PressType_PRESS_TYPE_LONG
@@ -336,6 +372,9 @@ extern "C" {
 
 
 
+#define deckpult_v0_WifiStatus_state_ENUMTYPE deckpult_v0_WifiState
+
+
 
 #define deckpult_v0_KeyEvent_press_ENUMTYPE deckpult_v0_PressType
 
@@ -362,7 +401,9 @@ extern "C" {
 #define deckpult_v0_Envelope_init_default        {0, 0, 0, {deckpult_v0_Hello_init_default}}
 #define deckpult_v0_Capabilities_init_default    {0, 0, 0, 0, 0}
 #define deckpult_v0_Hello_init_default           {0, "", "", "", 0, 0, _deckpult_v0_ScreenShape_MIN, false, deckpult_v0_Capabilities_init_default, _deckpult_v0_Transport_MIN, 0}
-#define deckpult_v0_HelloAck_init_default        {0, "", "", 0}
+#define deckpult_v0_HelloAck_init_default        {0, "", "", 0, ""}
+#define deckpult_v0_WifiConfig_init_default      {"", "", "", {0, {0}}, "", 0}
+#define deckpult_v0_WifiStatus_init_default      {_deckpult_v0_WifiState_MIN, "", ""}
 #define deckpult_v0_Ping_init_default            {0}
 #define deckpult_v0_Pong_init_default            {0}
 #define deckpult_v0_KeyEvent_init_default        {"", "", _deckpult_v0_PressType_MIN}
@@ -383,7 +424,9 @@ extern "C" {
 #define deckpult_v0_Envelope_init_zero           {0, 0, 0, {deckpult_v0_Hello_init_zero}}
 #define deckpult_v0_Capabilities_init_zero       {0, 0, 0, 0, 0}
 #define deckpult_v0_Hello_init_zero              {0, "", "", "", 0, 0, _deckpult_v0_ScreenShape_MIN, false, deckpult_v0_Capabilities_init_zero, _deckpult_v0_Transport_MIN, 0}
-#define deckpult_v0_HelloAck_init_zero           {0, "", "", 0}
+#define deckpult_v0_HelloAck_init_zero           {0, "", "", 0, ""}
+#define deckpult_v0_WifiConfig_init_zero         {"", "", "", {0, {0}}, "", 0}
+#define deckpult_v0_WifiStatus_init_zero         {_deckpult_v0_WifiState_MIN, "", ""}
 #define deckpult_v0_Ping_init_zero               {0}
 #define deckpult_v0_Pong_init_zero               {0}
 #define deckpult_v0_KeyEvent_init_zero           {"", "", _deckpult_v0_PressType_MIN}
@@ -422,6 +465,16 @@ extern "C" {
 #define deckpult_v0_HelloAck_host_name_tag       2
 #define deckpult_v0_HelloAck_app_version_tag     3
 #define deckpult_v0_HelloAck_firmware_update_available_tag 4
+#define deckpult_v0_HelloAck_host_id_tag         5
+#define deckpult_v0_WifiConfig_ssid_tag          1
+#define deckpult_v0_WifiConfig_password_tag      2
+#define deckpult_v0_WifiConfig_host_id_tag       3
+#define deckpult_v0_WifiConfig_link_key_tag      4
+#define deckpult_v0_WifiConfig_host_address_tag  5
+#define deckpult_v0_WifiConfig_port_tag          6
+#define deckpult_v0_WifiStatus_state_tag         1
+#define deckpult_v0_WifiStatus_ssid_tag          2
+#define deckpult_v0_WifiStatus_ip_tag            3
 #define deckpult_v0_Ping_timestamp_ms_tag        1
 #define deckpult_v0_Pong_timestamp_ms_tag        1
 #define deckpult_v0_KeyEvent_page_id_tag         1
@@ -498,6 +551,7 @@ extern "C" {
 #define deckpult_v0_Envelope_pong_tag            13
 #define deckpult_v0_Envelope_key_event_tag       20
 #define deckpult_v0_Envelope_encoder_event_tag   21
+#define deckpult_v0_Envelope_wifi_status_tag     22
 #define deckpult_v0_Envelope_layout_begin_tag    30
 #define deckpult_v0_Envelope_tile_update_tag     31
 #define deckpult_v0_Envelope_icon_chunk_tag      32
@@ -505,6 +559,7 @@ extern "C" {
 #define deckpult_v0_Envelope_active_page_tag     34
 #define deckpult_v0_Envelope_layout_page_tag     35
 #define deckpult_v0_Envelope_layout_commit_tag   36
+#define deckpult_v0_Envelope_wifi_config_tag     37
 #define deckpult_v0_Envelope_error_tag           90
 
 /* Struct field encoding specification for nanopb */
@@ -517,6 +572,7 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (body,ping,body.ping),  12) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,pong,body.pong),  13) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,key_event,body.key_event),  20) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,encoder_event,body.encoder_event),  21) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (body,wifi_status,body.wifi_status),  22) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,layout_begin,body.layout_begin),  30) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,tile_update,body.tile_update),  31) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,icon_chunk,body.icon_chunk),  32) \
@@ -524,6 +580,7 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (body,settings_update,body.settings_update), 
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,active_page,body.active_page),  34) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,layout_page,body.layout_page),  35) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,layout_commit,body.layout_commit),  36) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (body,wifi_config,body.wifi_config),  37) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,error,body.error),  90)
 #define deckpult_v0_Envelope_CALLBACK NULL
 #define deckpult_v0_Envelope_DEFAULT NULL
@@ -533,6 +590,7 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (body,error,body.error),  90)
 #define deckpult_v0_Envelope_body_pong_MSGTYPE deckpult_v0_Pong
 #define deckpult_v0_Envelope_body_key_event_MSGTYPE deckpult_v0_KeyEvent
 #define deckpult_v0_Envelope_body_encoder_event_MSGTYPE deckpult_v0_EncoderEvent
+#define deckpult_v0_Envelope_body_wifi_status_MSGTYPE deckpult_v0_WifiStatus
 #define deckpult_v0_Envelope_body_layout_begin_MSGTYPE deckpult_v0_LayoutBegin
 #define deckpult_v0_Envelope_body_tile_update_MSGTYPE deckpult_v0_TileUpdate
 #define deckpult_v0_Envelope_body_icon_chunk_MSGTYPE deckpult_v0_IconChunk
@@ -540,6 +598,7 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (body,error,body.error),  90)
 #define deckpult_v0_Envelope_body_active_page_MSGTYPE deckpult_v0_ActivePage
 #define deckpult_v0_Envelope_body_layout_page_MSGTYPE deckpult_v0_LayoutPage
 #define deckpult_v0_Envelope_body_layout_commit_MSGTYPE deckpult_v0_LayoutCommit
+#define deckpult_v0_Envelope_body_wifi_config_MSGTYPE deckpult_v0_WifiConfig
 #define deckpult_v0_Envelope_body_error_MSGTYPE deckpult_v0_Error
 
 #define deckpult_v0_Capabilities_FIELDLIST(X, a) \
@@ -570,9 +629,27 @@ X(a, STATIC,   SINGULAR, UINT32,   host_slot,        10)
 X(a, STATIC,   SINGULAR, UINT32,   protocol_version,   1) \
 X(a, STATIC,   SINGULAR, STRING,   host_name,         2) \
 X(a, STATIC,   SINGULAR, STRING,   app_version,       3) \
-X(a, STATIC,   SINGULAR, BOOL,     firmware_update_available,   4)
+X(a, STATIC,   SINGULAR, BOOL,     firmware_update_available,   4) \
+X(a, STATIC,   SINGULAR, STRING,   host_id,           5)
 #define deckpult_v0_HelloAck_CALLBACK NULL
 #define deckpult_v0_HelloAck_DEFAULT NULL
+
+#define deckpult_v0_WifiConfig_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, STRING,   ssid,              1) \
+X(a, STATIC,   SINGULAR, STRING,   password,          2) \
+X(a, STATIC,   SINGULAR, STRING,   host_id,           3) \
+X(a, STATIC,   SINGULAR, BYTES,    link_key,          4) \
+X(a, STATIC,   SINGULAR, STRING,   host_address,      5) \
+X(a, STATIC,   SINGULAR, UINT32,   port,              6)
+#define deckpult_v0_WifiConfig_CALLBACK NULL
+#define deckpult_v0_WifiConfig_DEFAULT NULL
+
+#define deckpult_v0_WifiStatus_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UENUM,    state,             1) \
+X(a, STATIC,   SINGULAR, STRING,   ssid,              2) \
+X(a, STATIC,   SINGULAR, STRING,   ip,                3)
+#define deckpult_v0_WifiStatus_CALLBACK NULL
+#define deckpult_v0_WifiStatus_DEFAULT NULL
 
 #define deckpult_v0_Ping_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, UINT64,   timestamp_ms,      1)
@@ -720,6 +797,8 @@ extern const pb_msgdesc_t deckpult_v0_Envelope_msg;
 extern const pb_msgdesc_t deckpult_v0_Capabilities_msg;
 extern const pb_msgdesc_t deckpult_v0_Hello_msg;
 extern const pb_msgdesc_t deckpult_v0_HelloAck_msg;
+extern const pb_msgdesc_t deckpult_v0_WifiConfig_msg;
+extern const pb_msgdesc_t deckpult_v0_WifiStatus_msg;
 extern const pb_msgdesc_t deckpult_v0_Ping_msg;
 extern const pb_msgdesc_t deckpult_v0_Pong_msg;
 extern const pb_msgdesc_t deckpult_v0_KeyEvent_msg;
@@ -743,6 +822,8 @@ extern const pb_msgdesc_t deckpult_v0_Error_msg;
 #define deckpult_v0_Capabilities_fields &deckpult_v0_Capabilities_msg
 #define deckpult_v0_Hello_fields &deckpult_v0_Hello_msg
 #define deckpult_v0_HelloAck_fields &deckpult_v0_HelloAck_msg
+#define deckpult_v0_WifiConfig_fields &deckpult_v0_WifiConfig_msg
+#define deckpult_v0_WifiStatus_fields &deckpult_v0_WifiStatus_msg
 #define deckpult_v0_Ping_fields &deckpult_v0_Ping_msg
 #define deckpult_v0_Pong_fields &deckpult_v0_Pong_msg
 #define deckpult_v0_KeyEvent_fields &deckpult_v0_KeyEvent_msg
@@ -769,12 +850,12 @@ extern const pb_msgdesc_t deckpult_v0_Error_msg;
 /* deckpult_v0_Page_size depends on runtime parameters */
 /* deckpult_v0_LayoutPage_size depends on runtime parameters */
 /* deckpult_v0_IconChunk_size depends on runtime parameters */
-#define DECKPULT_V0_DECKPULT_PB_H_MAX_SIZE       deckpult_v0_TileUpdate_size
+#define DECKPULT_V0_DECKPULT_PB_H_MAX_SIZE       deckpult_v0_WifiConfig_size
 #define deckpult_v0_ActivePage_size              25
 #define deckpult_v0_Capabilities_size            14
 #define deckpult_v0_EncoderEvent_size            64
 #define deckpult_v0_Error_size                   105
-#define deckpult_v0_HelloAck_size                98
+#define deckpult_v0_HelloAck_size                139
 #define deckpult_v0_Hello_size                   159
 #define deckpult_v0_Hotkey_size                  42
 #define deckpult_v0_KeyEvent_size                52
@@ -784,6 +865,8 @@ extern const pb_msgdesc_t deckpult_v0_Error_msg;
 #define deckpult_v0_Pong_size                    11
 #define deckpult_v0_SettingsUpdate_size          47
 #define deckpult_v0_TileUpdate_size              170
+#define deckpult_v0_WifiConfig_size              228
+#define deckpult_v0_WifiStatus_size              83
 
 #ifdef __cplusplus
 } /* extern "C" */

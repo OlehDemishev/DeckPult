@@ -1,0 +1,12 @@
+{
+  "seq": 3,
+  "ack": 2,
+  "wifiConfig": {
+    "ssid": "Büro-WLAN",
+    "password": "example only",
+    "hostId": "3f2b8c1e-5d47-4a90-9c6e-1b7a2d8e4f05",
+    "linkKey": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+    "hostAddress": "192.0.2.10",
+    "port": 47800
+  }
+}

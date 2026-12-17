@@ -148,6 +148,68 @@ public nonisolated enum DPScreenShape: SwiftProtobuf.Enum, Swift.CaseIterable {
 
 }
 
+public nonisolated enum DPWifiState: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+
+  /// not set up
+  case off // = 1
+
+  /// joining the network
+  case connecting // = 2
+  case wrongPassword // = 3
+  case networkNotFound // = 4
+
+  /// in the network, host not reached yet
+  case searchingHost // = 5
+
+  /// authenticated link to the host
+  case connected // = 6
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .off
+    case 2: self = .connecting
+    case 3: self = .wrongPassword
+    case 4: self = .networkNotFound
+    case 5: self = .searchingHost
+    case 6: self = .connected
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .off: return 1
+    case .connecting: return 2
+    case .wrongPassword: return 3
+    case .networkNotFound: return 4
+    case .searchingHost: return 5
+    case .connected: return 6
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [DPWifiState] = [
+    .unspecified,
+    .off,
+    .connecting,
+    .wrongPassword,
+    .networkNotFound,
+    .searchingHost,
+    .connected,
+  ]
+
+}
+
 public nonisolated enum DPPressType: SwiftProtobuf.Enum, Swift.CaseIterable {
   public typealias RawValue = Int
   case unspecified // = 0
@@ -465,6 +527,14 @@ public nonisolated struct DPEnvelope: Sendable {
     set {body = .encoderEvent(newValue)}
   }
 
+  public var wifiStatus: DPWifiStatus {
+    get {
+      if case .wifiStatus(let v)? = body {return v}
+      return DPWifiStatus()
+    }
+    set {body = .wifiStatus(newValue)}
+  }
+
   public var layoutBegin: DPLayoutBegin {
     get {
       if case .layoutBegin(let v)? = body {return v}
@@ -521,6 +591,14 @@ public nonisolated struct DPEnvelope: Sendable {
     set {body = .layoutCommit(newValue)}
   }
 
+  public var wifiConfig: DPWifiConfig {
+    get {
+      if case .wifiConfig(let v)? = body {return v}
+      return DPWifiConfig()
+    }
+    set {body = .wifiConfig(newValue)}
+  }
+
   public var error: DPError {
     get {
       if case .error(let v)? = body {return v}
@@ -538,6 +616,7 @@ public nonisolated struct DPEnvelope: Sendable {
     case pong(DPPong)
     case keyEvent(DPKeyEvent)
     case encoderEvent(DPEncoderEvent)
+    case wifiStatus(DPWifiStatus)
     case layoutBegin(DPLayoutBegin)
     case tileUpdate(DPTileUpdate)
     case iconChunk(DPIconChunk)
@@ -545,6 +624,7 @@ public nonisolated struct DPEnvelope: Sendable {
     case activePage(DPActivePage)
     case layoutPage(DPLayoutPage)
     case layoutCommit(DPLayoutCommit)
+    case wifiConfig(DPWifiConfig)
     case error(DPError)
 
   }
@@ -630,6 +710,56 @@ public nonisolated struct DPHelloAck: Sendable {
   public var appVersion: String = String()
 
   public var firmwareUpdateAvailable: Bool = false
+
+  /// stable unique id of this installation (docs/LINK.md)
+  public var hostID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// host -> device, accepted only over USB or BLE (docs/LINK.md, "Wi-Fi"). Never log password or link_key.
+/// The device stores it and answers with WifiStatus, again whenever the state changes.
+public nonisolated struct DPWifiConfig: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// empty = forget the network and the key, Wi-Fi off
+  public var ssid: String = String()
+
+  /// empty = open network
+  public var password: String = String()
+
+  /// HelloAck.host_id of the host to connect to
+  public var hostID: String = String()
+
+  /// 32 random bytes, made by the host for this device only
+  public var linkKey: Data = Data()
+
+  /// last known IP address, used when mDNS finds nothing
+  public var hostAddress: String = String()
+
+  /// the host's WebSocket port
+  public var port: UInt32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// device -> host, after HelloAck and on every change
+public nonisolated struct DPWifiStatus: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var state: DPWifiState = .unspecified
+
+  public var ssid: String = String()
+
+  public var ip: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -1171,6 +1301,10 @@ nonisolated extension DPScreenShape: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SCREEN_SHAPE_UNSPECIFIED\0\u{1}SCREEN_SHAPE_RECT\0\u{1}SCREEN_SHAPE_ROUND\0")
 }
 
+nonisolated extension DPWifiState: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0WIFI_STATE_UNSPECIFIED\0\u{1}WIFI_STATE_OFF\0\u{1}WIFI_STATE_CONNECTING\0\u{1}WIFI_STATE_WRONG_PASSWORD\0\u{1}WIFI_STATE_NETWORK_NOT_FOUND\0\u{1}WIFI_STATE_SEARCHING_HOST\0\u{1}WIFI_STATE_CONNECTED\0")
+}
+
 nonisolated extension DPPressType: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0PRESS_TYPE_UNSPECIFIED\0\u{1}PRESS_TYPE_DOWN\0\u{1}PRESS_TYPE_UP\0\u{1}PRESS_TYPE_LONG\0")
 }
@@ -1193,7 +1327,7 @@ nonisolated extension DPErrorCode: SwiftProtobuf._ProtoNameProviding {
 
 nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Envelope"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}seq\0\u{1}ack\0\u{2}\u{8}hello\0\u{3}hello_ack\0\u{1}ping\0\u{1}pong\0\u{4}\u{7}key_event\0\u{3}encoder_event\0\u{4}\u{9}layout_begin\0\u{3}tile_update\0\u{3}icon_chunk\0\u{3}settings_update\0\u{3}active_page\0\u{3}layout_page\0\u{3}layout_commit\0\u{2}6error\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}seq\0\u{1}ack\0\u{2}\u{8}hello\0\u{3}hello_ack\0\u{1}ping\0\u{1}pong\0\u{4}\u{7}key_event\0\u{3}encoder_event\0\u{3}wifi_status\0\u{4}\u{8}layout_begin\0\u{3}tile_update\0\u{3}icon_chunk\0\u{3}settings_update\0\u{3}active_page\0\u{3}layout_page\0\u{3}layout_commit\0\u{3}wifi_config\0\u{2}5error\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1279,6 +1413,19 @@ nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageI
         if let v = v {
           if hadOneofValue {try decoder.handleConflictingOneOf()}
           self.body = .encoderEvent(v)
+        }
+      }()
+      case 22: try {
+        var v: DPWifiStatus?
+        var hadOneofValue = false
+        if let current = self.body {
+          hadOneofValue = true
+          if case .wifiStatus(let m) = current {v = m; self.body = nil}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.body = .wifiStatus(v)
         }
       }()
       case 30: try {
@@ -1372,6 +1519,19 @@ nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageI
           self.body = .layoutCommit(v)
         }
       }()
+      case 37: try {
+        var v: DPWifiConfig?
+        var hadOneofValue = false
+        if let current = self.body {
+          hadOneofValue = true
+          if case .wifiConfig(let m) = current {v = m; self.body = nil}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.body = .wifiConfig(v)
+        }
+      }()
       case 90: try {
         var v: DPError?
         var hadOneofValue = false
@@ -1426,6 +1586,10 @@ nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageI
       guard case .encoderEvent(let v)? = self.body else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 21)
     }()
+    case .wifiStatus?: try {
+      guard case .wifiStatus(let v)? = self.body else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 22)
+    }()
     case .layoutBegin?: try {
       guard case .layoutBegin(let v)? = self.body else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 30)
@@ -1453,6 +1617,10 @@ nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageI
     case .layoutCommit?: try {
       guard case .layoutCommit(let v)? = self.body else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 36)
+    }()
+    case .wifiConfig?: try {
+      guard case .wifiConfig(let v)? = self.body else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 37)
     }()
     case .error?: try {
       guard case .error(let v)? = self.body else { preconditionFailure() }
@@ -1603,7 +1771,7 @@ nonisolated extension DPHello: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
 
 nonisolated extension DPHelloAck: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".HelloAck"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}protocol_version\0\u{3}host_name\0\u{3}app_version\0\u{3}firmware_update_available\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}protocol_version\0\u{3}host_name\0\u{3}app_version\0\u{3}firmware_update_available\0\u{3}host_id\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1615,6 +1783,7 @@ nonisolated extension DPHelloAck: SwiftProtobuf.Message, SwiftProtobuf._MessageI
       case 2: try { try decoder.decodeSingularStringField(value: &self.hostName) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.appVersion) }()
       case 4: try { try decoder.decodeSingularBoolField(value: &self.firmwareUpdateAvailable) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.hostID) }()
       default: break
       }
     }
@@ -1633,6 +1802,9 @@ nonisolated extension DPHelloAck: SwiftProtobuf.Message, SwiftProtobuf._MessageI
     if self.firmwareUpdateAvailable != false {
       try visitor.visitSingularBoolField(value: self.firmwareUpdateAvailable, fieldNumber: 4)
     }
+    if !self.hostID.isEmpty {
+      try visitor.visitSingularStringField(value: self.hostID, fieldNumber: 5)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1641,6 +1813,102 @@ nonisolated extension DPHelloAck: SwiftProtobuf.Message, SwiftProtobuf._MessageI
     if lhs.hostName != rhs.hostName {return false}
     if lhs.appVersion != rhs.appVersion {return false}
     if lhs.firmwareUpdateAvailable != rhs.firmwareUpdateAvailable {return false}
+    if lhs.hostID != rhs.hostID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension DPWifiConfig: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".WifiConfig"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}ssid\0\u{1}password\0\u{3}host_id\0\u{3}link_key\0\u{3}host_address\0\u{1}port\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.ssid) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.password) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.hostID) }()
+      case 4: try { try decoder.decodeSingularBytesField(value: &self.linkKey) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.hostAddress) }()
+      case 6: try { try decoder.decodeSingularUInt32Field(value: &self.port) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.ssid.isEmpty {
+      try visitor.visitSingularStringField(value: self.ssid, fieldNumber: 1)
+    }
+    if !self.password.isEmpty {
+      try visitor.visitSingularStringField(value: self.password, fieldNumber: 2)
+    }
+    if !self.hostID.isEmpty {
+      try visitor.visitSingularStringField(value: self.hostID, fieldNumber: 3)
+    }
+    if !self.linkKey.isEmpty {
+      try visitor.visitSingularBytesField(value: self.linkKey, fieldNumber: 4)
+    }
+    if !self.hostAddress.isEmpty {
+      try visitor.visitSingularStringField(value: self.hostAddress, fieldNumber: 5)
+    }
+    if self.port != 0 {
+      try visitor.visitSingularUInt32Field(value: self.port, fieldNumber: 6)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: DPWifiConfig, rhs: DPWifiConfig) -> Bool {
+    if lhs.ssid != rhs.ssid {return false}
+    if lhs.password != rhs.password {return false}
+    if lhs.hostID != rhs.hostID {return false}
+    if lhs.linkKey != rhs.linkKey {return false}
+    if lhs.hostAddress != rhs.hostAddress {return false}
+    if lhs.port != rhs.port {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension DPWifiStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".WifiStatus"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}state\0\u{1}ssid\0\u{1}ip\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.state) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.ssid) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.ip) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.state != .unspecified {
+      try visitor.visitSingularEnumField(value: self.state, fieldNumber: 1)
+    }
+    if !self.ssid.isEmpty {
+      try visitor.visitSingularStringField(value: self.ssid, fieldNumber: 2)
+    }
+    if !self.ip.isEmpty {
+      try visitor.visitSingularStringField(value: self.ip, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: DPWifiStatus, rhs: DPWifiStatus) -> Bool {
+    if lhs.state != rhs.state {return false}
+    if lhs.ssid != rhs.ssid {return false}
+    if lhs.ip != rhs.ip {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

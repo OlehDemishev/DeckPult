@@ -28,6 +28,8 @@ To change one, open a PR that adds a new entry superseding it; do not silently d
 - **D-023 Several DeckPults per computer**, each with its own layout.
 
 - **D-024 On Wi-Fi the host app is the WebSocket server and the deck connects to it**, one `Envelope` per binary message. A browser deck (D-090) can only be a client, so every deck works the same way. *(Phase 0)*
+- **D-025 USB data runs over the native USB port next to HID**, as CRC-checked frames between zero bytes, so the text log can share the port. The app opens only ports with Espressif's vendor ID. *(Phase 2)*
+- **D-026 The Wi-Fi link is encrypted and authenticated with a random key per deck** (AES-256-GCM, HKDF), which the app hands over by USB or Bluetooth. No TLS: a home computer has no certificate a deck could check, and .NET has no pre-shared-key TLS. *(Phase 2)*
 
 ## Storage, rendering, security
 - **D-030 Hybrid storage.** On device: layout, appearance, HID actions (hotkey, text, media). On each computer: host actions (apps, URLs, scripts, plugins) keyed by slot + action ID. Preset export/import.

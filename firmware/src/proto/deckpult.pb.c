@@ -18,6 +18,12 @@ PB_BIND(deckpult_v0_Hello, deckpult_v0_Hello, AUTO)
 PB_BIND(deckpult_v0_HelloAck, deckpult_v0_HelloAck, AUTO)
 
 
+PB_BIND(deckpult_v0_WifiConfig, deckpult_v0_WifiConfig, AUTO)
+
+
+PB_BIND(deckpult_v0_WifiStatus, deckpult_v0_WifiStatus, AUTO)
+
+
 PB_BIND(deckpult_v0_Ping, deckpult_v0_Ping, AUTO)
 
 
@@ -67,6 +73,8 @@ PB_BIND(deckpult_v0_ActivePage, deckpult_v0_ActivePage, AUTO)
 
 
 PB_BIND(deckpult_v0_Error, deckpult_v0_Error, AUTO)
+
+
 
 
 

@@ -1,23 +1,33 @@
 # Status
 
 <!-- summary:start -->
-**Stage:** Phase 1 (firmware base), all code written; waiting for the on-device check on three boards
+**Stage:** Phase 2 (link + shells) started with everything that needs no board; Phase 1 code waits for the on-device check
 **Updated:** 2026-12-17
 
 **Now:**
-- HID over USB and Bluetooth (`feat/phase-1-hid`), stacked on tile grid and storage (pull/4) and display + touch (pull/3)
+- Link layer for USB and Wi-Fi (`docs/LINK.md`, `feat/phase-2-link-protocol`), then both apps and the firmware side
+- Waiting for boards: pull/3 (display + touch), pull/4 (tile grid), pull/5 (HID)
 
 **Next:**
 - On-device check of the three boards, fixes from it
-- Phase 2: risk test R1 (our GATT data next to the OS's HID connection), then the host link
+- Risk test R1 on a board (our GATT data next to the OS's HID connection), then Bluetooth data
 
 **Needs Oleh:**
 - 🔧 Connect each board, flash its `-test` firmware from `feat/phase-1-hid` (it checks display, touch and keys at once) and confirm
-  "на экране ок" in pull/3, pull/4 and the HID PR
+  "на экране ок" in pull/3, pull/4 and pull/5
 - Run the Windows tray app once on the Windows laptop
 - Decide on .NET 8 (D-040): its support ended in November 2026
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-17 — Link layer definition (branch `feat/phase-2-link-protocol`)
+
+Done: `docs/LINK.md`: sessions, USB frames that share the port with the text log, Wi-Fi discovery, encryption with a key
+per deck (D-025, D-026); protocol additions `WifiConfig`, `WifiStatus`, `HelloAck.host_id` (no version bump: nothing
+was released); golden examples in `tests/link-vectors.json`, checked in CI.
+Checked: the examples were recomputed with independent Python libraries (cobs, cryptography) and match; all existing
+protocol fixtures and tests pass.
+Left: implementations in the virtual deck, both apps and the firmware. Bluetooth data waits for risk test R1.
 
 ## 2026-12-17 — HID over USB and Bluetooth (branch `feat/phase-1-hid`)
 

@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file deckpult.proto.
  */
 export const file_deckpult: GenFile = /*@__PURE__*/
-  fileDesc("Cg5kZWNrcHVsdC5wcm90bxILZGVja3B1bHQudjAipAUKCEVudmVsb3BlEgsKA3NlcRgBIAEoDRILCgNhY2sYAiABKA0SIwoFaGVsbG8YCiABKAsyEi5kZWNrcHVsdC52MC5IZWxsb0gAEioKCWhlbGxvX2FjaxgLIAEoCzIVLmRlY2twdWx0LnYwLkhlbGxvQWNrSAASIQoEcGluZxgMIAEoCzIRLmRlY2twdWx0LnYwLlBpbmdIABIhCgRwb25nGA0gASgLMhEuZGVja3B1bHQudjAuUG9uZ0gAEioKCWtleV9ldmVudBgUIAEoCzIVLmRlY2twdWx0LnYwLktleUV2ZW50SAASMgoNZW5jb2Rlcl9ldmVudBgVIAEoCzIZLmRlY2twdWx0LnYwLkVuY29kZXJFdmVudEgAEjAKDGxheW91dF9iZWdpbhgeIAEoCzIYLmRlY2twdWx0LnYwLkxheW91dEJlZ2luSAASLgoLdGlsZV91cGRhdGUYHyABKAsyFy5kZWNrcHVsdC52MC5UaWxlVXBkYXRlSAASLAoKaWNvbl9jaHVuaxggIAEoCzIWLmRlY2twdWx0LnYwLkljb25DaHVua0gAEjYKD3NldHRpbmdzX3VwZGF0ZRghIAEoCzIbLmRlY2twdWx0LnYwLlNldHRpbmdzVXBkYXRlSAASLgoLYWN0aXZlX3BhZ2UYIiABKAsyFy5kZWNrcHVsdC52MC5BY3RpdmVQYWdlSAASLgoLbGF5b3V0X3BhZ2UYIyABKAsyFy5kZWNrcHVsdC52MC5MYXlvdXRQYWdlSAASMgoNbGF5b3V0X2NvbW1pdBgkIAEoCzIZLmRlY2twdWx0LnYwLkxheW91dENvbW1pdEgAEiMKBWVycm9yGFogASgLMhIuZGVja3B1bHQudjAuRXJyb3JIAEIGCgRib2R5Il8KDENhcGFiaWxpdGllcxIPCgd1c2JfaGlkGAEgASgIEgsKA2JsZRgCIAEoCBIMCgR3aWZpGAMgASgIEhQKDHRvdWNoX3BvaW50cxgEIAEoDRINCgVwc3JhbRgFIAEoCCKXAgoFSGVsbG8SGAoQcHJvdG9jb2xfdmVyc2lvbhgBIAEoDRIYChBmaXJtd2FyZV92ZXJzaW9uGAIgASgJEhEKCWRldmljZV9pZBgDIAEoCRIQCghib2FyZF9pZBgEIAEoCRINCgV3aWR0aBgFIAEoDRIOCgZoZWlnaHQYBiABKA0SJwoFc2hhcGUYByABKA4yGC5kZWNrcHVsdC52MC5TY3JlZW5TaGFwZRIvCgxjYXBhYmlsaXRpZXMYCCABKAsyGS5kZWNrcHVsdC52MC5DYXBhYmlsaXRpZXMSKQoJdHJhbnNwb3J0GAkgASgOMhYuZGVja3B1bHQudjAuVHJhbnNwb3J0EhEKCWhvc3Rfc2xvdBgKIAEoDSJvCghIZWxsb0FjaxIYChBwcm90b2NvbF92ZXJzaW9uGAEgASgNEhEKCWhvc3RfbmFtZRgCIAEoCRITCgthcHBfdmVyc2lvbhgDIAEoCRIhChlmaXJtd2FyZV91cGRhdGVfYXZhaWxhYmxlGAQgASgIIhwKBFBpbmcSFAoMdGltZXN0YW1wX21zGAEgASgEIhwKBFBvbmcSFAoMdGltZXN0YW1wX21zGAEgASgEIlIKCEtleUV2ZW50Eg8KB3BhZ2VfaWQYASABKAkSDgoGa2V5X2lkGAIgASgJEiUKBXByZXNzGAMgASgOMhYuZGVja3B1bHQudjAuUHJlc3NUeXBlImIKDEVuY29kZXJFdmVudBIPCgdwYWdlX2lkGAEgASgJEhIKCmVuY29kZXJfaWQYAiABKAkSDQoFZGVsdGEYAyABKBESDQoFbGF5ZXIYBCABKA0SDwoHcHJlc3NlZBgFIAEoCCJyCglIaWRBY3Rpb24SJQoGaG90a2V5GAEgASgLMhMuZGVja3B1bHQudjAuSG90a2V5SAASDgoEdGV4dBgCIAEoCUgAEiYKBW1lZGlhGAMgASgOMhUuZGVja3B1bHQudjAuTWVkaWFLZXlIAEIGCgRraW5kIi0KBkhvdGtleRIRCgltb2RpZmllcnMYASABKA0SEAoIa2V5Y29kZXMYAiADKA0irQIKBFRpbGUSDgoGa2V5X2lkGAEgASgJEgsKA2NvbBgCIAEoDRILCgNyb3cYAyABKA0SEAoIY29sX3NwYW4YBCABKA0SEAoIcm93X3NwYW4YBSABKA0SIwoEa2luZBgGIAEoDjIVLmRlY2twdWx0LnYwLlRpbGVLaW5kEg0KBWxhYmVsGAcgASgJEg8KB2ljb25faWQYCCABKAkSEAoIYmdfY29sb3IYCSABKA0SKwoLaGlkX2FjdGlvbnMYCiADKAsyFi5kZWNrcHVsdC52MC5IaWRBY3Rpb24SEQoJZGVsYXlzX21zGAsgAygNEhYKDnRhcmdldF9wYWdlX2lkGAwgASgJEigKCXRvZ2dsZV9vbhgNIAEoCzIVLmRlY2twdWx0LnYwLlRvZ2dsZU9uInwKCFRvZ2dsZU9uEg0KBWxhYmVsGAEgASgJEg8KB2ljb25faWQYAiABKAkSEAoIYmdfY29sb3IYAyABKA0SKwoLaGlkX2FjdGlvbnMYBCADKAsyFi5kZWNrcHVsdC52MC5IaWRBY3Rpb24SEQoJZGVsYXlzX21zGAUgAygNIogBCgRQYWdlEg8KB3BhZ2VfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIjCgRtb2RlGAMgASgOMhUuZGVja3B1bHQudjAuUGFnZU1vZGUSDAoEY29scxgEIAEoDRIMCgRyb3dzGAUgASgNEiAKBXRpbGVzGAYgAygLMhEuZGVja3B1bHQudjAuVGlsZSJdCgtMYXlvdXRCZWdpbhIRCglsYXlvdXRfaWQYASABKAkSEAoIcmV2aXNpb24YAiABKA0SEgoKcGFnZV9jb3VudBgDIAEoDRIVCg1zdGFydF9wYWdlX2lkGAQgASgJIk4KCkxheW91dFBhZ2USEAoIcmV2aXNpb24YASABKA0SDQoFaW5kZXgYAiABKA0SHwoEcGFnZRgDIAEoCzIRLmRlY2twdWx0LnYwLlBhZ2UiIAoMTGF5b3V0Q29tbWl0EhAKCHJldmlzaW9uGAEgASgNIokCCgpUaWxlVXBkYXRlEg8KB3BhZ2VfaWQYASABKAkSDgoGa2V5X2lkGAIgASgJEhIKBWxhYmVsGAMgASgJSACIAQESFwoKdmFsdWVfdGV4dBgEIAEoCUgBiAEBEhUKCHByb2dyZXNzGAUgASgCSAKIAQESFQoIYmdfY29sb3IYBiABKA1IA4gBARIUCgdpY29uX2lkGAcgASgJSASIAQESGQoMdG9nZ2xlX3N0YXRlGAggASgISAWIAQFCCAoGX2xhYmVsQg0KC192YWx1ZV90ZXh0QgsKCV9wcm9ncmVzc0ILCglfYmdfY29sb3JCCgoIX2ljb25faWRCDwoNX3RvZ2dsZV9zdGF0ZSJOCglJY29uQ2h1bmsSDwoHaWNvbl9pZBgBIAEoCRIOCgZvZmZzZXQYAiABKA0SEgoKdG90YWxfc2l6ZRgDIAEoDRIMCgRkYXRhGAQgASgMIugBCg5TZXR0aW5nc1VwZGF0ZRIXCgpicmlnaHRuZXNzGAEgASgNSACIAQESGgoNc2xlZXBfYWZ0ZXJfcxgCIAEoDUgBiAEBEhgKC3NjcmVlbnNhdmVyGAMgASgJSAKIAQESHQoQaG9zdF9zd2l0Y2hfbW9kZRgEIAEoCUgDiAEBEhUKCGxhbmd1YWdlGAUgASgJSASIAQFCDQoLX2JyaWdodG5lc3NCEAoOX3NsZWVwX2FmdGVyX3NCDgoMX3NjcmVlbnNhdmVyQhMKEV9ob3N0X3N3aXRjaF9tb2RlQgsKCV9sYW5ndWFnZSIdCgpBY3RpdmVQYWdlEg8KB3BhZ2VfaWQYASABKAkiUwoFRXJyb3ISJAoEY29kZRgBIAEoDjIWLmRlY2twdWx0LnYwLkVycm9yQ29kZRIPCgdtZXNzYWdlGAIgASgJEhMKC2luX3JlcGx5X3RvGAMgASgNKlEKD1Byb3RvY29sVmVyc2lvbhIgChxQUk9UT0NPTF9WRVJTSU9OX1VOU1BFQ0lGSUVEEAASHAoYUFJPVE9DT0xfVkVSU0lPTl9DVVJSRU5UEAEqYAoJVHJhbnNwb3J0EhkKFVRSQU5TUE9SVF9VTlNQRUNJRklFRBAAEhEKDVRSQU5TUE9SVF9VU0IQARIRCg1UUkFOU1BPUlRfQkxFEAISEgoOVFJBTlNQT1JUX1dJRkkQAypaCgtTY3JlZW5TaGFwZRIcChhTQ1JFRU5fU0hBUEVfVU5TUEVDSUZJRUQQABIVChFTQ1JFRU5fU0hBUEVfUkVDVBABEhYKElNDUkVFTl9TSEFQRV9ST1VORBACKmQKCVByZXNzVHlwZRIaChZQUkVTU19UWVBFX1VOU1BFQ0lGSUVEEAASEwoPUFJFU1NfVFlQRV9ET1dOEAESEQoNUFJFU1NfVFlQRV9VUBACEhMKD1BSRVNTX1RZUEVfTE9ORxADKq8BCghNZWRpYUtleRIZChVNRURJQV9LRVlfVU5TUEVDSUZJRUQQABIYChRNRURJQV9LRVlfUExBWV9QQVVTRRABEhIKDk1FRElBX0tFWV9ORVhUEAISEgoOTUVESUFfS0VZX1BSRVYQAxIXChNNRURJQV9LRVlfVk9MVU1FX1VQEAQSGQoVTUVESUFfS0VZX1ZPTFVNRV9ET1dOEAUSEgoOTUVESUFfS0VZX01VVEUQBiqlAQoIVGlsZUtpbmQSGQoVVElMRV9LSU5EX1VOU1BFQ0lGSUVEEAASEQoNVElMRV9LSU5EX0hJRBABEhIKDlRJTEVfS0lORF9IT1NUEAISFAoQVElMRV9LSU5EX0ZPTERFUhADEhQKEFRJTEVfS0lORF9UT0dHTEUQBBIUChBUSUxFX0tJTkRfV0lER0VUEAUSFQoRVElMRV9LSU5EX0VOQ09ERVIQBiqCAQoIUGFnZU1vZGUSGQoVUEFHRV9NT0RFX1VOU1BFQ0lGSUVEEAASEgoOUEFHRV9NT0RFX0dSSUQQARISCg5QQUdFX01PREVfUklORxACEhYKElBBR0VfTU9ERV9DQVJPVVNFTBADEhsKF1BBR0VfTU9ERV9TSU5HTEVfV0lER0VUEAQqvgEKCUVycm9yQ29kZRIaChZFUlJPUl9DT0RFX1VOU1BFQ0lGSUVEEAASIQodRVJST1JfQ09ERV9VTkVYUEVDVEVEX01FU1NBR0UQARIbChdFUlJPUl9DT0RFX1VOS05PV05fUEFHRRACEhsKF0VSUk9SX0NPREVfVU5LTk9XTl9USUxFEAMSHQoZRVJST1JfQ09ERV9CQURfSUNPTl9DSFVOSxAEEhkKFUVSUk9SX0NPREVfQkFEX0xBWU9VVBAFQhmqAhFEZWNrUHVsdC5Qcm90b2NvbLoCAkRQYgZwcm90bzM");
+  fileDesc("Cg5kZWNrcHVsdC5wcm90bxILZGVja3B1bHQudjAihAYKCEVudmVsb3BlEgsKA3NlcRgBIAEoDRILCgNhY2sYAiABKA0SIwoFaGVsbG8YCiABKAsyEi5kZWNrcHVsdC52MC5IZWxsb0gAEioKCWhlbGxvX2FjaxgLIAEoCzIVLmRlY2twdWx0LnYwLkhlbGxvQWNrSAASIQoEcGluZxgMIAEoCzIRLmRlY2twdWx0LnYwLlBpbmdIABIhCgRwb25nGA0gASgLMhEuZGVja3B1bHQudjAuUG9uZ0gAEioKCWtleV9ldmVudBgUIAEoCzIVLmRlY2twdWx0LnYwLktleUV2ZW50SAASMgoNZW5jb2Rlcl9ldmVudBgVIAEoCzIZLmRlY2twdWx0LnYwLkVuY29kZXJFdmVudEgAEi4KC3dpZmlfc3RhdHVzGBYgASgLMhcuZGVja3B1bHQudjAuV2lmaVN0YXR1c0gAEjAKDGxheW91dF9iZWdpbhgeIAEoCzIYLmRlY2twdWx0LnYwLkxheW91dEJlZ2luSAASLgoLdGlsZV91cGRhdGUYHyABKAsyFy5kZWNrcHVsdC52MC5UaWxlVXBkYXRlSAASLAoKaWNvbl9jaHVuaxggIAEoCzIWLmRlY2twdWx0LnYwLkljb25DaHVua0gAEjYKD3NldHRpbmdzX3VwZGF0ZRghIAEoCzIbLmRlY2twdWx0LnYwLlNldHRpbmdzVXBkYXRlSAASLgoLYWN0aXZlX3BhZ2UYIiABKAsyFy5kZWNrcHVsdC52MC5BY3RpdmVQYWdlSAASLgoLbGF5b3V0X3BhZ2UYIyABKAsyFy5kZWNrcHVsdC52MC5MYXlvdXRQYWdlSAASMgoNbGF5b3V0X2NvbW1pdBgkIAEoCzIZLmRlY2twdWx0LnYwLkxheW91dENvbW1pdEgAEi4KC3dpZmlfY29uZmlnGCUgASgLMhcuZGVja3B1bHQudjAuV2lmaUNvbmZpZ0gAEiMKBWVycm9yGFogASgLMhIuZGVja3B1bHQudjAuRXJyb3JIAEIGCgRib2R5Il8KDENhcGFiaWxpdGllcxIPCgd1c2JfaGlkGAEgASgIEgsKA2JsZRgCIAEoCBIMCgR3aWZpGAMgASgIEhQKDHRvdWNoX3BvaW50cxgEIAEoDRINCgVwc3JhbRgFIAEoCCKXAgoFSGVsbG8SGAoQcHJvdG9jb2xfdmVyc2lvbhgBIAEoDRIYChBmaXJtd2FyZV92ZXJzaW9uGAIgASgJEhEKCWRldmljZV9pZBgDIAEoCRIQCghib2FyZF9pZBgEIAEoCRINCgV3aWR0aBgFIAEoDRIOCgZoZWlnaHQYBiABKA0SJwoFc2hhcGUYByABKA4yGC5kZWNrcHVsdC52MC5TY3JlZW5TaGFwZRIvCgxjYXBhYmlsaXRpZXMYCCABKAsyGS5kZWNrcHVsdC52MC5DYXBhYmlsaXRpZXMSKQoJdHJhbnNwb3J0GAkgASgOMhYuZGVja3B1bHQudjAuVHJhbnNwb3J0EhEKCWhvc3Rfc2xvdBgKIAEoDSKAAQoISGVsbG9BY2sSGAoQcHJvdG9jb2xfdmVyc2lvbhgBIAEoDRIRCglob3N0X25hbWUYAiABKAkSEwoLYXBwX3ZlcnNpb24YAyABKAkSIQoZZmlybXdhcmVfdXBkYXRlX2F2YWlsYWJsZRgEIAEoCBIPCgdob3N0X2lkGAUgASgJInMKCldpZmlDb25maWcSDAoEc3NpZBgBIAEoCRIQCghwYXNzd29yZBgCIAEoCRIPCgdob3N0X2lkGAMgASgJEhAKCGxpbmtfa2V5GAQgASgMEhQKDGhvc3RfYWRkcmVzcxgFIAEoCRIMCgRwb3J0GAYgASgNIk0KCldpZmlTdGF0dXMSJQoFc3RhdGUYASABKA4yFi5kZWNrcHVsdC52MC5XaWZpU3RhdGUSDAoEc3NpZBgCIAEoCRIKCgJpcBgDIAEoCSIcCgRQaW5nEhQKDHRpbWVzdGFtcF9tcxgBIAEoBCIcCgRQb25nEhQKDHRpbWVzdGFtcF9tcxgBIAEoBCJSCghLZXlFdmVudBIPCgdwYWdlX2lkGAEgASgJEg4KBmtleV9pZBgCIAEoCRIlCgVwcmVzcxgDIAEoDjIWLmRlY2twdWx0LnYwLlByZXNzVHlwZSJiCgxFbmNvZGVyRXZlbnQSDwoHcGFnZV9pZBgBIAEoCRISCgplbmNvZGVyX2lkGAIgASgJEg0KBWRlbHRhGAMgASgREg0KBWxheWVyGAQgASgNEg8KB3ByZXNzZWQYBSABKAgicgoJSGlkQWN0aW9uEiUKBmhvdGtleRgBIAEoCzITLmRlY2twdWx0LnYwLkhvdGtleUgAEg4KBHRleHQYAiABKAlIABImCgVtZWRpYRgDIAEoDjIVLmRlY2twdWx0LnYwLk1lZGlhS2V5SABCBgoEa2luZCItCgZIb3RrZXkSEQoJbW9kaWZpZXJzGAEgASgNEhAKCGtleWNvZGVzGAIgAygNIq0CCgRUaWxlEg4KBmtleV9pZBgBIAEoCRILCgNjb2wYAiABKA0SCwoDcm93GAMgASgNEhAKCGNvbF9zcGFuGAQgASgNEhAKCHJvd19zcGFuGAUgASgNEiMKBGtpbmQYBiABKA4yFS5kZWNrcHVsdC52MC5UaWxlS2luZBINCgVsYWJlbBgHIAEoCRIPCgdpY29uX2lkGAggASgJEhAKCGJnX2NvbG9yGAkgASgNEisKC2hpZF9hY3Rpb25zGAogAygLMhYuZGVja3B1bHQudjAuSGlkQWN0aW9uEhEKCWRlbGF5c19tcxgLIAMoDRIWCg50YXJnZXRfcGFnZV9pZBgMIAEoCRIoCgl0b2dnbGVfb24YDSABKAsyFS5kZWNrcHVsdC52MC5Ub2dnbGVPbiJ8CghUb2dnbGVPbhINCgVsYWJlbBgBIAEoCRIPCgdpY29uX2lkGAIgASgJEhAKCGJnX2NvbG9yGAMgASgNEisKC2hpZF9hY3Rpb25zGAQgAygLMhYuZGVja3B1bHQudjAuSGlkQWN0aW9uEhEKCWRlbGF5c19tcxgFIAMoDSKIAQoEUGFnZRIPCgdwYWdlX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSIwoEbW9kZRgDIAEoDjIVLmRlY2twdWx0LnYwLlBhZ2VNb2RlEgwKBGNvbHMYBCABKA0SDAoEcm93cxgFIAEoDRIgCgV0aWxlcxgGIAMoCzIRLmRlY2twdWx0LnYwLlRpbGUiXQoLTGF5b3V0QmVnaW4SEQoJbGF5b3V0X2lkGAEgASgJEhAKCHJldmlzaW9uGAIgASgNEhIKCnBhZ2VfY291bnQYAyABKA0SFQoNc3RhcnRfcGFnZV9pZBgEIAEoCSJOCgpMYXlvdXRQYWdlEhAKCHJldmlzaW9uGAEgASgNEg0KBWluZGV4GAIgASgNEh8KBHBhZ2UYAyABKAsyES5kZWNrcHVsdC52MC5QYWdlIiAKDExheW91dENvbW1pdBIQCghyZXZpc2lvbhgBIAEoDSKJAgoKVGlsZVVwZGF0ZRIPCgdwYWdlX2lkGAEgASgJEg4KBmtleV9pZBgCIAEoCRISCgVsYWJlbBgDIAEoCUgAiAEBEhcKCnZhbHVlX3RleHQYBCABKAlIAYgBARIVCghwcm9ncmVzcxgFIAEoAkgCiAEBEhUKCGJnX2NvbG9yGAYgASgNSAOIAQESFAoHaWNvbl9pZBgHIAEoCUgEiAEBEhkKDHRvZ2dsZV9zdGF0ZRgIIAEoCEgFiAEBQggKBl9sYWJlbEINCgtfdmFsdWVfdGV4dEILCglfcHJvZ3Jlc3NCCwoJX2JnX2NvbG9yQgoKCF9pY29uX2lkQg8KDV90b2dnbGVfc3RhdGUiTgoJSWNvbkNodW5rEg8KB2ljb25faWQYASABKAkSDgoGb2Zmc2V0GAIgASgNEhIKCnRvdGFsX3NpemUYAyABKA0SDAoEZGF0YRgEIAEoDCLoAQoOU2V0dGluZ3NVcGRhdGUSFwoKYnJpZ2h0bmVzcxgBIAEoDUgAiAEBEhoKDXNsZWVwX2FmdGVyX3MYAiABKA1IAYgBARIYCgtzY3JlZW5zYXZlchgDIAEoCUgCiAEBEh0KEGhvc3Rfc3dpdGNoX21vZGUYBCABKAlIA4gBARIVCghsYW5ndWFnZRgFIAEoCUgEiAEBQg0KC19icmlnaHRuZXNzQhAKDl9zbGVlcF9hZnRlcl9zQg4KDF9zY3JlZW5zYXZlckITChFfaG9zdF9zd2l0Y2hfbW9kZUILCglfbGFuZ3VhZ2UiHQoKQWN0aXZlUGFnZRIPCgdwYWdlX2lkGAEgASgJIlMKBUVycm9yEiQKBGNvZGUYASABKA4yFi5kZWNrcHVsdC52MC5FcnJvckNvZGUSDwoHbWVzc2FnZRgCIAEoCRITCgtpbl9yZXBseV90bxgDIAEoDSpRCg9Qcm90b2NvbFZlcnNpb24SIAocUFJPVE9DT0xfVkVSU0lPTl9VTlNQRUNJRklFRBAAEhwKGFBST1RPQ09MX1ZFUlNJT05fQ1VSUkVOVBABKmAKCVRyYW5zcG9ydBIZChVUUkFOU1BPUlRfVU5TUEVDSUZJRUQQABIRCg1UUkFOU1BPUlRfVVNCEAESEQoNVFJBTlNQT1JUX0JMRRACEhIKDlRSQU5TUE9SVF9XSUZJEAMqWgoLU2NyZWVuU2hhcGUSHAoYU0NSRUVOX1NIQVBFX1VOU1BFQ0lGSUVEEAASFQoRU0NSRUVOX1NIQVBFX1JFQ1QQARIWChJTQ1JFRU5fU0hBUEVfUk9VTkQQAirQAQoJV2lmaVN0YXRlEhoKFldJRklfU1RBVEVfVU5TUEVDSUZJRUQQABISCg5XSUZJX1NUQVRFX09GRhABEhkKFVdJRklfU1RBVEVfQ09OTkVDVElORxACEh0KGVdJRklfU1RBVEVfV1JPTkdfUEFTU1dPUkQQAxIgChxXSUZJX1NUQVRFX05FVFdPUktfTk9UX0ZPVU5EEAQSHQoZV0lGSV9TVEFURV9TRUFSQ0hJTkdfSE9TVBAFEhgKFFdJRklfU1RBVEVfQ09OTkVDVEVEEAYqZAoJUHJlc3NUeXBlEhoKFlBSRVNTX1RZUEVfVU5TUEVDSUZJRUQQABITCg9QUkVTU19UWVBFX0RPV04QARIRCg1QUkVTU19UWVBFX1VQEAISEwoPUFJFU1NfVFlQRV9MT05HEAMqrwEKCE1lZGlhS2V5EhkKFU1FRElBX0tFWV9VTlNQRUNJRklFRBAAEhgKFE1FRElBX0tFWV9QTEFZX1BBVVNFEAESEgoOTUVESUFfS0VZX05FWFQQAhISCg5NRURJQV9LRVlfUFJFVhADEhcKE01FRElBX0tFWV9WT0xVTUVfVVAQBBIZChVNRURJQV9LRVlfVk9MVU1FX0RPV04QBRISCg5NRURJQV9LRVlfTVVURRAGKqUBCghUaWxlS2luZBIZChVUSUxFX0tJTkRfVU5TUEVDSUZJRUQQABIRCg1USUxFX0tJTkRfSElEEAESEgoOVElMRV9LSU5EX0hPU1QQAhIUChBUSUxFX0tJTkRfRk9MREVSEAMSFAoQVElMRV9LSU5EX1RPR0dMRRAEEhQKEFRJTEVfS0lORF9XSURHRVQQBRIVChFUSUxFX0tJTkRfRU5DT0RFUhAGKoIBCghQYWdlTW9kZRIZChVQQUdFX01PREVfVU5TUEVDSUZJRUQQABISCg5QQUdFX01PREVfR1JJRBABEhIKDlBBR0VfTU9ERV9SSU5HEAISFgoSUEFHRV9NT0RFX0NBUk9VU0VMEAMSGwoXUEFHRV9NT0RFX1NJTkdMRV9XSURHRVQQBCq+AQoJRXJyb3JDb2RlEhoKFkVSUk9SX0NPREVfVU5TUEVDSUZJRUQQABIhCh1FUlJPUl9DT0RFX1VORVhQRUNURURfTUVTU0FHRRABEhsKF0VSUk9SX0NPREVfVU5LTk9XTl9QQUdFEAISGwoXRVJST1JfQ09ERV9VTktOT1dOX1RJTEUQAxIdChlFUlJPUl9DT0RFX0JBRF9JQ09OX0NIVU5LEAQSGQoVRVJST1JfQ09ERV9CQURfTEFZT1VUEAVCGaoCEURlY2tQdWx0LlByb3RvY29sugICRFBiBnByb3RvMw");
 
 /**
  * @generated from message deckpult.v0.Envelope
@@ -79,6 +79,12 @@ export type Envelope = Message<"deckpult.v0.Envelope"> & {
     case: "encoderEvent";
   } | {
     /**
+     * @generated from field: deckpult.v0.WifiStatus wifi_status = 22;
+     */
+    value: WifiStatus;
+    case: "wifiStatus";
+  } | {
+    /**
      * @generated from field: deckpult.v0.LayoutBegin layout_begin = 30;
      */
     value: LayoutBegin;
@@ -119,6 +125,12 @@ export type Envelope = Message<"deckpult.v0.Envelope"> & {
      */
     value: LayoutCommit;
     case: "layoutCommit";
+  } | {
+    /**
+     * @generated from field: deckpult.v0.WifiConfig wifi_config = 37;
+     */
+    value: WifiConfig;
+    case: "wifiConfig";
   } | {
     /**
      * @generated from field: deckpult.v0.Error error = 90;
@@ -269,6 +281,13 @@ export type HelloAck = Message<"deckpult.v0.HelloAck"> & {
    * @generated from field: bool firmware_update_available = 4;
    */
   firmwareUpdateAvailable: boolean;
+
+  /**
+   * stable unique id of this installation (docs/LINK.md)
+   *
+   * @generated from field: string host_id = 5;
+   */
+  hostId: string;
 };
 
 /**
@@ -277,6 +296,92 @@ export type HelloAck = Message<"deckpult.v0.HelloAck"> & {
  */
 export const HelloAckSchema: GenMessage<HelloAck> = /*@__PURE__*/
   messageDesc(file_deckpult, 3);
+
+/**
+ * host -> device, accepted only over USB or BLE (docs/LINK.md, "Wi-Fi"). Never log password or link_key.
+ * The device stores it and answers with WifiStatus, again whenever the state changes.
+ *
+ * @generated from message deckpult.v0.WifiConfig
+ */
+export type WifiConfig = Message<"deckpult.v0.WifiConfig"> & {
+  /**
+   * empty = forget the network and the key, Wi-Fi off
+   *
+   * @generated from field: string ssid = 1;
+   */
+  ssid: string;
+
+  /**
+   * empty = open network
+   *
+   * @generated from field: string password = 2;
+   */
+  password: string;
+
+  /**
+   * HelloAck.host_id of the host to connect to
+   *
+   * @generated from field: string host_id = 3;
+   */
+  hostId: string;
+
+  /**
+   * 32 random bytes, made by the host for this device only
+   *
+   * @generated from field: bytes link_key = 4;
+   */
+  linkKey: Uint8Array;
+
+  /**
+   * last known IP address, used when mDNS finds nothing
+   *
+   * @generated from field: string host_address = 5;
+   */
+  hostAddress: string;
+
+  /**
+   * the host's WebSocket port
+   *
+   * @generated from field: uint32 port = 6;
+   */
+  port: number;
+};
+
+/**
+ * Describes the message deckpult.v0.WifiConfig.
+ * Use `create(WifiConfigSchema)` to create a new message.
+ */
+export const WifiConfigSchema: GenMessage<WifiConfig> = /*@__PURE__*/
+  messageDesc(file_deckpult, 4);
+
+/**
+ * device -> host, after HelloAck and on every change
+ *
+ * @generated from message deckpult.v0.WifiStatus
+ */
+export type WifiStatus = Message<"deckpult.v0.WifiStatus"> & {
+  /**
+   * @generated from field: deckpult.v0.WifiState state = 1;
+   */
+  state: WifiState;
+
+  /**
+   * @generated from field: string ssid = 2;
+   */
+  ssid: string;
+
+  /**
+   * @generated from field: string ip = 3;
+   */
+  ip: string;
+};
+
+/**
+ * Describes the message deckpult.v0.WifiStatus.
+ * Use `create(WifiStatusSchema)` to create a new message.
+ */
+export const WifiStatusSchema: GenMessage<WifiStatus> = /*@__PURE__*/
+  messageDesc(file_deckpult, 5);
 
 /**
  * either side; the receiver answers with Pong carrying the same timestamp
@@ -295,7 +400,7 @@ export type Ping = Message<"deckpult.v0.Ping"> & {
  * Use `create(PingSchema)` to create a new message.
  */
 export const PingSchema: GenMessage<Ping> = /*@__PURE__*/
-  messageDesc(file_deckpult, 4);
+  messageDesc(file_deckpult, 6);
 
 /**
  * @generated from message deckpult.v0.Pong
@@ -312,7 +417,7 @@ export type Pong = Message<"deckpult.v0.Pong"> & {
  * Use `create(PongSchema)` to create a new message.
  */
 export const PongSchema: GenMessage<Pong> = /*@__PURE__*/
-  messageDesc(file_deckpult, 5);
+  messageDesc(file_deckpult, 7);
 
 /**
  * device -> host, for host-side actions only (HID actions are executed on the device).
@@ -343,7 +448,7 @@ export type KeyEvent = Message<"deckpult.v0.KeyEvent"> & {
  * Use `create(KeyEventSchema)` to create a new message.
  */
 export const KeyEventSchema: GenMessage<KeyEvent> = /*@__PURE__*/
-  messageDesc(file_deckpult, 6);
+  messageDesc(file_deckpult, 8);
 
 /**
  * device -> host, virtual (and later physical) encoders
@@ -382,7 +487,7 @@ export type EncoderEvent = Message<"deckpult.v0.EncoderEvent"> & {
  * Use `create(EncoderEventSchema)` to create a new message.
  */
 export const EncoderEventSchema: GenMessage<EncoderEvent> = /*@__PURE__*/
-  messageDesc(file_deckpult, 7);
+  messageDesc(file_deckpult, 9);
 
 /**
  * @generated from message deckpult.v0.HidAction
@@ -417,7 +522,7 @@ export type HidAction = Message<"deckpult.v0.HidAction"> & {
  * Use `create(HidActionSchema)` to create a new message.
  */
 export const HidActionSchema: GenMessage<HidAction> = /*@__PURE__*/
-  messageDesc(file_deckpult, 8);
+  messageDesc(file_deckpult, 10);
 
 /**
  * @generated from message deckpult.v0.Hotkey
@@ -443,7 +548,7 @@ export type Hotkey = Message<"deckpult.v0.Hotkey"> & {
  * Use `create(HotkeySchema)` to create a new message.
  */
 export const HotkeySchema: GenMessage<Hotkey> = /*@__PURE__*/
-  messageDesc(file_deckpult, 9);
+  messageDesc(file_deckpult, 11);
 
 /**
  * @generated from message deckpult.v0.Tile
@@ -534,7 +639,7 @@ export type Tile = Message<"deckpult.v0.Tile"> & {
  * Use `create(TileSchema)` to create a new message.
  */
 export const TileSchema: GenMessage<Tile> = /*@__PURE__*/
-  messageDesc(file_deckpult, 10);
+  messageDesc(file_deckpult, 12);
 
 /**
  * Second state of a TOGGLE tile. The fields of Tile itself describe the "off" state.
@@ -577,7 +682,7 @@ export type ToggleOn = Message<"deckpult.v0.ToggleOn"> & {
  * Use `create(ToggleOnSchema)` to create a new message.
  */
 export const ToggleOnSchema: GenMessage<ToggleOn> = /*@__PURE__*/
-  messageDesc(file_deckpult, 11);
+  messageDesc(file_deckpult, 13);
 
 /**
  * @generated from message deckpult.v0.Page
@@ -619,7 +724,7 @@ export type Page = Message<"deckpult.v0.Page"> & {
  * Use `create(PageSchema)` to create a new message.
  */
 export const PageSchema: GenMessage<Page> = /*@__PURE__*/
-  messageDesc(file_deckpult, 12);
+  messageDesc(file_deckpult, 14);
 
 /**
  * A layout is sent page by page so that a board without PSRAM never decodes more than one page at a time:
@@ -658,7 +763,7 @@ export type LayoutBegin = Message<"deckpult.v0.LayoutBegin"> & {
  * Use `create(LayoutBeginSchema)` to create a new message.
  */
 export const LayoutBeginSchema: GenMessage<LayoutBegin> = /*@__PURE__*/
-  messageDesc(file_deckpult, 13);
+  messageDesc(file_deckpult, 15);
 
 /**
  * @generated from message deckpult.v0.LayoutPage
@@ -689,7 +794,7 @@ export type LayoutPage = Message<"deckpult.v0.LayoutPage"> & {
  * Use `create(LayoutPageSchema)` to create a new message.
  */
 export const LayoutPageSchema: GenMessage<LayoutPage> = /*@__PURE__*/
-  messageDesc(file_deckpult, 14);
+  messageDesc(file_deckpult, 16);
 
 /**
  * @generated from message deckpult.v0.LayoutCommit
@@ -706,7 +811,7 @@ export type LayoutCommit = Message<"deckpult.v0.LayoutCommit"> & {
  * Use `create(LayoutCommitSchema)` to create a new message.
  */
 export const LayoutCommitSchema: GenMessage<LayoutCommit> = /*@__PURE__*/
-  messageDesc(file_deckpult, 15);
+  messageDesc(file_deckpult, 17);
 
 /**
  * host -> device, live state for a tile; absent fields stay as they are on the device.
@@ -766,7 +871,7 @@ export type TileUpdate = Message<"deckpult.v0.TileUpdate"> & {
  * Use `create(TileUpdateSchema)` to create a new message.
  */
 export const TileUpdateSchema: GenMessage<TileUpdate> = /*@__PURE__*/
-  messageDesc(file_deckpult, 16);
+  messageDesc(file_deckpult, 18);
 
 /**
  * Chunks of one icon arrive in order; offset 0 (re)starts it. Stored once total_size bytes have arrived.
@@ -802,7 +907,7 @@ export type IconChunk = Message<"deckpult.v0.IconChunk"> & {
  * Use `create(IconChunkSchema)` to create a new message.
  */
 export const IconChunkSchema: GenMessage<IconChunk> = /*@__PURE__*/
-  messageDesc(file_deckpult, 17);
+  messageDesc(file_deckpult, 19);
 
 /**
  * host -> device; absent fields stay as they are on the device
@@ -849,7 +954,7 @@ export type SettingsUpdate = Message<"deckpult.v0.SettingsUpdate"> & {
  * Use `create(SettingsUpdateSchema)` to create a new message.
  */
 export const SettingsUpdateSchema: GenMessage<SettingsUpdate> = /*@__PURE__*/
-  messageDesc(file_deckpult, 18);
+  messageDesc(file_deckpult, 20);
 
 /**
  * host -> device: switch page (e.g. per-app profile)
@@ -868,7 +973,7 @@ export type ActivePage = Message<"deckpult.v0.ActivePage"> & {
  * Use `create(ActivePageSchema)` to create a new message.
  */
 export const ActivePageSchema: GenMessage<ActivePage> = /*@__PURE__*/
-  messageDesc(file_deckpult, 19);
+  messageDesc(file_deckpult, 21);
 
 /**
  * @generated from message deckpult.v0.Error
@@ -899,7 +1004,7 @@ export type Error = Message<"deckpult.v0.Error"> & {
  * Use `create(ErrorSchema)` to create a new message.
  */
 export const ErrorSchema: GenMessage<Error> = /*@__PURE__*/
-  messageDesc(file_deckpult, 20);
+  messageDesc(file_deckpult, 22);
 
 /**
  * Bump on any breaking change.
@@ -982,6 +1087,60 @@ export const ScreenShapeSchema: GenEnum<ScreenShape> = /*@__PURE__*/
   enumDesc(file_deckpult, 2);
 
 /**
+ * @generated from enum deckpult.v0.WifiState
+ */
+export enum WifiState {
+  /**
+   * @generated from enum value: WIFI_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * not set up
+   *
+   * @generated from enum value: WIFI_STATE_OFF = 1;
+   */
+  OFF = 1,
+
+  /**
+   * joining the network
+   *
+   * @generated from enum value: WIFI_STATE_CONNECTING = 2;
+   */
+  CONNECTING = 2,
+
+  /**
+   * @generated from enum value: WIFI_STATE_WRONG_PASSWORD = 3;
+   */
+  WRONG_PASSWORD = 3,
+
+  /**
+   * @generated from enum value: WIFI_STATE_NETWORK_NOT_FOUND = 4;
+   */
+  NETWORK_NOT_FOUND = 4,
+
+  /**
+   * in the network, host not reached yet
+   *
+   * @generated from enum value: WIFI_STATE_SEARCHING_HOST = 5;
+   */
+  SEARCHING_HOST = 5,
+
+  /**
+   * authenticated link to the host
+   *
+   * @generated from enum value: WIFI_STATE_CONNECTED = 6;
+   */
+  CONNECTED = 6,
+}
+
+/**
+ * Describes the enum deckpult.v0.WifiState.
+ */
+export const WifiStateSchema: GenEnum<WifiState> = /*@__PURE__*/
+  enumDesc(file_deckpult, 3);
+
+/**
  * @generated from enum deckpult.v0.PressType
  */
 export enum PressType {
@@ -1010,7 +1169,7 @@ export enum PressType {
  * Describes the enum deckpult.v0.PressType.
  */
 export const PressTypeSchema: GenEnum<PressType> = /*@__PURE__*/
-  enumDesc(file_deckpult, 3);
+  enumDesc(file_deckpult, 4);
 
 /**
  * @generated from enum deckpult.v0.MediaKey
@@ -1056,7 +1215,7 @@ export enum MediaKey {
  * Describes the enum deckpult.v0.MediaKey.
  */
 export const MediaKeySchema: GenEnum<MediaKey> = /*@__PURE__*/
-  enumDesc(file_deckpult, 4);
+  enumDesc(file_deckpult, 5);
 
 /**
  * @generated from enum deckpult.v0.TileKind
@@ -1110,7 +1269,7 @@ export enum TileKind {
  * Describes the enum deckpult.v0.TileKind.
  */
 export const TileKindSchema: GenEnum<TileKind> = /*@__PURE__*/
-  enumDesc(file_deckpult, 5);
+  enumDesc(file_deckpult, 6);
 
 /**
  * @generated from enum deckpult.v0.PageMode
@@ -1146,7 +1305,7 @@ export enum PageMode {
  * Describes the enum deckpult.v0.PageMode.
  */
 export const PageModeSchema: GenEnum<PageMode> = /*@__PURE__*/
-  enumDesc(file_deckpult, 6);
+  enumDesc(file_deckpult, 7);
 
 /**
  * @generated from enum deckpult.v0.ErrorCode
@@ -1189,5 +1348,5 @@ export enum ErrorCode {
  * Describes the enum deckpult.v0.ErrorCode.
  */
 export const ErrorCodeSchema: GenEnum<ErrorCode> = /*@__PURE__*/
-  enumDesc(file_deckpult, 7);
+  enumDesc(file_deckpult, 8);
 
