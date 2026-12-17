@@ -9,6 +9,8 @@ using System.Windows;
 using System.Windows.Forms;
 using DeckPult.Core;
 using DeckPult.Core.Bluetooth;
+using DeckPult.Core.Editor;
+using DeckPult.Core.Layouts;
 using DeckPult.Core.Link;
 using DeckPult.Core.Usb;
 using DeckPult.Core.Wifi;
@@ -35,6 +37,10 @@ public partial class App : System.Windows.Application
     private DnsSdAdvertiser? _advertiser;
     private WifiHost? _wifi;
     private WifiSetup? _wifiSetup;
+    private LayoutSync? _layouts;
+    private EditorWindow? _editor;
+    private string _dataDirectory = "";
+    private string _version = "0.0.0";
     private readonly Dictionary<string, WifiSetupWindow> _setupWindows = new(StringComparer.Ordinal);
 
     protected override void OnStartup(StartupEventArgs e)
@@ -58,14 +64,36 @@ public partial class App : System.Windows.Application
     private void StartLinks()
     {
         var dataDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeckPult");
+        _dataDirectory = dataDirectory;
         var time = TimeProvider.System;
         _log = new FileLinkLog(Path.Combine(dataDirectory, "logs", "deckpult.log"), time);
         var version = typeof(App).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+        _version = version;
         var host = new HostIdentity(HostIdFile.LoadOrCreate(Path.Combine(dataDirectory, "host-id")), Environment.MachineName, version);
         _log.Write(LogLevel.Info, $"DeckPult {version} starting");
 
         _registry = new DeckRegistry(_log);
         _registry.Changed += () => Dispatcher.InvokeAsync(RebuildMenu);
+        var keys = new FileLinkKeyStore(Path.Combine(dataDirectory, "link-keys.json"), new DpapiProtector(), _log);
+
+        // Layouts and icons live in the roaming data folder (docs/EDITOR.md, "App side"). Started before any link, so
+        // no LayoutState is missed.
+        var layoutDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DeckPult");
+        try
+        {
+            _layouts = new LayoutSync(_registry, new LayoutStore(layoutDirectory, _log), keys, time, _log)
+            {
+                DefaultNameFormat = _strings["shell.deck.default_name"],
+            };
+            _layouts.DevicesChanged += () => Dispatcher.InvokeAsync(RebuildMenu);
+            _layouts.Start();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Without its data folder the app still links decks; it only cannot edit layouts.
+            _log.Write(LogLevel.Error, $"layouts disabled: data folder not usable ({ex.GetType().Name})");
+            _layouts = null;
+        }
 
         _serialPorts = new WindowsSerialPorts(_log);
         _usb = new UsbLinkManager(_serialPorts, _registry, host, time, _log);
@@ -74,7 +102,6 @@ public partial class App : System.Windows.Application
 
         StartBluetooth(host, time);
 
-        var keys = new FileLinkKeyStore(Path.Combine(dataDirectory, "link-keys.json"), new DpapiProtector(), _log);
         _advertiser = new DnsSdAdvertiser(_log);
         _wifi = new WifiHost(keys, _registry, host, _advertiser, LocalAddress.ChooseForThisComputer, new WifiServerOptions(), time, _log);
         _wifi.Start();
@@ -140,11 +167,13 @@ public partial class App : System.Windows.Application
         _menu.Items.Clear();
         _menu.Items.Add(new ToolStripLabel(_strings["app.name"]) { Font = new Font(_menu.Font, System.Drawing.FontStyle.Bold) });
 
+        if (_layouts is not null) _menu.Items.Add(_strings["shell.editor.open"], null, (_, _) => OpenEditor(null));
+
         var decks = _registry?.Decks ?? Array.Empty<DeckSnapshot>();
         if (decks.Count == 0) _menu.Items.Add(new ToolStripLabel(_strings["menu.no_device"]));
         foreach (var deck in decks)
         {
-            var name = DeckNames.Display(deck, decks);
+            var name = _layouts?.NameOf(deck.DeviceId) ?? DeckNames.Default(deck.DeviceId, _strings["shell.deck.default_name"]);
             var item = new ToolStripMenuItem(_strings.Get("device.linked", new Dictionary<string, string>
             {
                 ["name"] = name,
@@ -152,6 +181,12 @@ public partial class App : System.Windows.Application
             }));
             var setup = new ToolStripMenuItem(_strings["wifi.menu"]) { Enabled = WifiSetup.CanSetUp(deck) };
             var deviceId = deck.DeviceId;
+            if (_layouts is not null)
+            {
+                var edit = new ToolStripMenuItem(_strings["shell.editor.edit_deck"]);
+                edit.Click += (_, _) => OpenEditor(deviceId);
+                item.DropDownItems.Add(edit);
+            }
             setup.Click += (_, _) => OpenWifiSetup(deviceId, name);
             item.DropDownItems.Add(setup);
             _menu.Items.Add(item);
@@ -161,6 +196,19 @@ public partial class App : System.Windows.Application
 
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(_strings["menu.quit"], null, (_, _) => Shutdown());
+    }
+
+    /// <summary>One editor window; the menu opens it, with the chosen deck selected.</summary>
+    private void OpenEditor(string? deviceId)
+    {
+        if (_layouts is null || _log is null) return;
+        if (_editor is null)
+        {
+            var info = new AppInfo("windows", _version, _strings.Language);
+            _editor = new EditorWindow(_strings, _layouts, info, Path.Combine(_dataDirectory, "WebView2"), _log);
+            _editor.Closed += (_, _) => _editor = null;
+        }
+        _editor.ShowFor(deviceId);
     }
 
     private void OpenWifiSetup(string deviceId, string name)
@@ -188,6 +236,7 @@ public partial class App : System.Windows.Application
             if (_usb is not null) await _usb.DisposeAsync();
             if (_bluetooth is not null) await _bluetooth.DisposeAsync(); // unsubscribes and releases every GATT object
             if (_wifi is not null) await _wifi.DisposeAsync();
+            if (_layouts is not null) await _layouts.DisposeAsync();
         });
         try
         {

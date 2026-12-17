@@ -6,6 +6,8 @@
   "security.allow_command": "Дозволити виконання цієї команди з DeckPult?",
   "menu.no_device": "Пристрій не підключено",
   "menu.quit": "Вийти з DeckPult",
+  "shell.editor.webview_missing": "Редакторові розкладок потрібне середовище Microsoft Edge WebView2 Runtime. Установіть його із сайту Microsoft і знову відкрийте редактор.",
+  "shell.editor.failed": "Не вдалося запустити редактор розкладок. Закрийте це вікно й відкрийте його знову.",
   "deck.page.home": "Головна",
   "deck.tile.search": "Пошук",
   "deck.tile.previous": "Попередній",

@@ -6,6 +6,8 @@
   "security.allow_command": "Diesen Befehl von DeckPult aus ausführen lassen?",
   "menu.no_device": "Kein Gerät verbunden",
   "menu.quit": "DeckPult beenden",
+  "shell.editor.webview_missing": "Der Layout-Editor braucht die Microsoft Edge WebView2 Runtime. Installiere sie von Microsoft und öffne den Editor dann erneut.",
+  "shell.editor.failed": "Der Layout-Editor konnte nicht gestartet werden. Schließe dieses Fenster und öffne es erneut.",
   "deck.page.home": "Start",
   "deck.tile.search": "Suche",
   "deck.tile.previous": "Vorheriger",

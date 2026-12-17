@@ -171,6 +171,13 @@ textarea {
 .btn.primary:hover:not(:disabled) {
   background: color-mix(in srgb, var(--accent), #000 8%);
 }
+/* Faded text on the accent colour is unreadable: a disabled main button is plain instead. */
+.btn.primary:disabled:not(.busy) {
+  opacity: 1;
+  background: color-mix(in srgb, var(--raised), var(--text) 6%);
+  border-color: var(--border);
+  color: var(--muted);
+}
 .btn.danger {
   color: var(--danger);
 }
