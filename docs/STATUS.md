@@ -20,6 +20,20 @@
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
 
+## 2026-12-17 — One large message at a time in the mock host (branch `feat/phase-2-virtual-deck-link`)
+
+Done: the mock host confirms each layout page and the commit with a Ping before it goes on (LINK.md rule 7).
+Checked: 98 vitest tests, typecheck, generated code up to date.
+Left: the apps follow the same rule when they learn to send layouts.
+
+## 2026-12-17 — Virtual deck on the new link layer (branch `feat/phase-2-virtual-deck-link`)
+
+Done: the virtual deck and the mock host follow `docs/LINK.md`: encrypted Wi-Fi, USB frames behind a pseudo terminal
+(`deck --pty`), several links per deck, Wi-Fi set-up over USB. Plain Wi-Fi only with `--insecure` on loopback.
+Fixed: `tools/virtual-deck/bin/` was hidden by the root `.gitignore`, so `npm run deck` did not work on a fresh clone.
+Checked: 97 vitest tests, among them all golden examples and two runs through a real pseudo terminal.
+Left: no mDNS search (uses the address from `WifiConfig`); no Bluetooth link.
+
 ## 2026-12-17 — Link layer definition (branch `feat/phase-2-link-protocol`)
 
 Done: `docs/LINK.md`: sessions, USB frames that share the port with the text log, Wi-Fi discovery, encryption with a key
