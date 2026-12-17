@@ -71,6 +71,18 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
       # On macOS because this is the only runner that can regenerate every language, Swift included.
       - run: scripts/gen-proto.sh --check
+      # The app bundles editor/dist (BundleEditor plugin); the virtual deck runs in the layout end-to-end test.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            editor/package-lock.json
+            tools/virtual-deck/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: editor
+      - run: npm ci
+        working-directory: tools/virtual-deck
       - run: swift build --package-path app-macos
       - run: swift test --package-path app-macos
 
