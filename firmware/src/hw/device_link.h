@@ -1,8 +1,9 @@
-// The deck's data links to host apps on the device (docs/LINK.md): the USB serial port (usb_link.cpp) and Wi-Fi
-// (wifi_link.cpp). Each runs its own task for the port or the network; loop() takes received envelopes and events from
-// them, hands them to the link manager (src/link/link_manager.h) and sends through them. Nothing here blocks loop().
+// The deck's data links to host apps on the device (docs/LINK.md): the USB serial port (usb_link.cpp), Bluetooth
+// (ble_hid.c) and Wi-Fi (wifi_link.cpp). USB and Wi-Fi run their own tasks, Bluetooth runs in NimBLE's host task;
+// loop() takes received envelopes and events from them, hands them to the link manager (src/link/link_manager.h) and
+// sends through them. Nothing here blocks loop().
 //
-// Received envelopes from both links share one memory budget (link_rx_alloc): on the ESP32-C3 (no PSRAM) it holds one
+// Received envelopes from all links share one memory budget (link_rx_alloc): on the ESP32-C3 (no PSRAM) it holds one
 // envelope of the maximum size (33 KB) and a little more; on PSRAM boards it lives in PSRAM.
 #pragma once
 
@@ -11,6 +12,7 @@
 #include <stdint.h>
 
 #include "deckpult_board.h"
+#include "link/link_ble.h"
 #include "link/link_frame.h"
 #include "proto/deckpult.pb.h"
 
@@ -61,6 +63,17 @@ bool usb_link_next(link_rx_t *out);  // loop task: the next received envelope
 // Loop task: +1 the port was opened, -1 it was closed, 0 nothing new (S3 boards; the C3 reports no changes).
 int usb_link_port_event(void);
 uint32_t usb_link_dropped(void);  // received frames dropped for lack of memory or queue space
+
+// ---- Bluetooth (ble_hid.c, boards with capabilities.ble) --------------------------------------------------------------
+// The data service on the keyboard's connection (link/link_ble.h). Call ble_link_start() before ble_hid_start(); until
+// then (and in the hardware test envs, which never call it) the transport never opens and writes are ignored.
+void ble_link_start(void);
+// Loop task: transport changes (down before up) and received envelopes of the current connection, at most `max`.
+void ble_link_poll(size_t max, const link_ble_sink_t *sink);
+// Loop task: one envelope as one frame into the TX queue; false if the transport is down or the queue is full.
+bool ble_link_send(const uint8_t *envelope, size_t len);
+// Loop task, after the HID engine: sends queued pieces as far as the stack takes them now, keeping buffers for HID.
+void ble_link_pump(void);
 
 // ---- Wi-Fi (wifi_link.cpp, boards with capabilities.wifi) -------------------------------------------------------------
 typedef enum {

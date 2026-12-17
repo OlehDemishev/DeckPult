@@ -429,7 +429,7 @@ int run_script(const json &steps, const deck_ui_config_t &cfg, bool headless, co
                     busy.is_boolean() ? (busy.get<bool>() ? 0 : -1) : busy.get<int>();
         } else if (step.contains("clearReports")) {
             g_reports.clear();
-        } else if (step.contains("linkUp")) {  // a transport to a host app appears: "usb", "wifi"
+        } else if (step.contains("linkUp")) {  // a transport to a host app appears: "usb", "ble", "wifi"
             sim_link_up(sim_link_id(step["linkUp"]), g_ms);
             advance(20);
         } else if (step.contains("linkDown")) {
@@ -448,6 +448,20 @@ int run_script(const json &steps, const deck_ui_config_t &cfg, bool headless, co
             std::vector<uint8_t> bytes;
             for (size_t i = 0; i + 1 < h.size(); i += 2) bytes.push_back((uint8_t)std::stoul(h.substr(i, 2), nullptr, 16));
             sim_link_usb_bytes(bytes, g_ms);
+        } else if (step.contains("bleMtu")) {  // ATT MTU of the Bluetooth connection (pieces of MTU - 3)
+            sim_link_ble_mtu(step["bleMtu"].get<size_t>());
+        } else if (step.contains("bleBusy")) {  // true: notifications find no buffer; n: n more pieces; false: any
+            const json &b = step["bleBusy"];
+            sim_link_ble_busy(b.is_boolean() ? (b.get<bool>() ? 0 : -1) : b.get<int>());
+        } else if (step.contains("bleHex")) {  // one raw piece written to RX
+            std::string h = step["bleHex"].get<std::string>();
+            std::vector<uint8_t> bytes;
+            for (size_t i = 0; i + 1 < h.size(); i += 2) bytes.push_back((uint8_t)std::stoul(h.substr(i, 2), nullptr, 16));
+            sim_link_ble_piece(bytes, g_ms);
+            advance(20);
+        } else if (step.contains("bleReconnect")) {  // disconnect + reconnect + subscribe before loop() looks
+            sim_link_ble_reconnect(g_ms);
+            advance(20);
         } else if (step.contains("clearSent")) {
             sim_link_clear_sent();
         } else if (step.contains("expect")) {
