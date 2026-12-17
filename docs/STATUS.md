@@ -18,8 +18,6 @@
 - 🔧 Connect each board, flash its `-test` firmware from `feat/phase-1-hid` (it checks display, touch and keys at once) and confirm
   "на экране ок" in pull/3, pull/4 and pull/5
 - Run the Windows tray app once on the Windows laptop
-- Decide whether the ESP32-2424S012 goes without Wi-Fi (its data then runs over USB and Bluetooth): Wi-Fi does not fit
-  next to two firmware slots
 - Decide on .NET 8 (D-040): its support ended in November 2026
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->

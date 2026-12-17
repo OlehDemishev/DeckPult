@@ -65,11 +65,13 @@ key. Only a computer that is paired with the deck reaches the service.
 
 **Bytes.** RX and TX are two byte streams that carry the frames of the USB section (`0x00 COBS(envelope | CRC-32) 0x00`),
 cut into pieces of any size up to ATT MTU - 3. Pieces have no header: the receiver feeds them to the same decoder, and a
-lost piece costs one frame, whose CRC then fails. No log text travels here; bytes that are not a frame are ignored.
+lost piece costs the frame it belonged to (two, if it held their boundary): the CRC fails. No log text travels here; bytes that are not a frame are ignored.
 
 **Opening.** As on USB: after it subscribed to TX the host sends `Ping` with `seq` 1 once per second until `Hello`, and every
 `Envelope` with `seq` 1 restarts the session. The transport is gone when the connection ends or the host unsubscribes.
-No `Hello` within 5 s: the app unsubscribes and tries again when the deck reconnects, at most every 30 s.
+No `Hello` within 5 s, or a service that cannot be opened: the app unsubscribes and tries again after 30 s, or at once when
+the deck reconnects. A link that worked and then died while the system kept its connection is retried after 5 s. Writing one
+envelope may take up to 15 s (33 KB at the smallest MTU are about 1 700 pieces).
 
 **Finding the deck.** The app never scans and never pairs: the user pairs the deck as a keyboard in the system's settings,
 and the system connects it. The app asks the system for connected (macOS) or paired (Windows) devices with the service.
