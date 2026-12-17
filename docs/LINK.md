@@ -7,10 +7,12 @@ Bluetooth data (GATT) is defined after risk test R1; only its place in the prior
 ## Session (the same on every transport)
 1. The link opens. The deck sends `Hello`, the host answers `HelloAck`. Both start `seq` at 1.
 2. Before `HelloAck` only `Hello`, `HelloAck`, `Ping`, `Pong` and `Error` are valid.
-3. The host sends `Ping` every 5 s, the deck answers `Pong`. Either side drops a link on which it received nothing
-   valid for 15 s. The deck then discards a half-sent layout.
+3. The host sends `Ping` every 5 s, the deck answers `Pong`. Either side drops a link on which it received no decodable
+   `Envelope` for 15 s. The deck then discards a half-sent layout.
 4. `Hello.protocol_version` differs: the link stays up for the messages of rule 2 only.
 5. An encoded `Envelope` is at most 33 024 bytes. A longer one is dropped; the receiver must not allocate for it first.
+6. `Hello` with a malformed `device_id` gets `Error` and no `HelloAck`. `WifiStatus` goes out on the best link, after its
+   `HelloAck` and on every change.
 
 A deck is identified by `Hello.device_id` (`dp-` + the chip's MAC in 12 lowercase hex digits), a host by
 `HelloAck.host_id` (random UUID, created once per installation). The same deck may have several links to one host at
@@ -25,7 +27,8 @@ the ESP32-C3. The 7B's UART1 connector is for flashing and the log only.
 **Which ports the app opens:** USB vendor ID `0x303A` (Espressif) only. It never opens other serial ports: they belong to
 other devices. DTR and RTS are both asserted on open and never toggled (other sequences reset the chip). If no valid
 `Hello` arrives within 5 s the app closes the port and leaves it alone until it is plugged in again: other ESP32 projects
-use the same vendor ID, and flashing tools need the port. A busy port is retried every 5 s.
+use the same vendor ID, and flashing tools need the port. A busy port is retried every 5 s, and so is a port on which a
+deck did answer but then fell silent. A failing DTR/RTS call is not fatal (pseudo terminals have none).
 
 **Frames.** The port also carries plain-text log lines, so frames are marked with zero bytes, which text never contains:
 
@@ -34,15 +37,18 @@ use the same vendor ID, and flashing tools need the port. A busy port is retried
 CRC-32 is the IEEE one (zlib), little-endian, over the envelope bytes. COBS is the standard form without the trailing
 zero. The receiver splits the stream at `0x00`. A non-empty piece that is valid COBS with a matching CRC is an `Envelope`;
 anything else is log text (the app shows it as log, the deck ignores it). Neighbouring frames may share one zero byte.
+The deck also writes `0x00` after every log line, so the app sees the line at once and not only with the next frame.
 
 **Opening.** A serial port does not tell the deck reliably that an app is listening, so the host opens the session:
 it sends `Ping` with `seq` 1, once per second, until `Hello` arrives. The deck (re)starts its session on every `Envelope`
-with `seq` 1, answers with `Hello` (not `Pong`) and discards a half-sent layout. It never sends `Hello` unasked on USB.
+with `seq` 1, answers with `Hello` (not `Pong`) and discards a half-sent layout. It never sends `Hello` unasked on USB
+and ignores an `Envelope` with another `seq` while no session is open.
 
 ## Wi-Fi
 The host app is a WebSocket server, the deck the client (D-024). One binary message is one packet below.
 
-**Set-up.** The deck learns the network from `WifiConfig`, accepted only over USB or Bluetooth. The app creates a random
+**Set-up.** The deck learns the network from `WifiConfig`, accepted only over USB or Bluetooth (over Wi-Fi,
+or with a key that is not 32 bytes, it gets `Error` `UNEXPECTED_MESSAGE`). The app creates a random
 32-byte `link_key` **per deck** and keeps it in the system's secret store (Keychain / DPAPI). Removing a deck in the app
 deletes its key, and that deck can no longer connect. The deck reports progress with `WifiStatus`. Neither side ever logs
 the password or the key. An empty `ssid` makes the deck forget network and key. The deck keeps both in NVS in plain form:
@@ -70,7 +76,8 @@ a stranger in the network can neither press keys nor read layouts (they may cont
                    = AES-256-GCM(key(direction), nonce = 4 zero bytes | n as 8 bytes big-endian,
                                  no additional data, envelope bytes) | 16-byte tag
 
-Any malformed, undecryptable or unexpected packet ends the connection, without a reason to the other side. An unknown
-`device_id` gets the same answer. The connection counts as authenticated when the first packet decrypts; it must be `Hello`
+Any malformed, undecryptable, oversized or out-of-order packet ends the connection. An unknown `device_id` is answered with
+a normal second message and dropped at its first packet, so nobody can find out which decks are registered. The deck needs no
+check of `HelloAck.host_id`: only the right host has the key. The connection counts as authenticated when the first packet decrypts; it must be `Hello`
 with the same `device_id`. Only then may it replace an older Wi-Fi link of that deck. There is no forward secrecy: whoever
 obtains a link key can read traffic recorded earlier.
