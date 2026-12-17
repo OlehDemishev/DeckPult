@@ -1,8 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Windows-only platform code behind DeckPult.Core interfaces: COM ports (SetupAPI, cfgmgr32, kernel32),
-       DPAPI (crypt32) and DNS-SD (dnsapi). Plain P/Invoke, no packages, no WPF: it also compiles on macOS/Linux. -->
+       DPAPI (crypt32) and DNS-SD (dnsapi) through plain P/Invoke; Bluetooth LE GATT through WinRT. No WPF: it also
+       compiles on macOS/Linux.
+       The Windows SDK version in the TFM brings the WinRT projection (Microsoft.Windows.SDK.NET.Ref, restored by the
+       SDK as a targeting pack; Microsoft.Windows.SDK.NET.dll and WinRT.Runtime.dll are copied next to the app).
+       10.0.17763.0 (Windows 10 1809) is the lowest version .NET 8 offers; every API used exists since 10.0.15063. -->
   <PropertyGroup>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net8.0-windows10.0.17763.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\DeckPult.Core\DeckPult.Core.csproj" />

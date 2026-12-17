@@ -17,8 +17,20 @@
   "на экране ок" in pull/3, pull/4 and pull/5
 - Run the Windows tray app once on the Windows laptop
 - Decide on .NET 8 (D-040): its support ended in November 2026
+- Before the first Windows release: decide on a GPL linking permission for Microsoft's Windows SDK library (needed for
+  Bluetooth), or have the app call Windows without that library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-17 — Windows app talks to decks over Bluetooth (branch `feat/phase-2-windows-ble`)
+
+Done: the Windows app finds paired decks that Windows is connected to, subscribes to the data service of `docs/LINK.md` and
+opens the same session as over USB. It never scans and never pairs. Wi-Fi can be set up over Bluetooth too. Three
+tests that failed now and then under load are fixed. No new NuGet packages; the Windows projects now target
+`net8.0-windows10.0.17763.0` (Windows 10 1809), which adds Microsoft's `Microsoft.Windows.SDK.NET.dll` to the app.
+Checked: 218 xUnit tests on macOS, 96 runs in a row under load; the GATT code compiles on macOS, the WPF part only in CI.
+Left: the GATT code has never run on Windows or against a board. `Microsoft.Windows.SDK.NET.dll` has its own Microsoft licence;
+whether the app may ship it under GPL-3.0 without an extra permission must be decided before the first Windows release.
 
 ## 2026-12-17 — Windows app connects to decks (branch `feat/phase-2-windows-link`)
 

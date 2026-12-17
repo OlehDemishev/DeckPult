@@ -11,9 +11,36 @@ public static class LinkLimits
 
     public static readonly TimeSpan PingInterval = TimeSpan.FromSeconds(5);
     public static readonly TimeSpan SilenceTimeout = TimeSpan.FromSeconds(15);
-    public static readonly TimeSpan UsbOpeningPingInterval = TimeSpan.FromSeconds(1);
-    public static readonly TimeSpan UsbHelloTimeout = TimeSpan.FromSeconds(5);
+    /// <summary>USB and Bluetooth: the host opens with <c>Ping</c> seq 1 this often until <c>Hello</c> (LINK.md, "Opening").</summary>
+    public static readonly TimeSpan OpeningPingInterval = TimeSpan.FromSeconds(1);
+
+    /// <summary>USB and Bluetooth: no <c>Hello</c> this long after opening ends the attempt.</summary>
+    public static readonly TimeSpan HelloTimeout = TimeSpan.FromSeconds(5);
+
     public static readonly TimeSpan UsbBusyRetry = TimeSpan.FromSeconds(5);
+
+    /// <summary>Bluetooth: a deck that gave no <c>Hello</c>, or whose service could not be opened, is tried again after
+    /// this long at the earliest, or as soon as it reconnects (LINK.md, "Bluetooth", "Opening").</summary>
+    public static readonly TimeSpan BluetoothRetry = TimeSpan.FromSeconds(30);
+
+    /// <summary>Bluetooth: an established link that ended while the system still holds the connection (deck hung,
+    /// services changed) is tried again after this long. LINK.md does not say; the USB value is used.</summary>
+    public static readonly TimeSpan BluetoothRetryAfterLoss = TimeSpan.FromSeconds(5);
+
+    /// <summary>Bluetooth: how often the app looks at the paired decks besides the system's change notifications.</summary>
+    public static readonly TimeSpan BluetoothRescanInterval = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Bluetooth: time allowed to write one whole frame. A 33 KB envelope needs about 1 700 writes at the smallest
+    /// ATT MTU (23), so the 5 s of the other links is too short.
+    /// </summary>
+    public static readonly TimeSpan BluetoothWriteTimeout = TimeSpan.FromSeconds(15);
+
+    /// <summary>ATT header of a write or notification: a piece is at most ATT MTU - 3 bytes (LINK.md, "Bytes").</summary>
+    public const int AttHeaderBytes = 3;
+
+    /// <summary>Smallest ATT MTU allowed by the Bluetooth Core specification (LE).</summary>
+    public const int MinAttMtu = 23;
 
     public const int WifiDefaultPort = 47_800;
     public const string WifiPath = "/deck";
@@ -26,7 +53,7 @@ public static class LinkLimits
 public enum LinkKind
 {
     Usb = 0,
-    /// <summary>Reserved: the Bluetooth (GATT) transport is defined after risk test R1. Nothing creates it yet.</summary>
+    /// <summary>The deck's data service over the system's Bluetooth LE connection (LINK.md, "Bluetooth").</summary>
     Bluetooth = 1,
     Wifi = 2,
 }

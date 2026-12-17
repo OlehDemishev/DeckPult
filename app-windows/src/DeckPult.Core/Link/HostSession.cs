@@ -23,8 +23,6 @@ public enum SendResult
 /// </summary>
 public sealed class HostSession : IAsyncDisposable
 {
-    private static readonly TimeSpan WriteTimeout = TimeSpan.FromSeconds(5);
-
     private readonly IEnvelopeChannel _channel;
     private readonly TimeProvider _time;
     private readonly ILinkLog _log;
@@ -188,7 +186,7 @@ public sealed class HostSession : IAsyncDisposable
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
-                timeout.CancelAfter(WriteTimeout);
+                timeout.CancelAfter(_channel.WriteTimeout);
                 await _channel.SendAsync(envelope.ToByteArray(), timeout.Token).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException

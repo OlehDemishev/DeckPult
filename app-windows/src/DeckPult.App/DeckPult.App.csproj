@@ -2,7 +2,8 @@
   <!-- Tray shell: connected decks, Wi-Fi set-up window, Quit. Builds anywhere with Microsoft's SDK, runs on Windows only. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <!-- Same Windows SDK version as DeckPult.Windows (WinRT Bluetooth); see the note there. -->
+    <TargetFramework>net8.0-windows10.0.17763.0</TargetFramework>
     <UseWPF>true</UseWPF>
     <!-- For NotifyIcon (the built-in tray icon); also brings Microsoft.Win32.SystemEvents (sleep/resume). -->
     <UseWindowsForms>true</UseWindowsForms>
