@@ -1,21 +1,19 @@
 namespace DeckPult.Core.Link;
 
 /// <summary>
-/// The default name of a deck, used until the user gives it one: the board id, with the end of the device id added
-/// when two known decks share a board.
+/// The default name of a deck, used until the user gives it one (docs/EDITOR.md): "DeckPult " and the last four digits
+/// of its device id in upper case, e.g. "DeckPult 3F2A" for dp-0c1d2e4f3f2a. The format is the i18n string
+/// <c>shell.deck.default_name</c>; "DeckPult {suffix}" in every language today.
 /// </summary>
 public static class DeckNames
 {
-    public static string Display(DeckSnapshot deck, IReadOnlyCollection<DeckSnapshot> all) =>
-        Default(deck.DeviceId, deck.Hello.BoardId, all.Select(d => d.Hello.BoardId));
+    public const string DefaultFormat = "DeckPult {suffix}";
 
-    /// <param name="boardIdsOfAll">Board ids of every deck the name must be told apart from, this one included.</param>
-    public static string Default(string deviceId, string? boardId, IEnumerable<string?> boardIdsOfAll)
-    {
-        if (string.IsNullOrWhiteSpace(boardId)) return deviceId;
-        var shared = boardIdsOfAll.Count(b => b == boardId) > 1;
-        return shared ? $"{boardId} ({Tail(deviceId)})" : boardId;
-    }
+    public static string Display(DeckSnapshot deck) => Default(deck.DeviceId);
 
-    private static string Tail(string deviceId) => deviceId.Length <= 4 ? deviceId : deviceId[^4..];
+    public static string Default(string deviceId, string format = DefaultFormat) =>
+        Strings.Substitute(format, new Dictionary<string, string> { ["suffix"] = Suffix(deviceId) });
+
+    private static string Suffix(string deviceId) =>
+        (deviceId.Length <= 4 ? deviceId : deviceId[^4..]).ToUpperInvariant();
 }

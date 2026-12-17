@@ -106,7 +106,7 @@ public sealed class EditorBridge : IDisposable
         }
         catch (BridgeException ex)
         {
-            if (ex.Code is not (BridgeError.NotFound or BridgeError.NotConnected or BridgeError.Busy))
+            if (ex.Code is not (BridgeError.NotFound or BridgeError.Busy))
                 _log.Write(LogLevel.Info, $"editor: {method ?? "?"} refused: {ex.Code} ({ex.Detail})");
             var error = new JsonObject { ["code"] = ex.Code };
             if (ex.Detail is not null) error["detail"] = ex.Detail;

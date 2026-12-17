@@ -5,6 +5,7 @@ using System.Text;
 using DeckPult.Core.Layouts;
 using DeckPult.Core.Link;
 using DeckPult.Core.Wifi;
+using DeckPult.Protocol;
 using static DeckPult.Tests.Layouts.Samples;
 
 namespace DeckPult.Tests.Layouts;
@@ -147,6 +148,11 @@ public sealed class VirtualDeckEndToEndTests : IAsyncLifetime
 
         var (bigId, bigData) = BigIcon;
         var (smallId, smallData) = SmallIcon;
+        LayoutState? lastState = null;
+        _registry.MessageReceived += m =>
+        {
+            if (m.Envelope.BodyCase == Envelope.BodyOneofCase.LayoutState) Volatile.Write(ref lastState, m.Envelope.LayoutState);
+        };
         var store = new LayoutStore(Path.Combine(_dir, "first"), NullLinkLog.Instance);
         await using (var sync = new LayoutSync(_registry, store, _keys, TimeProvider.System, NullLinkLog.Instance))
         {
@@ -162,6 +168,8 @@ public sealed class VirtualDeckEndToEndTests : IAsyncLifetime
             await UntilAsync(async () => (await sync.GetLayoutAsync(DeviceId)).Sync == new SyncInfo(SyncState.Synced), () => _deck.Output);
             Assert.Equal(1u, (await sync.GetLayoutAsync(DeviceId)).Layout!.Revision);
             Assert.Equal(saved.LayoutId, (await sync.GetLayoutAsync(DeviceId)).Layout!.LayoutId);
+            // Icons follow the commit without changing the state; done when the deck lists none as missing.
+            await UntilAsync(() => Task.FromResult(Volatile.Read(ref lastState) is { Revision: 1, MissingIcons.Count: 0 }), () => _deck.Output);
         }
 
         // Another computer (empty store) meets the deck: it reads pages and uploaded icons back.

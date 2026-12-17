@@ -85,6 +85,9 @@ public sealed class LayoutSync : IAsyncDisposable
     }
 
     /// <summary>The name shown for a deck (the user's, or the default one). Safe from any thread.</summary>
+    /// <summary>The i18n string <c>shell.deck.default_name</c>; set before <see cref="Start"/>.</summary>
+    public string DefaultNameFormat { get; init; } = DeckNames.DefaultFormat;
+
     public string NameOf(string deviceId) => _names.TryGetValue(deviceId, out var name) ? name : deviceId;
 
     // ---- requests (from the bridge) ----
@@ -164,7 +167,7 @@ public sealed class LayoutSync : IAsyncDisposable
         if (changed) deck.Record.Edited = true;
         Persist(deck, () => (deck.Record.Layout, deck.Record.Edited) = (oldLayout, oldEdited));
         if (changed && deck.Transfer is { Kind: TransferKind.Pull } pull) pull.SavedDuring = true;
-        Evaluate(deck, user: false);
+        Evaluate(deck, user: false, mayStart: false);
         Report(deck);
         return doc;
     });
@@ -174,6 +177,7 @@ public sealed class LayoutSync : IAsyncDisposable
     {
         var deck = Get(deviceId);
         if (deck.Record.Layout is null) throw new BridgeException(BridgeError.NotFound, "no layout to send");
+        if (deck.Conflict) throw new BridgeException(BridgeError.Busy, "conflict: resolve it first");
         if (!deck.Record.SendRequested)
         {
             deck.Record.SendRequested = true;
@@ -187,29 +191,25 @@ public sealed class LayoutSync : IAsyncDisposable
         return true;
     });
 
-    /// <summary>Ends a conflict: keeps this computer's document (send) or the deck's (pull).</summary>
+    /// <summary>
+    /// Keeps this computer's document (send) or the deck's (pull): ends a conflict, and works the same without one. Not
+    /// connected: done on the next connection. <c>busy</c> while a send or pull runs.
+    /// </summary>
     public Task ResolveAsync(string deviceId, bool keepComputer) => Call(() =>
     {
         var deck = Get(deviceId);
-        if (deck.Transfer is not null) throw new BridgeException(BridgeError.Busy, "a transfer is running");
-        if (!deck.Conflict) throw new BridgeException(BridgeError.BadRequest, "no conflict");
-        if (!IsActionable(deck)) throw new BridgeException(BridgeError.NotConnected);
+        if (deck.Transfer is { Kind: TransferKind.Send or TransferKind.Pull }) throw new BridgeException(BridgeError.Busy, "a transfer is running");
+        if (keepComputer && deck.Record.Layout is null) throw new BridgeException(BridgeError.NotFound, "no layout to send");
         deck.Conflict = false;
         deck.Failure = null;
         deck.FailedOn = null;
-        if (keepComputer)
+        deck.Resolution = keepComputer ? Resolution.Computer : Resolution.Deck;
+        if (keepComputer && !deck.Record.SendRequested)
         {
-            if (!deck.Record.SendRequested)
-            {
-                deck.Record.SendRequested = true;
-                Persist(deck, () => deck.Record.SendRequested = false);
-            }
-            StartSend(deck);
+            deck.Record.SendRequested = true;
+            Persist(deck, () => deck.Record.SendRequested = false);
         }
-        else
-        {
-            StartPull(deck);
-        }
+        Evaluate(deck, user: true);
         Report(deck);
         return true;
     });
@@ -427,14 +427,15 @@ public sealed class LayoutSync : IAsyncDisposable
         var doc = record.Layout;
         if (doc is null) return state.PageCount > 0 ? Decision.Pull : Decision.Nothing;
         var sentBefore = record.SyncedRevision > 0;
+        var changedHere = record.Edited || record.SendRequested; // EDITOR.md: sendRequested counts as edited
         if (state.LayoutId is "" or LayoutDocument.DefaultLayoutId)
             return sentBefore || record.SendRequested ? Decision.Send : Decision.Nothing;
         if (state.LayoutId == doc.LayoutId)
         {
             if (state.Revision == record.SyncedRevision) return record.SendRequested ? Decision.Send : Decision.Nothing;
-            return record.Edited ? Decision.Conflict : Decision.Pull;
+            return changedHere ? Decision.Conflict : Decision.Pull;
         }
-        return !sentBefore && !record.Edited ? Decision.Pull : Decision.Conflict;
+        return !sentBefore && !changedHere ? Decision.Pull : Decision.Conflict;
     }
 
     /// <summary>The deck is connected on its best link, speaks our protocol, and told its state on that link.</summary>
@@ -442,10 +443,19 @@ public sealed class LayoutSync : IAsyncDisposable
         deck.Snapshot is { VersionMismatch: false } snapshot && deck.State is not null && deck.StateToken == snapshot.ActiveToken;
 
     /// <param name="user">A user action: tries again even on the link where the last attempt failed.</param>
-    private void Evaluate(Deck deck, bool user)
+    /// <param name="mayStart">False for <c>layout.save</c>: it updates the conflict flag but never starts (or retries)
+    /// a send or pull.</param>
+    private void Evaluate(Deck deck, bool user, bool mayStart = true)
     {
         if (deck.Transfer is not null || !IsActionable(deck)) return;
-        var decision = Decide(deck.State!, deck.Record);
+        var decision = deck.Resolution switch
+        {
+            // The user's choice in a conflict (or without one): keep this computer's document or the deck's.
+            Resolution.Computer when deck.Record.Layout is not null => Decision.Send,
+            Resolution.Deck => deck.State!.PageCount > 0 ? Decision.Pull : Decision.Nothing,
+            _ => Decide(deck.State!, deck.Record),
+        };
+        if (decision == Decision.Nothing) deck.Resolution = Resolution.None;
         deck.Conflict = decision == Decision.Conflict;
         switch (decision)
         {
@@ -458,8 +468,10 @@ public sealed class LayoutSync : IAsyncDisposable
                 UploadMissingIcon(deck);
                 return;
         }
+        if (!mayStart) return;
         // Not in a loop: after a failure, the next attempt waits for another link (a reconnect) or the user.
         if (!user && deck.FailedOn == deck.StateToken) return;
+        deck.Resolution = Resolution.None;
         if (decision == Decision.Send) StartSend(deck);
         else StartPull(deck);
     }
@@ -467,6 +479,8 @@ public sealed class LayoutSync : IAsyncDisposable
     // ---- transfers ----
 
     private enum TransferKind { Send, Pull, Icon }
+
+    private enum Resolution { None, Computer, Deck }
 
     private Transfer NewTransfer(Deck deck, TransferKind kind)
     {
@@ -585,7 +599,6 @@ public sealed class LayoutSync : IAsyncDisposable
                     {
                         _log.Write(LogLevel.Info, $"layouts: {deck.Record.DeviceId} icon {transfer.IconId} uploaded");
                     }
-                    deck.IconsDone++;
                     EndTransfer(deck);
                     Evaluate(deck, user: false);
                     Report(deck);
@@ -712,12 +725,10 @@ public sealed class LayoutSync : IAsyncDisposable
         record.SyncedRevision = transfer.Revision;
         // Edits saved during the send stay edited (and a send asked for meanwhile stays asked for).
         record.Edited = current.ContentKey != sent.ContentKey;
-        record.SendRequested = transfer.AskedAgain && record.Edited;
+        record.SendRequested = transfer.AskedAgain; // layout.send during a send runs after it
         EndTransfer(deck);
         deck.Failure = null;
         deck.FailedOn = null;
-        deck.IconsPlanned.Clear();
-        deck.IconsDone = 0;
         _log.Write(LogLevel.Info, $"layouts: {record.DeviceId} has {sent.LayoutId} r{transfer.Revision}");
         if (!TryPersist(deck))
             (record.Layout, record.SyncedRevision, record.Edited, record.SendRequested) = before;
@@ -734,12 +745,7 @@ public sealed class LayoutSync : IAsyncDisposable
             .Where(id => IconFile.IsUploadedId(id) && !failures.Contains(id) && _store.HasIcon(id))
             .Distinct(StringComparer.Ordinal)
             .ToList();
-        if (candidates.Count == 0)
-        {
-            deck.IconsPlanned.Clear();
-            deck.IconsDone = 0;
-            return;
-        }
+        if (candidates.Count == 0) return;
         var id = candidates[0];
         byte[]? data;
         try
@@ -756,11 +762,9 @@ public sealed class LayoutSync : IAsyncDisposable
             UploadMissingIcon(deck);
             return;
         }
-        deck.IconsPlanned.UnionWith(candidates);
         var transfer = NewTransfer(deck, TransferKind.Icon);
         transfer.IconId = id;
         transfer.IconData = data;
-        transfer.IconsLeft = candidates.Count;
         _log.Write(LogLevel.Info, $"layouts: {deck.Record.DeviceId} uploading icon {id} ({data.Length} bytes)");
         SendIconChunk(deck, transfer);
     }
@@ -920,9 +924,15 @@ public sealed class LayoutSync : IAsyncDisposable
                 TransferKind.Pull => new SyncInfo(SyncState.Pulling, t.PullIcons is null
                     ? Fraction(t.Pages.Count, (int)t.PullBase!.PageCount)
                     : Fraction(t.IconsFetched, t.IconsToFetch)),
-                _ => new SyncInfo(SyncState.Sending, IconProgress(deck, t)),
+                _ => Settled(deck), // icon uploads do not change the state (EDITOR.md)
             };
         }
+        return Settled(deck);
+    }
+
+    private static SyncInfo Settled(Deck deck)
+    {
+        var record = deck.Record;
         if (deck.Conflict) return new SyncInfo(SyncState.Conflict);
         if (deck.Failure is { } failure) return new SyncInfo(SyncState.Failed, null, failure);
         if (record.Layout is null) return SyncInfo.None;
@@ -930,13 +940,6 @@ public sealed class LayoutSync : IAsyncDisposable
         var equal = record.SyncedRevision > 0 && !record.Edited
                     && (deck.State is null || (deck.State.LayoutId == record.Layout.LayoutId && deck.State.Revision == record.SyncedRevision));
         return equal ? new SyncInfo(SyncState.Synced, null, deck.IconError) : new SyncInfo(SyncState.Draft);
-    }
-
-    private static double IconProgress(Deck deck, Transfer t)
-    {
-        var planned = Math.Max(deck.IconsPlanned.Count, 1);
-        var done = Math.Max(0, planned - t.IconsLeft) + (double)t.Offset / Math.Max(1, t.IconData!.Length);
-        return Math.Clamp(done / planned, 0, 1);
     }
 
     private static double Fraction(int done, int total) => total <= 0 ? 0 : Math.Clamp((double)done / total, 0, 1);
@@ -963,10 +966,9 @@ public sealed class LayoutSync : IAsyncDisposable
 
     private void UpdateNames()
     {
-        var boards = _decks.Values.Select(d => d.Record.Hello?.BoardId).ToList();
         _names = _decks.Values.ToImmutableDictionary(
             d => d.Record.DeviceId,
-            d => d.Record.Name ?? DeckNames.Default(d.Record.DeviceId, d.Record.Hello?.BoardId, boards),
+            d => d.Record.Name ?? DeckNames.Default(d.Record.DeviceId, DefaultNameFormat),
             StringComparer.Ordinal);
     }
 
@@ -1020,9 +1022,9 @@ public sealed class LayoutSync : IAsyncDisposable
         public bool Conflict { get; set; }
         public SyncError? Failure { get; set; }
         public LinkToken? FailedOn { get; set; }
+        /// <summary>The user's <c>layout.resolve</c> choice, until its send or pull starts.</summary>
+        public Resolution Resolution { get; set; }
         public SyncError? IconError { get; set; }
-        public HashSet<string> IconsPlanned { get; } = new(StringComparer.Ordinal);
-        public int IconsDone { get; set; }
         public SyncInfo? Reported { get; set; }
 
         /// <summary>Icons answered with Error on this link: not retried on it.</summary>
@@ -1056,7 +1058,6 @@ public sealed class LayoutSync : IAsyncDisposable
         public string? IconId { get; set; }
         public byte[]? IconData { get; set; }
         public int Offset { get; set; }
-        public int IconsLeft { get; set; }
 
         // pull
         public LayoutState? PullBase { get; set; }

@@ -184,7 +184,9 @@ public static class LayoutRules
             if (!IsId(tile.KeyId)) return "bad tile id";
             if (!tileIds.Add(tile.KeyId)) return "duplicate tile id";
             if (tile.ColSpan is < 1 or > 2 || tile.RowSpan is < 1 or > 2) return $"tile {tile.KeyId}: bad size";
-            if (gridSet && (tile.Col + tile.ColSpan > page.Cols || tile.Row + tile.RowSpan > page.Rows))
+            // With the grid left to the deck (0 x 0), tiles are checked against 8 x 8 (EDITOR.md).
+            var (cols, rows) = gridSet ? (page.Cols, page.Rows) : ((uint)MaxGrid, (uint)MaxGrid);
+            if ((ulong)tile.Col + tile.ColSpan > cols || (ulong)tile.Row + tile.RowSpan > rows)
                 return $"tile {tile.KeyId}: outside the grid";
             for (var c = 0u; c < tile.ColSpan; c++)
             for (var r = 0u; r < tile.RowSpan; r++)

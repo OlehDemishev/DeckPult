@@ -45,7 +45,7 @@ public partial class EditorWindow : Window
         _log = log;
         _userDataFolder = userDataFolder;
         InitializeComponent();
-        Title = strings.Get("shell.editor_title", new Dictionary<string, string> { ["app"] = strings["app.name"] });
+        Title = strings["shell.editor.title"];
         _origin = ChooseOrigin(log);
         _bridge = new EditorBridge(sync, info, PostFromAnyThread, log);
         Loaded += OnLoaded;
@@ -111,7 +111,7 @@ public partial class EditorWindow : Window
         if (!_origin.IsDevServer && !File.Exists(Path.Combine(folder, "index.html")))
         {
             _log.Write(LogLevel.Warning, "editor: editor files are missing from this build");
-            ShowMessage("shell.editor_missing");
+            ShowMessage("shell.editor.missing");
             return;
         }
         try
@@ -129,13 +129,13 @@ public partial class EditorWindow : Window
         catch (WebView2RuntimeNotFoundException)
         {
             _log.Write(LogLevel.Warning, "editor: WebView2 runtime not installed");
-            ShowMessage("shell.webview_missing");
+            ShowMessage("shell.editor.webview_missing");
         }
         catch (Exception ex) when (ex is COMException or InvalidOperationException or UnauthorizedAccessException
                                        or IOException or ArgumentException or NotSupportedException)
         {
             _log.Write(LogLevel.Error, $"editor: web view could not start ({ex.GetType().Name})");
-            ShowMessage("shell.editor_failed");
+            ShowMessage("shell.editor.failed");
         }
     }
 
@@ -194,7 +194,7 @@ public partial class EditorWindow : Window
         core.ProcessFailed += (_, e) =>
         {
             _log.Write(LogLevel.Error, $"editor: web view process failed ({e.ProcessFailedKind})");
-            if (e.ProcessFailedKind is CoreWebView2ProcessFailedKind.BrowserProcessExited) Dispatcher.InvokeAsync(() => ShowMessage("shell.editor_failed"));
+            if (e.ProcessFailedKind is CoreWebView2ProcessFailedKind.BrowserProcessExited) Dispatcher.InvokeAsync(() => ShowMessage("shell.editor.failed"));
         };
         _core = core;
         core.Navigate(_origin.Start.ToString());

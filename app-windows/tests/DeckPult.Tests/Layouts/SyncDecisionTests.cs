@@ -165,12 +165,15 @@ public class SyncDecisionTests
         Assert.Single(h.LayoutEvents);
     }
 
-    [Fact]
-    public async Task OtherRevisionOfTheSameLayoutIsAConflictWhenEdited()
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)] // sendRequested counts as edited
+    public async Task OtherRevisionOfTheSameLayoutIsAConflictWhenEdited(bool edited, bool sendRequested)
     {
         var deck = new FakeDeck();
         Install(deck, LayoutA, 9);
-        await using var h = await SyncHarness.StartAsync(deck, Record(Id, Layout(revision: 3, label: "Mine"), synced: 3, edited: true));
+        await using var h = await SyncHarness.StartAsync(deck,
+            Record(Id, Layout(revision: 3, label: "Mine"), synced: 3, edited: edited, sendRequested: sendRequested));
         await h.ConnectAsync();
 
         Assert.Equal(new SyncInfo(SyncState.Conflict), await h.SyncAsync());
@@ -191,13 +194,15 @@ public class SyncDecisionTests
     }
 
     [Theory]
-    [InlineData(4u, false)] // sent before
-    [InlineData(0u, true)]  // never sent, but edited
-    public async Task AnotherLayoutOverASentOrEditedDocumentIsAConflict(uint synced, bool edited)
+    [InlineData(4u, false, false)] // sent before
+    [InlineData(0u, true, false)]  // never sent, but edited
+    [InlineData(0u, false, true)]  // never sent, but asked to be sent: counts as edited
+    public async Task AnotherLayoutOverASentOrEditedDocumentIsAConflict(uint synced, bool edited, bool sendRequested)
     {
         var deck = new FakeDeck();
         Install(deck, LayoutB, 2);
-        await using var h = await SyncHarness.StartAsync(deck, Record(Id, Layout(revision: synced), synced: synced, edited: edited));
+        await using var h = await SyncHarness.StartAsync(deck,
+            Record(Id, Layout(revision: synced), synced: synced, edited: edited, sendRequested: sendRequested));
         await h.ConnectAsync();
 
         Assert.Equal(new SyncInfo(SyncState.Conflict), await h.SyncAsync());

@@ -30,7 +30,6 @@ public static class BridgeError
     public const string BadRequest = "bad_request";
     public const string UnknownMethod = "unknown_method";
     public const string NotFound = "not_found";
-    public const string NotConnected = "not_connected";
     public const string InvalidLayout = "invalid_layout";
     public const string InvalidIcon = "invalid_icon";
     public const string Storage = "storage";

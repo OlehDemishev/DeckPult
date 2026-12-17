@@ -25,13 +25,16 @@ Choices where EDITOR.md leaves room:
 - A transfer is bound to the link session (token) it started on. If the deck's best link changes, or the deck restarts
   its session, it fails (`link`) and starts again on the next `LayoutState` on the new link.
 - After a failed send or pull, a `LayoutState` on the same link does not start it again (no loop); a new link (reconnect)
-  or the user's "Send" does. A failed icon upload does not make the state `failed`; `STORAGE_FULL` shows as
-  `synced` with error `storage_full`. While icons upload after a send, the state is `sending` with progress.
+  or the user's "Send" / "Resolve" does; `layout.save` never does. Icon uploads do not change the state; a failed one is
+  not retried on that link, and neither is an icon the deck still lists as missing after all its chunks were confirmed.
+  `STORAGE_FULL` shows as `synced` with error `storage_full`.
 - `layout.save` keeps the app's `layoutId` and `revision`. A new document without a UUID (or with `default`) gets one
   and revision 0; a save naming another `layoutId` than the stored one is refused (`invalid_layout`: the editor missed
   a pull). An edit saved during a pull wins: the pulled layout is not stored and the table decides again (usually
   `conflict`).
-- `layout.resolve` needs a current conflict (`bad_request` otherwise), the deck connected and no transfer running (`busy`).
+- `layout.resolve` works with or without a conflict, and when the deck is not connected (then on the next connection);
+  `busy` while a send or pull runs. `layout.send` during a conflict is `busy`; during a send it runs after it.
+- Default name: "DeckPult " and the last four digits of the device id in upper case (`shell.deck.default_name`).
 - The document folder is roaming (`%APPDATA%\DeckPult`, as EDITOR.md says); keys, host id, logs and the WebView2 data stay
   in `%LOCALAPPDATA%\DeckPult`.
 

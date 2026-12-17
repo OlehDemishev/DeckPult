@@ -57,10 +57,11 @@ public class StringsTests
     public void EditorShellStringsExistInEveryLanguage()
     {
         // Used by the tray menu and the editor window; the keys are shared with the macOS app.
-        string[] keys = ["shell.open_editor", "shell.edit_deck", "shell.editor_title", "shell.editor_missing", "shell.webview_missing", "shell.editor_failed"];
+        string[] keys = ["shell.editor.open", "shell.editor.edit_deck", "shell.editor.title", "shell.editor.missing",
+            "shell.editor.webview_missing", "shell.editor.failed", "shell.deck.default_name"];
         foreach (var (_, table) in Strings.BundledCatalogs())
             Assert.Subset(new HashSet<string>(table.Keys), new HashSet<string>(keys));
-        var title = new Strings(Strings.BundledCatalogs(), ["en"]).Get("shell.editor_title", new Dictionary<string, string> { ["app"] = "DeckPult" });
-        Assert.Equal("DeckPult – layouts", title);
+        var format = new Strings(Strings.BundledCatalogs(), ["en"])["shell.deck.default_name"];
+        Assert.Equal("DeckPult 3F2A", DeckPult.Core.Link.DeckNames.Default("dp-0c1d2e4f3f2a", format));
     }
 }

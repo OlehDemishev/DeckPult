@@ -102,15 +102,19 @@ public sealed class FakeDeck : IDeckLinks
         }
     }
 
+    /// <summary>A link goes down; if it was the best one, LayoutState follows on the new best link.</summary>
     public void Disconnect(LinkKind kind = LinkKind.Usb)
     {
         lock (_gate)
         {
+            var wasBest = Best()?.Kind == kind;
             _links.RemoveAll(l => l.Kind == kind);
             _staged = null; // a lost link discards a half-sent layout
             _pendingIcon = null;
             _held.Clear();
             Changed?.Invoke();
+            // Another link became the best one: the deck tells its state there (proto: LayoutState).
+            if (wasBest && Best() is { } best) SendLayoutState(best, best.LastSeq);
         }
     }
 

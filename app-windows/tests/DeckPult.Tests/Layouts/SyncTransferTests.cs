@@ -72,12 +72,18 @@ public class SyncTransferTests
         Assert.Equal(sent, h.Deck.Received.Count);
         Assert.Equal(SyncState.Failed, (await h.SyncAsync()).State);
 
+        // Saving never retries it either.
+        await h.Sync.SaveLayoutAsync(Id, Layout(label: "Later").ToJson());
+        await h.SettleAsync();
+        Assert.Equal(sent, h.Deck.Received.Count);
+        Assert.Equal(SyncState.Failed, (await h.SyncAsync()).State);
+
         h.Deck.Reject = null;
         await h.DisconnectAsync();
         Assert.Equal(new SyncInfo(SyncState.Failed, null, SyncError.Rejected), await h.SyncAsync());
         await h.ConnectAsync();
         Assert.Equal(new SyncInfo(SyncState.Synced), await h.SyncAsync());
-        Assert.Equal("Next", h.Deck.Pages[0].Tiles[0].Label);
+        Assert.Equal("Later", h.Deck.Pages[0].Tiles[0].Label);
         Assert.False(h.Stored()!.SendRequested);
     }
 
@@ -236,7 +242,10 @@ public class SyncTransferTests
             if (kinds[i] == Kind.IconChunk) Assert.Equal(Kind.Ping, kinds[i + 1]);
         Assert.True(kinds.IndexOf(Kind.IconChunk) > kinds.IndexOf(Kind.LayoutCommit));
         Assert.Equal(new SyncInfo(SyncState.Synced), await h.SyncAsync());
-        Assert.Contains(h.SyncEvents, e => e.Sync.State == SyncState.Sending && e.Sync.Progress > 0.5);
+        // Icon uploads do not change the state: synced right after the commit, nothing after it.
+        var states = h.SyncEvents.Select(e => e.Sync.State).ToList();
+        Assert.Equal(SyncState.Synced, states[^1]);
+        Assert.Equal(states.Count - 1, states.IndexOf(SyncState.Synced, states.LastIndexOf(SyncState.Sending)));
     }
 
     [Fact]
@@ -435,11 +444,43 @@ public class SyncTransferTests
     }
 
     [Fact]
-    public async Task ResolveWithoutConflictIsABadRequest()
+    public async Task ResolveWithoutConflictSendsOrPullsAllTheSame()
     {
         await using var h = await SyncedDeckAsync();
-        var error = await Assert.ThrowsAsync<BridgeException>(() => h.Sync.ResolveAsync(Id, true));
-        Assert.Equal(BridgeError.BadRequest, error.Code);
+        var revision = h.Deck.Revision;
+        await h.Sync.ResolveAsync(Id, keepComputer: true);
+        await h.SettleAsync();
+        Assert.Equal(revision + 1, h.Deck.Revision);
+        Assert.Equal(new SyncInfo(SyncState.Synced), await h.SyncAsync());
+
+        await h.Sync.ResolveAsync(Id, keepComputer: false);
+        await h.SettleAsync();
+        Assert.Contains(h.Deck.Received, e => e.BodyCase == Kind.LayoutPageRequest);
+        Assert.Equal(revision + 1, (await h.LayoutAsync())!.Revision);
+        Assert.Equal(new SyncInfo(SyncState.Synced), await h.SyncAsync());
+    }
+
+    [Fact]
+    public async Task ResolveWhileDisconnectedRunsOnTheNextConnection()
+    {
+        await using var h = await ConflictAsync();
+        await h.DisconnectAsync();
+        await h.Sync.ResolveAsync(Id, keepComputer: false);
+        await h.SettleAsync();
+        Assert.Equal("Mine", (await h.LayoutAsync())!.Pages[0].Tiles[0].Label);
+
+        await h.ConnectAsync();
+        Assert.Equal("Deck's", (await h.LayoutAsync())!.Pages[0].Tiles[0].Label);
+        Assert.Equal(new SyncInfo(SyncState.Synced), await h.SyncAsync());
+    }
+
+    [Fact]
+    public async Task SendDuringAConflictIsBusy()
+    {
+        await using var h = await ConflictAsync();
+        var error = await Assert.ThrowsAsync<BridgeException>(() => h.Sync.SendLayoutAsync(Id));
+        Assert.Equal(BridgeError.Busy, error.Code);
+        Assert.Equal(new SyncInfo(SyncState.Conflict), await h.SyncAsync());
     }
 
     [Fact]

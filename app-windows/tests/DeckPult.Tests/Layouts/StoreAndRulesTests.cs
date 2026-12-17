@@ -70,6 +70,8 @@ public class LayoutRulesTests
         Assert.NotNull(Problem(p => p[0].Cols = 9));
         Assert.NotNull(Problem(p => p[0].Rows = 0));
         Assert.Null(Problem(p => { p[0].Cols = 0; p[0].Rows = 0; }));
+        Assert.Null(Problem(p => { p[0].Cols = 0; p[0].Rows = 0; p[0].Tiles[0].Col = 6; p[0].Tiles[0].ColSpan = 2; })); // grid left to the deck: 8 x 8
+        Assert.NotNull(Problem(p => { p[0].Cols = 0; p[0].Rows = 0; p[0].Tiles[0].Row = 7; p[0].Tiles[0].RowSpan = 2; }));
         Assert.NotNull(Problem(p => p[0].Tiles[0].Label = new string('é', 24))); // 48 bytes
         Assert.Null(Problem(p => p[0].Tiles[0].Label = new string('e', 47)));
         Assert.NotNull(Problem(p => p[0].Name = new string('n', 48)));
@@ -244,7 +246,7 @@ public class DeckDirectoryTests
                 var device = (await h.Sync.ListDevicesAsync()).Single();
                 Assert.True(device.Connected);
                 Assert.Equal(LinkKind.Usb, device.Link);
-                Assert.Equal("esp32-2424s012", device.Name);
+                Assert.Equal("DeckPult E5F6", device.Name);
                 await h.Sync.RenameAsync(Id, "  Desk  ");
                 Assert.Equal("Desk", h.Sync.NameOf(Id));
             }
@@ -272,19 +274,19 @@ public class DeckDirectoryTests
         Assert.Equal(BridgeError.BadRequest, (await Assert.ThrowsAsync<BridgeException>(() => h.Sync.RenameAsync(Id, new string('ж', 41)))).Code);
         Assert.Equal(BridgeError.BadRequest, (await Assert.ThrowsAsync<BridgeException>(() => h.Sync.RenameAsync(Id, "a\nb"))).Code);
         await h.Sync.RenameAsync(Id, "   ");
-        Assert.Equal("esp32-2424s012", h.Sync.NameOf(Id));
+        Assert.Equal("DeckPult E5F6", h.Sync.NameOf(Id));
         Assert.Null(h.Stored()!.Name);
         Assert.Equal(BridgeError.NotFound, (await Assert.ThrowsAsync<BridgeException>(() => h.Sync.RenameAsync("dp-000000000000", "x"))).Code);
     }
 
     [Fact]
-    public async Task TwoDecksOfOneBoardAreToldApart()
+    public async Task DefaultNamesUseTheEndOfTheId()
     {
         var hello = new Hello { DeviceId = "dp-00000000beef", BoardId = "esp32-2424s012" };
         await using var h = await SyncHarness.StartAsync(seed: Record("dp-00000000beef", null, hello: hello));
         await h.ConnectAsync();
-        Assert.Equal("esp32-2424s012 (e5f6)", h.Sync.NameOf(Id));
-        Assert.Equal("esp32-2424s012 (beef)", h.Sync.NameOf("dp-00000000beef"));
+        Assert.Equal("DeckPult E5F6", h.Sync.NameOf(Id));
+        Assert.Equal("DeckPult BEEF", h.Sync.NameOf("dp-00000000beef"));
     }
 
     [Fact]

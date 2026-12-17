@@ -81,7 +81,10 @@ public partial class App : System.Windows.Application
         var layoutDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DeckPult");
         try
         {
-            _layouts = new LayoutSync(_registry, new LayoutStore(layoutDirectory, _log), keys, time, _log);
+            _layouts = new LayoutSync(_registry, new LayoutStore(layoutDirectory, _log), keys, time, _log)
+            {
+                DefaultNameFormat = _strings["shell.deck.default_name"],
+            };
             _layouts.DevicesChanged += () => Dispatcher.InvokeAsync(RebuildMenu);
             _layouts.Start();
         }
@@ -164,13 +167,13 @@ public partial class App : System.Windows.Application
         _menu.Items.Clear();
         _menu.Items.Add(new ToolStripLabel(_strings["app.name"]) { Font = new Font(_menu.Font, System.Drawing.FontStyle.Bold) });
 
-        if (_layouts is not null) _menu.Items.Add(_strings["shell.open_editor"], null, (_, _) => OpenEditor(null));
+        if (_layouts is not null) _menu.Items.Add(_strings["shell.editor.open"], null, (_, _) => OpenEditor(null));
 
         var decks = _registry?.Decks ?? Array.Empty<DeckSnapshot>();
         if (decks.Count == 0) _menu.Items.Add(new ToolStripLabel(_strings["menu.no_device"]));
         foreach (var deck in decks)
         {
-            var name = _layouts?.NameOf(deck.DeviceId) ?? DeckNames.Display(deck, decks);
+            var name = _layouts?.NameOf(deck.DeviceId) ?? DeckNames.Default(deck.DeviceId, _strings["shell.deck.default_name"]);
             var item = new ToolStripMenuItem(_strings.Get("device.linked", new Dictionary<string, string>
             {
                 ["name"] = name,
@@ -180,7 +183,7 @@ public partial class App : System.Windows.Application
             var deviceId = deck.DeviceId;
             if (_layouts is not null)
             {
-                var edit = new ToolStripMenuItem(_strings["shell.edit_deck"]);
+                var edit = new ToolStripMenuItem(_strings["shell.editor.edit_deck"]);
                 edit.Click += (_, _) => OpenEditor(deviceId);
                 item.DropDownItems.Add(edit);
             }
