@@ -191,6 +191,9 @@
             {#if ed.device.usbHid === false}
               <span class="chip" title={ed.t("device.usb_hid_unavailable")}>{ed.t("editor.deck.ble_only")}</span>
             {/if}
+            {#if ed.device.firmwareMismatch}
+              <span class="chip">{ed.t("device.update_needed", { name: ed.device.name })}</span>
+            {/if}
             <span class="spacer"></span>
             <button class="btn small" onclick={() => ed.addTile()} disabled={(ed.page.tiles ?? []).length >= 64}>+ {ed.t("editor.tile.add")}</button>
           </div>
@@ -382,6 +385,11 @@
   @media (max-width: 1080px) {
     .body {
       grid-template-columns: 200px minmax(0, 1fr) 280px;
+    }
+  }
+  @media (max-width: 960px) {
+    .body {
+      grid-template-columns: 184px minmax(0, 1fr) 264px;
     }
   }
 </style>

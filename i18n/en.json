@@ -225,7 +225,7 @@
   "editor.page.deleted": "Page deleted",
   "editor.page.duplicate": "Duplicate",
   "editor.page.grid": "Grid",
-  "editor.page.grid_auto": "Automatic ({cols} × {rows})",
+  "editor.page.grid_auto": "Auto {cols} × {rows}",
   "editor.page.grid_custom": "Custom",
   "editor.page.grid_too_small": "The tiles do not fit into this grid.",
   "editor.page.is_start": "Start page",

@@ -225,7 +225,7 @@
   "editor.page.deleted": "Seite gelöscht",
   "editor.page.duplicate": "Duplizieren",
   "editor.page.grid": "Raster",
-  "editor.page.grid_auto": "Automatisch ({cols} × {rows})",
+  "editor.page.grid_auto": "Auto {cols} × {rows}",
   "editor.page.grid_custom": "Eigenes",
   "editor.page.grid_too_small": "Die Kacheln passen nicht in dieses Raster.",
   "editor.page.is_start": "Startseite",

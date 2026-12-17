@@ -7,5 +7,7 @@ export default defineConfig({
   base: "./",
   // Strings and board profiles live outside this folder (../i18n, ../boards).
   server: { fs: { allow: [".."] } },
+  // The icon library (Lucide) is one lazily loaded chunk of about 0.9 MB, read from disk only when it is opened.
+  build: { chunkSizeWarningLimit: 1000 },
   test: { include: ["src/**/*.test.ts"] },
 });

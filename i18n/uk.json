@@ -225,7 +225,7 @@
   "editor.page.deleted": "Сторінку видалено",
   "editor.page.duplicate": "Дублювати",
   "editor.page.grid": "Сітка",
-  "editor.page.grid_auto": "Автоматично ({cols} × {rows})",
+  "editor.page.grid_auto": "Авто {cols} × {rows}",
   "editor.page.grid_custom": "Власна",
   "editor.page.grid_too_small": "Плитки не вміщуються в цю сітку.",
   "editor.page.is_start": "Стартова сторінка",
