@@ -172,7 +172,7 @@ export class MockApp implements Transport {
         const d = this.deck(p.deviceId);
         const layout = cloneJson(p.layout as LayoutDoc);
         if (!layout || layout.format !== 1 || !Array.isArray(layout.pages) || layout.pages.length < 1) throw new MockError("invalid_layout");
-        const known = new Set(["format", "layoutId", "revision", "startPageId", "pages"]);
+        const known = new Set(["format", "layoutId", "revision", "startPageId", "rotation", "pages"]);
         if (Object.keys(layout).some((k) => !known.has(k))) throw new MockError("invalid_layout");
         if (!layout.layoutId || layout.layoutId === "default") layout.layoutId = crypto.randomUUID?.() ?? "mock-" + Date.now();
         // The app owns the revision.

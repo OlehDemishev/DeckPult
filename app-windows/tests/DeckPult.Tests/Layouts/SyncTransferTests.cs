@@ -31,6 +31,18 @@ public class SyncTransferTests
     }
 
     [Fact]
+    public async Task TheRotationIsSentWithTheLayout()
+    {
+        await using var h = await SyncedDeckAsync();
+        var layout = Layout();
+        await h.Sync.SaveLayoutAsync(Id, new LayoutDocument(layout.LayoutId, layout.Revision, layout.StartPageId, layout.Pages, 180).ToJson());
+        await h.Sync.SendLayoutAsync(Id);
+        await h.SettleAsync();
+        Assert.Equal(new SyncInfo(SyncState.Synced), await h.SyncAsync());
+        Assert.Equal(180u, h.Deck.Rotation);
+    }
+
+    [Fact]
     public async Task EveryMessageIsConfirmedBeforeTheNext()
     {
         await using var h = await SyncedDeckAsync();

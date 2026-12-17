@@ -88,6 +88,18 @@ public class LayoutRulesTests
     }
 
     [Fact]
+    public void RotationIsQuarterTurnsAndPartOfTheContent()
+    {
+        var turned = new LayoutDocument(LayoutA, 1, "home", Pages(), 90);
+        Assert.Null(LayoutRules.Problem(turned));
+        Assert.Equal(90u, LayoutDocument.FromJson(turned.ToJson()).Rotation);
+        Assert.Equal(90u, turned.With(revision: 2).Rotation);
+        Assert.NotEqual(new LayoutDocument(LayoutA, 1, "home", Pages()).ContentKey, turned.ContentKey);
+        Assert.NotNull(LayoutRules.Problem(new LayoutDocument(LayoutA, 1, "home", Pages(), 45)));
+        Assert.Throws<LayoutException>(() => LayoutDocument.FromJson(Mutate(turned.ToJson(), o => o["rotation"] = "90")));
+    }
+
+    [Fact]
     public void PageTooLargeForOneMessageIsRefused()
     {
         Assert.NotNull(Problem(p => p[0].Tiles[1].HidActions.Add(new HidAction { Text = new string('x', LinkLimits.MaxEnvelopeBytes) })));

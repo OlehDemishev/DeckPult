@@ -16,6 +16,7 @@ public class SyncDecisionTests
     {
         var deck = new FakeDeck();
         Install(deck, LayoutB, 5);
+        deck.Rotation = 270;
         await using var h = await SyncHarness.StartAsync(deck);
         await h.ConnectAsync();
 
@@ -24,6 +25,7 @@ public class SyncDecisionTests
         Assert.Equal(LayoutB, layout!.LayoutId);
         Assert.Equal(5u, layout.Revision);
         Assert.Equal(deck.Pages, layout.Pages);
+        Assert.Equal(270u, layout.Rotation);
         Assert.Equal(new SyncInfo(SyncState.Synced), await h.SyncAsync());
         Assert.Equal([Kind.LayoutPageRequest, Kind.LayoutPageRequest], h.ReceivedKinds());
         var stored = h.Stored()!;

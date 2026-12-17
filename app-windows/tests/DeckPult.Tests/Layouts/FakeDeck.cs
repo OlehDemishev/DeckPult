@@ -42,6 +42,7 @@ public sealed class FakeDeck : IDeckLinks
     public string LayoutId { get; set; } = "";
     public uint Revision { get; set; }
     public string StartPageId { get; set; } = "";
+    public uint Rotation { get; set; }
     public List<Page> Pages { get; set; } = [];
     public Dictionary<string, byte[]> Icons { get; } = new(StringComparer.Ordinal);
     public int IconSpace { get; set; } = int.MaxValue;
@@ -237,6 +238,7 @@ public sealed class FakeDeck : IDeckLinks
         LayoutId = s.Begin.LayoutId;
         Revision = revision;
         StartPageId = s.Begin.StartPageId;
+        Rotation = s.Begin.Rotation;
         Pages = s.Pages.Select(p => p!).ToList();
         var used = UsedIcons().ToHashSet();
         foreach (var id in Icons.Keys.Where(id => !used.Contains(id)).ToList()) Icons.Remove(id);
@@ -280,7 +282,7 @@ public sealed class FakeDeck : IDeckLinks
 
     private void SendLayoutState(Link link, uint ack)
     {
-        var state = new LayoutState { LayoutId = LayoutId, Revision = Revision, PageCount = (uint)Pages.Count, StartPageId = StartPageId };
+        var state = new LayoutState { LayoutId = LayoutId, Revision = Revision, PageCount = (uint)Pages.Count, StartPageId = StartPageId, Rotation = Rotation };
         state.MissingIcons.AddRange(UsedIcons().Where(id => !Icons.ContainsKey(id)).Take(64));
         Answer(link, new Envelope { LayoutState = state }, ack);
     }

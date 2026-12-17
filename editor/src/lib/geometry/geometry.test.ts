@@ -7,14 +7,14 @@ import { pageMode, placeOf } from "../model/doc";
 import type { Page, Tile } from "../model/types";
 import { SYMBOL_FONT, symbolWidth } from "../icons/symbols";
 import { type Link, type Rect, layoutPage, tileContent } from "./layout";
-import type { Screen } from "./screen";
+import { type Rotation, type Screen, turned } from "./screen";
 
 const goldens = import.meta.glob<Golden>("../../../../tests/ui-geometry/*.json", { eager: true, import: "default" });
 const files = Object.keys(goldens).sort();
 
 interface Golden {
   board: { id: string; width: number; height: number; shape: string; screenClass: Screen["screenClass"] };
-  layout: { pages: Page[] };
+  layout: { pages: Page[]; rotation?: Rotation };
   pages: Array<{
     pageId: string;
     mode: string;
@@ -49,7 +49,8 @@ test("golden files are there", () => {
 describe.each(files)("%s", (file) => {
   const golden = goldens[file]!;
   const b = golden.board;
-  const screen: Screen = { width: b.width, height: b.height, round: b.shape === "round", screenClass: b.screenClass };
+  const native: Screen = { width: b.width, height: b.height, round: b.shape === "round", screenClass: b.screenClass };
+  const screen = turned(native, golden.layout.rotation ?? 0);
   test.each(golden.pages.map((p) => [`${p.pageId}${p.ringPage ? `#${p.ringPage}` : ""}`, p] as const))("%s", (_, expected) => {
     const page = golden.layout.pages.find((p) => p.pageId === expected.pageId)!;
     const tiles: Tile[] = page.tiles ?? [];

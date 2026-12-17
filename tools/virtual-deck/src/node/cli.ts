@@ -29,7 +29,7 @@ export function loadBoard(id: string, dir = findBoardsDir()): BoardProfile {
   return parseBoardProfile(JSON.parse(readFileSync(join(dir, `${id}.json`), "utf8")));
 }
 
-/** Layout file: {"layoutId", "revision", "startPageId", "pages": [Page in protobuf JSON]}. */
+/** Layout file: {"layoutId", "revision", "startPageId", "rotation", "pages": [Page in protobuf JSON]}. */
 export function loadLayout(path: string): Layout {
   const json = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
   if (!Array.isArray(json.pages)) throw new Error(`${path}: "pages" must be an array`);
@@ -37,6 +37,7 @@ export function loadLayout(path: string): Layout {
     layoutId: String(json.layoutId ?? ""),
     revision: Number(json.revision ?? 1),
     startPageId: String(json.startPageId ?? ""),
+    rotation: Number(json.rotation ?? 0),
     pages: json.pages.map((page: JsonValue) => fromJson(PageSchema, page)),
   };
 }

@@ -384,6 +384,7 @@ public final class LayoutSync {
                 $0.revision = revision
                 $0.pageCount = UInt32(document.pages.count)
                 $0.startPageID = document.startPageId
+                $0.rotation = document.rotation
             }),
         ]
         for (index, page) in document.pages.enumerated() {
@@ -460,7 +461,8 @@ public final class LayoutSync {
         let fromDefault = source.layoutID == LayoutDocument.defaultLayoutId
         let document = LayoutDocument(
             layoutId: fromDefault ? UUID().uuidString.lowercased() : source.layoutID,
-            revision: source.revision, startPageId: source.startPageID, pages: transfer.pages)
+            revision: source.revision, startPageId: source.startPageID, rotation: source.rotation,
+            pages: transfer.pages)
         record.layout = document
         record.syncedRevision = fromDefault ? 0 : source.revision
         record.edited = false

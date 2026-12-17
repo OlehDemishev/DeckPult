@@ -1,6 +1,6 @@
 <script lang="ts">
   // The open page (nothing selected): name, mode, grid, start page.
-  import { autoGrid, autoMode, GRID_MAX_COLS, GRID_MAX_ROWS, type Mode } from "../lib/geometry/screen";
+  import { autoGrid, autoMode, GRID_MAX_COLS, GRID_MAX_ROWS, ROTATIONS, type Mode, type Rotation } from "../lib/geometry/screen";
   import type { MessageKey } from "../lib/i18n";
   import { renamePage, setPageGrid, setPageMode, setStartPage } from "../lib/model/commands";
   import { MAX_TEXT_BYTES, pageMode, startPageId } from "../lib/model/doc";
@@ -16,6 +16,13 @@
   const custom = $derived(!!page.cols);
   const isStart = $derived(!!ed.doc && startPageId(ed.doc) === page.pageId);
   const modes: Array<Mode | null> = [null, "grid", "ring", "carousel", "single"];
+
+  /** "Landscape", "Portrait, upside down", ... for how the deck stands; degrees on a round screen. */
+  function rotationName(r: Rotation): string {
+    if (screen.round) return `${r}°`;
+    const landscape = screen.width >= screen.height === ((r - ed.rotation) % 180 === 0);
+    return ed.t(`editor.rotation.${landscape ? "landscape" : "portrait"}${r >= 180 ? "_flipped" : ""}` as MessageKey);
+  }
 
   function setGrid(cols: number, rows: number) {
     const i = ed.pageIndex;
@@ -91,6 +98,21 @@
 </label>
 
 <p class="hint">{ed.t("editor.page.select_tile_hint")}</p>
+
+<div class="section-head"><h2>{ed.t("editor.rotation.deck")}</h2></div>
+
+<div class="field">
+  <label class="label" for="deck-rotation">{ed.t("editor.rotation.title")}</label>
+  <select
+    id="deck-rotation"
+    class="select"
+    value={ed.rotation}
+    onchange={(e) => ed.turn(Number((e.currentTarget as HTMLSelectElement).value) as Rotation)}
+  >
+    {#each ROTATIONS as r (r)}<option value={r}>{rotationName(r)}</option>{/each}
+  </select>
+  <p class="hint">{ed.t("editor.rotation.hint")}</p>
+</div>
 
 <style>
   .grid-size {

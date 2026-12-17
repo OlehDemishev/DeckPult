@@ -1,10 +1,10 @@
 // The editor's state: decks, the open document with undo, selection, saving and sync. Components read it and call
 // its methods; everything that changes the document goes through apply(), so undo and autosave never miss an edit.
-import { type ReflowResult, reflowLayout } from "../model/reflow";
+import { type ReflowResult, reflowLayout, turnLayout } from "../model/reflow";
 import { Bridge, nativeTransport } from "../bridge/client";
 import { MockApp } from "../bridge/mock";
 import { BridgeError, type AppInfo, type Device, type Sync } from "../bridge/types";
-import { type Screen, autoMode, pageGrid, screenOf } from "../geometry/screen";
+import { type Rotation, type Screen, autoMode, pageGrid, screenOf, turned } from "../geometry/screen";
 import { type Platform } from "../hid/keys";
 import { CATALOGS, type Locale, type MessageKey, type Params, createTranslator } from "../i18n";
 import { UPLOADED_ICON, decodeIcon, fromBase64, toBase64, toRgba } from "../icons/dpi";
@@ -22,7 +22,7 @@ import {
   reorderTile,
   resizeTile,
 } from "../model/commands";
-import { MAX_TEXT_BYTES, cloneJson, cutToBytes, emptyDocument, findPage, isEditable, pageMode, placeOf, startPageId, type Place } from "../model/doc";
+import { MAX_TEXT_BYTES, cloneJson, cutToBytes, emptyDocument, findPage, isEditable, pageMode, placeOf, rotationOf, startPageId, type Place } from "../model/doc";
 import type { LayoutDoc, Page, Tile } from "../model/types";
 import { type Issue, hasErrors, validate } from "../model/validate";
 import { Saver } from "./saver";
@@ -92,7 +92,10 @@ export class Editor {
   readonly t = (key: MessageKey, params?: Params) => createTranslator(this.locale)(key, params);
 
   device = $derived(this.devices.find((d) => d.deviceId === this.deviceId) ?? null);
-  screen = $derived<Screen | null>(this.device ? screenOf(this.device) : null);
+  private nativeScreen = $derived<Screen | null>(this.device ? screenOf(this.device) : null);
+  rotation = $derived<Rotation>(rotationOf(this.doc));
+  /** The deck's screen as the layout turns it. */
+  screen = $derived<Screen | null>(this.nativeScreen ? turned(this.nativeScreen, this.rotation) : null);
   page = $derived<Page | null>(this.doc?.pages[this.pageIndex] ?? null);
   canUndo = $derived(this.past.length > 0);
   canRedo = $derived(this.future.length > 0);
@@ -344,8 +347,15 @@ export class Editor {
       this.saver?.changed(result.doc);
       return;
     }
-    this.apply(() => ({ ...result.doc, layoutId: this.doc?.layoutId, revision: this.doc?.revision }), { select: null, page: 0 });
+    this.apply(() => ({ ...result.doc, rotation: this.doc?.rotation, layoutId: this.doc?.layoutId, revision: this.doc?.revision }), { select: null, page: 0 });
     this.trail = [];
+  }
+
+  /** Turns the whole deck; the tiles are laid out for the new shape (one undo step). */
+  turn(rotation: Rotation) {
+    const native = this.nativeScreen;
+    if (native && rotation !== this.rotation) this.apply((doc) => turnLayout(doc, native, rotation));
+    this.ringPage = 0;
   }
 
   /** Starts an empty layout for a deck that has none yet. */

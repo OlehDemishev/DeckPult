@@ -56,6 +56,7 @@ export interface LayoutDoc {
   layoutId?: string;
   revision?: number;
   startPageId?: string;
+  rotation?: number;
   pages: Page[];
   [key: string]: unknown;
 }

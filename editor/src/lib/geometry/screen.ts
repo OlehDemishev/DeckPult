@@ -34,6 +34,15 @@ export function screenOf(device: { boardId: string; width: number; height: numbe
   return { width: device.width, height: device.height, round, screenClass };
 }
 
+/** How far a deck can be turned clockwise from its native position (docs/EDITOR.md, D-046). */
+export const ROTATIONS = [0, 90, 180, 270] as const;
+export type Rotation = (typeof ROTATIONS)[number];
+
+/** The screen as it stands: a quarter turn swaps width and height. */
+export function turned(screen: Screen, rotation: Rotation): Screen {
+  return rotation % 180 ? { ...screen, width: screen.height, height: screen.width } : screen;
+}
+
 /** deck_auto_mode */
 export function autoMode(screen: Screen): Mode {
   if (screen.screenClass !== "small") return "grid";

@@ -23,6 +23,15 @@
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
 
+## 2026-12-17 — Screen orientation (branch `feat/orientation`)
+
+Done: the layout says how the deck stands (0, 90, 180, 270 degrees, D-046): protocol, firmware (picture turned in software, touch by
+LVGL), both apps, virtual deck, editor ("Whole deck" > "Orientation"; tiles are laid out again when they no longer fit).
+Checked: all three firmware builds; 113 simulator, 169 editor, 129 virtual-deck, 178 macOS and 345 Windows tests; i18n, boards.
+Left: not flashed and not seen on any board; speed of the turned picture on the 7B unknown. Next task, not started: a tile that opens an app
+and switches the deck to a page (owner's example: open Claude, show the page with its commands).
+
+
 ## 2026-12-17 — Join Phase 3 and try it on the ES3C35P (branch `feat/phase-3-integration`)
 
 Done: firmware, macOS app, Windows app and editor of Phase 3 in one branch. With the real ES3C35P the Mac app read the deck's

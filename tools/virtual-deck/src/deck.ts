@@ -38,6 +38,7 @@ export interface Layout {
   layoutId: string;
   revision: number;
   startPageId: string;
+  rotation: number; // 0, 90, 180 or 270: how far the deck is turned clockwise
   pages: Page[];
 }
 
@@ -564,11 +565,12 @@ export class VirtualDeck {
     if (new Set(pages.map((p) => p.pageId)).size !== pages.length) {
       return this.fail(link, ErrorCode.BAD_LAYOUT, "duplicate page ids", seq);
     }
-    const { layoutId, startPageId } = staged.begin;
+    const { layoutId, startPageId, rotation } = staged.begin;
     if (startPageId && !pages.some((p) => p.pageId === startPageId)) {
       return this.fail(link, ErrorCode.BAD_LAYOUT, `unknown start page ${startPageId}`, seq);
     }
-    this.layout = { layoutId, revision, startPageId, pages };
+    if (![0, 90, 180, 270].includes(rotation)) return this.fail(link, ErrorCode.BAD_LAYOUT, `rotation ${rotation}`, seq);
+    this.layout = { layoutId, revision, startPageId, rotation, pages };
     this.currentPageId = startPageId || pages[0]!.pageId;
     this.openedFrom = [];
     this.live.clear();
@@ -597,6 +599,7 @@ export class VirtualDeck {
         revision: this.layout?.revision ?? 0,
         pageCount: this.layout?.pages.length ?? 0,
         startPageId: this.layout?.startPageId ?? "",
+        rotation: this.layout?.rotation ?? 0,
         missingIcons: this.missingIcons().slice(0, 64),
       }),
     });
