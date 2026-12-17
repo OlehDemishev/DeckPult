@@ -1,6 +1,7 @@
 <script lang="ts">
   // A text field limited in UTF-8 bytes (the deck stores bytes, not characters). Valid text is passed on while the
   // user types; text over the limit stays in the field with a message and is not passed on.
+  import { untrack } from "svelte";
   import { utf8Bytes } from "../lib/model/doc";
   import type { Editor } from "../lib/store/editor.svelte";
 
@@ -33,14 +34,17 @@
   } = $props();
 
   const id = `f-${Math.random().toString(36).slice(2)}`;
-  let text = $state("");
+  let text = $state(untrack(() => value)); // filled from the start, so that `autofocus` can select it
   let focused = $state(false);
   let el: HTMLInputElement | HTMLTextAreaElement | undefined = $state();
 
-  // Follow the document (undo, another tile) unless the user is typing an over-long text right now.
+  // Follow the document (undo, another tile) unless the user is typing an over-long text right now. Only `value` may
+  // run this: if typing ran it too, it would put the old value back before `oninput` passes the new text on.
   $effect(() => {
     const v = value;
-    if (!focused || utf8Bytes(text) <= max) text = v;
+    untrack(() => {
+      if (!focused || utf8Bytes(text) <= max) text = v;
+    });
   });
   $effect(() => {
     if (autofocus) {
@@ -76,7 +80,8 @@
     onfocus={() => (focused = true)}
     onblur={() => {
       focused = false;
-      if (!over) oncommit?.(text);
+      if (over) text = value;
+      else oncommit?.(text);
     }}
     onkeydown={(e) => {
       if (e.key === "Escape") {
@@ -105,7 +110,8 @@
     onfocus={() => (focused = true)}
     onblur={() => {
       focused = false;
-      if (!over) oncommit?.(text);
+      if (over) text = value;
+      else oncommit?.(text);
     }}
     onkeydown={(e) => {
       if (e.key === "Enter" && !over) {

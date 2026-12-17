@@ -1,5 +1,4 @@
 // Test helper: reads repository files (tests/...) in vitest, which runs on Node. Not part of the app bundle.
-// @ts-expect-error -- Node's types are not installed; only the tests use this.
 import { readFileSync, readdirSync } from "node:fs";
 
 const ROOT = new URL("../../../", import.meta.url);

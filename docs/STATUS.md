@@ -35,6 +35,8 @@ Found and fixed: the deck dropped the Bluetooth data link after 1 to 10 minutes 
 receiving, so an envelope one millisecond newer made the silence "negative", which read as a very long one. The computer
 noticed 15 s later and opened the link again; keys were not affected. Not yet flashed.
 The editor sent a changed layout and a new icon to the real deck over USB (0.6 s).
+Found by the owner and fixed: tile labels and page names could not be changed, the text field put the old text back while typing.
+Component tests now cover it (149 editor tests; new dev dependency happy-dom, MIT).
 Left: icons over Bluetooth and Wi-Fi, the Windows app on Windows, the other two boards.
 
 ## 2026-12-17 — Icons and layouts on the ES3C35P (branch `feat/phase-3-firmware`)

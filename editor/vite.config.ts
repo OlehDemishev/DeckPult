@@ -10,4 +10,6 @@ export default defineConfig({
   // The icon library (Lucide) is one lazily loaded chunk of about 0.9 MB, read from disk only when it is opened.
   build: { chunkSizeWarningLimit: 1000 },
   test: { include: ["src/**/*.test.ts"] },
+  // Component tests mount real components, which need Svelte's browser build.
+  resolve: process.env.VITEST ? { conditions: ["browser"] } : undefined,
 });
