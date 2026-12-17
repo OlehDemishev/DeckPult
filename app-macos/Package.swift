@@ -51,15 +51,24 @@ let package = Package(
                 .product(name: "SwiftProtobuf", package: "swift-protobuf"),
             ]
         ),
+        // The editor window: WKWebView, the deckpult://editor/ scheme and the bundled editor (editor/dist, copied in by
+        // the BundleEditor plugin when it was built).
+        .target(
+            name: "DeckPultEditorHost",
+            dependencies: ["DeckPultLayouts"],
+            linkerSettings: [.linkedFramework("WebKit")],
+            plugins: ["BundleEditor"]
+        ),
         .executableTarget(
             name: "DeckPultApp",
-            dependencies: ["DeckPultCore", "DeckPultLink", "DeckPultLayouts", "DeckPultProtocol"],
+            dependencies: ["DeckPultCore", "DeckPultLink", "DeckPultLayouts", "DeckPultEditorHost", "DeckPultProtocol"],
             linkerSettings: [
                 .unsafeFlags(["-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__info_plist",
                               "-Xlinker", infoPlist]),
             ]
         ),
         .plugin(name: "BundleI18n", capability: .buildTool()),
+        .plugin(name: "BundleEditor", capability: .buildTool()),
         .testTarget(
             name: "DeckPultTests",
             dependencies: [
@@ -76,6 +85,10 @@ let package = Package(
                 "DeckPultProtocol",
                 .product(name: "SwiftProtobuf", package: "swift-protobuf"),
             ]
+        ),
+        .testTarget(
+            name: "DeckPultEditorHostTests",
+            dependencies: ["DeckPultEditorHost", "DeckPultLayouts", "DeckPultLink", "DeckPultProtocol"]
         ),
         .testTarget(
             name: "DeckPultLinkTests",
