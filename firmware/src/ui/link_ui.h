@@ -17,10 +17,14 @@ extern "C" {
 // pairing code is shown.
 void link_ui_init(const deck_ui_config_t *cfg, void (*wake)(void));
 
-// Status icons in a row: USB (boards with USB HID only), Bluetooth, Wi-Fi. Dim = not connected, bright = connected.
-// The row follows link_ui_set_links() until it is deleted.
+// Status icons in a row: USB, Bluetooth, Wi-Fi. Dim = not connected, bright = connected. USB is bright while a
+// computer uses the deck as a USB keyboard or the app talks to it over USB. Wi-Fi: dim = off, blue = joining the
+// network or looking for the computer, bright = connected to the app, amber = wrong password or network not found.
+// The row follows the setters below until it is deleted.
 lv_obj_t *link_ui_status_icons(lv_obj_t *parent, const lv_font_t *font);
-void link_ui_set_links(bool usb, bool ble);
+void link_ui_set_links(bool usb, bool ble);  // HID links (hid_link.c)
+void link_ui_set_usb_data(bool connected);   // a session with the app over USB (link manager)
+void link_ui_set_wifi(int wifi_state);       // deckpult_v0_WifiState
 
 // The 6-digit code (0..999999) the user types on the computer, over the current page until hidden.
 void link_ui_pairing_show(uint32_t code);

@@ -25,6 +25,16 @@ ctest --test-dir build --output-on-failure
 `--connect usb|ble` (repeatable) starts with a computer on that fake link; `usb` fails on a board without
 `capabilities.usb_hid`.
 
+Host link (docs/LINK.md): the firmware's link code (`firmware/src/link/`: frames, sessions, link manager) runs in the
+simulator unchanged. By default the USB data link is a fake port driven by scripts (below); the log is written to it
+too, as on the ES3C35P and the ESP32-C3.
+- `--pty` — a real serial link instead: opens a pseudo terminal, prints `pty: /dev/ttys…` on stdout and speaks the USB
+  protocol on it (frames both ways, log lines ended by 0x00) in real time, with the SDL window or headless (not with
+  `--screenshot`). Point a host app at that path. The macOS app only opens Espressif (VID 0x303A) ports, so it needs a
+  way to open this path by hand. `tests/pty_check.py` plays the app against it.
+- Wi-Fi is not simulated (the Wi-Fi encryption has its own tests); scripts can drive a fake Wi-Fi link that carries
+  plain envelopes.
+
 Deck options:
 - `--flash <dir>` — directory used as the board's flash (kept; layouts and settings survive a restart). Without it a
   temporary directory is used and removed at exit.
@@ -43,6 +53,14 @@ Deck options:
   the last clear as `usb kb 08 2c` (link, keyboard, modifiers, keys) or `ble cc 00e2` (consumer usage); `link` is
   `USB`, `BLE` or `none`; `idle` = nothing queued or owed; `hint` = "No computer connected" is up. With
   `--test-screen`, `"testButton"` is a tap target (the Send Cmd+Space button).
+  Host link steps: `{"linkUp": "usb" | "wifi"}`, `{"linkDown": …}`, `{"usb": {envelope}}` / `{"wifi": {envelope}}` (the
+  app sends one envelope as JSON: `ping`, `pong`, `helloAck`, `wifiConfig` with `linkKey` in hex, or any deck message;
+  `seq` optional, default the next one on that link; USB goes through the real frame encoder and decoder),
+  `{"usbText": "…"}` / `{"usbHex": "…"}` (raw bytes on the port: log text, garbage, half frames), `{"clearSent": true}`.
+  Expectations: `sent` (what the deck sent since the last clear, one line each: `usb hello dp-02000000514d transport 1`,
+  `wifi key_event main/k6 1`, `usb pong 42`, `usb wifi_status 1`, `usb error 1 re 2`), `ready` (READY links, e.g.
+  `["usb", "wifi"]`), `usbClean` (everything the deck wrote on the fake port decoded: frames and log lines never
+  interleaved). The simulator's `device_id` is `dp-02000000514d`.
   A failed expectation prints `FAIL …` and the exit code is 1. Examples in `tests/scripts/`.
 
 Sink calls go to stdout (`hid <page>/<key>: hotkey(mods=0x08 keys=0x2c)`, `report usb kb 08 2c`, `key_event <page>/<key> DOWN`,
@@ -52,6 +70,23 @@ The default layout's labels come from `i18n/en.json`. To try another catalog, co
 `-DDECKPULT_I18N_DIR=<dir>` (also read from the environment variable of that name).
 
 ## Tests (CTest)
+Host link (all ASan + UBSan; the crypto is mbedTLS 3.6.7, the version in the pinned Arduino core, fetched by CMake and
+checked by SHA-256; Apache-2.0, GPL-3.0-compatible):
+- `link_frame` — golden frames from `tests/link-vectors.json`, the same stream cut into chunks of every size, garbage,
+  log text and truncated frames between frames, bit flips, random noise, the size limit checked before allocating (a
+  watching allocator), out of memory, frames kept by the receiver.
+- `link_channel` — golden keys and packets both ways from `tests/link-vectors.json`; bad host hello, tampering,
+  reordering, replay, the size limit before authentication, bad device ids.
+- `link_manager` — sessions and the link manager with the real deck core: USB opening (no Hello unasked, seq ≠ 1
+  ignored, Ping seq 1 → Hello), rule 2 with `in_reply_to`, protocol mismatch, the 15 s timeout (decodable envelopes
+  count, undecodable bytes do not), sessions one after another, failover USB ↔ Wi-Fi, key events during failover sent
+  once, an upload interrupted by link loss (and surviving loss of the other link), WifiConfig over Wi-Fi refused and a
+  bad key refused, two hosts, and that the password and the key never reach the log.
+- `wifi_logic` — back-off, disconnect reasons, wrong password after two handshake failures, host search retries,
+  WifiConfig checks.
+- `script_link_sessions` — the same link code inside the simulator, driven by a script; `pty_session` — `--pty` with
+  `tests/pty_check.py` as the app (Ping seq 1 → Hello, HelloAck → WifiStatus, Ping → Pong, log lines ended by 0x00).
+
 - `protocol_fixtures` — decodes every `tests/protocol-fixtures/pb/*.pb` with nanopb (`PB_ENABLE_MALLOC`), re-encodes,
   requires identical bytes, then `pb_release`. Fails if no fixtures are found. Built with ASan + UBSan
   (`-DDECKPULT_SANITIZE=OFF` to disable); on Linux LeakSanitizer also checks that `pb_release` frees everything.
