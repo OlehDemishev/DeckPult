@@ -45,16 +45,20 @@ public final class SerialChannel: LinkChannel, @unchecked Sendable {
     /// - Parameter onClosed: runs once, on the channel's queue, when the channel ends.
     public static func open(
         path: String, onClosed: @escaping @Sendable (CloseReason) -> Void = { _ in }
-    ) async throws(OpenError) -> (SerialChannel, AsyncStream<ChannelEvent>) {
+    ) async -> Result<(SerialChannel, AsyncStream<ChannelEvent>), OpenError> {
         let queue = DispatchQueue(label: "org.deckpult.usb.\((path as NSString).lastPathComponent)")
         let result: Result<Int32, OpenError> = await withCheckedContinuation { continuation in
             queue.async { continuation.resume(returning: openAndConfigure(path)) }
         }
-        let fd = try result.get()
+        let fd: Int32
+        switch result {
+        case .success(let descriptor): fd = descriptor
+        case .failure(let error): return .failure(error)
+        }
         let (stream, events) = AsyncStream.makeStream(of: ChannelEvent.self)
         let channel = SerialChannel(path: path, fd: fd, queue: queue, events: events, onClosed: onClosed)
         queue.async { channel.startReading() }
-        return (channel, stream)
+        return .success((channel, stream))
     }
 
     private init(path: String, fd: Int32, queue: DispatchQueue, events: AsyncStream<ChannelEvent>.Continuation,

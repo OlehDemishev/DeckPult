@@ -21,7 +21,10 @@ public final class USBManager {
         }
     }
 
-    public typealias Opener = @Sendable (String) async throws(SerialChannel.OpenError) -> (any LinkChannel, AsyncStream<ChannelEvent>)
+    /// Returns a `Result` instead of throwing: the Swift compiler of Xcode 26 miscompiles async closures with typed throws
+    /// that are stored or passed on (the app crashed in `swift_task_dealloc` when a port was opened).
+    public typealias Opener = @Sendable (String) async -> OpenResult
+    public typealias OpenResult = Result<(any LinkChannel, AsyncStream<ChannelEvent>), SerialChannel.OpenError>
 
     public enum PortState: Sendable, Equatable {
         case opening
@@ -49,13 +52,15 @@ public final class USBManager {
     private var monitorTask: Task<Void, Never>?
 
     public init(registry: DeviceRegistry, policy: Policy = .init(),
-                opener: @escaping Opener = { path throws(SerialChannel.OpenError) in
-                    let (channel, events) = try await SerialChannel.open(path: path)
-                    return (channel, events)
-                }) {
+                opener: @escaping Opener = { path in await USBManager.openSerialPort(path) }) {
         self.registry = registry
         self.policy = policy
         self.opener = opener
+    }
+
+    /// The default opener: a real serial port.
+    public nonisolated static func openSerialPort(_ path: String) async -> OpenResult {
+        await SerialChannel.open(path: path).map { ($0.0, $0.1) }
     }
 
     /// Follows the monitor's events until `stop`.
@@ -112,19 +117,14 @@ public final class USBManager {
         let generation = port.generation
         let path = port.path
         port.task = Task { [weak self, opener] in
-            let result: Result<(any LinkChannel, AsyncStream<ChannelEvent>), SerialChannel.OpenError>
-            do throws(SerialChannel.OpenError) {
-                result = .success(try await opener(path))
-            } catch {
-                result = .failure(error)
-            }
+            let result = await opener(path)
             self?.opened(id, generation: generation, result)
         }
         ports[id] = port
     }
 
     private func opened(_ id: UInt64, generation: Int,
-                        _ result: Result<(any LinkChannel, AsyncStream<ChannelEvent>), SerialChannel.OpenError>) {
+                        _ result: OpenResult) {
         guard let port = ports[id], port.generation == generation else {
             if case .success(let (channel, _)) = result { channel.close(.local) }
             return
