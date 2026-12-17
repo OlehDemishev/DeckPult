@@ -3,8 +3,17 @@ import DeckPultCore
 import DeckPultLink
 import SwiftUI
 
-/// Menu-bar shell: connected decks, their links, and Wi-Fi set-up. Transports live in DeckPultLink.
+/// Entry point. A bare executable started from a shell (`swift run`) is first made responsible for itself, so that
+/// macOS judges its Bluetooth use by its own Info.plist and not by the terminal's (see `ProcessResponsibility`).
 @main
+enum Launcher {
+    static func main() {
+        ProcessResponsibility.becomeOwnResponsibleProcessIfNeeded()
+        DeckPultApp.main()
+    }
+}
+
+/// Menu-bar shell: connected decks, their links, and Wi-Fi set-up. Transports live in DeckPultLink.
 struct DeckPultApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
