@@ -8,6 +8,7 @@
 //   --script <file.json>                            taps, host messages, waits, checks, screenshots (README)
 //   --test-screen                                   the hardware test screen instead of the deck UI
 //   --connect usb|ble                               a computer on that fake link from the start; repeatable
+//   --geometry out.json                             headless: write every page's tile rectangles (tests/ui-geometry)
 // Sink calls (HID actions, KeyEvents, backlight), HID reports on the fake USB / BLE links and errors for the host are
 // printed to stdout, the log to stderr. The HID engine (firmware/src/hid) runs as on the device; scripts connect and
 // disconnect the links, show a pairing code and check the reports sent.
@@ -21,6 +22,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <regex>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -310,6 +312,109 @@ int write_screenshot(const deck_ui_config_t &cfg, const std::string &out_path) {
     return 0;
 }
 
+// ---- Geometry (tests/ui-geometry/README.md) ------------------------------------------------------------------------
+
+using ojson = nlohmann::ordered_json;
+
+ojson rect_json(const deck_ui_rect_t &r) { return ojson{{"x", r.x}, {"y", r.y}, {"w", r.w}, {"h", r.h}}; }
+
+const char *mode_name(deckpult_v0_PageMode mode) {
+    switch (mode) {
+        case deckpult_v0_PageMode_PAGE_MODE_GRID: return "PAGE_MODE_GRID";
+        case deckpult_v0_PageMode_PAGE_MODE_RING: return "PAGE_MODE_RING";
+        case deckpult_v0_PageMode_PAGE_MODE_CAROUSEL: return "PAGE_MODE_CAROUSEL";
+        case deckpult_v0_PageMode_PAGE_MODE_SINGLE_WIDGET: return "PAGE_MODE_SINGLE_WIDGET";
+        default: return "PAGE_MODE_UNSPECIFIED";
+    }
+}
+
+// What the UI shows now: one entry of "pages".
+ojson geometry_now() {
+    const deckpult_v0_Page *page = deck_current_page(g_deck);
+    deckpult_v0_PageMode mode = deck_page_mode(g_deck, page);
+    ojson out;
+    out["pageId"] = page->page_id;
+    out["mode"] = mode_name(mode);
+    if (mode == deckpult_v0_PageMode_PAGE_MODE_GRID) {
+        uint32_t cols, rows;
+        deck_page_grid(g_deck, page, &cols, &rows);
+        out["cols"] = cols;
+        out["rows"] = rows;
+    }
+    deck_ui_rect_t bar, title, icons, centre;
+    if (mode == deckpult_v0_PageMode_PAGE_MODE_RING) {
+        out["ringPages"] = deck_ui_ring_pages();
+        if (deck_ui_ring_centre(&centre)) out["ringCentre"] = rect_json(centre);
+    }
+    if (deck_ui_status_bar(&bar, &title, &icons))
+        out["statusBar"] = ojson{{"rect", rect_json(bar)}, {"title", rect_json(title)}, {"icons", rect_json(icons)}};
+    else
+        out["statusBar"] = nullptr;
+    ojson tiles = ojson::array(), hidden = ojson::array();
+    for (pb_size_t i = 0; i < page->tiles_count; i++) {
+        deck_ui_tile_geometry_t g;
+        if (!deck_ui_tile_geometry((uint16_t)i, &g)) {
+            hidden.push_back(page->tiles[i].key_id);
+            continue;
+        }
+        ojson t;
+        t["keyId"] = page->tiles[i].key_id;
+        t["rect"] = rect_json(g.rect);
+        t["shape"] = g.circle ? "circle" : "rect";
+        t["icon"] = g.icon ? rect_json(g.icon_rect) : ojson(nullptr);
+        t["label"] = g.label ? ojson{{"rect", rect_json(g.label_rect)}, {"lines", g.label_lines}} : ojson(nullptr);
+        tiles.push_back(t);
+    }
+    out["tiles"] = tiles;
+    out["hidden"] = hidden;
+    return out;
+}
+
+// Every page of the uploaded layout, every ring page of an overfull ring.
+int write_geometry(const deck_ui_config_t &cfg, const std::string &board, const std::string &layout_path,
+                   const std::string &out_path) {
+    if (deck_is_default_layout(g_deck)) {
+        std::fprintf(stderr, "deckpult-sim: --geometry needs a --layout that the deck accepted\n");
+        return 1;
+    }
+    std::ifstream in(layout_path);
+    ojson doc;
+    doc["format"] = 1;
+    doc["board"] = ojson{{"id", board},
+                         {"width", cfg.width},
+                         {"height", cfg.height},
+                         {"shape", cfg.round ? "round" : "rect"},
+                         {"screenClass", cfg.screen_class == DECK_SCREEN_LARGE    ? "large"
+                                         : cfg.screen_class == DECK_SCREEN_MEDIUM ? "medium"
+                                                                                  : "small"}};
+    doc["layout"] = ojson::parse(in);
+    ojson pages = ojson::array();
+    const deck_manifest_t *m = deck_manifest(g_deck);
+    for (uint16_t i = 0; i < m->page_count; i++) {
+        send_host_json({{"activePage", {{"pageId", m->page_ids[i]}}}});
+        advance(20);
+        uint16_t rings = deck_ui_ring_pages();
+        for (uint16_t r = 0; r < rings; r++) {
+            deck_ui_show_ring_page(r);
+            ojson entry = geometry_now();
+            if (rings > 1) entry["ringPage"] = r;
+            pages.push_back(entry);
+        }
+    }
+    doc["pages"] = pages;
+    // One rectangle per line keeps the files readable and their diffs small.
+    static const std::regex rect(R"(\{\s*"x": (-?\d+),\s*"y": (-?\d+),\s*"w": (-?\d+),\s*"h": (-?\d+)\s*\})");
+    std::string text = std::regex_replace(doc.dump(1), rect, R"({"x": $1, "y": $2, "w": $3, "h": $4})");
+    std::ofstream out(out_path, std::ios::binary);
+    out << text << "\n";
+    if (!out) {
+        std::fprintf(stderr, "deckpult-sim: cannot write %s\n", out_path.c_str());
+        return 1;
+    }
+    std::printf("wrote %s\n", out_path.c_str());
+    return 0;
+}
+
 // ---- Script -------------------------------------------------------------------------------------------------------
 
 void point_of(const json &target, int32_t *x, int32_t *y) {
@@ -528,14 +633,14 @@ int usage() {
     std::fprintf(stderr,
                  "usage: deckpult-sim --board <id> [--screenshot out.png] [--flash <dir>] [--layout <file.json>]\n"
                  "                    [--host <file.pb>]... [--script <file.json>] [--test-screen] [--boards-dir <dir>]\n"
-                 "                    [--connect usb|ble]... [--pty]\n");
+                 "                    [--connect usb|ble]... [--pty] [--geometry out.json]\n");
     return 2;
 }
 
 }  // namespace
 
 int main(int argc, char **argv) {
-    std::string board, out, flash_dir, layout_path, script_path, boards_dir = std::string(DECKPULT_REPO_DIR) + "/boards";
+    std::string board, out, geometry, flash_dir, layout_path, script_path, boards_dir = std::string(DECKPULT_REPO_DIR) + "/boards";
     std::vector<std::string> host_files, connect;
     bool test_screen = false, pty = false;
     for (int i = 1; i < argc; i++) {
@@ -557,10 +662,11 @@ int main(int argc, char **argv) {
         else if (arg == "--host") host_files.push_back(argv[++i]);
         else if (arg == "--script") script_path = argv[++i];
         else if (arg == "--connect") connect.push_back(argv[++i]);
+        else if (arg == "--geometry") geometry = argv[++i];
         else return usage();
     }
     if (board.empty()) return usage();
-    bool headless = !out.empty();
+    bool headless = !out.empty() || !geometry.empty();
     if (pty && headless) {
         std::fprintf(stderr, "deckpult-sim: --pty runs in real time; it does not go with --screenshot\n");
         return 2;
@@ -682,7 +788,8 @@ int main(int argc, char **argv) {
             failures++;
         }
         if (!headless) run_window();
-        if (!failures) failures += write_screenshot(cfg, out);
+        if (!failures && !geometry.empty()) failures += write_geometry(cfg, board, layout_path, geometry);
+        if (!failures && !out.empty()) failures += write_screenshot(cfg, out);
     }
 
     sim_link_free();

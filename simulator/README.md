@@ -44,6 +44,9 @@ Deck options:
   `{"layoutId", "revision", "startPageId", "pages": [Page]}`, Page/Tile fields as in the proto in lowerCamelCase,
   enums by name (`"TILE_KIND_HID"`) or number; example `tests/layouts/showcase.json`.
 - `--host <file.pb>` — send one encoded `Envelope` (e.g. `tests/protocol-fixtures/pb/*.pb`); repeatable.
+- `--geometry <out.json>` — headless: after `--layout`, write every page's tile rectangles, visible parts and status
+  bar as JSON (format: `tests/ui-geometry/README.md`). `cmake --build build --target ui-geometry` rewrites
+  `tests/ui-geometry/` from the layouts in `tests/geometry/`.
 - `--script <file.json>` — a list of steps, run headless on a virtual clock: `{"tap": "<keyId>" | [x, y]}`,
   `{"long": …}` (800 ms), `{"down": …}` … `{"up": true}` (hold across other steps), `{"drag": {"from": "<keyId>" | [x, y], "by": [dx, dy]}}`, `{"wait": ms}`,
   `{"host": {"tileUpdate": {…}}}` (any host message as JSON), `{"screenshot": "<name>"}` (next to the main PNG as
@@ -132,6 +135,8 @@ checked by SHA-256; Apache-2.0, GPL-3.0-compatible):
   Send Cmd+Space button with and without a link. `script_hid_links_usb` / `_ble` — `tests/layouts/hid.json` through the
   links: USB before BLE, the no-computer hint, typed text, a dropped invalid press, a delay, a link lost mid-press.
   `script_no_usb_on_c3` — a USB link on the C3 must fail.
+- `geometry_<case>_<board>` + `geometry_current_<case>_<board>` — every layout in `tests/geometry/` on every board
+  through `--geometry`, compared byte for byte with `tests/ui-geometry/` (the editor's preview tests use those files).
 - `script_*` — scripted taps: default layout (Search sends 0x2C + GUI, folder and back, mute), carousel drag sends no
   press, sleep (first touch only wakes), ring pages, the protocol fixtures uploaded with `--host`, and
   `flash_persist_*` (a layout written to `--flash` is active after a restart).

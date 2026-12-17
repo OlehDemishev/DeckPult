@@ -1,0 +1,287 @@
+{
+ "format": 1,
+ "board": {
+  "id": "lcdwiki-es3c35p",
+  "width": 320,
+  "height": 480,
+  "shape": "rect",
+  "screenClass": "medium"
+ },
+ "layout": {
+  "layoutId": "geometry-5x3",
+  "revision": 1,
+  "startPageId": "g53",
+  "pages": [
+   {
+    "pageId": "g53",
+    "name": "A page name too long for a small status bar",
+    "mode": "PAGE_MODE_GRID",
+    "cols": 5,
+    "rows": 3,
+    "tiles": [
+     {
+      "keyId": "wide",
+      "colSpan": 2,
+      "kind": "TILE_KIND_HOST",
+      "label": "Two wide",
+      "iconId": "sym:play"
+     },
+     {
+      "keyId": "tall",
+      "col": 2,
+      "rowSpan": 2,
+      "kind": "TILE_KIND_HOST",
+      "label": "Two high",
+      "iconId": "sym:audio"
+     },
+     {
+      "keyId": "big",
+      "col": 3,
+      "colSpan": 2,
+      "rowSpan": 2,
+      "kind": "TILE_KIND_HOST",
+      "label": "Two by two",
+      "iconId": "sym:home"
+     },
+     {
+      "keyId": "one",
+      "row": 1,
+      "kind": "TILE_KIND_HOST",
+      "label": "One",
+      "iconId": "sym:edit"
+     },
+     {
+      "keyId": "noicon",
+      "col": 1,
+      "row": 1,
+      "kind": "TILE_KIND_HOST",
+      "label": "No icon"
+     },
+     {
+      "keyId": "r0",
+      "row": 2,
+      "kind": "TILE_KIND_HOST",
+      "label": "Row 3",
+      "iconId": "sym:save"
+     },
+     {
+      "keyId": "r1",
+      "col": 1,
+      "row": 2,
+      "kind": "TILE_KIND_HOST",
+      "iconId": "sym:trash"
+     },
+     {
+      "keyId": "r2",
+      "col": 2,
+      "row": 2,
+      "kind": "TILE_KIND_HOST",
+      "label": "Middle",
+      "iconId": "sym:wifi"
+     },
+     {
+      "keyId": "nofit",
+      "col": 4,
+      "row": 2,
+      "colSpan": 2,
+      "kind": "TILE_KIND_HOST",
+      "label": "Does not fit",
+      "iconId": "sym:settings"
+     },
+     {
+      "keyId": "outside",
+      "col": 5,
+      "kind": "TILE_KIND_HOST",
+      "label": "Outside",
+      "iconId": "sym:ok"
+     }
+    ]
+   },
+   {
+    "pageId": "g22",
+    "name": "2x2",
+    "mode": "PAGE_MODE_GRID",
+    "cols": 2,
+    "rows": 2,
+    "tiles": [
+     {
+      "keyId": "big",
+      "colSpan": 2,
+      "rowSpan": 2,
+      "kind": "TILE_KIND_HOST",
+      "label": "Fills the grid",
+      "iconId": "sym:power"
+     }
+    ]
+   },
+   {
+    "pageId": "g11",
+    "name": "1x1",
+    "mode": "PAGE_MODE_GRID",
+    "cols": 1,
+    "rows": 1,
+    "tiles": [
+     {
+      "keyId": "only",
+      "kind": "TILE_KIND_HOST",
+      "label": "Alone",
+      "iconId": "sym:ok"
+     }
+    ]
+   }
+  ]
+ },
+ "pages": [
+  {
+   "pageId": "g53",
+   "mode": "PAGE_MODE_GRID",
+   "cols": 5,
+   "rows": 3,
+   "statusBar": {
+    "rect": {"x": 0, "y": 0, "w": 320, "h": 40},
+    "title": {"x": 12, "y": 8, "w": 222, "h": 25},
+    "icons": {"x": 244, "y": 12, "w": 64, "h": 16}
+   },
+   "tiles": [
+    {
+     "keyId": "wide",
+     "rect": {"x": 12, "y": 167, "w": 112, "h": 51},
+     "shape": "rect",
+     "icon": null,
+     "label": {
+      "rect": {"x": 17, "y": 183, "w": 102, "h": 18},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "tall",
+     "rect": {"x": 134, "y": 167, "w": 51, "h": 112},
+     "shape": "rect",
+     "icon": {"x": 146, "y": 189, "w": 28, "h": 30},
+     "label": {
+      "rect": {"x": 139, "y": 221, "w": 41, "h": 36},
+      "lines": 2
+     }
+    },
+    {
+     "keyId": "big",
+     "rect": {"x": 195, "y": 167, "w": 112, "h": 112},
+     "shape": "rect",
+     "icon": {"x": 235, "y": 197, "w": 32, "h": 30},
+     "label": {
+      "rect": {"x": 205, "y": 231, "w": 92, "h": 18},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "one",
+     "rect": {"x": 12, "y": 228, "w": 51, "h": 51},
+     "shape": "rect",
+     "icon": null,
+     "label": {
+      "rect": {"x": 17, "y": 244, "w": 41, "h": 18},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "noicon",
+     "rect": {"x": 73, "y": 228, "w": 51, "h": 51},
+     "shape": "rect",
+     "icon": null,
+     "label": {
+      "rect": {"x": 78, "y": 235, "w": 41, "h": 36},
+      "lines": 2
+     }
+    },
+    {
+     "keyId": "r0",
+     "rect": {"x": 12, "y": 289, "w": 51, "h": 51},
+     "shape": "rect",
+     "icon": null,
+     "label": {
+      "rect": {"x": 17, "y": 296, "w": 41, "h": 36},
+      "lines": 2
+     }
+    },
+    {
+     "keyId": "r1",
+     "rect": {"x": 73, "y": 289, "w": 51, "h": 51},
+     "shape": "rect",
+     "icon": {"x": 86, "y": 299, "w": 25, "h": 30},
+     "label": null
+    },
+    {
+     "keyId": "r2",
+     "rect": {"x": 134, "y": 289, "w": 51, "h": 51},
+     "shape": "rect",
+     "icon": null,
+     "label": {
+      "rect": {"x": 139, "y": 296, "w": 41, "h": 36},
+      "lines": 2
+     }
+    },
+    {
+     "keyId": "nofit",
+     "rect": {"x": 256, "y": 289, "w": 51, "h": 51},
+     "shape": "rect",
+     "icon": null,
+     "label": {
+      "rect": {"x": 261, "y": 296, "w": 41, "h": 36},
+      "lines": 2
+     }
+    }
+   ],
+   "hidden": [
+    "outside"
+   ]
+  },
+  {
+   "pageId": "g22",
+   "mode": "PAGE_MODE_GRID",
+   "cols": 2,
+   "rows": 2,
+   "statusBar": {
+    "rect": {"x": 0, "y": 0, "w": 320, "h": 40},
+    "title": {"x": 12, "y": 8, "w": 222, "h": 25},
+    "icons": {"x": 244, "y": 12, "w": 64, "h": 16}
+   },
+   "tiles": [
+    {
+     "keyId": "big",
+     "rect": {"x": 12, "y": 106, "w": 296, "h": 296},
+     "shape": "rect",
+     "icon": {"x": 146, "y": 224, "w": 28, "h": 30},
+     "label": {
+      "rect": {"x": 37, "y": 266, "w": 246, "h": 18},
+      "lines": 1
+     }
+    }
+   ],
+   "hidden": []
+  },
+  {
+   "pageId": "g11",
+   "mode": "PAGE_MODE_GRID",
+   "cols": 1,
+   "rows": 1,
+   "statusBar": {
+    "rect": {"x": 0, "y": 0, "w": 320, "h": 40},
+    "title": {"x": 12, "y": 8, "w": 222, "h": 25},
+    "icons": {"x": 244, "y": 12, "w": 64, "h": 16}
+   },
+   "tiles": [
+    {
+     "keyId": "only",
+     "rect": {"x": 12, "y": 106, "w": 296, "h": 296},
+     "shape": "rect",
+     "icon": {"x": 146, "y": 224, "w": 28, "h": 30},
+     "label": {
+      "rect": {"x": 37, "y": 266, "w": 246, "h": 18},
+      "lines": 1
+     }
+    }
+   ],
+   "hidden": []
+  }
+ ]
+}

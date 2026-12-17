@@ -1,0 +1,118 @@
+// "Copy from another deck": the pages of one deck, re-flowed for another screen. Tiles keep their reading order and
+// size; what does not fit goes onto extra pages ("Name 2"), and folders keep pointing at the right page.
+import { type Screen, autoGrid, autoMode } from "../geometry/screen";
+import { type Grid, overlaps } from "./commands";
+import { MAX_PAGES, MAX_TEXT_BYTES, MAX_TILES, cloneJson, cutToBytes, placeOf, setField, startPageId, uniqueId, withPlace } from "./doc";
+import type { LayoutDoc, Page, Tile } from "./types";
+
+export interface ReflowResult {
+  doc: LayoutDoc;
+  /** Pages added because tiles did not fit. */
+  extraPages: number;
+  /** Pages left out because the layout would have more than 32. */
+  droppedPages: number;
+}
+
+function readingOrder(tiles: readonly Tile[]): Tile[] {
+  return tiles
+    .map((t, i) => ({ t, i, p: placeOf(t) }))
+    .sort((a, b) => a.p.row - b.p.row || a.p.col - b.p.col || a.i - b.i)
+    .map((x) => x.t);
+}
+
+/** Splits tiles into pages of `grid`, keeping order and size (2-cell tiles shrink only if they never fit). */
+function pack(tiles: readonly Tile[], grid: Grid, ordered: boolean): Tile[][] {
+  const pages: Tile[][] = [];
+  let current: Tile[] = [];
+  let taken: ReturnType<typeof placeOf>[] = [];
+  const capacity = MAX_TILES;
+  const place = (cs: number, rs: number) => {
+    for (let row = 0; row + rs <= grid.rows; row++)
+      for (let col = 0; col + cs <= grid.cols; col++) {
+        const c = { col, row, colSpan: cs, rowSpan: rs };
+        if (!taken.some((o) => overlaps(o, c))) return c;
+      }
+    return null;
+  };
+  for (const t of tiles) {
+    const p = placeOf(t);
+    const cs = ordered ? 1 : Math.min(p.colSpan, grid.cols);
+    const rs = ordered ? 1 : Math.min(p.rowSpan, grid.rows);
+    let spot = current.length < capacity ? place(cs, rs) : null;
+    if (!spot) {
+      if (current.length) pages.push(current);
+      current = [];
+      taken = [];
+      spot = place(cs, rs)!;
+    }
+    taken.push(spot);
+    current.push(withPlace(t, spot));
+  }
+  if (current.length || !pages.length) pages.push(current);
+  return pages;
+}
+
+/**
+ * The source layout's pages, laid out for `target`. The result keeps `keepIds`' layoutId and revision (the app owns
+ * them) and only the fields the contract knows at the top level.
+ */
+export function reflowLayout(source: LayoutDoc, target: Screen, keepIds: { layoutId?: string; revision?: number }, pageName: (name: string, n: number) => string): ReflowResult {
+  const grid = autoGrid(target);
+  const ordered = autoMode(target) !== "grid";
+  const taken = new Set<string>();
+  const firstOf = new Map<string, string>();
+  const out: Page[] = [];
+  let extraPages = 0;
+  let wanted = 0;
+
+  // First pass: ids of the first piece of each page (folders point there).
+  for (const page of source.pages) {
+    const id = uniqueId(page.pageId || "page", taken);
+    taken.add(id);
+    firstOf.set(page.pageId ?? "", id);
+  }
+
+  for (const page of source.pages) {
+    const tiles = readingOrder(page.tiles ?? []);
+    // Ring and carousel pages show tiles in order; with the grid left to the deck positions are checked against 8 x 8.
+    const g = ordered ? { cols: tiles.length <= grid.cols * 8 ? grid.cols : 8, rows: 8 } : grid;
+    const pieces = pack(tiles, g, ordered);
+    wanted += pieces.length;
+    pieces.forEach((tiles, n) => {
+      if (out.length >= MAX_PAGES) return;
+      let id = firstOf.get(page.pageId ?? "")!;
+      if (n > 0) {
+        id = uniqueId(`${id}`.slice(0, 20) + `-${n + 1}`, taken);
+        taken.add(id);
+        extraPages++;
+      }
+      // Grid and mode are left to the target deck.
+      let p: Page = cloneJson(page);
+      p = setField(p, "mode", undefined);
+      p = setField(p, "cols", undefined);
+      p = setField(p, "rows", undefined);
+      p.pageId = id;
+      if (n > 0) p.name = cutToBytes(pageName(page.name ?? "", n + 1), MAX_TEXT_BYTES);
+      p.tiles = tiles.map((t) => {
+        const c = cloneJson(t);
+        if (typeof c.targetPageId === "string" && c.targetPageId) {
+          const mapped = firstOf.get(c.targetPageId);
+          if (mapped) c.targetPageId = mapped;
+        }
+        return c;
+      });
+      out.push(p);
+    });
+  }
+
+  // Folders to pages that were left out lead nowhere; make them "back".
+  const ids = new Set(out.map((p) => p.pageId));
+  for (const p of out)
+    p.tiles = (p.tiles ?? []).map((t) => (t.targetPageId && !ids.has(t.targetPageId) ? setField(t, "targetPageId", undefined) : t));
+
+  const start = firstOf.get(startPageId(source)) ?? out[0]?.pageId ?? "";
+  const doc: LayoutDoc = { format: source.format, pages: out, startPageId: ids.has(start) ? start : (out[0]?.pageId ?? "") };
+  if (keepIds.layoutId !== undefined) doc.layoutId = keepIds.layoutId;
+  if (keepIds.revision !== undefined) doc.revision = keepIds.revision;
+  return { doc, extraPages, droppedPages: Math.max(0, wanted - out.length) };
+}
