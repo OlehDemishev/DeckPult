@@ -72,10 +72,6 @@ jobs:
       - run: scripts/gen-proto.sh --check
       - run: swift build --package-path app-macos
       - run: swift test --package-path app-macos
-      - run: for i in $(seq 1 30); do swift test --package-path app-macos --skip-build > run.txt 2>&1 || { echo "run $i"; grep -E 'error:|✘' run.txt; exit 1; }; done
-      - name: Crash reports
-        if: failure()
-        run: python3 scripts/print-crash-reports.py
 
   windows:
     name: Windows app

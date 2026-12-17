@@ -21,10 +21,14 @@ public final class USBManager {
         }
     }
 
-    /// Returns a `Result` instead of throwing: the Swift compiler of Xcode 26 miscompiles async closures with typed throws
-    /// that are stored or passed on (the app crashed in `swift_task_dealloc` when a port was opened).
     public typealias Opener = @Sendable (String) async -> OpenResult
-    public typealias OpenResult = Result<(any LinkChannel, AsyncStream<ChannelEvent>), SerialChannel.OpenError>
+    public typealias OpenResult = Result<OpenPort, SerialChannel.OpenError>
+    /// A struct, not a tuple, on purpose: debug builds of Swift 6.3 (Xcode 26.4 to 26.6) miscompile an async closure that
+    /// returns `Result<(any LinkChannel, AsyncStream<ChannelEvent>), _>`, and the app crashes when a port is opened.
+    public struct OpenPort: Sendable {
+        public var channel: any LinkChannel
+        public var events: AsyncStream<ChannelEvent>
+    }
 
     public enum PortState: Sendable, Equatable {
         case opening
@@ -60,7 +64,7 @@ public final class USBManager {
 
     /// The default opener: a real serial port.
     public nonisolated static func openSerialPort(_ path: String) async -> OpenResult {
-        await SerialChannel.open(path: path).map { ($0.0, $0.1) }
+        await SerialChannel.open(path: path).map { OpenPort(channel: $0.0, events: $0.1) }
     }
 
     /// Follows the monitor's events until `stop`.
@@ -126,13 +130,13 @@ public final class USBManager {
     private func opened(_ id: UInt64, generation: Int,
                         _ result: OpenResult) {
         guard let port = ports[id], port.generation == generation else {
-            if case .success(let (channel, _)) = result { channel.close(.local) }
+            if case .success(let port) = result { port.channel.close(.local) }
             return
         }
         switch result {
-        case .success(let (channel, events)):
+        case .success(let opened):
             let link = registry.adopt(
-                channel, events: events, opening: .hostPings,
+                opened.channel, events: opened.events, opening: .hostPings,
                 onEstablished: { [weak self] in self?.linkEstablished(id, generation: generation) },
                 onClosed: { [weak self] reason in self?.linkClosed(id, generation: generation, reason: reason) })
             guard ports[id]?.generation == generation else { return }  // closed while adopting
