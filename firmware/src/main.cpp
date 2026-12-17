@@ -308,10 +308,10 @@ void setup() {
 #if DECKPULT_BLE
     if (ble_hid_start(DECKPULT_APP_NAME) != ESP_OK) deck_log("ERROR: Bluetooth did not start (see above)");
 #endif
-    deck_log("UI ready, touch %s, free heap %u bytes (internal %u, largest internal block %u)",
-             touch_ok ? hw::touch_chip_name() : "none", (unsigned)ESP.getFreeHeap(),
-             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
-             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+    deck_log("UI ready, touch %s, free memory %u bytes (largest block %u), PSRAM %u of %u",
+             touch_ok ? hw::touch_chip_name() : "none", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM), (unsigned)heap_caps_get_total_size(MALLOC_CAP_SPIRAM));
 }
 
 void loop() {
