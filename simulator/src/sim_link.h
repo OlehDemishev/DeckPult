@@ -1,6 +1,7 @@
 // The firmware's link layer (firmware/src/link) in the simulator: the same link manager, sessions and USB frame codec,
-// on fake links that scripts drive (USB through the real frame codec, Wi-Fi as plain envelopes; the Wi-Fi channel has
-// its own test), or on a real pseudo terminal (--pty) that a host app can open like the deck's USB serial port.
+// on fake links that scripts drive (USB through the real frame codec; Bluetooth through the firmware's link_ble.c, as
+// pieces of ATT MTU - 3 both ways; Wi-Fi as plain envelopes, the Wi-Fi channel has its own test), or on a real pseudo
+// terminal (--pty) that a host app can open like the deck's USB serial port.
 #pragma once
 
 #include <string>
@@ -17,8 +18,13 @@ void sim_link_init(deck_t *deck, const char *board_id, uint32_t width, uint32_t 
 void sim_link_free();
 
 link_id_t sim_link_id(const std::string &name);  // "usb", "ble", "wifi"; throws otherwise
+// Bluetooth: up = authenticated and subscribed to TX, down = disconnected or unsubscribed.
 void sim_link_up(link_id_t link, uint32_t now_ms);
 void sim_link_down(link_id_t link);
+void sim_link_ble_reconnect(uint32_t now_ms);                          // down and up before the loop looks
+void sim_link_ble_mtu(size_t mtu);                                     // ATT MTU of the Bluetooth connection
+void sim_link_ble_busy(int pieces);                                    // TX pieces the stack takes; -1 = any
+void sim_link_ble_piece(const std::vector<uint8_t> &piece, uint32_t now_ms);  // raw bytes written to RX
 // The host sends one envelope (JSON as in json_proto.h; "seq" absent = the next one on that link).
 void sim_link_host(link_id_t link, const nlohmann::json &envelope, uint32_t now_ms);
 // Raw bytes arriving on the fake USB port (garbage, log text, half frames).

@@ -1,11 +1,12 @@
 // DeckPult firmware: boot, display + touch for the board's profile, LVGL, the deck (layout + settings on LittleFS, tile
 // grid UI; or the hardware test screen in the *-test envs), HID over USB (S3 boards) and BLE (all boards), serial log,
-// and the links to the host app (docs/LINK.md): USB serial on every board, Wi-Fi where the board has it.
+// and the links to the host app (docs/LINK.md): USB serial on every board, Bluetooth data next to BLE HID, Wi-Fi where
+// the board has it.
 // HID tiles act on the device (hid/); KeyEvents for the host go out on the best link (link/link_manager.h).
 //
 // Threads: everything here, LVGL, the deck and the link manager run on the Arduino loop task. TinyUSB and NimBLE call
-// back on their own tasks and only post events (hw/links.h); the USB port and Wi-Fi have their own tasks
-// (hw/device_link.h) and hand over received envelopes through queues, which loop() takes over.
+// back on their own tasks and only post events (hw/links.h); the USB port and Wi-Fi have their own tasks, Bluetooth data
+// is decoded on NimBLE's task (hw/device_link.h); they hand over received envelopes through queues, which loop() takes.
 //
 // Nothing here reboots on a hardware error: a failed step is logged with what exactly failed, and the firmware keeps
 // running with what works (no touch -> display only; no display -> log only).
@@ -73,10 +74,13 @@ link_manager_t link_mgr;
 bool io_send(void *, link_id_t link, const uint8_t *data, size_t len) {
     switch (link) {
         case LINK_USB: return usb_link_send(data, len);
+#if DECKPULT_BLE
+        case LINK_BLE: return ble_link_send(data, len);
+#endif
 #if DECKPULT_WIFI_LINK
         case LINK_WIFI: return wifi_link_send(data, len);
 #endif
-        default: return false;  // Bluetooth data link: Phase 3
+        default: return false;
     }
 }
 
@@ -125,10 +129,24 @@ void links_start() {
     link_manager_init(&link_mgr, &info, &io);
     link_manager_up(&link_mgr, LINK_USB, millis());  // listening: the app opens the session (Ping seq 1)
     deck_log("links: device id %s, firmware %s", info.device_id, DECKPULT_FIRMWARE_VERSION);
+#if DECKPULT_BLE
+    ble_link_start();  // before ble_hid_start() in setup()
+#endif
 #if DECKPULT_WIFI_LINK
     wifi_link_start();
 #endif
 }
+
+#if DECKPULT_BLE
+// Bluetooth transport up = authenticated and subscribed to TX: the session listens for the host's Ping seq 1.
+void ble_transport(void *, bool up) {
+    deck_log("link ble: %s", up ? "computer subscribed to data; waiting for Ping seq 1" : "data transport gone");
+    if (up) link_manager_up(&link_mgr, LINK_BLE, millis());
+    else link_manager_down(&link_mgr, LINK_BLE);
+}
+
+void ble_envelope(void *, const uint8_t *data, size_t len) { link_manager_receive(&link_mgr, LINK_BLE, data, len, millis()); }
+#endif
 
 void links_loop() {
     uint32_t now = millis();
@@ -142,6 +160,10 @@ void links_loop() {
         link_manager_receive(&link_mgr, LINK_USB, rx.data, rx.len, now);
         link_rx_free(&rx);
     }
+#if DECKPULT_BLE
+    const link_ble_sink_t ble_sink = {nullptr, ble_transport, ble_envelope};
+    ble_link_poll(8, &ble_sink);
+#endif
 #if DECKPULT_WIFI_LINK
     wifi_link_event_t we;
     for (int i = 0; i < 8 && wifi_link_next(&we); i++) {
@@ -275,6 +297,9 @@ void loop() {
     if (the_deck) links_loop();
 #endif
     hid_engine_poll(&hid_engine, millis());
+#if DECKPULT_BLE && !DECKPULT_TEST_SCREEN
+    if (the_deck) ble_link_pump();  // after the HID engine: key reports go first
+#endif
     uint32_t idle_ms = lv_timer_handler();
     // Backlight stays off until the first frame is on the panel (no flash of uninitialised panel memory).
     if (!backlight_on && hw::display_frame_shown()) {

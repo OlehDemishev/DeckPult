@@ -8,7 +8,7 @@
 //   another host gets Error. Errors from the deck core answer on the link the message came from, with in_reply_to.
 // - A layout upload belongs to the link its last layout message came from. When that link dies (or restarts its
 //   session), the staged pages are discarded; a link dying elsewhere does not touch the upload.
-// - WifiConfig is accepted over USB (and Bluetooth, later) only; WifiStatus goes to the best link after its HelloAck
+// - WifiConfig is accepted over USB and Bluetooth only; WifiStatus goes to the best link after its HelloAck
 //   and on every change.
 #pragma once
 
@@ -24,7 +24,8 @@ extern "C" {
 typedef struct {
     void *ctx;
     link_send_fn send;  // envelope bytes on a link
-    // Close the transport of `link` (Wi-Fi: the connection; it reconnects by itself). USB has nothing to close.
+    // Close the transport of `link` (Wi-Fi: the connection; it reconnects by itself). USB and Bluetooth have nothing to
+    // close (the Bluetooth connection belongs to the system; the host opens a new session with seq 1).
     void (*drop)(void *ctx, link_id_t link);
     // The deck core (deck_handle_host_message / deck_link_lost).
     bool (*deck_message)(void *ctx, const deckpult_v0_Envelope *msg, deckpult_v0_Error *error);

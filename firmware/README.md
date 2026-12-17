@@ -39,11 +39,13 @@ PlatformIO + Arduino core 3.x (pioarduino) + LVGL. Owner: Opus.
   - `panel_init_st77922_es3c35p.c` — the ES3C35P panel's init table (MIT, from xiaozhi-esp32; see the file header);
   - `hw_logic.c` — pure logic (touch records, mapping, backlight values, expander guard), unit-tested in `simulator/`;
   - `links.cpp` — the queue that carries USB / BLE events from their tasks to the loop task, and the report dispatch;
-    `usb_hid.cpp` (S3 boards with `capabilities.usb_hid`) and `ble_hid.c` (`capabilities.ble`) — see "Keyboard output";
+    `usb_hid.cpp` (S3 boards with `capabilities.usb_hid`) and `ble_hid.c` (`capabilities.ble`; also the Bluetooth
+    data service) — see "Keyboard output" and "Host link";
   - `usb_link.cpp` (every board) and `wifi_link.cpp` (`capabilities.wifi`), interface `device_link.h` — the data
     links to the host app, see "Host link".
 - `src/link/` — the host link as plain C, compiled and tested by the simulator too (docs/LINK.md): `link_frame.c`
-  (USB frames: COBS + CRC-32, streaming decoder), `link_channel.c` + `link_crypto_mbedtls.c` (Wi-Fi handshake and
+  (USB frames: COBS + CRC-32, streaming decoder), `link_ble.c` (Bluetooth: RX pieces into the decoder, TX frames cut
+  to ATT MTU - 3, connection generations), `link_channel.c` + `link_crypto_mbedtls.c` (Wi-Fi handshake and
   AES-256-GCM; mbedTLS from the core on the device), `link_session.c` (Hello, HelloAck, Ping/Pong, timeouts, rule 2),
   `link_manager.c` (best link, KeyEvents once, uploads and lost links, WifiConfig, WifiStatus), `wifi_logic.c`
   (join / find host / back-off decisions, disconnect reasons).
@@ -167,9 +169,9 @@ Build output goes to `firmware/.pio/` (gitignored).
 - The S3 envs add the core's `USB` library (`lib_deps_usb`) and the `FS` include path (`usb_build_flags`): the USB
   library's MSC header includes `FS.h`, which PlatformIO's dependency finder does not resolve.
 
-## Host link (USB serial and Wi-Fi)
+## Host link (USB serial, Bluetooth and Wi-Fi)
 The deck talks to the DeckPult app as docs/LINK.md describes. The link code is plain C in `src/link/` (tested in the
-simulator); `src/hw/usb_link.cpp` and `src/hw/wifi_link.cpp` run it on the device; `main.cpp` wires the link manager
+simulator); `src/hw/usb_link.cpp`, `src/hw/ble_hid.c` and `src/hw/wifi_link.cpp` run it on the device; `main.cpp` wires the link manager
 to the deck core (`deck_handle_host_message`, `deck_link_lost`, the `send_key_event` sink). Not in the `*-test` envs.
 
 **Hello.** `device_id` = `dp-` + the Wi-Fi station MAC as 12 lowercase hex digits (the same on every link),
@@ -177,8 +179,9 @@ to the deck core (`deck_handle_host_message`, `deck_link_lost`, the `send_key_ev
 `touch.points`, `memory.psram_mb > 0`), `firmware_version` from `src/version.h`.
 
 **Threads.** The loop task owns the link manager, the deck and LVGL. A USB task (`usb_io`, priority 3) owns the port;
-a Wi-Fi task (`wifi`, priority 2, 6 KB stack) does joining, mDNS, connecting, the WebSocket and the encryption. They
-hand envelopes and events to loop() through FreeRTOS queues; nothing on the loop task waits for a port or the network.
+NimBLE's host task decodes Bluetooth data; a Wi-Fi task (`wifi`, priority 2, 6 KB stack) does joining, mDNS,
+connecting, the WebSocket and the encryption. They hand envelopes and events to loop() through queues; nothing on the
+loop task waits for a port, the radio or the network.
 
 **USB.** S3 boards: a TinyUSB CDC port next to HID (`DataSerial`). ESP32-C3: the USB Serial/JTAG port (`Serial`).
 - Sending: frames and log lines go into one ring buffer (8 KB on S3, 4 KB on C3), each unit whole or not at all, under
@@ -197,10 +200,39 @@ hand envelopes and events to loop() through FreeRTOS queues; nothing on the loop
   hardware then refuses (NAKs) further packets, so nothing is lost there.
 - Session: the USB session listens from boot; Ping `seq` 1 opens it. On S3 boards closing the port (DTR) ends it.
 
+**Bluetooth** (every board; `ble_hid.c` + `link/link_ble.c`). A GATT service next to HID on the keyboard's connection,
+UUIDs and properties as in docs/LINK.md; the service is not advertised.
+- Security: RX (write, write without response) has NimBLE's `WRITE_ENC | WRITE_AUTHEN` flags. The TX CCCD that NimBLE
+  creates by itself is writable without any security unless the characteristic also has
+  `BLE_GATT_CHR_F_NOTIFY_INDICATE_ENC | _AUTHEN` (checked in the core's esp-nimble source, `ble_gatts.c`), so it has
+  them. With `sm_sc_only` NimBLE then also wants a 16-byte key. On top, the RX callback checks the connection and its
+  authentication, and the transport opens only for a subscription on an authenticated link. HID, pairing and their
+  security are unchanged; the HID reports' CCCDs keep NimBLE's default.
+- Transport: up when the computer subscribed to TX on an encrypted, authenticated link; down when it unsubscribes or
+  disconnects. The session then listens like USB (Ping `seq` 1 → Hello). NimBLE stores a bonded computer's
+  subscriptions in NVS, at most 8 for all bonds, and a full store unpairs the oldest other computer; so the deck deletes
+  the stored TX subscription when the connection ends (the app subscribes on every connection anyway).
+- Receiving: NimBLE's host task feeds each write to the streaming frame decoder (memory from the shared receive
+  budget). Whole envelopes go to loop() through an 8-entry lock-free queue, tagged with the connection's generation;
+  a full queue drops the envelope (the host's Ping then times out, rule 3). A half-received frame is dropped and its
+  memory returned on disconnect or unsubscribe. Checking the CRC of a 33 KB envelope takes a few milliseconds on the
+  host task; nothing there waits for loop().
+- Sending: whole frames into a TX ring (4 KB on S3, 2 KB on C3; a frame is queued whole or refused, and a refused
+  message is lost, never sent twice). After the HID engine has run, loop() sends up to 4 pieces per pass, each at most
+  ATT MTU - 3 and never across two frames, so a lost piece costs one frame. A piece goes out only while at least 12 of
+  NimBLE's 36 mbufs are free, so a key report always finds a buffer (deck -> host messages are small: Pong, KeyEvent,
+  WifiStatus, Error); when NimBLE has no buffer the same piece is sent again later. `ble_hid.c` counts only HID
+  notifications against its in-flight limit (NimBLE reports both kinds with `BLE_GAP_EVENT_NOTIFY_TX`, from inside
+  `ble_gatts_notify_custom`).
+- Reconnects: every open and close bumps a generation, published with the up bit in one word. loop() reports down
+  before up even when a fast reconnect happened in between, drops envelopes of any other generation, and empties TX on
+  every change: nothing of one connection reaches the next session.
+- `WifiConfig` is accepted over Bluetooth as over USB.
+
 **Wi-Fi** (all three boards have `capabilities.wifi`; on the ESP32-2424S012 the Wi-Fi link is left out of the build
 for now, `DECKPULT_WIFI_LINK=0`, because it does not fit the OTA slot: see "Memory").
-- Station mode only, started only when a network is configured. `WifiConfig` is accepted over USB only (Bluetooth
-  data link later); over Wi-Fi or with a key that is not 32 bytes it gets `Error` `UNEXPECTED_MESSAGE`. Stored in NVS
+- Station mode only, started only when a network is configured. `WifiConfig` is accepted over USB and Bluetooth; over
+  Wi-Fi or with a key that is not 32 bytes it gets `Error` `UNEXPECTED_MESSAGE`. Stored in NVS
   namespace `dp-wifi` (ssid, pass, host, key, addr, port), plain form (docs/LINK.md); `esp_wifi` keeps the
   credentials in RAM only (`WIFI_STORAGE_RAM`). An empty `ssid` forgets everything. The password and the key are never
   logged; the log shows the ssid and the host id.
@@ -221,7 +253,9 @@ for now, `DECKPULT_WIFI_LINK=0`, because it does not fit the OTA slot: see "Memo
 
 **Known limits.** No application-level flow control: the app should wait for an answer (or at least pace) between big
 `LayoutPage` messages. Only the hardware can confirm: USB CDC data next to HID on both S3 boards, the C3's shared port
-under load, Wi-Fi + Bluetooth together on the C3 (heap), mDNS on real networks, the 15 s timeout with a sleeping Mac.
+under load, Wi-Fi + Bluetooth together on the C3 (heap), mDNS on real networks, the 15 s timeout with a sleeping Mac,
+everything in risk test R1 below (Bluetooth data next to HID on macOS and Windows, MTU, throughput, key latency while
+data flows).
 
 ### Memory
 Static RAM / flash (app image) from `pio run`, before → after the host link:
@@ -233,6 +267,23 @@ Static RAM / flash (app image) from `pio run`, before → after the host link:
 | esp32-2424s012 (as built: `DECKPULT_WIFI_LINK=0`) | 24 956 → 31 492 | 1 206 557 → 1 223 775 (of 1 835 008) |
 | esp32-2424s012 with the Wi-Fi link | 24 956 → 55 580 | 1 206 557 → 1 942 685: **does not fit**, 107 677 over |
 | *-test envs | 66 276 → 74 644, 67 752 → 76 832, 24 204 → 29 508 | 1 288 573 → 1 293 881, 1 277 686 → 1 274 334, 1 182 999 → 1 187 981 |
+
+Bluetooth data link (this change), static RAM / flash before → after:
+
+| Env | RAM | Flash |
+|---|---|---|
+| waveshare-7b | 100 556 → 105 580 (+5 024) | 1 941 181 → 1 943 289 (+2 108) |
+| es3c35p | 102 752 → 107 792 (+5 040) | 1 936 970 → 1 939 106 (+2 136) |
+| esp32-2424s012 | 31 492 → 34 468 (+2 976) | 1 223 813 → 1 226 475 (+2 662), 608 533 bytes left in the 1 835 008-byte slot |
+| waveshare-7b-test | 74 644 → 75 588 (+944) | 1 293 909 → 1 294 705 (+796) |
+| es3c35p-test | 76 832 → 77 760 (+928) | 1 274 378 → 1 275 174 (+796) |
+| esp32-2424s012-test | 29 508 → 30 428 (+920) | 1 188 019 → 1 189 057 (+1 038) |
+
+The static RAM is the TX ring (4 KB S3, 2 KB C3) and the link state (~0.9 KB with the decoder and a frame buffer); the
+test envs keep only the state (the ring is never used there). At run time Bluetooth data adds nothing outside the
+shared receive budget: a received envelope's memory comes from it, so on the C3 one 33 KB envelope can be on its way
+over USB or over Bluetooth, not over both at once (the second one is dropped; the host's Ping then times out). The C3
+with the Wi-Fi link would now be about 2.7 KB further over its slot.
 
 The ESP32-2424S012 with Wi-Fi is 1 900 417 bytes without mDNS, still 65 KB over. ESP-IDF's Wi-Fi stack (net80211,
 lwIP, wpa_supplicant, pp, the rest of mbedTLS) is about 0.6 MB. Options, to be decided: one app slot of ~3.6 MB on
@@ -291,7 +342,7 @@ Why this stack (measured on the ESP32-2424S012, static RAM / flash of a sketch t
 The C API costs nothing extra to maintain (it ships with the pinned core, Apache-2.0, already built with bonding in
 NVS), and it sets the security flags of each characteristic directly. NimBLE-Arduino is smaller in flash because it
 builds its own trimmed host, but it is a second copy of NimBLE next to the core's, a new dependency and its own
-configuration. A GATT data service for the host app (Phase 2) can be added to the same table.
+configuration. The data service for the host app is in the same table ("Host link", Bluetooth).
 
 Security:
 - LE Secure Connections only, MITM, bonding; the deck shows a random 6-digit passkey (display only, never Just Works,
@@ -304,6 +355,35 @@ Security:
   within 10 s. So someone nearby cannot put a code over the deck in use; to pair another computer, restart the deck.
 - The code screen covers the page until pairing succeeds, fails, times out or the computer disconnects, and wakes a
   sleeping screen; touches on it do nothing.
+
+### Risk test R1: HID and data on one Bluetooth connection (on a board)
+D-027 and the Bluetooth part of docs/LINK.md stay provisional until this passes on macOS and on Windows. Use the
+ESP32-2424S012 (Bluetooth is its only HID link) and one S3 board. Until the apps speak Bluetooth, a GATT client that can
+write hex and subscribe stands in for the app (for example LightBlue on macOS, Microsoft's Bluetooth LE Explorer on
+Windows). Watch the deck's log throughout (`pio device monitor`).
+1. Flash the normal env (not `-test`). Remove the deck from the computer's Bluetooth devices if it was paired before;
+   power-cycle the deck so the 2-minute pairing window is open.
+2. Pair the deck in the system's Bluetooth settings; type the 6-digit code from the deck's screen. Expect the
+   Bluetooth icon bright, `ble: pairing done` and `ble: computer connected (encrypted, authenticated)` in the log.
+3. HID alone: tap a hotkey tile and a media tile; the computer reacts.
+4. In the GATT client, find service `321d0001-f23a-4a49-81aa-393886b936f1` on the connected deck (the system keeps
+   its connection; the client must not need to pair again). Check RX `…0002` (write, write without response) and TX
+   `…0003` (notify).
+5. Subscribe to TX. Log: `link ble: computer subscribed to data; waiting for Ping seq 1`.
+6. Write `000408016205e194f9b200` to RX (Ping, seq 1, as one frame), once with response, once without. Expect one TX
+   notification per write, or several pieces if the MTU is small: the Hello frame (starts and ends with `00`), and
+   `link ble: session started by the host` in the log.
+7. HID and data at once: while subscribed, tap hotkey tiles repeatedly and write the frame of step 6 every second.
+   Keys arrive without extra delay, every write gets its Hello, nothing disconnects. Note the MTU the client reports.
+8. Unsubscribe: log `link ble: data transport gone`; keys still work. Subscribe again and repeat step 6.
+9. Power-cycle the deck: the system reconnects the keyboard by itself; the client finds the service again,
+   subscribes, step 6 works. Keys work before and after.
+10. Optional security check: remove the deck on the computer only (the deck keeps its bond), reconnect with the GATT
+    client and write RX: the write must fail with insufficient authentication or encryption, and the deck drops the
+    connection within 10 s.
+11. Repeat 1–9 on Windows. Record OS versions, client, MTU, and anything that differed, in the PR.
+
+When the app speaks Bluetooth, R1 is repeated with it: a layout upload over Bluetooth while typing text from a tile.
 
 ## Hardware test screen (gate check)
 Flash the board's `-test` env. The screen shows:

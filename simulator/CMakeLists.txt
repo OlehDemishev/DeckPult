@@ -105,9 +105,10 @@ set(DECK_SOURCES ${NANOPB_SOURCES}
     "${GEN_DIR}/deck_strings.h")
 set(DECK_INCLUDES "${FIRMWARE_SRC}" "${FIRMWARE_SRC}/proto" "${FIRMWARE_SRC}/proto/nanopb" "${GEN_DIR}")
 
-# --- Link layer (firmware/src/link): USB frames, Wi-Fi channel, sessions, link manager, Wi-Fi logic ----------------
+# --- Link layer (firmware/src/link): frames, Bluetooth pieces, Wi-Fi channel, sessions, link manager, Wi-Fi logic ----
 set(LINK_SOURCES
     "${FIRMWARE_SRC}/link/link_frame.c"
+    "${FIRMWARE_SRC}/link/link_ble.c"
     "${FIRMWARE_SRC}/link/link_crypto_mbedtls.c"
     "${FIRMWARE_SRC}/link/link_channel.c"
     "${FIRMWARE_SRC}/link/link_session.c"
@@ -290,9 +291,9 @@ set_tests_properties(flash_persist_clean PROPERTIES FIXTURES_SETUP flash_clean)
 set_tests_properties(flash_persist_write PROPERTIES FIXTURES_REQUIRED flash_clean FIXTURES_SETUP flash_written)
 set_tests_properties(flash_persist_read PROPERTIES FIXTURES_REQUIRED flash_written)
 
-# Link layer (firmware/src/link): golden vectors (tests/link-vectors.json), garbage and truncated USB streams, the
-# Wi-Fi channel, sessions and failover with the real deck core, Wi-Fi back-off and state. C++ tests (JSON), ASan + UBSan.
-foreach(test link_frame_test link_channel_test link_manager_test wifi_logic_test)
+# Link layer (firmware/src/link): golden vectors (tests/link-vectors.json), garbage and truncated USB streams, Bluetooth
+# pieces and generations, the Wi-Fi channel, sessions and failover with the real deck core, Wi-Fi back-off and state. C++ tests (JSON), ASan + UBSan.
+foreach(test link_frame_test link_ble_test link_channel_test link_manager_test wifi_logic_test)
     add_executable(${test} tests/${test}.cpp ${DECK_SOURCES} ${LINK_SOURCES})
     target_include_directories(${test} PRIVATE ${DECK_INCLUDES} "${nlohmann_json_SOURCE_DIR}/single_include")
     target_compile_definitions(${test} PRIVATE PB_ENABLE_MALLOC)
@@ -307,6 +308,7 @@ foreach(test link_frame_test link_channel_test link_manager_test wifi_logic_test
     endif()
 endforeach()
 add_test(NAME link_frame COMMAND link_frame_test "${REPO_DIR}/tests/link-vectors.json")
+add_test(NAME link_ble COMMAND link_ble_test)
 add_test(NAME link_channel COMMAND link_channel_test "${REPO_DIR}/tests/link-vectors.json")
 add_test(NAME link_manager COMMAND link_manager_test)
 add_test(NAME wifi_logic COMMAND wifi_logic_test)
@@ -315,6 +317,11 @@ add_test(NAME wifi_logic COMMAND wifi_logic_test)
 add_test(NAME script_link_sessions
     COMMAND deckpult-sim --board lcdwiki-es3c35p --layout "${SHOWCASE}" --script "${SCRIPTS}/link_sessions.json"
             --screenshot "${SHOTS}/link-sessions.png")
+# Bluetooth data in the simulator: opening with seq 1 at MTU 23, a broken piece, a busy stack, WifiConfig over
+# Bluetooth, failover USB -> Bluetooth -> Wi-Fi, a fast reconnect, the 15 s timeout.
+add_test(NAME script_link_ble
+    COMMAND deckpult-sim --board lcdwiki-es3c35p --layout "${SHOWCASE}" --script "${SCRIPTS}/link_ble.json"
+            --screenshot "${SHOTS}/link-ble.png")
 # --pty: a real pseudo terminal; a script plays the host app (Ping seq 1 -> Hello, HelloAck -> WifiStatus, log lines).
 add_test(NAME pty_session
     COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tests/pty_check.py" $<TARGET_FILE:deckpult-sim>)
