@@ -493,7 +493,8 @@ void ble_hid_poll(void) {
     }
     if (conn != NO_CONN) {
         uint32_t limit = s_code_shown || pairing_open() ? PAIRING_AUTH_TIMEOUT_MS : AUTH_TIMEOUT_MS;
-        if (!s_authenticated && millis() - (uint32_t)s_connected_at > limit) {
+        uint32_t since = (uint32_t)s_connected_at;  // read before the clock: the host task may set it in between
+        if (!s_authenticated && millis() - since > limit) {
             s_connected_at = millis();  // one terminate per timeout
             link_event_post(LINK_EVENT_BLE_NOTE, BLE_NOTE_AUTH_TIMEOUT);
             ble_gap_terminate(conn, BLE_ERR_REM_USER_CONN_TERM);

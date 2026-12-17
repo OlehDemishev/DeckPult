@@ -50,7 +50,8 @@ bool link_session_active(const link_session_t *s) {
 bool link_session_ready(const link_session_t *s) { return s->state == LINK_SESSION_READY; }
 
 bool link_session_timed_out(const link_session_t *s, uint32_t now_ms) {
-    return link_session_active(s) && now_ms - s->last_rx_ms >= LINK_TIMEOUT_MS;
+    // Signed: the last envelope may be newer than `now_ms`, when the caller took the time before it received.
+    return link_session_active(s) && (int32_t)(now_ms - s->last_rx_ms) >= (int32_t)LINK_TIMEOUT_MS;
 }
 
 bool link_session_send(link_session_t *s, deckpult_v0_Envelope *msg) {

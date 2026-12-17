@@ -507,6 +507,12 @@ void failover() {
     host_send(w, LINK_WIFI, active_page("p"));
     CHECK(last(w, deckpult_v0_Envelope_error_tag) == nullptr);
 
+    // The caller's clock can be a moment older than the last envelope (seen on a board): that is not a timeout.
+    link_manager_poll(&w.m, w.now - 1);
+    CHECK(link_manager_ready(&w.m, LINK_USB));
+    CHECK(link_manager_ready(&w.m, LINK_WIFI));
+    CHECK_EQ(w.drops[LINK_WIFI], 0);
+
     // Wi-Fi times out too: the transport is asked to close; then no link: presses are lost, counted.
     link_manager_down(&w.m, LINK_USB);
     w.now += LINK_TIMEOUT_MS;

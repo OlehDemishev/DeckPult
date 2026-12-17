@@ -9,7 +9,7 @@
 - Waiting for boards: the 7B and the ESP32-2424S012 (display, touch, keys)
 
 **Next:**
-- Send a layout from the editor to the ES3C35P, icons over Bluetooth
+- Flash the Bluetooth fix on the ES3C35P; icons over Bluetooth
 - Check the other two boards, risk test R1 on Windows, then merge Phases 1 to 3 and freeze the protocol
 - Phase 3b (web deck) and Phase 4 (actions)
 
@@ -31,9 +31,11 @@ never appeared in the editor; large ones were hidden instead of scaled down; the
 The geometry references now cover uploaded icons (case `pictures`), and the editor matches the firmware on all three boards.
 Checked: 145 editor, 177 macOS, 343 Windows (1 skipped), 129 virtual-deck and 105 simulator tests; i18n, boards, generated code.
 On the ES3C35P the screen looks the same as the editor's preview (owner).
-Open: while USB was connected too, the Bluetooth data link went silent twice (after 1 and 4 minutes: two pings without an
-answer) and came back by itself within 8 s; keys are not affected. Not seen again in 9 minutes; cause unknown.
-Left: sending from the editor to the real deck, icons over Bluetooth and Wi-Fi, the Windows app on Windows, the other two boards.
+Found and fixed: the deck dropped the Bluetooth data link after 1 to 10 minutes although pings arrived. It took the time before
+receiving, so an envelope one millisecond newer made the silence "negative", which read as a very long one. The computer
+noticed 15 s later and opened the link again; keys were not affected. Not yet flashed.
+The editor sent a changed layout and a new icon to the real deck over USB (0.6 s).
+Left: icons over Bluetooth and Wi-Fi, the Windows app on Windows, the other two boards.
 
 ## 2026-12-17 — Icons and layouts on the ES3C35P (branch `feat/phase-3-firmware`)
 
