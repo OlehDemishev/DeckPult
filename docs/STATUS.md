@@ -1,24 +1,32 @@
 # Status
 
 <!-- summary:start -->
-**Stage:** Phase 1 (firmware base), step 1 of 4: board profiles
+**Stage:** Phase 1 (firmware base), step 2 of 4: display and touch, waiting for the on-device check
 **Updated:** 2026-12-17
 
 **Now:**
-- Board profiles with sourced pins (`feat/phase-1-board-profiles`, stacked on the Phase 0 PR)
+- Display + touch drivers and a hardware test screen (`feat/phase-1-display-touch`)
 
 **Next:**
-- Display + touch drivers for the three Tier 1 boards
 - Tile grid from a stored layout, settings storage
 - HID over USB (S3 boards) and BLE (all boards)
-- On-device check of everything above
 
 **Needs Oleh:**
-- Merge the Phase 0 PR: https://github.com/OlehDemishev/DeckPult/pull/1, then the board profiles PR
-- Later in Phase 1: connect each board and confirm "на экране ок"
+- Merge in order: Phase 0 https://github.com/OlehDemishev/DeckPult/pull/1, board profiles https://github.com/OlehDemishev/DeckPult/pull/2
+- 🔧 Connect each board, flash its `-test` firmware and confirm "на экране ок" in the display + touch PR
 - Run the Windows tray app once on the Windows laptop
 - Decide on .NET 8 (D-040): its support ended in November 2026
 <!-- summary:end -->
+
+## 2026-12-17 — Display and touch (branch `feat/phase-1-display-touch`)
+
+Done: esp_lcd drivers for the RGB (7B), QSPI ST77922 (ES3C35P) and SPI GC9A01 (2424S012) panels; GT911, ST77922 and
+CST816 touch; 7B IO expander with a guard that keeps USB connected; backlight; all pins and timings generated from the
+board profile; `-test` firmware per board with colour areas, edge outline and a touch marker.
+Checked: six firmware builds, CTest 14/14 (driver logic, fixtures, screenshots). The ES3C35P init table equals its
+source, all 63 commands. Nothing was run on a board.
+Left: hardware gate on all three boards. ESP32-2424S012 firmware already fills 64 % of its app partition: BLE needs a
+new partition table (R2). Tear sync on the ES3C35P (TE pin) is not used yet (R3).
 
 ## 2026-12-17 — Board profiles (branch `feat/phase-1-board-profiles`)
 

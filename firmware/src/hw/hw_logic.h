@@ -1,0 +1,63 @@
+// Pure logic of the hardware layer: no ESP-IDF, no Arduino, no I/O. Compiled into the firmware and into the host unit
+// tests (simulator/tests/hw_logic_test.c).
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct {
+    int32_t x;
+    int32_t y;
+} deck_point_t;
+
+// --- Touch records ---------------------------------------------------------------------------------------------------
+// Each parser returns the number of touch points found (0 = finger lifted) and writes the first one to *first.
+
+// GT911: `status` is register 0x814E (bit 7 = new data ready, bits 0-3 = point count). Returns -1 if no new data is
+// ready yet (keep the previous state) or the count is invalid. `points` are the 8-byte records from 0x814F.
+int deck_gt911_point_count(uint8_t status, int max_points);
+void deck_gt911_point(const uint8_t *record, deck_point_t *out);
+
+// CST816S/D: `regs` are the 5 bytes from register 0x02 (finger count, X high, X low, Y high, Y low).
+int deck_cst816_parse(const uint8_t regs[5], deck_point_t *first);
+
+// ST77922 built-in touch: `info` is register 0x0010 (bit 3 = touch data present); `records` are `count` 7-byte records
+// from register 0x0014 (byte 0 bit 7 = valid, X = byte0[5:0]:byte1, Y = byte2[5:0]:byte3).
+int deck_st77922_parse(uint8_t info, const uint8_t *records, int count, deck_point_t *first);
+
+// --- Coordinates -----------------------------------------------------------------------------------------------------
+// Maps a raw touch point to screen pixels. Mirroring applies in the controller's own axes (before the swap), the same
+// order as esp_lcd_touch; the result is clamped to the screen.
+deck_point_t deck_touch_map(deck_point_t raw, int32_t width, int32_t height, bool swap_xy, bool mirror_x,
+                            bool mirror_y);
+
+// Widens [*x1, *x2] so that x1 and the width are multiples of `align` (panels that need 4-pixel aligned updates).
+void deck_align_x(int32_t *x1, int32_t *x2, int32_t align);
+
+// --- Backlight -------------------------------------------------------------------------------------------------------
+// LEDC duty for 0..100 % (values above 100 count as 100). `max_duty` is (1 << resolution) - 1.
+uint32_t deck_backlight_ledc_duty(uint8_t percent, uint32_t max_duty, bool active_high);
+
+typedef struct {
+    bool enable;      // backlight enable output (off only at 0 %)
+    uint8_t pwm;      // value for the expander's PWM register, 0..255
+} deck_expander_backlight_t;
+
+// Waveshare IO expander backlight. The vendor code writes min(value, 97) * 255 / 100 to the PWM register, where value
+// is 0..100 and, with `inverted`, 100 is dark; the clamp keeps the PWM from switching the panel fully off, so 0 % also
+// drops the enable output.
+deck_expander_backlight_t deck_backlight_expander(uint8_t percent, bool inverted);
+#define DECK_EXPANDER_PWM_MAX_VALUE 97  // vendor limit (Waveshare io_extension.c, IO_EXTENSION_Pwm_Output)
+
+// --- IO expander guard -----------------------------------------------------------------------------------------------
+// Returns `requested` with every bit of `forbidden_high` cleared. Every write of the expander's output register goes
+// through this, so a bit that must stay low (7B: bit 5 routes USB to CAN) can never be set.
+uint8_t deck_expander_guard(uint8_t requested, uint8_t forbidden_high);
+
+#ifdef __cplusplus
+}
+#endif

@@ -115,4 +115,4 @@ jobs:
         with:
           path: ~/.platformio
           key: pio-${{ matrix.env }}-${{ hashFiles('firmware/platformio.ini') }}
-      - run: uvx --python 3.13 platformio==6.2.0 run -d firmware -e ${{ matrix.env }}
+      - run: uvx --python 3.13 platformio==6.2.0 run -d firmware -e ${{ matrix.env }} -e ${{ matrix.env }}-test
