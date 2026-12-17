@@ -11,7 +11,8 @@ public enum SessionState { Opening, Established, Closed }
 public enum CloseReason
 {
     None,
-    /// <summary>USB: no valid Hello within 5 s of opening (LINK.md: close the port and leave it alone).</summary>
+    /// <summary>USB and Bluetooth: no valid Hello within 5 s of opening (USB: leave the port alone; Bluetooth: unsubscribe
+    /// and retry after 30 s or on reconnect).</summary>
     NoHello,
     /// <summary>Nothing valid received for 15 s.</summary>
     Silence,
@@ -31,7 +32,7 @@ public enum CloseReason
 /// <see cref="HostSession"/> drives it with a <see cref="TimeProvider"/>.
 /// </summary>
 /// <remarks>
-/// Sequence numbers on USB: the host opens with <c>Ping</c> seq 1 (repeated with seq 1 until <c>Hello</c>), so its next
+/// Sequence numbers on USB and Bluetooth: the host opens with <c>Ping</c> seq 1 (repeated with seq 1 until <c>Hello</c>), so its next
 /// message, <c>HelloAck</c>, is seq 2. A <c>HelloAck</c> with seq 1 would make the deck restart its session again
 /// (LINK.md, "Opening"). On Wi-Fi the deck speaks first and <c>HelloAck</c> is seq 1.
 /// </remarks>
@@ -58,6 +59,12 @@ public sealed class SessionCore
     }
 
     public LinkKind Kind => _kind;
+
+    /// <summary>
+    /// USB and Bluetooth: the host opens the session with <c>Ping</c> seq 1 every second until <c>Hello</c>, and gives
+    /// up after 5 s (<see cref="CloseReason.NoHello"/>). On Wi-Fi the deck speaks first.
+    /// </summary>
+    public bool HostOpens => _kind is LinkKind.Usb or LinkKind.Bluetooth;
     public SessionState State { get; private set; } = SessionState.Opening;
     public CloseReason CloseReason { get; private set; }
     public Hello? Hello { get; private set; }
@@ -76,11 +83,11 @@ public sealed class SessionCore
     {
         _startedAt = now;
         _lastValidAt = now;
-        if (_kind == LinkKind.Usb)
+        if (HostOpens)
         {
             _nextSeq = 2;
             _outgoing.Enqueue(OpeningPing(now));
-            _nextPingAt = now + LinkLimits.UsbOpeningPingInterval;
+            _nextPingAt = now + LinkLimits.OpeningPingInterval;
         }
         else
         {
@@ -92,8 +99,8 @@ public sealed class SessionCore
     public DateTimeOffset NextDeadline(DateTimeOffset now)
     {
         if (State == SessionState.Closed) return DateTimeOffset.MaxValue;
-        if (State == SessionState.Opening && _kind == LinkKind.Usb)
-            return Min(_nextPingAt, _startedAt + LinkLimits.UsbHelloTimeout);
+        if (State == SessionState.Opening && HostOpens)
+            return Min(_nextPingAt, _startedAt + LinkLimits.HelloTimeout);
         return Min(_nextPingAt, _lastValidAt + LinkLimits.SilenceTimeout);
     }
 
@@ -101,8 +108,8 @@ public sealed class SessionCore
     {
         switch (State)
         {
-            case SessionState.Opening when _kind == LinkKind.Usb:
-                if (now - _startedAt >= LinkLimits.UsbHelloTimeout)
+            case SessionState.Opening when HostOpens:
+                if (now - _startedAt >= LinkLimits.HelloTimeout)
                 {
                     Close(CloseReason.NoHello);
                     return;
@@ -110,7 +117,7 @@ public sealed class SessionCore
                 if (now >= _nextPingAt)
                 {
                     _outgoing.Enqueue(OpeningPing(now));
-                    _nextPingAt = now + LinkLimits.UsbOpeningPingInterval;
+                    _nextPingAt = now + LinkLimits.OpeningPingInterval;
                 }
                 break;
             case SessionState.Opening:
@@ -168,9 +175,9 @@ public sealed class SessionCore
                 _nextPingAt = now + LinkLimits.PingInterval;
                 return true;
             case Envelope.BodyOneofCase.Ping:
-                // USB: the opening Ping (seq 1) restarts the deck's session anyway; any other host message now would
-                // carry seq 2 before HelloAck, so a Ping from a stale deck session stays unanswered.
-                if (_kind != LinkKind.Usb) Queue(new Envelope { Pong = new Pong { TimestampMs = envelope.Ping.TimestampMs } });
+                // USB and Bluetooth: the opening Ping (seq 1) restarts the deck's session anyway; any other host message
+                // now would carry seq 2 before HelloAck, so a Ping from a stale deck session stays unanswered.
+                if (!HostOpens) Queue(new Envelope { Pong = new Pong { TimestampMs = envelope.Ping.TimestampMs } });
                 return true;
             case Envelope.BodyOneofCase.Pong:
             case Envelope.BodyOneofCase.Error:

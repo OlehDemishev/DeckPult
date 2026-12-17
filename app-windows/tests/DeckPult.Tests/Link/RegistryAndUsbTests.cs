@@ -238,8 +238,14 @@ public class UsbLinkManagerTests
 
         public Task<Stream> OpenAsync(string portName, CancellationToken cancellationToken)
         {
-            lock (Opened) Opened.Add(portName);
-            return Task.FromResult(Openers[portName]());
+            try
+            {
+                return Task.FromResult(Openers[portName]());
+            }
+            finally
+            {
+                lock (Opened) Opened.Add(portName); // after the attempt: tests change the opener once they see the count
+            }
         }
 
         public void Changed() => PortsChanged?.Invoke();
@@ -275,7 +281,7 @@ public class UsbLinkManagerTests
         Assert.Equal(1, ports.OpenCount("COM7")); // not before 5 s
         time.Advance(TimeSpan.FromSeconds(5));
         await Eventually(() => Volatile.Read(ref deckEnd) is not null);
-        Assert.Equal(2, ports.OpenCount("COM7"));
+        await Eventually(() => ports.OpenCount("COM7") == 2);
         using var stop = new CancellationTokenSource();
         var deck = new FakeSerialDeck(deckEnd!);
         _ = deck.RunAsync(stop.Token);

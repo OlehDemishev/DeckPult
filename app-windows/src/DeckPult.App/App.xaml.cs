@@ -3,10 +3,12 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Forms;
 using DeckPult.Core;
+using DeckPult.Core.Bluetooth;
 using DeckPult.Core.Link;
 using DeckPult.Core.Usb;
 using DeckPult.Core.Wifi;
@@ -28,6 +30,8 @@ public partial class App : System.Windows.Application
     private DeckRegistry? _registry;
     private WindowsSerialPorts? _serialPorts;
     private UsbLinkManager? _usb;
+    private WindowsBluetooth? _bluetoothDevices;
+    private BluetoothLinkManager? _bluetooth;
     private DnsSdAdvertiser? _advertiser;
     private WifiHost? _wifi;
     private WifiSetup? _wifiSetup;
@@ -68,6 +72,8 @@ public partial class App : System.Windows.Application
         _usb.DeviceLog += (port, line) => _log.Write(LogLevel.Debug, $"deck log {port}: {line}");
         _usb.Start();
 
+        StartBluetooth(host, time);
+
         var keys = new FileLinkKeyStore(Path.Combine(dataDirectory, "link-keys.json"), new DpapiProtector(), _log);
         _advertiser = new DnsSdAdvertiser(_log);
         _wifi = new WifiHost(keys, _registry, host, _advertiser, LocalAddress.ChooseForThisComputer, new WifiServerOptions(), time, _log);
@@ -77,12 +83,55 @@ public partial class App : System.Windows.Application
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
     }
 
+    /// <summary>Bluetooth is optional: missing, off or failing, USB and Wi-Fi carry on without it.</summary>
+    private void StartBluetooth(HostIdentity host, TimeProvider time)
+    {
+        try
+        {
+            StartBluetoothCore(host, time);
+        }
+        catch (Exception ex)
+        {
+            // E.g. the WinRT projection cannot load on this system. The JIT fails inside StartBluetoothCore, so this
+            // catch sees it.
+            _log?.Write(LogLevel.Warning, $"bluetooth disabled ({ex.GetType().Name})");
+            var manager = _bluetooth;
+            _bluetooth = null;
+            if (manager is not null) _ = manager.DisposeAsync().AsTask();
+            try
+            {
+                _bluetoothDevices?.Dispose();
+            }
+            catch (Exception)
+            {
+                // Nothing more to release.
+            }
+            _bluetoothDevices = null;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void StartBluetoothCore(HostIdentity host, TimeProvider time)
+    {
+        _bluetoothDevices = new WindowsBluetooth(_log!);
+        _bluetooth = new BluetoothLinkManager(_bluetoothDevices, _registry!, host, time, _log!);
+        _bluetooth.Start();
+        _bluetoothDevices.Start();
+    }
+
     private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
     {
         // Raised on a SystemEvents thread; nothing here touches the UI.
-        if (_usb is null) return;
-        if (e.Mode == PowerModes.Suspend) _ = _usb.SuspendAsync();
-        else if (e.Mode == PowerModes.Resume) _usb.Resume();
+        if (e.Mode == PowerModes.Suspend)
+        {
+            if (_usb is not null) _ = _usb.SuspendAsync();
+            if (_bluetooth is not null) _ = _bluetooth.SuspendAsync();
+        }
+        else if (e.Mode == PowerModes.Resume)
+        {
+            _usb?.Resume();
+            _bluetooth?.Resume();
+        }
     }
 
     private void RebuildMenu()
@@ -137,6 +186,7 @@ public partial class App : System.Windows.Application
         var shutdown = Task.Run(async () =>
         {
             if (_usb is not null) await _usb.DisposeAsync();
+            if (_bluetooth is not null) await _bluetooth.DisposeAsync(); // unsubscribes and releases every GATT object
             if (_wifi is not null) await _wifi.DisposeAsync();
         });
         try
@@ -149,6 +199,7 @@ public partial class App : System.Windows.Application
         }
         _advertiser?.Dispose();
         _serialPorts?.Dispose();
+        _bluetoothDevices?.Dispose();
         _log?.Write(LogLevel.Info, "DeckPult stopped");
         base.OnExit(e);
     }
