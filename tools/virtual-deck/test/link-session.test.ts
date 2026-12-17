@@ -309,8 +309,7 @@ describe("USB: opening and framing", () => {
     probe.send(env(5, ping(5))); // no session yet: ignored
     probe.usb.push(new Uint8Array([1, 2, 3, 0, 0x41, 0x42, 0x0a, 0])); // garbage and text: ignored
     expect(probe.frames).toEqual([]);
-    probe.flush();
-    expect(probe.text()).toContain("deckpult: boot\n");
+    expect(probe.text()).toContain("deckpult: boot\n"); // visible at once: the deck ends log lines with a zero byte
 
     probe.send(env(1, ping(1)));
     expect(probe.frames.map((e) => [e.seq, e.ack, e.body.case])).toEqual([[1, 1, "hello"]]);
