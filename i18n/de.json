@@ -43,5 +43,17 @@
   "wifi.state.connected": "Verbunden",
   "wifi.needs_cable": "Verbinde das Deck per USB oder Bluetooth, um WLAN einzurichten.",
   "wifi.error.send": "Die Einstellungen konnten nicht an das Deck gesendet werden.",
-  "wifi.error.listen": "Dieser Computer kann gerade keine WLAN-Verbindungen annehmen."
+  "wifi.error.listen": "Dieser Computer kann gerade keine WLAN-Verbindungen annehmen.",
+  "shell.editor.open": "Layout-Editor öffnen…",
+  "shell.editor.edit_deck": "Layout bearbeiten…",
+  "shell.editor.title": "DeckPult Layout-Editor",
+  "shell.editor.missing": "Der Layout-Editor fehlt in diesem Build. Baue ihn im Ordner „editor“ (npm run build) und baue dann die App neu.",
+  "shell.deck.default_name": "DeckPult {suffix}",
+  "shell.menu.edit": "Bearbeiten",
+  "shell.menu.undo": "Widerrufen",
+  "shell.menu.redo": "Wiederholen",
+  "shell.menu.cut": "Ausschneiden",
+  "shell.menu.copy": "Kopieren",
+  "shell.menu.paste": "Einsetzen",
+  "shell.menu.select_all": "Alles auswählen"
 }

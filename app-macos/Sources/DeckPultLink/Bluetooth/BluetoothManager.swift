@@ -26,7 +26,7 @@ public final class BluetoothManager {
         public var pollInterval: Duration
         /// Connecting, discovering and subscribing together must finish within this, or the attempt counts as failed.
         public var setupTimeout: Duration
-        /// Retry interval for a connected deck that answered before and then fell silent.
+        /// Retry interval for a connected deck that answered before and then fell silent, or whose set-up timed out.
         public var retry: Duration
         /// Time between two attempts on a connected deck that gave no `Hello`; a reconnect is tried at once.
         public var noHelloRetry: Duration
@@ -174,8 +174,10 @@ public final class BluetoothManager {
                 if record.present, now >= record.retryAt { attempt(id, now: now) }
             case .connecting, .discovering, .subscribing:
                 if now - record.attemptStart >= policy.setupTimeout {
+                    // Typical right after pairing starts: the system holds our requests until the user typed the code.
                     Log.bluetooth.notice("\(Self.shortName(id), privacy: .public): set-up timed out")
                     giveUp(id)
+                    peers[id]?.retryAt = now + policy.retry
                 }
             case .opening, .linked:
                 break
