@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Generated/ is written by scripts/gen-proto.sh; do not edit it. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Exact: must match the protoc version in scripts/gen-proto.sh (37.x ⇔ 3.37.x). -->
+    <PackageReference Include="Google.Protobuf" Version="[3.37.0]" />
+  </ItemGroup>
+</Project>

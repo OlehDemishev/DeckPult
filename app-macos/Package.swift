@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .library(name: "DeckPultProtocol", targets: ["DeckPultProtocol"]),
+        .executable(name: "DeckPult", targets: ["DeckPultApp"]),
     ],
     dependencies: [
         // Exact: scripts/gen-proto.sh builds protoc-gen-swift from this package, so it pins the generated code too.
@@ -15,6 +16,24 @@ let package = Package(
         .target(
             name: "DeckPultProtocol",
             dependencies: [.product(name: "SwiftProtobuf", package: "swift-protobuf")]
+        ),
+        // Platform-neutral logic (i18n). The string catalogs are copied in from ../i18n at build time.
+        .target(
+            name: "DeckPultCore",
+            plugins: ["BundleI18n"]
+        ),
+        .executableTarget(
+            name: "DeckPultApp",
+            dependencies: ["DeckPultCore"]
+        ),
+        .plugin(name: "BundleI18n", capability: .buildTool()),
+        .testTarget(
+            name: "DeckPultTests",
+            dependencies: [
+                "DeckPultCore",
+                "DeckPultProtocol",
+                .product(name: "SwiftProtobuf", package: "swift-protobuf"),
+            ]
         ),
     ]
 )
