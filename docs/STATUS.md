@@ -20,6 +20,12 @@
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
 
+## 2026-12-17 — One large message at a time in the mock host (branch `feat/phase-2-virtual-deck-link`)
+
+Done: the mock host confirms each layout page and the commit with a Ping before it goes on (LINK.md rule 7).
+Checked: 98 vitest tests, typecheck, generated code up to date.
+Left: the apps follow the same rule when they learn to send layouts.
+
 ## 2026-12-17 — Virtual deck on the new link layer (branch `feat/phase-2-virtual-deck-link`)
 
 Done: the virtual deck and the mock host follow `docs/LINK.md`: encrypted Wi-Fi, USB frames behind a pseudo terminal

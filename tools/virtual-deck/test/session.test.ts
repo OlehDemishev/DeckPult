@@ -109,7 +109,9 @@ describe("handshake", () => {
   });
 
   it("answers Ping with Pong and keeps seq/ack", async () => {
-    await setup();
+    host = await MockHost.start({ keys: keys() }); // no layout, whose confirming Pings would count too
+    deck = newDeck();
+    await deck.connect(host.url);
     await host.take("wifiStatus"); // sent after the HelloAck
     const pingSeq = host.send({ case: "ping", value: create(PingSchema, { timestampMs: 1797480000123n }) });
     const pong = await host.take("pong");
@@ -152,7 +154,27 @@ describe("layout upload", () => {
     await setup();
     expect(deck.layout?.pages.map((p) => p.pageId)).toEqual(["main", "claude"]);
     expect(deck.currentPageId).toBe("main");
-    expect(host.pending()).toEqual(["hello", "wifiStatus"]); // no errors
+    expect(host.pending().filter((kind) => kind !== "pong")).toEqual(["hello", "wifiStatus"]); // no errors
+  });
+
+  it("sends the next page only after the deck has handled the last one", async () => {
+    const order: string[] = [];
+    let lastPage = 0;
+    host = await MockHost.start({
+      keys: keys(),
+      onEnvelope: (direction, { seq, ack, body }) => {
+        if (direction === "out" && body.case?.startsWith("layout")) {
+          if (body.case !== "layoutBegin" && lastPage) order.push("sent early");
+          if (body.case === "layoutPage") lastPage = seq;
+          order.push(body.case);
+        } else if (direction === "in" && lastPage && ack >= lastPage) lastPage = 0;
+      },
+    });
+    deck = newDeck();
+    await deck.connect(host.url);
+    await host.sendLayout(LAYOUT);
+    expect(deck.layout?.revision).toBe(42); // resolves only after the commit
+    expect(order).toEqual(["layoutBegin", "layoutPage", "layoutPage", "layoutCommit"]);
   });
 
   it("keeps the current layout when a page is missing", async () => {
@@ -220,8 +242,7 @@ describe("layout upload", () => {
     host = await MockHost.start({ keys: keys() }); // no automatic layout on reconnect
     deck = newDeck();
     await deck.connect(host.url);
-    host.sendLayout(LAYOUT);
-    await waitFor(deck, { revision: 42 });
+    await host.sendLayout(LAYOUT);
     host.send(begin(43, 1));
     host.send(page(43, 0));
     await new Promise((r) => setTimeout(r, 50));

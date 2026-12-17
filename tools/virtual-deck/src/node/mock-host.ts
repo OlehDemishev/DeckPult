@@ -66,6 +66,7 @@ const RULE_2 = new Set<Body["case"]>(["hello", "helloAck", "ping", "pong", "erro
 export class HostLink {
   seq = 0;
   lastReceivedSeq = 0;
+  lastReceivedAck = 0;
   hello: Hello | undefined;
   mismatch = false;
   closed = false;
@@ -159,12 +160,28 @@ export class MockHost {
     return this.sendOn(link, body);
   }
 
-  /** Sends LayoutBegin, every page and LayoutCommit. */
-  sendLayout(layout: Layout, link: HostLink | undefined = this.bestLink): void {
+  /**
+   * Sends LayoutBegin, every page and LayoutCommit. One large message at a time (docs/LINK.md rule 7): after each page
+   * and after the commit a Ping follows, and the next message waits for an envelope that acknowledges the last one.
+   * Resolves when the deck has handled the commit (an Error from it is in `received`).
+   */
+  async sendLayout(layout: Layout, link: HostLink | undefined = this.bestLink): Promise<void> {
     const { layoutId, revision, startPageId, pages } = layout;
     this.send({ case: "layoutBegin", value: create(LayoutBeginSchema, { layoutId, revision, startPageId, pageCount: pages.length }) }, link);
-    pages.forEach((page, index) => this.send({ case: "layoutPage", value: create(LayoutPageSchema, { revision, index, page }) }, link));
-    this.send({ case: "layoutCommit", value: create(LayoutCommitSchema, { revision }) }, link);
+    for (const [index, page] of pages.entries()) {
+      await this.sendConfirmed({ case: "layoutPage", value: create(LayoutPageSchema, { revision, index, page }) }, link!);
+    }
+    await this.sendConfirmed({ case: "layoutCommit", value: create(LayoutCommitSchema, { revision }) }, link!);
+  }
+
+  private async sendConfirmed(body: Body, link: HostLink): Promise<void> {
+    const seq = this.sendOn(link, body);
+    this.sendOn(link, { case: "ping", value: create(PingSchema, { timestampMs: BigInt(Date.now()) }) });
+    const deadline = Date.now() + this.timing.idleTimeoutMs;
+    while (link.lastReceivedAck < seq) {
+      if (link.closed) throw new Error("the link closed during the layout upload");
+      await this.waitForChange(deadline, `no answer to message ${seq} within ${this.timing.idleTimeoutMs} ms`);
+    }
   }
 
   /** Resolves with the oldest not yet taken envelope of the given kind (waits for it if needed). */
@@ -366,6 +383,7 @@ export class MockHost {
       return;
     }
     link.lastReceivedSeq = envelope.seq;
+    link.lastReceivedAck = envelope.ack;
     clearTimeout(link.idle);
     link.idle = setTimeout(() => this.drop(link, `nothing valid for ${this.timing.idleTimeoutMs} ms`), this.timing.idleTimeoutMs);
     this.received.push(envelope);
@@ -407,7 +425,9 @@ export class MockHost {
         this.log(`${Transport[link.transport].toLowerCase()}: ${hello.deviceId} (${hello.boardId}) ${link.mismatch ? `speaks protocol ${hello.protocolVersion}` : "connected"}`);
         if (link.mismatch) return;
         if (link.transport === Transport.USB) this.provision(link, hello.deviceId);
-        if (this.options.layout && link === this.bestLink) this.sendLayout(this.options.layout, link);
+        if (this.options.layout && link === this.bestLink) {
+          this.sendLayout(this.options.layout, link).catch((e: unknown) => this.log(`layout: ${(e as Error).message}`));
+        }
         return;
       }
       case "ping":
