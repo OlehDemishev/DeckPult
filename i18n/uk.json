@@ -40,5 +40,8 @@
   "wifi.state.wrong_password": "Неправильний пароль",
   "wifi.state.not_found": "Мережу не знайдено",
   "wifi.state.searching": "Пошук цього комп’ютера…",
-  "wifi.state.connected": "Під’єднано"
+  "wifi.state.connected": "Під’єднано",
+  "wifi.needs_cable": "Під’єднайте пульт через USB, щоб налаштувати Wi-Fi.",
+  "wifi.error.send": "Не вдалося надіслати налаштування на пульт.",
+  "wifi.error.listen": "Цей комп’ютер зараз не може приймати з’єднання через Wi-Fi."
 }
