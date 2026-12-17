@@ -4,12 +4,14 @@
 
 #include "deck_strings.h"  // generated from i18n/en.json (scripts/gen_strings.py)
 #include "fonts/deck_fonts.h"
+#include "proto/deckpult.pb.h"  // WifiState
 
 #define COLOR_BG lv_color_hex(0x0F1318)
 #define COLOR_TEXT lv_color_hex(0xE6EBF0)
 #define COLOR_MUTED lv_color_hex(0x7D8994)
 #define COLOR_ACCENT lv_color_hex(0x4C9AFF)
 #define COLOR_HINT_BG lv_color_hex(0x2B3540)
+#define COLOR_WARN lv_color_hex(0xFFB020)
 #define HINT_MS 2000
 
 // Same screen-class selection as deck_ui.c: the firmware links the fonts of its own class only.
@@ -51,8 +53,9 @@ static struct {
     deck_ui_config_t cfg;
     fonts_t f;
     void (*wake)(void);
-    bool usb, ble;
-    lv_obj_t *usb_icon, *ble_icon;  // of the status row on screen (NULL once deleted)
+    bool usb, ble, usb_data;
+    int wifi;                                  // deckpult_v0_WifiState
+    lv_obj_t *usb_icon, *ble_icon, *wifi_icon;  // of the status row on screen (NULL once deleted)
     lv_obj_t *pairing;              // overlay with the code
     lv_timer_t *awake_timer;        // keeps the screen from sleeping while the code is shown
     lv_obj_t *hint;
@@ -91,15 +94,28 @@ void link_ui_init(const deck_ui_config_t *cfg, void (*wake)(void)) {
 
 // ---- Status icons -------------------------------------------------------------------------------------------------
 
+static lv_color_t wifi_color(void) {
+    switch (s.wifi) {
+        case deckpult_v0_WifiState_WIFI_STATE_CONNECTED: return COLOR_TEXT;
+        case deckpult_v0_WifiState_WIFI_STATE_CONNECTING:
+        case deckpult_v0_WifiState_WIFI_STATE_SEARCHING_HOST: return COLOR_ACCENT;
+        case deckpult_v0_WifiState_WIFI_STATE_WRONG_PASSWORD:
+        case deckpult_v0_WifiState_WIFI_STATE_NETWORK_NOT_FOUND: return COLOR_WARN;
+        default: return COLOR_MUTED;  // off / not set up
+    }
+}
+
 static void refresh_icons(void) {
-    if (s.usb_icon) lv_obj_set_style_text_color(s.usb_icon, s.usb ? COLOR_TEXT : COLOR_MUTED, 0);
+    if (s.usb_icon) lv_obj_set_style_text_color(s.usb_icon, s.usb || s.usb_data ? COLOR_TEXT : COLOR_MUTED, 0);
     if (s.ble_icon) lv_obj_set_style_text_color(s.ble_icon, s.ble ? COLOR_TEXT : COLOR_MUTED, 0);
+    if (s.wifi_icon) lv_obj_set_style_text_color(s.wifi_icon, wifi_color(), 0);
 }
 
 static void icon_deleted(lv_event_t *e) {
     lv_obj_t *obj = lv_event_get_target_obj(e);
     if (obj == s.usb_icon) s.usb_icon = NULL;
     if (obj == s.ble_icon) s.ble_icon = NULL;
+    if (obj == s.wifi_icon) s.wifi_icon = NULL;
 }
 
 static lv_obj_t *icon(lv_obj_t *row, const char *symbol, const lv_font_t *font, lv_obj_t **track) {
@@ -119,9 +135,9 @@ lv_obj_t *link_ui_status_icons(lv_obj_t *parent, const lv_font_t *font) {
     lv_obj_set_size(row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(row, lv_font_get_line_height(font) / 2, 0);
-    if (s.cfg.usb_hid) icon(row, LV_SYMBOL_USB, font, &s.usb_icon);
+    icon(row, LV_SYMBOL_USB, font, &s.usb_icon);  // every board: USB HID (S3) and/or the app's data link
     icon(row, LV_SYMBOL_BLUETOOTH, font, &s.ble_icon);
-    icon(row, LV_SYMBOL_WIFI, font, NULL);  // Wi-Fi: Phase 2
+    icon(row, LV_SYMBOL_WIFI, font, &s.wifi_icon);
     refresh_icons();
     return row;
 }
@@ -129,6 +145,16 @@ lv_obj_t *link_ui_status_icons(lv_obj_t *parent, const lv_font_t *font) {
 void link_ui_set_links(bool usb, bool ble) {
     s.usb = usb;
     s.ble = ble;
+    refresh_icons();
+}
+
+void link_ui_set_usb_data(bool connected) {
+    s.usb_data = connected;
+    refresh_icons();
+}
+
+void link_ui_set_wifi(int wifi_state) {
+    s.wifi = wifi_state;
     refresh_icons();
 }
 

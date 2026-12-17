@@ -25,6 +25,18 @@ ctest --test-dir build --output-on-failure
 `--connect usb|ble` (repeatable) starts with a computer on that fake link; `usb` fails on a board without
 `capabilities.usb_hid`.
 
+Host link (docs/LINK.md): the firmware's link code (`firmware/src/link/`: frames, Bluetooth pieces, sessions, link
+manager) runs in the simulator unchanged. By default the USB data link is a fake port driven by scripts (below); the log is written to it
+too, as on the ES3C35P and the ESP32-C3.
+- `--pty` — a real serial link instead: opens a pseudo terminal, prints `pty: /dev/ttys…` on stdout and speaks the USB
+  protocol on it (frames both ways, log lines ended by 0x00) in real time, with the SDL window or headless (not with
+  `--screenshot`). Point a host app at that path. The macOS app only opens Espressif (VID 0x303A) ports, so it needs a
+  way to open this path by hand. `tests/pty_check.py` plays the app against it.
+- Bluetooth data goes through the firmware's `link_ble.c` as on the device: host envelopes are framed and written in
+  pieces of ATT MTU - 3, the deck's frames come back as notification pieces of the same size (no radio, no NimBLE).
+- Wi-Fi is not simulated (the Wi-Fi encryption has its own tests); scripts can drive a fake Wi-Fi link that carries
+  plain envelopes.
+
 Deck options:
 - `--flash <dir>` — directory used as the board's flash (kept; layouts and settings survive a restart). Without it a
   temporary directory is used and removed at exit.
@@ -43,6 +55,18 @@ Deck options:
   the last clear as `usb kb 08 2c` (link, keyboard, modifiers, keys) or `ble cc 00e2` (consumer usage); `link` is
   `USB`, `BLE` or `none`; `idle` = nothing queued or owed; `hint` = "No computer connected" is up. With
   `--test-screen`, `"testButton"` is a tap target (the Send Cmd+Space button).
+  Host link steps: `{"linkUp": "usb" | "ble" | "wifi"}`, `{"linkDown": …}` (Bluetooth: up = authenticated and
+  subscribed to TX, down = unsubscribed or disconnected), `{"usb": {envelope}}` / `{"ble": …}` / `{"wifi": …}` (the
+  app sends one envelope as JSON: `ping`, `pong`, `helloAck`, `wifiConfig` with `linkKey` in hex, or any deck message;
+  `seq` optional, default the next one on that link; USB and Bluetooth go through the real frame encoder and decoder),
+  `{"usbText": "…"}` / `{"usbHex": "…"}` (raw bytes on the port: log text, garbage, half frames), `{"bleHex": "…"}`
+  (one raw piece written to RX), `{"bleMtu": 23}` (ATT MTU, default 185), `{"bleBusy": true | false | n}` (TX
+  notifications find no buffer, any, or n more pieces), `{"bleReconnect": true}` (disconnect, reconnect and subscribe
+  before the loop task looks), `{"clearSent": true}`.
+  Expectations: `sent` (what the deck sent since the last clear, one line each: `usb hello dp-02000000514d transport 1`,
+  `wifi key_event main/k6 1`, `usb pong 42`, `usb wifi_status 1`, `usb error 1 re 2`), `ready` (READY links, e.g.
+  `["usb", "wifi"]`), `usbClean` (everything the deck wrote on the fake port decoded: frames and log lines never
+  interleaved). The simulator's `device_id` is `dp-02000000514d`.
   A failed expectation prints `FAIL …` and the exit code is 1. Examples in `tests/scripts/`.
 
 Sink calls go to stdout (`hid <page>/<key>: hotkey(mods=0x08 keys=0x2c)`, `report usb kb 08 2c`, `key_event <page>/<key> DOWN`,
@@ -52,6 +76,34 @@ The default layout's labels come from `i18n/en.json`. To try another catalog, co
 `-DDECKPULT_I18N_DIR=<dir>` (also read from the environment variable of that name).
 
 ## Tests (CTest)
+Host link (all ASan + UBSan; the crypto is mbedTLS 3.6.7, the version in the pinned Arduino core, fetched by CMake and
+checked by SHA-256; Apache-2.0, GPL-3.0-compatible):
+- `link_frame` — golden frames from `tests/link-vectors.json`, the same stream cut into chunks of every size, garbage,
+  log text and truncated frames between frames, bit flips, random noise, the size limit checked before allocating (a
+  watching allocator), out of memory, frames kept by the receiver.
+- `link_channel` — golden keys and packets both ways from `tests/link-vectors.json`; bad host hello, tampering,
+  reordering, replay, the size limit before authentication, bad device ids.
+- `link_manager` — sessions and the link manager with the real deck core: USB opening (no Hello unasked, seq ≠ 1
+  ignored, Ping seq 1 → Hello), rule 2 with `in_reply_to`, protocol mismatch, the 15 s timeout (decodable envelopes
+  count, undecodable bytes do not), sessions one after another, failover USB ↔ Wi-Fi, key events during failover sent
+  once, an upload interrupted by link loss (and surviving loss of the other link), WifiConfig over Wi-Fi refused and a
+  bad key refused, two hosts, and that the password and the key never reach the log.
+- `link_ble` — Bluetooth pieces (`firmware/src/link/link_ble.c`): random RX piece sizes across frames at MTU 23, 247
+  and 256 (a maximum and an empty envelope included); TX pieces of exactly MTU - 3 at most, never across a frame, with
+  a stack that is busy every third time (retried, nothing lost or doubled); one lost piece = exactly one lost frame
+  (every piece tried); a refused piece costs its frame only; full TX ring (whole frames or nothing), full inbox and a
+  full receive budget (memory always returned, checked by a counting allocator); reconnects in the middle of a frame
+  both ways, fast reconnects (old envelopes dropped, down before up, TX emptied), a reconnect while loop() hands out
+  envelopes; both sides on two threads; the link manager on top: Bluetooth opening (seq ≠ 1 ignored, Ping seq 1 →
+  Hello with transport BLE, HelloAck → WifiStatus), WifiConfig over Bluetooth accepted (bad key refused), failover
+  USB → Bluetooth → Wi-Fi with key events once, an upload lost on a fast reconnect.
+- `wifi_logic` — back-off, disconnect reasons, wrong password after two handshake failures, host search retries,
+  WifiConfig checks.
+- `script_link_sessions` — the same link code inside the simulator, driven by a script; `script_link_ble` — Bluetooth
+  in the simulator: opening at MTU 23, a broken piece, a busy stack, WifiConfig, failover USB → Bluetooth → Wi-Fi, a
+  fast reconnect, the 15 s timeout; `pty_session` — `--pty` with
+  `tests/pty_check.py` as the app (Ping seq 1 → Hello, HelloAck → WifiStatus, Ping → Pong, log lines ended by 0x00).
+
 - `protocol_fixtures` — decodes every `tests/protocol-fixtures/pb/*.pb` with nanopb (`PB_ENABLE_MALLOC`), re-encodes,
   requires identical bytes, then `pb_release`. Fails if no fixtures are found. Built with ASan + UBSan
   (`-DDECKPULT_SANITIZE=OFF` to disable); on Linux LeakSanitizer also checks that `pb_release` frees everything.

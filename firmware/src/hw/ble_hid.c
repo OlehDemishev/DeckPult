@@ -17,9 +17,13 @@
 //
 // Threading: GAP and GATT callbacks run on the NimBLE host task. They only touch the atomics below and post
 // link_event_t (links.cpp); the loop task sends reports (ble_hid_send) and runs the timeouts (ble_hid_poll).
+// Exception: NimBLE reports BLE_GAP_EVENT_NOTIFY_TX from inside ble_gatts_notify_custom(), so on the loop task.
 //
-// Phase 2 (risk R1) adds DeckPult's own GATT data service to k_services, on the same connection and with the same
-// security; the core's NimBLE build has room for it (CONFIG_BT_NIMBLE_MAX_CCCDS 8, ATT MTU 256).
+// Data link (docs/LINK.md "Bluetooth", D-027): DeckPult's own GATT service on the same connection, with the same
+// security. RX writes and the TX CCCD need an encrypted, authenticated link (NimBLE checks the ATT permissions; with
+// sm_sc_only that also means a 16-byte key). The bytes are link/link_ble.c: the host task feeds RX pieces to the frame
+// decoder (memory from the shared receive budget, device_link.h) and opens / closes the transport; the loop task polls
+// it and sends TX pieces (ble_link_*).
 #include <esp32-hal-alloc-ble-mem.h>  // tells the Arduino core not to release the BLE controller's memory
 #include <esp32-hal.h>                // millis()
 #include <esp_random.h>
@@ -36,7 +40,9 @@
 #include <string.h>
 
 #include "deckpult_board.h"
+#include "device_link.h"
 #include "hid/hid_descriptor.h"
+#include "link/link_ble.h"
 #include "links.h"
 #include "log.h"
 
@@ -53,6 +59,18 @@ void ble_store_config_init(void);  // NimBLE's NVS bond store (ESP-IDF declares 
 #define MAX_NOTIFY_IN_FLIGHT 2
 #define APPEARANCE_KEYBOARD 0x03C1  // Bluetooth Assigned Numbers 2.6.3: category HID (0x00F), subcategory keyboard
 #define NO_CONN 0xFFFF
+
+// Data link TX: whole frames waiting for the stack; a KeyEvent frame is ~50 bytes, the largest 521.
+#if DECKPULT_PSRAM
+#define DATA_TX_RING 4096
+#else
+#define DATA_TX_RING 2048
+#endif
+#define DATA_PIECES_PER_PUMP 4
+// Data pieces are sent only while at least this many of NimBLE's mbufs (msys: 12 + 24 in the core's build) are free,
+// so a HID report always finds a buffer. Deck -> host data is small (Pong, KeyEvent, WifiStatus, Error), so it rarely
+// queues ahead of a report at all.
+#define DATA_MSYS_FREE_MIN 12
 
 // Device Information PnP ID (Bluetooth DIS 1.1): vendor ID source 2 = USB-IF. Same VID / PID as the S3 boards'
 // USB device (Arduino core defaults, firmware/README.md "USB (7B, ES3C35P)").
@@ -72,7 +90,10 @@ static atomic_bool s_adv_discoverable;  // advertising with the discoverable fla
 static uint8_t s_own_addr_type;
 static const char *s_name;
 
-static uint16_t s_kb_in_handle, s_cc_in_handle;
+static uint16_t s_kb_in_handle, s_cc_in_handle, s_data_tx_handle;
+static link_ble_t s_data;
+static uint8_t s_data_ring[DATA_TX_RING];
+static atomic_bool s_data_enabled;  // ble_link_start() ran (not in the hardware test envs)
 static uint8_t s_kb_value[HID_KEYBOARD_INPUT_LEN], s_cc_value[HID_CONSUMER_INPUT_LEN], s_leds;
 
 static bool bonds_exist(void) {
@@ -98,6 +119,8 @@ enum {
     ATTR_BATTERY,
     ATTR_MANUFACTURER,
     ATTR_PNP_ID,
+    ATTR_DATA_RX,
+    ATTR_DATA_TX,
 };
 
 static const uint8_t k_report_map[] = {HID_DESCRIPTOR_BYTES};
@@ -113,8 +136,21 @@ static int read_bytes(struct ble_gatt_access_ctxt *ctxt, const void *data, size_
     return os_mbuf_append(ctxt->om, data, len) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
 }
 
+// Host task. The pieces go to the frame decoder in small copies (an ATT write may arrive as an mbuf chain).
+static int data_rx(uint16_t conn, struct ble_gatt_access_ctxt *ctxt) {
+    if (conn != (uint16_t)s_conn || !s_authenticated) return BLE_ATT_ERR_INSUFFICIENT_AUTHEN;  // NimBLE checked it too
+    uint8_t chunk[128];
+    uint16_t total = OS_MBUF_PKTLEN(ctxt->om);
+    for (uint16_t off = 0; off < total;) {
+        uint16_t n = total - off < sizeof(chunk) ? total - off : sizeof(chunk);
+        if (os_mbuf_copydata(ctxt->om, off, n, chunk) != 0) return BLE_ATT_ERR_UNLIKELY;
+        link_ble_rx(&s_data, chunk, n);
+        off += n;
+    }
+    return 0;
+}
+
 static int access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt *ctxt, void *arg) {
-    (void)conn;
     (void)attr;
     bool write = ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR || ctxt->op == BLE_GATT_ACCESS_OP_WRITE_DSC;
     switch ((int)(intptr_t)arg) {
@@ -133,7 +169,8 @@ static int access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt *ctx
         case ATTR_BATTERY: return read_bytes(ctxt, &k_battery, 1);
         case ATTR_MANUFACTURER: return read_bytes(ctxt, s_name, strlen(s_name));
         case ATTR_PNP_ID: return read_bytes(ctxt, k_pnp_id, sizeof(k_pnp_id));
-        default: return BLE_ATT_ERR_UNLIKELY;
+        case ATTR_DATA_RX: return write ? data_rx(conn, ctxt) : BLE_ATT_ERR_READ_NOT_PERMITTED;
+        default: return BLE_ATT_ERR_UNLIKELY;  // also ATTR_DATA_TX: notify only, no reads
     }
 }
 
@@ -143,6 +180,13 @@ static int access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt *ctx
 #define SECURE_WRITE (BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_ENC | BLE_GATT_CHR_F_WRITE_AUTHEN)
 #define SECURE_WRITE_NO_RSP (BLE_GATT_CHR_F_WRITE_NO_RSP | BLE_GATT_CHR_F_WRITE_ENC | BLE_GATT_CHR_F_WRITE_AUTHEN)
 #define SECURE_DSC_READ (BLE_ATT_F_READ | BLE_ATT_F_READ_ENC | BLE_ATT_F_READ_AUTHEN)
+// The CCCD NimBLE adds for a notify characteristic is writable by anyone unless these are set (ble_gatts.c,
+// ble_gatts_chr_clt_cfg_flags_from_chr_flags in the core's esp-nimble). The HID reports' CCCDs stay as they were.
+#define SECURE_NOTIFY (BLE_GATT_CHR_F_NOTIFY | BLE_GATT_CHR_F_NOTIFY_INDICATE_ENC | BLE_GATT_CHR_F_NOTIFY_INDICATE_AUTHEN)
+
+// docs/LINK.md "Bluetooth": 321d000x-f23a-4a49-81aa-393886b936f1, bytes in NimBLE's order (little-endian).
+#define DATA_UUID(x) \
+    BLE_UUID128_DECLARE(0xf1, 0x36, 0xb9, 0x86, 0x38, 0x39, 0xaa, 0x81, 0x49, 0x4a, 0x3a, 0xf2, (x), 0x00, 0x1d, 0x32)
 
 static const struct ble_gatt_svc_def k_services[] = {
     {
@@ -199,6 +243,18 @@ static const struct ble_gatt_svc_def k_services[] = {
                  .flags = BLE_GATT_CHR_F_READ},
                 {0}},
     },
+    {
+        // DeckPult data link; not advertised (the system connects the deck as a keyboard, the app finds the service).
+        .type = BLE_GATT_SVC_TYPE_PRIMARY,
+        .uuid = DATA_UUID(0x01),
+        .characteristics =
+            (struct ble_gatt_chr_def[]){
+                {.uuid = DATA_UUID(0x02), .access_cb = access, .arg = ARG(ATTR_DATA_RX),
+                 .flags = SECURE_WRITE | SECURE_WRITE_NO_RSP},
+                {.uuid = DATA_UUID(0x03), .access_cb = access, .arg = ARG(ATTR_DATA_TX), .flags = SECURE_NOTIFY,
+                 .val_handle = &s_data_tx_handle},
+                {0}},
+    },
     {0},
 };
 
@@ -239,7 +295,16 @@ static uint32_t random_passkey(void) {
     return r % 1000000u;
 }
 
+// The host app subscribes again on every connection (docs/LINK.md). NimBLE keeps a bonded peer's subscriptions in NVS,
+// at most CONFIG_BT_NIMBLE_MAX_CCCDS = 8 for all bonds, and a full store unpairs the oldest other computer
+// (ble_store_util_status_rr); so the TX subscription is not kept beyond its connection.
+static void forget_data_subscription(const ble_addr_t *peer) {
+    struct ble_store_key_cccd key = {.peer_addr = *peer, .chr_val_handle = s_data_tx_handle};
+    ble_store_delete_cccd(&key);  // BLE_HS_ENOENT (nothing stored) is the usual case
+}
+
 static void connection_gone(void) {
+    link_ble_close(&s_data);  // before the next connection can open it again
     s_conn = NO_CONN;
     s_authenticated = false;
     s_kb_subscribed = s_cc_subscribed = false;
@@ -285,7 +350,10 @@ static int gap_event(struct ble_gap_event *event, void *arg) {
             ble_gap_security_initiate(event->connect.conn_handle);  // bonded computers encrypt, others must pair
             break;
         case BLE_GAP_EVENT_DISCONNECT:
-            if (event->disconnect.conn.conn_handle == s_conn) connection_gone();
+            if (event->disconnect.conn.conn_handle == s_conn) {
+                connection_gone();
+                forget_data_subscription(&event->disconnect.conn.peer_id_addr);
+            }
             if (s_conn == NO_CONN) advertise();
             break;
         case BLE_GAP_EVENT_ADV_COMPLETE:
@@ -324,8 +392,16 @@ static int gap_event(struct ble_gap_event *event, void *arg) {
         case BLE_GAP_EVENT_SUBSCRIBE:
             if (event->subscribe.attr_handle == s_kb_in_handle) s_kb_subscribed = event->subscribe.cur_notify;
             if (event->subscribe.attr_handle == s_cc_in_handle) s_cc_subscribed = event->subscribe.cur_notify;
+            if (event->subscribe.attr_handle == s_data_tx_handle && event->subscribe.conn_handle == s_conn) {
+                // NimBLE refuses the CCCD write without authentication; a subscription restored from the bond store
+                // arrives after ENC_CHANGE. Checked again anyway: never open the transport on an unauthenticated link.
+                if (event->subscribe.cur_notify && s_authenticated && s_data_enabled) link_ble_open(&s_data);
+                else link_ble_close(&s_data);
+            }
             break;
         case BLE_GAP_EVENT_NOTIFY_TX:
+            // Only HID reports count against MAX_NOTIFY_IN_FLIGHT; data pieces have their own limit (ble_link_pump).
+            if (event->notify_tx.attr_handle != s_kb_in_handle && event->notify_tx.attr_handle != s_cc_in_handle) break;
             if (!event->notify_tx.indication && atomic_fetch_sub(&s_in_flight, 1) <= 0) s_in_flight = 0;
             break;
         default: break;
@@ -427,4 +503,36 @@ void ble_hid_poll(void) {
         ble_gap_adv_stop();
         advertise();
     }
+}
+
+// ---- Data link (loop task, device_link.h) ----------------------------------------------------------------------------
+
+void ble_link_start(void) {
+    link_ble_init(&s_data, &link_rx_alloc, s_data_ring, sizeof(s_data_ring));
+    s_data_enabled = true;
+}
+
+void ble_link_poll(size_t max, const link_ble_sink_t *sink) {
+    if (s_data_enabled) link_ble_poll(&s_data, max, sink);
+}
+
+bool ble_link_send(const uint8_t *envelope, size_t len) { return s_data_enabled && link_ble_send(&s_data, envelope, len); }
+
+static link_ble_piece_result_t data_piece(void *ctx, const uint8_t *piece, size_t len) {
+    uint16_t conn = *(const uint16_t *)ctx;
+    if (os_msys_num_free() < DATA_MSYS_FREE_MIN) return LINK_BLE_PIECE_BUSY;
+    struct os_mbuf *om = ble_hs_mbuf_from_flat(piece, (uint16_t)len);
+    if (!om) return LINK_BLE_PIECE_BUSY;
+    // Consumes `om` whatever the outcome; on failure the same piece is sent again from the ring.
+    int rc = ble_gatts_notify_custom(conn, s_data_tx_handle, om);
+    if (rc == 0) return LINK_BLE_PIECE_SENT;
+    if (rc == BLE_HS_ENOTCONN) return LINK_BLE_PIECE_GONE;
+    return rc == BLE_HS_ENOMEM || rc == BLE_HS_EBUSY ? LINK_BLE_PIECE_BUSY : LINK_BLE_PIECE_FAILED;
+}
+
+void ble_link_pump(void) {
+    uint16_t conn = (uint16_t)s_conn;
+    if (!s_data_enabled || conn == NO_CONN || !s_authenticated || !link_ble_tx_queued(&s_data)) return;
+    uint16_t mtu = ble_att_mtu(conn);  // 0 if the connection just ended
+    if (mtu) link_ble_pump(&s_data, mtu, DATA_PIECES_PER_PUMP, data_piece, &conn);
 }
