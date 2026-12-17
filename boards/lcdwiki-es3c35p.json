@@ -79,10 +79,10 @@
     "spi_hz: the vendor runs 80 MHz, above the 62.5 MHz limit of the preliminary ST77922 datasheet; 40 MHz is the component default.",
     "Partial updates: x start and width must be multiples of 4. No hardware 90 degree rotation is documented.",
     "The LCD reset line is the chip's EN line, so firmware can only send a software reset.",
-    "invert_color: on in the vendor code, off in one community port. Check on the device.",
+    "invert_color: on in the vendor code, off in one community port. On is right (checked on the device, 2026-12-17).",
     "Touch is built into the ST77922. points is the vendor code's cap; the real number is read from the chip. The I2C bus is shared with the audio codec (0x18).",
-    "flash_mb: documentation says 16 MB, the schematic symbol is labelled W25X40. Check on the device.",
-    "The USB-C connector is native USB (GPIO19/20), there is no serial bridge. Once the firmware uses USB HID, flashing needs the BOOT button."
+    "flash_mb: documentation says 16 MB, the schematic symbol is labelled W25X40. The chip on the device is a 25VQ128 with 16 MB.",
+    "The USB-C connector is native USB (GPIO19/20), there is no serial bridge. Flashing over the running firmware works without the BOOT button (1200 baud reset)."
   ],
   "sources": [
     "https://www.lcdwiki.com/3.5inch_ESP32-S3_Display",
