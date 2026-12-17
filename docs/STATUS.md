@@ -20,6 +20,16 @@
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
 
+## 2026-12-17 — Mac app talks to decks over Bluetooth (branch `feat/phase-2-macos-ble`)
+
+Done: the Mac app finds decks that macOS is connected to (it asks every 3 s; it never scans and never pairs), subscribes to
+the data service of `docs/LINK.md` and opens the same session as over USB. Wi-Fi can be set up over Bluetooth too.
+Bluetooth that is off or not allowed affects only Bluetooth links.
+Checked: 112 Swift tests, among them 18 for Bluetooth with a fake system side; the built app starts and reaches "powered on".
+Left: never run against a board. Started from a terminal, the app first restarts itself through an undocumented macOS
+function, because macOS otherwise ends it when it uses Bluetooth; a signed `.app` bundle will not need that. The
+Bluetooth permission text is English only until that bundle exists.
+
 ## 2026-12-17 — macOS app connects to decks (branch `feat/phase-2-macos-link`)
 
 Done: the Mac app finds decks on USB (Espressif ports only) and accepts them over encrypted Wi-Fi, shows them in the menu,
