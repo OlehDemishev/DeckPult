@@ -102,6 +102,7 @@ set(DECK_SOURCES ${NANOPB_SOURCES}
     "${FIRMWARE_SRC}/deck/deck_store.c"
     "${FIRMWARE_SRC}/deck/deck_fs_posix.c"
     "${FIRMWARE_SRC}/deck/deck_default.c"
+    "${FIRMWARE_SRC}/deck/deck_sha256_mbedtls.c"
     "${GEN_DIR}/deck_strings.h")
 set(DECK_INCLUDES "${FIRMWARE_SRC}" "${FIRMWARE_SRC}/proto" "${FIRMWARE_SRC}/proto/nanopb" "${GEN_DIR}")
 
@@ -165,10 +166,11 @@ add_test(NAME hw_logic COMMAND hw_logic_test)
 
 # Deck core and layout store (firmware/src/deck): the virtual deck's session cases, power loss at every flash step,
 # corrupt files, settings merge. ASan + UBSan.
-foreach(test deck_core_test deck_store_test)
+foreach(test deck_core_test deck_store_test deck_icons_test)
     add_executable(${test} tests/${test}.c ${DECK_SOURCES})
     target_include_directories(${test} PRIVATE ${DECK_INCLUDES})
     target_compile_definitions(${test} PRIVATE PB_ENABLE_MALLOC)
+    target_link_libraries(${test} PRIVATE mbedcrypto)
     if(NOT MSVC)
         target_compile_options(${test} PRIVATE -Wall -Wextra)
     endif()
@@ -194,6 +196,8 @@ if(DECKPULT_SANITIZE AND NOT MSVC)
 endif()
 add_test(NAME hid_engine COMMAND hid_engine_test)
 add_test(NAME deck_store COMMAND deck_store_test "${REPO_DIR}/tests/protocol-fixtures/pb")
+# Uploaded icons and read-back: every file in tests/icons, chunk rules, LayoutState, clean-up, power loss, full flash.
+add_test(NAME deck_icons COMMAND deck_icons_test "${REPO_DIR}/tests/icons")
 
 # Screenshot smoke test per board: render headless, then check size and that the image is not blank.
 add_executable(png_check tests/png_check.c)
@@ -310,7 +314,7 @@ endforeach()
 add_test(NAME link_frame COMMAND link_frame_test "${REPO_DIR}/tests/link-vectors.json")
 add_test(NAME link_ble COMMAND link_ble_test)
 add_test(NAME link_channel COMMAND link_channel_test "${REPO_DIR}/tests/link-vectors.json")
-add_test(NAME link_manager COMMAND link_manager_test)
+add_test(NAME link_manager COMMAND link_manager_test "${REPO_DIR}/tests/icons")
 add_test(NAME wifi_logic COMMAND wifi_logic_test)
 # The link layer in the simulator: a USB session through the frame codec (garbage, a half frame, rule 2), key events on
 # the best link, failover to Wi-Fi, WifiConfig over Wi-Fi refused, the 15 s timeout, the hint without any link.
@@ -322,6 +326,17 @@ add_test(NAME script_link_sessions
 add_test(NAME script_link_ble
     COMMAND deckpult-sim --board lcdwiki-es3c35p --layout "${SHOWCASE}" --script "${SCRIPTS}/link_ble.json"
             --screenshot "${SHOTS}/link-ble.png")
+# Uploaded icons (docs/EDITOR.md) on the three Tier 1 boards: three icons given with --icon before the screen is built,
+# a missing one shown as its label, two uploaded over USB in chunks with a Ping after each (LayoutState before the Pong
+# of the last chunk's Ping), drawn at their own size or scaled down on grid, ring, carousel and single-widget pages.
+set(ICONS "${REPO_DIR}/tests/icons/good")
+foreach(board waveshare-esp32-s3-touch-lcd-7b lcdwiki-es3c35p esp32-2424s012)
+    add_test(NAME script_icons_${board}
+        COMMAND deckpult-sim --board ${board} --layout "${CMAKE_CURRENT_SOURCE_DIR}/tests/layouts/icons.json"
+                --icon "${ICONS}/i-21bd9cfb530eb09733ae.dpi" --icon "${ICONS}/i-0422626c057816522ff5.dpi"
+                --icon "${ICONS}/i-18f8976c2f111a1de5d5.dpi" --script "${SCRIPTS}/icons.json"
+                --screenshot "${SHOTS}/icons-${board}.png")
+endforeach()
 # --pty: a real pseudo terminal; a script plays the host app (Ping seq 1 -> Hello, HelloAck -> WifiStatus, log lines).
 add_test(NAME pty_session
     COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tests/pty_check.py" $<TARGET_FILE:deckpult-sim>)

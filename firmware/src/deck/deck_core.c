@@ -5,13 +5,20 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "deck_sha256.h"
 #include "hw/log.h"
 #include "pb_decode.h"  // pb_release
+#include "pb_encode.h"
 
 #define BACK_DEPTH 8     // folder levels remembered for "back"; deeper nesting forgets the oldest
 #define LIVE_MAX 64      // tiles with live values (TileUpdate, toggle state) across all pages
 #define GRID_MAX_COLS 8  // docs/EDITOR.md: cols and rows 1 to 8 each (8x5 landscape, 5x8 portrait, docs/SPEC.md)
 #define GRID_MAX_ROWS 8
+// Distinct uploaded icons of one layout that the deck tracks (11 bytes of RAM each). A layout with more still works,
+// but unused icons are then not deleted (the scan cannot tell used from unused) and LayoutState lists the first ones.
+#define USED_ICONS_MAX 256
+#define MISSING_MAX 64   // LayoutState.missing_icons
+#define ICON_CHUNK_MAX 4096
 
 // Live values of one tile, set by TileUpdate or a HID toggle press. A new layout clears them all.
 typedef struct {
@@ -25,6 +32,11 @@ typedef struct {
     uint32_t bg_color;
     float progress;
 } live_t;
+
+typedef struct {
+    char id[DECK_ICON_ID_LEN + 1];
+    bool present;  // stored on flash
+} used_icon_t;
 
 struct deck {
     deck_store_t *store;
@@ -57,6 +69,22 @@ struct deck {
     } press;
 
     deckpult_v0_SettingsUpdate settings;
+
+    // Uploaded icons the active layout uses, in the order of their first use (computed at boot and at each commit).
+    used_icon_t *used;
+    uint16_t used_count, used_cap;
+    bool used_complete;  // every page was read and the list did not overflow: unused icons may be deleted
+    bool state_due;      // a LayoutState is owed (commit took effect, icon stored)
+
+    // The icon being uploaded: checked byte by byte, hashed and written to flash chunk by chunk.
+    struct {
+        bool active;
+        char id[DECK_ICON_ID_LEN + 1];
+        uint32_t total, received;
+        uint8_t header[DECK_ICON_HEADER];
+        uint32_t colors;
+        deck_sha256_t *sha;
+    } icon;
 };
 
 #define COPY(dst, src) snprintf(dst, sizeof(dst), "%s", src)
@@ -132,6 +160,91 @@ static void use_default_layout(deck_t *d) {
     open_start_page(d);
 }
 
+// ---- Uploaded icons the layout uses --------------------------------------------------------------------------------
+
+static used_icon_t *find_used(const deck_t *d, const char *id) {
+    for (uint16_t i = 0; i < d->used_count; i++)
+        if (strcmp(d->used[i].id, id) == 0) return &d->used[i];
+    return NULL;
+}
+
+static void add_used(deck_t *d, const char *id) {
+    if (!deck_icon_id_valid(id) || find_used(d, id)) return;
+    if (d->used_count == d->used_cap) {  // grows as needed: the list stays small on the ESP32-C3 (risk R2)
+        uint16_t cap = d->used_cap ? (uint16_t)(d->used_cap * 2) : 8;
+        used_icon_t *grown = cap <= USED_ICONS_MAX ? realloc(d->used, cap * sizeof(used_icon_t)) : NULL;
+        if (!grown) {
+            if (d->used_complete) deck_log("deck: cannot list more than %u uploaded icons", (unsigned)d->used_count);
+            d->used_complete = false;  // unused icons are then kept, never a used one deleted
+            return;
+        }
+        d->used = grown;
+        d->used_cap = cap;
+    }
+    COPY(d->used[d->used_count].id, id);
+    d->used[d->used_count++].present = false;
+}
+
+static void mark_present(void *arg, const char *id) {
+    used_icon_t *u = find_used(arg, id);
+    if (u) u->present = true;
+}
+
+// Reads every page of the active layout once (one decoded page at a time) and lists the uploaded icons it uses.
+static void collect_used_icons(deck_t *d) {
+    free(d->used);
+    d->used = NULL;
+    d->used_count = d->used_cap = 0;
+    d->used_complete = true;
+    if (d->use_default) return;  // the default layout has built-in icons only
+    for (uint16_t i = 0; i < manifest(d)->page_count; i++) {
+        deckpult_v0_Page page;
+        if (!load_page(d, i, &page)) {
+            d->used_complete = false;
+            continue;
+        }
+        for (pb_size_t t = 0; t < page.tiles_count; t++) {
+            add_used(d, page.tiles[t].icon_id);
+            if (page.tiles[t].toggle_on) add_used(d, page.tiles[t].toggle_on->icon_id);
+        }
+        pb_release(deckpult_v0_Page_fields, &page);
+    }
+    deck_store_icons(d->store, mark_present, d);
+}
+
+typedef struct {
+    const deck_t *d;
+    char (*ids)[DECK_ICON_ID_LEN + 1];
+    size_t count, cap;
+} unused_t;
+
+static void note_unused(void *arg, const char *id) {
+    unused_t *u = arg;
+    if (find_used(u->d, id)) return;
+    if (u->count == u->cap) {
+        size_t cap = u->cap ? u->cap * 2 : 8;
+        void *grown = realloc(u->ids, cap * sizeof(u->ids[0]));
+        if (!grown) return;  // the rest stays until the next commit or boot
+        u->ids = grown;
+        u->cap = cap;
+    }
+    COPY(u->ids[u->count++], id);
+}
+
+// Deletes stored icons the active layout does not use. Power loss at any point is harmless: the layout that is active
+// on flash is the one whose icons are kept, and the next boot runs this again.
+static void remove_unused_icons(deck_t *d) {
+    if (!d->used_complete) {
+        deck_log("deck: not every page could be read; unused icons are kept");
+        return;
+    }
+    unused_t u = {.d = d};
+    deck_store_icons(d->store, note_unused, &u);
+    for (size_t i = 0; i < u.count; i++) deck_store_icon_remove(d->store, u.ids[i]);
+    if (u.count) deck_log("deck: removed %u icons the layout does not use", (unsigned)u.count);
+    free(u.ids);
+}
+
 // ---- Live tile values ----------------------------------------------------------------------------------------------
 
 static live_t *find_live(const deck_t *d, uint16_t page, const char *key_id) {
@@ -184,6 +297,9 @@ deck_t *deck_create(deck_store_t *store, const deck_screen_t *screen, const deck
     d->use_default = store->gen == 0;
     if (d->use_default) deck_log("deck: no stored layout; using the default layout");
     open_start_page(d);
+    // Also finishes a clean-up that power loss interrupted after a commit.
+    collect_used_icons(d);
+    remove_unused_icons(d);
     return d;
 }
 
@@ -194,9 +310,17 @@ static void drop_staged(deck_t *d) {
     memset(&d->staged, 0, sizeof(d->staged));
 }
 
+static void drop_icon(deck_t *d) {
+    if (d->icon.active) deck_store_icon_abort(d->store);
+    deck_sha256_free(d->icon.sha);
+    memset(&d->icon, 0, sizeof(d->icon));
+}
+
 void deck_destroy(deck_t *d) {
     if (!d) return;
     drop_staged(d);
+    drop_icon(d);
+    free(d->used);
     pb_release(deckpult_v0_Page_fields, &d->page);
     deck_manifest_free(&d->default_manifest);
     clear_live(d);
@@ -214,9 +338,13 @@ bool deck_layout_begin(deck_t *d, const deckpult_v0_LayoutBegin *msg, deckpult_v
     size_t n = msg->page_count ? msg->page_count : 1;
     d->staged.received = calloc(n, sizeof(bool));
     d->staged.ids = calloc(n, sizeof(deck_page_id_t));
-    if (!d->staged.received || !d->staged.ids || !deck_store_stage_begin(d->store)) {
+    if (!d->staged.received || !d->staged.ids) {
         drop_staged(d);
-        return fail(error, deckpult_v0_ErrorCode_ERROR_CODE_BAD_LAYOUT, "cannot prepare flash for the layout");
+        return fail(error, deckpult_v0_ErrorCode_ERROR_CODE_UNSPECIFIED, "out of memory");
+    }
+    if (!deck_store_stage_begin(d->store)) {
+        drop_staged(d);
+        return fail(error, deckpult_v0_ErrorCode_ERROR_CODE_STORAGE_FULL, "cannot prepare flash for the layout");
     }
     d->staged.active = true;
     d->staged.begin = *msg;
@@ -236,7 +364,8 @@ bool deck_layout_page(deck_t *d, const deckpult_v0_LayoutPage *msg, deckpult_v0_
     if (!msg->has_page) return fail(error, bad, "LayoutPage without page");
     if (!deck_store_stage_page(d->store, (uint16_t)msg->index, &msg->page)) {
         drop_staged(d);
-        return fail(error, bad, "cannot store page %lu on flash", (unsigned long)msg->index);
+        return fail(error, deckpult_v0_ErrorCode_ERROR_CODE_STORAGE_FULL, "no room for page %lu on flash",
+                    (unsigned long)msg->index);
     }
     d->staged.received[msg->index] = true;  // a repeated index replaces the staged page
     COPY(d->staged.ids[msg->index], msg->page.page_id);
@@ -275,7 +404,9 @@ bool deck_layout_commit(deck_t *d, const deckpult_v0_LayoutCommit *msg, deckpult
             for (uint16_t i = 0; i < m.page_count; i++) found |= strcmp(m.page_ids[i], m.start_page_id) == 0;
             if (!found) ok = fail(error, bad, "unknown start page %s", b->start_page_id);
         }
-        if (ok && !deck_store_commit(d->store, &m)) ok = fail(error, bad, "cannot store the layout on flash");
+        if (ok && !deck_store_commit(d->store, &m)) {
+            ok = fail(error, deckpult_v0_ErrorCode_ERROR_CODE_STORAGE_FULL, "cannot store the layout on flash");
+        }
     }
     if (ok) d->staged.active = false;  // the store owns the staged files now
     drop_staged(d);
@@ -287,11 +418,207 @@ bool deck_layout_commit(deck_t *d, const deckpult_v0_LayoutCommit *msg, deckpult
     d->use_default = false;
     clear_live(d);
     open_start_page(d);
+    collect_used_icons(d);
+    remove_unused_icons(d);
+    d->state_due = true;
     notify(d, DECK_CHANGED_PAGE, NULL);
     return true;
 }
 
-void deck_link_lost(deck_t *d) { drop_staged(d); }
+void deck_link_lost(deck_t *d) {
+    drop_staged(d);
+    if (d->icon.active) deck_log("deck: icon upload %s interrupted", d->icon.id);
+    drop_icon(d);
+}
+
+// ---- Icon upload ---------------------------------------------------------------------------------------------------
+
+static uint16_t u16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
+
+// Checks the bytes of one chunk at their place in the file (docs/EDITOR.md "Icons"). NULL if fine, else why not.
+static const char *check_icon_bytes(deck_t *d, const uint8_t *data, size_t len) {
+    for (size_t i = 0; i < len; i++) {
+        uint32_t at = d->icon.received + (uint32_t)i;
+        if (at < DECK_ICON_HEADER) {
+            d->icon.header[at] = data[i];
+            if (at + 1 < DECK_ICON_HEADER) continue;
+            const uint8_t *h = d->icon.header;
+            uint32_t w = u16(h + 4), ht = u16(h + 6), n = u16(h + 8);
+            if (memcmp(h, "DPI1", 4) != 0) return "not an icon file";
+            if (w < 1 || w > 128 || ht < 1 || ht > 128) return "size out of range";
+            if (n < 1 || n > 256) return "colour count out of range";
+            if (u16(h + 10) != 0) return "reserved field is not 0";
+            if (d->icon.total != DECK_ICON_HEADER + 4 * n + w * ht) return "wrong length";
+            d->icon.colors = n;
+        } else if (at >= DECK_ICON_HEADER + 4 * d->icon.colors && data[i] >= d->icon.colors) {
+            return "pixel outside the palette";
+        }
+    }
+    return NULL;
+}
+
+static void hex(char *out, const uint8_t *bytes, size_t n) {
+    for (size_t i = 0; i < n; i++) snprintf(out + 2 * i, 3, "%02x", bytes[i]);
+}
+
+bool deck_icon_chunk(deck_t *d, const deckpult_v0_IconChunk *msg, deckpult_v0_Error *error) {
+    const deckpult_v0_ErrorCode bad = deckpult_v0_ErrorCode_ERROR_CODE_BAD_ICON_CHUNK;
+    size_t size = msg->data ? msg->data->size : 0;
+    // Every limit before anything is allocated or written: a total_size of 4 GB costs nothing.
+    if (!deck_icon_id_valid(msg->icon_id) || size == 0 || size > ICON_CHUNK_MAX || msg->total_size > DECK_ICON_MAX_FILE) {
+        drop_icon(d);
+        return fail(error, bad, "bad chunk for %s: id or size", msg->icon_id);
+    }
+    if (msg->offset == 0) {
+        drop_icon(d);
+        d->icon.sha = deck_sha256_new();
+        if (!d->icon.sha) return fail(error, deckpult_v0_ErrorCode_ERROR_CODE_UNSPECIFIED, "out of memory");
+        d->icon.active = true;
+        COPY(d->icon.id, msg->icon_id);
+        d->icon.total = msg->total_size;
+    }
+    if (!d->icon.active || strcmp(d->icon.id, msg->icon_id) != 0 || msg->offset != d->icon.received ||
+        msg->total_size != d->icon.total || msg->offset + size > d->icon.total) {
+        drop_icon(d);
+        return fail(error, bad, "bad chunk for %s at offset %lu", msg->icon_id, (unsigned long)msg->offset);
+    }
+    const char *problem = check_icon_bytes(d, msg->data->bytes, size);
+    if (problem) {
+        drop_icon(d);
+        return fail(error, bad, "%s: %s", msg->icon_id, problem);
+    }
+    if (!deck_store_icon_write(d->store, msg->offset == 0, msg->data->bytes, size)) {
+        d->icon.active = false;  // the store removed the temp file
+        drop_icon(d);
+        return fail(error, deckpult_v0_ErrorCode_ERROR_CODE_STORAGE_FULL, "no room for icon %s", msg->icon_id);
+    }
+    deck_sha256_update(d->icon.sha, msg->data->bytes, size);
+    d->icon.received += (uint32_t)size;
+    if (d->icon.received < d->icon.total) return true;
+
+    uint8_t digest[DECK_SHA256_SIZE];
+    char id[DECK_ICON_ID_LEN + 1] = "i-";
+    bool hashed = deck_sha256_finish(d->icon.sha, digest);
+    d->icon.sha = NULL;
+    hex(id + 2, digest, 10);
+    if (d->icon.received < DECK_ICON_HEADER) problem = "shorter than its header";
+    else if (!hashed) problem = "cannot hash";
+    else if (strcmp(id, d->icon.id) != 0) problem = "content does not fit the id";
+    if (problem) {
+        drop_icon(d);
+        return fail(error, bad, "%s: %s", msg->icon_id, problem);
+    }
+    d->icon.active = false;
+    if (!deck_store_icon_commit(d->store, msg->icon_id)) {
+        drop_icon(d);
+        return fail(error, deckpult_v0_ErrorCode_ERROR_CODE_STORAGE_FULL, "no room for icon %s", msg->icon_id);
+    }
+    drop_icon(d);
+    used_icon_t *u = find_used(d, msg->icon_id);
+    if (u) u->present = true;
+    deck_log("deck: icon %s stored (%lu bytes)", msg->icon_id, (unsigned long)msg->total_size);
+    d->state_due = true;
+    notify(d, DECK_CHANGED_ICON, msg->icon_id);
+    return true;
+}
+
+// ---- Answers -------------------------------------------------------------------------------------------------------
+
+bool deck_layout_state(const deck_t *d, deckpult_v0_LayoutState *out) {
+    const deck_manifest_t *m = manifest(d);
+    memset(out, 0, sizeof(*out));
+    COPY(out->layout_id, m->layout_id);
+    out->revision = m->revision;
+    out->page_count = m->page_count;
+    COPY(out->start_page_id, m->start_page_id);
+    pb_size_t missing = 0;
+    for (uint16_t i = 0; i < d->used_count; i++) missing += !d->used[i].present;
+    if (missing > MISSING_MAX) missing = MISSING_MAX;
+    if (!missing) return true;
+    out->missing_icons = calloc(missing, sizeof(char *));
+    if (!out->missing_icons) return false;
+    for (uint16_t i = 0; i < d->used_count && out->missing_icons_count < missing; i++) {
+        if (d->used[i].present) continue;
+        char *id = malloc(DECK_ICON_ID_LEN + 1);
+        if (!id) {
+            pb_release(deckpult_v0_LayoutState_fields, out);
+            return false;
+        }
+        memcpy(id, d->used[i].id, DECK_ICON_ID_LEN + 1);
+        out->missing_icons[out->missing_icons_count++] = id;
+    }
+    return true;
+}
+
+bool deck_take_state_due(deck_t *d) {
+    bool due = d->state_due;
+    d->state_due = false;
+    return due;
+}
+
+bool deck_read_page(const deck_t *d, const deckpult_v0_LayoutPageRequest *req, size_t headroom, uint8_t **buf,
+                    size_t *len, deckpult_v0_Error *error) {
+    const deck_manifest_t *m = manifest(d);
+    *buf = NULL;
+    *len = 0;
+    if (req->revision != m->revision) {
+        return fail(error, deckpult_v0_ErrorCode_ERROR_CODE_BAD_LAYOUT, "revision %lu is active, not %lu",
+                    (unsigned long)m->revision, (unsigned long)req->revision);
+    }
+    if (req->index >= m->page_count) {
+        return fail(error, deckpult_v0_ErrorCode_ERROR_CODE_UNKNOWN_PAGE, "no page %lu", (unsigned long)req->index);
+    }
+    uint16_t index = (uint16_t)req->index;
+    const char *problem = NULL;
+    if (!d->use_default) {  // the stored bytes as they are: no decoding, one buffer
+        if (!deck_store_page_size(d->store, index, len)) problem = "cannot be read";
+        else if (!(*buf = malloc(headroom + *len + 4))) problem = "does not fit in memory";
+        else if (!deck_store_page_read(d->store, index, *buf + headroom, *len)) problem = "cannot be read";
+    } else {
+        deckpult_v0_Page page;
+        if (!deck_default_page(index, &d->screen, &page)) {
+            problem = "does not fit in memory";
+        } else {
+            if (!pb_get_encoded_size(len, deckpult_v0_Page_fields, &page) || !(*buf = malloc(headroom + *len + 4))) {
+                problem = "does not fit in memory";
+            } else {
+                pb_ostream_t os = pb_ostream_from_buffer(*buf + headroom, *len);
+                if (!pb_encode(&os, deckpult_v0_Page_fields, &page)) problem = "cannot be encoded";
+            }
+            pb_release(deckpult_v0_Page_fields, &page);
+        }
+    }
+    if (!problem) return true;
+    free(*buf);
+    *buf = NULL;
+    return fail(error, deckpult_v0_ErrorCode_ERROR_CODE_UNSPECIFIED, "page %u %s", index, problem);
+}
+
+bool deck_read_icon(const deck_t *d, const deckpult_v0_IconRequest *req, uint8_t *out, size_t max, size_t *n,
+                    uint32_t *total, deckpult_v0_Error *error) {
+    size_t size = 0;
+    if (!deck_store_icon_read(d->store, req->icon_id, req->offset, out, max, n, &size)) {
+        *n = 0;
+        return fail(error, deckpult_v0_ErrorCode_ERROR_CODE_UNKNOWN_ICON, "no icon %s at %lu", req->icon_id,
+                    (unsigned long)req->offset);
+    }
+    *total = (uint32_t)size;
+    return true;
+}
+
+bool deck_icon_file(const deck_t *d, const char *icon_id, uint8_t **data, size_t *len) {
+    if (!deck_store_icon_load(d->store, icon_id, data, len)) return false;
+    const uint8_t *h = *data;
+    bool ok = *len >= DECK_ICON_HEADER && memcmp(h, "DPI1", 4) == 0 && u16(h + 4) >= 1 && u16(h + 4) <= 128 &&
+              u16(h + 6) >= 1 && u16(h + 6) <= 128 && u16(h + 8) >= 1 && u16(h + 8) <= 256 &&
+              *len == DECK_ICON_HEADER + 4u * u16(h + 8) + (size_t)u16(h + 4) * u16(h + 6);
+    if (!ok) {
+        deck_log("deck: icon %s on flash is not a valid icon", icon_id);
+        free(*data);
+        *data = NULL;
+    }
+    return ok;
+}
 
 // ---- Live updates from the host ------------------------------------------------------------------------------------
 
@@ -362,6 +689,7 @@ bool deck_handle_host_message(deck_t *d, const deckpult_v0_Envelope *msg, deckpu
         case deckpult_v0_Envelope_settings_update_tag:
             return deck_settings_update(d, &msg->body.settings_update, error);
         case deckpult_v0_Envelope_active_page_tag: return deck_active_page(d, &msg->body.active_page, error);
+        case deckpult_v0_Envelope_icon_chunk_tag: return deck_icon_chunk(d, &msg->body.icon_chunk, error);
         default:
             return fail(error, deckpult_v0_ErrorCode_ERROR_CODE_UNEXPECTED_MESSAGE, "unexpected message %u",
                         (unsigned)msg->which_body);
