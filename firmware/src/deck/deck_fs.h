@@ -29,6 +29,13 @@ typedef struct deck_fs {
     int (*mkdir)(void *ctx, const char *path);
     // Calls `cb` for every entry of a directory ("" = the root), except "." and "..".
     int (*list)(void *ctx, const char *dir, deck_fs_entry_cb cb, void *arg);
+    // Appends `len` bytes to an existing file; closed (on flash) when it returns. Icons arrive in chunks and go
+    // straight to flash this way, never whole into RAM.
+    int (*append)(void *ctx, const char *path, const void *data, size_t len);
+    // Reads up to `len` bytes from `offset` into `out`; *got = bytes read (fewer at the end of the file).
+    int (*read_at)(void *ctx, const char *path, size_t offset, void *out, size_t len, size_t *got);
+    // The file's size in bytes. DECK_FS_NOT_FOUND if it does not exist.
+    int (*size)(void *ctx, const char *path, size_t *size);
 } deck_fs_t;
 
 typedef struct {

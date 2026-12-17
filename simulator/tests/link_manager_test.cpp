@@ -2,9 +2,12 @@
 // directory. A fake host speaks to the deck over a fake USB port (through the real frame codec, both ways) and a fake
 // Wi-Fi link (envelope bytes; the encryption has its own test). Covers docs/LINK.md: opening on USB, rule 2, protocol
 // mismatch, timeouts, sessions one after another, Error with in_reply_to, failover between two links, key events
-// during failover (never twice), an upload interrupted by link loss, WifiConfig on the wrong link, two hosts, and that
-// the password and the link key never reach the log.
+// during failover (never twice), an upload interrupted by link loss, WifiConfig on the wrong link, two hosts, that
+// the password and the link key never reach the log, and the answers of docs/EDITOR.md: LayoutState after HelloAck,
+// after a commit and after a stored icon (before the next Pong), LayoutPage and IconChunk read-back (large envelopes
+// framed while they are sent), errors with in_reply_to, an icon upload dropped with its link.
 #include <algorithm>
+#include <iterator>
 #include <unistd.h>
 
 #include "deck/deck_core.h"
@@ -25,7 +28,8 @@ using Env = deckpult_v0_Envelope;
 
 struct Out {
     link_id_t link;
-    Env env;  // deck -> host bodies have no heap fields
+    Env env;  // released by clear_out() / world_free() (LayoutState and IconChunk have heap fields)
+    size_t size;  // encoded bytes
 };
 
 struct World {
@@ -45,13 +49,19 @@ struct World {
     int lost_calls = 0;
     std::vector<deckpult_v0_WifiConfig> configs;
     uint32_t host_seq[LINK_COUNT] = {};
+    int owned_sends = 0;
 };
+
+void clear_out(World &w) {
+    for (auto &o : w.out) pb_release(deckpult_v0_Envelope_fields, &o.env);
+    w.out.clear();
+}
 
 World *g_world;
 
 bool host_got_frame(void *ctx, uint8_t *data, size_t len, size_t) {
     auto *w = static_cast<World *>(ctx);
-    Out o{LINK_USB, deckpult_v0_Envelope_init_zero};
+    Out o{LINK_USB, deckpult_v0_Envelope_init_zero, len};
     pb_istream_t is = pb_istream_from_buffer(data, len);
     CHECK(pb_decode(&is, deckpult_v0_Envelope_fields, &o.env));
     w->out.push_back(o);
@@ -69,11 +79,52 @@ bool io_send(void *ctx, link_id_t link, const uint8_t *data, size_t len) {
         link_frame_decoder_feed(&w->host_rx, frame.data(), n, host_got_frame, w);
         return true;
     }
-    Out o{link, deckpult_v0_Envelope_init_zero};
+    Out o{link, deckpult_v0_Envelope_init_zero, len};
     pb_istream_t is = pb_istream_from_buffer(data, len);
     CHECK(pb_decode(&is, deckpult_v0_Envelope_fields, &o.env));
     w->out.push_back(o);
     return true;
+}
+
+// Large envelopes: USB through the streaming frame writer in pieces of changing size, as the USB task writes them.
+bool io_send_owned(void *ctx, link_id_t link, uint8_t *data, size_t len) {
+    auto *w = static_cast<World *>(ctx);
+    w->owned_sends++;
+    bool ok = !w->refuse_send[link];
+    if (ok && link == LINK_USB) {
+        link_frame_writer_t fw;
+        link_frame_writer_init(&fw, data, len);
+        uint8_t piece[97];
+        size_t step = 1;
+        while (size_t n = link_frame_writer_next(&fw, piece, step)) {
+            w->usb_wire.insert(w->usb_wire.end(), piece, piece + n);
+            link_frame_decoder_feed(&w->host_rx, piece, n, host_got_frame, w);
+            step = (step + 13) % sizeof(piece) + 1;  // 1 to 97 bytes
+        }
+    } else if (ok) {
+        Out o{link, deckpult_v0_Envelope_init_zero, len};
+        pb_istream_t is = pb_istream_from_buffer(data, len);
+        CHECK(pb_decode(&is, deckpult_v0_Envelope_fields, &o.env));
+        w->out.push_back(o);
+    }
+    std::free(data);  // the transport owns it, also when it refuses
+    return ok;
+}
+
+bool io_deck_state(void *ctx, bool due_only, deckpult_v0_LayoutState *out) {
+    deck_t *deck = static_cast<World *>(ctx)->deck;
+    if (due_only && !deck_take_state_due(deck)) return false;
+    return deck_layout_state(deck, out);
+}
+
+bool io_deck_read_page(void *ctx, const deckpult_v0_LayoutPageRequest *req, size_t headroom, uint8_t **buf,
+                       size_t *len, deckpult_v0_Error *error) {
+    return deck_read_page(static_cast<World *>(ctx)->deck, req, headroom, buf, len, error);
+}
+
+bool io_deck_read_icon(void *ctx, const deckpult_v0_IconRequest *req, uint8_t *out, size_t max, size_t *n,
+                       uint32_t *total, deckpult_v0_Error *error) {
+    return deck_read_icon(static_cast<World *>(ctx)->deck, req, out, max, n, total, error);
 }
 
 void io_drop(void *ctx, link_id_t link) { static_cast<World *>(ctx)->drops[link]++; }
@@ -120,13 +171,15 @@ void world_init(World &w) {
     info.capabilities.wifi = true;
     info.capabilities.touch_points = 1;
     info.capabilities.psram = true;
-    link_manager_io_t io = {&w, io_send, io_drop, io_deck_message, io_deck_link_lost, io_wifi_config, nullptr};
+    link_manager_io_t io = {&w,           io_send,       io_drop,           io_deck_message,  io_deck_link_lost, io_wifi_config,
+                            nullptr,      io_send_owned, io_deck_state,     io_deck_read_page, io_deck_read_icon};
     link_manager_init(&w.m, &info, &io);
     link_frame_decoder_init(&w.host_rx, nullptr, LINK_MAX_ENVELOPE);
     link_frame_decoder_init(&w.deck_rx, nullptr, LINK_MAX_ENVELOPE);
 }
 
 void world_free(World &w) {
+    clear_out(w);
     link_frame_decoder_free(&w.host_rx);
     link_frame_decoder_free(&w.deck_rx);
     deck_destroy(w.deck);
@@ -148,7 +201,7 @@ bool deck_got_frame(void *ctx, uint8_t *data, size_t len, size_t) {
 void host_send(World &w, link_id_t link, Env e, uint32_t seq = 0) {
     e.seq = seq ? seq : ++w.host_seq[link];
     w.host_seq[link] = e.seq;
-    uint8_t buf[2048];
+    static uint8_t buf[LINK_MAX_ENVELOPE];
     pb_ostream_t os = pb_ostream_from_buffer(buf, sizeof(buf));
     CHECK(pb_encode(&os, deckpult_v0_Envelope_fields, &e));
     if (link == LINK_USB) {
@@ -370,7 +423,7 @@ void sessions_and_timeouts() {
     open_usb(w);
     host_send(w, LINK_USB, layout_begin(5, 2));
     host_send(w, LINK_USB, layout_page(5, 0, "a"));
-    w.out.clear();
+    clear_out(w);
     host_send(w, LINK_USB, ping(3), 1);  // the app restarted
     CHECK_EQ(w.out.size(), (size_t)1);
     CHECK(w.out[0].env.which_body == deckpult_v0_Envelope_hello_tag && w.out[0].env.seq == 1);
@@ -425,14 +478,14 @@ void failover() {
     CHECK_EQ(link_manager_best(&w.m), (int)LINK_USB);
 
     // Best link: USB. Each event once, on USB only.
-    w.out.clear();
+    clear_out(w);
     deck_press(w.deck, "k1", deckpult_v0_PressType_PRESS_TYPE_DOWN);
     deck_press(w.deck, "k1", deckpult_v0_PressType_PRESS_TYPE_UP);
     CHECK_EQ(count(w, LINK_USB, deckpult_v0_Envelope_key_event_tag), 2);
     CHECK_EQ(count(w, LINK_WIFI, deckpult_v0_Envelope_key_event_tag), 0);
 
     // USB dies between DOWN and UP: UP goes on Wi-Fi; DOWN is not sent again.
-    w.out.clear();
+    clear_out(w);
     deck_press(w.deck, "k2", deckpult_v0_PressType_PRESS_TYPE_DOWN);
     link_manager_down(&w.m, LINK_USB);
     deck_press(w.deck, "k2", deckpult_v0_PressType_PRESS_TYPE_UP);
@@ -442,7 +495,7 @@ void failover() {
 
     // The best link cannot take it (queue full): the event is lost, not moved to another link.
     open_usb(w);
-    w.out.clear();
+    clear_out(w);
     w.refuse_send[LINK_USB] = true;
     deck_press(w.deck, "k1", deckpult_v0_PressType_PRESS_TYPE_DOWN);
     deck_press(w.deck, "k1", deckpult_v0_PressType_PRESS_TYPE_UP);
@@ -562,7 +615,7 @@ void wifi_config_rules() {
     deckpult_v0_WifiStatus s = deckpult_v0_WifiStatus_init_zero;
     s.state = deckpult_v0_WifiState_WIFI_STATE_CONNECTING;
     std::snprintf(s.ssid, sizeof(s.ssid), "HomeNet");
-    w.out.clear();
+    clear_out(w);
     link_manager_set_wifi_status(&w.m, &s);
     link_manager_set_wifi_status(&w.m, &s);
     CHECK_EQ(count(w, LINK_USB, deckpult_v0_Envelope_wifi_status_tag), 1);
@@ -579,7 +632,7 @@ void wifi_config_rules() {
     CHECK(last(w, deckpult_v0_Envelope_pong_tag)->link == LINK_WIFI);
     // USB gone: B is the active host now.
     link_manager_down(&w.m, LINK_USB);
-    w.out.clear();
+    clear_out(w);
     host_send(w, LINK_WIFI, active_page("home"));
     CHECK(last(w, deckpult_v0_Envelope_error_tag) == nullptr);
 
@@ -603,14 +656,262 @@ void wifi_config_rules() {
     world_free(w);
 }
 
+
+// ---- docs/EDITOR.md answers ----------------------------------------------------------------------------------------
+
+const char *g_icons_dir;
+
+std::vector<uint8_t> icon_file(const char *id) {
+    std::string path = std::string(g_icons_dir) + "/good/" + id + ".dpi";
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        std::printf("cannot read %s\n", path.c_str());
+        std::exit(2);
+    }
+    return std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+Env icon_chunk(const char *id, const std::vector<uint8_t> &file, size_t offset, size_t n) {
+    Env e = deckpult_v0_Envelope_init_zero;
+    e.which_body = deckpult_v0_Envelope_icon_chunk_tag;
+    deckpult_v0_IconChunk &c = e.body.icon_chunk;
+    std::snprintf(c.icon_id, sizeof(c.icon_id), "%s", id);
+    c.offset = (uint32_t)offset;
+    c.total_size = (uint32_t)file.size();
+    static std::vector<uint8_t> storage;  // only encoded, never released
+    storage.resize(PB_BYTES_ARRAY_T_ALLOCSIZE(n));
+    c.data = reinterpret_cast<pb_bytes_array_t *>(storage.data());
+    c.data->size = (pb_size_t)n;
+    std::memcpy(c.data->bytes, file.data() + offset, n);
+    return e;
+}
+
+Env page_request(uint32_t revision, uint32_t index) {
+    Env e = deckpult_v0_Envelope_init_zero;
+    e.which_body = deckpult_v0_Envelope_layout_page_request_tag;
+    e.body.layout_page_request.revision = revision;
+    e.body.layout_page_request.index = index;
+    return e;
+}
+
+Env icon_request(const char *id, uint32_t offset) {
+    Env e = deckpult_v0_Envelope_init_zero;
+    e.which_body = deckpult_v0_Envelope_icon_request_tag;
+    std::snprintf(e.body.icon_request.icon_id, sizeof(e.body.icon_request.icon_id), "%s", id);
+    e.body.icon_request.offset = offset;
+    return e;
+}
+
+// Bodies sent on `link`, in order, as names ("layout_state", "pong", ...).
+std::string bodies(const World &w, link_id_t link) {
+    std::string out;
+    for (const auto &o : w.out) {
+        if (o.link != link) continue;
+        const char *name = "?";
+        switch (o.env.which_body) {
+            case deckpult_v0_Envelope_hello_tag: name = "hello"; break;
+            case deckpult_v0_Envelope_wifi_status_tag: name = "wifi_status"; break;
+            case deckpult_v0_Envelope_layout_state_tag: name = "layout_state"; break;
+            case deckpult_v0_Envelope_layout_page_tag: name = "layout_page"; break;
+            case deckpult_v0_Envelope_icon_chunk_tag: name = "icon_chunk"; break;
+            case deckpult_v0_Envelope_pong_tag: name = "pong"; break;
+            case deckpult_v0_Envelope_error_tag: name = "error"; break;
+            case deckpult_v0_Envelope_key_event_tag: name = "key_event"; break;
+        }
+        out += (out.empty() ? "" : " ") + std::string(name);
+    }
+    return out;
+}
+
+std::string missing(const deckpult_v0_LayoutState &s) {
+    std::string out;
+    for (pb_size_t i = 0; i < s.missing_icons_count; i++) out += (i ? "," : "") + std::string(s.missing_icons[i]);
+    return out;
+}
+
+// A page of `tiles` HOST tiles with long labels and the given icon (about 75 bytes a tile).
+deckpult_v0_Tile g_big_tiles[400];
+Env big_page(uint32_t revision, uint32_t index, const char *page_id, int tiles, const char *icon) {
+    Env e = layout_page(revision, index, page_id);
+    for (int i = 0; i < tiles; i++) {
+        deckpult_v0_Tile &t = g_big_tiles[i];
+        t = deckpult_v0_Tile_init_zero;
+        std::snprintf(t.key_id, sizeof(t.key_id), "key-%03d", i);
+        std::snprintf(t.label, sizeof(t.label), "A long label for tile number %03d of this page", i);
+        std::snprintf(t.icon_id, sizeof(t.icon_id), "%s", icon);
+        t.kind = deckpult_v0_TileKind_TILE_KIND_HOST;
+        t.col = (uint32_t)(i % 8);
+        t.row = (uint32_t)(i / 8 % 8);
+    }
+    e.body.layout_page.page.tiles = g_big_tiles;
+    e.body.layout_page.page.tiles_count = (pb_size_t)tiles;
+    return e;
+}
+
+void editor_answers() {
+    std::printf("LayoutState, LayoutPage and IconChunk answers\n");
+    const char *icon = "i-21bd9cfb530eb09733ae";  // 80x80, 7 436 bytes
+    std::vector<uint8_t> file = icon_file(icon);
+    World w;
+    world_init(w);
+
+    // After HelloAck on the best link: WifiStatus, then LayoutState (the default layout, revision 0).
+    open_wifi(w);
+    CHECK_EQ(bodies(w, LINK_WIFI), std::string("hello wifi_status layout_state"));
+    const Out *st = last(w, deckpult_v0_Envelope_layout_state_tag);
+    CHECK(st && st->env.body.layout_state.revision == 0 && st->env.body.layout_state.page_count == 2);
+    open_usb(w);  // USB becomes the best link: it gets its own
+    CHECK_EQ(bodies(w, LINK_USB), std::string("hello wifi_status layout_state"));
+    CHECK_EQ(count(w, LINK_WIFI, deckpult_v0_Envelope_layout_state_tag), 1);
+    // A link that is not the best gets none after its HelloAck.
+    clear_out(w);
+    link_manager_down(&w.m, LINK_WIFI);
+    open_wifi(w);
+    CHECK_EQ(bodies(w, LINK_WIFI), std::string("hello"));
+
+    // A commit that takes effect: LayoutState on the commit's link (Wi-Fi here) before the Pong of the next Ping.
+    clear_out(w);
+    host_send(w, LINK_WIFI, layout_begin(7, 2));
+    host_send(w, LINK_WIFI, big_page(7, 0, "big", 320, icon));  // ~30 KB: near docs/LINK.md rule 5
+    host_send(w, LINK_WIFI, layout_page(7, 1, "small"));
+    host_send(w, LINK_WIFI, layout_commit(7));
+    host_send(w, LINK_WIFI, ping(70));
+    CHECK_EQ(bodies(w, LINK_WIFI), std::string("layout_state pong"));
+    CHECK_EQ(bodies(w, LINK_USB), std::string(""));
+    st = last(w, deckpult_v0_Envelope_layout_state_tag);
+    CHECK(st && st->env.body.layout_state.revision == 7 && missing(st->env.body.layout_state) == icon);
+    // A refused commit owes none.
+    clear_out(w);
+    host_send(w, LINK_WIFI, layout_commit(8));
+    host_send(w, LINK_WIFI, ping(71));
+    CHECK_EQ(bodies(w, LINK_WIFI), std::string("error pong"));
+
+    // The icon in chunks over USB, each confirmed with Ping: LayoutState only after the last, before its Pong.
+    clear_out(w);
+    for (size_t at = 0, i = 0; at < file.size(); at += 4096, i++) {
+        host_send(w, LINK_USB, icon_chunk(icon, file, at, std::min<size_t>(4096, file.size() - at)));
+        host_send(w, LINK_USB, ping(100 + i));
+    }
+    CHECK_EQ(bodies(w, LINK_USB), std::string("pong layout_state pong"));
+    st = last(w, deckpult_v0_Envelope_layout_state_tag);
+    CHECK(st && st->env.body.layout_state.missing_icons_count == 0);
+
+    // LayoutPage read-back on USB: a ~30 KB envelope, framed on the way out; the page is the one stored.
+    clear_out(w);
+    int owned = w.owned_sends;
+    host_send(w, LINK_USB, page_request(7, 0));
+    CHECK_EQ(bodies(w, LINK_USB), std::string("layout_page"));
+    CHECK_EQ(w.owned_sends, owned + 1);
+    const Out *lp = last(w, deckpult_v0_Envelope_layout_page_tag);
+    CHECK(lp && lp->size > 25000 && lp->size <= LINK_MAX_ENVELOPE);
+    if (lp) {
+        const deckpult_v0_LayoutPage &p = lp->env.body.layout_page;
+        CHECK(p.revision == 7 && p.index == 0 && p.has_page && p.page.tiles_count == 320);
+        CHECK_EQ(std::string(p.page.page_id), std::string("big"));
+        CHECK_EQ(std::string(p.page.tiles[319].label), std::string("A long label for tile number 319 of this page"));
+        CHECK(lp->env.seq > 0 && lp->env.ack == w.host_seq[LINK_USB]);  // a normal envelope of the session
+    }
+    // On Wi-Fi too (index 1 is small).
+    host_send(w, LINK_WIFI, page_request(7, 1));
+    lp = last(w, deckpult_v0_Envelope_layout_page_tag);
+    CHECK(lp && lp->link == LINK_WIFI && lp->env.body.layout_page.index == 1);
+    // Errors, each with in_reply_to: another revision, an index past the end, an unknown icon, past its end.
+    clear_out(w);
+    host_send(w, LINK_USB, page_request(6, 0));
+    const Out *err = last(w, deckpult_v0_Envelope_error_tag);
+    CHECK(err && err->env.body.error.code == deckpult_v0_ErrorCode_ERROR_CODE_BAD_LAYOUT &&
+          err->env.body.error.in_reply_to == w.host_seq[LINK_USB]);
+    host_send(w, LINK_USB, page_request(7, 2));
+    err = last(w, deckpult_v0_Envelope_error_tag);
+    CHECK(err && err->env.body.error.code == deckpult_v0_ErrorCode_ERROR_CODE_UNKNOWN_PAGE &&
+          err->env.body.error.in_reply_to == w.host_seq[LINK_USB]);
+    host_send(w, LINK_USB, icon_request("i-00000000000000000000", 0));
+    err = last(w, deckpult_v0_Envelope_error_tag);
+    CHECK(err && err->env.body.error.code == deckpult_v0_ErrorCode_ERROR_CODE_UNKNOWN_ICON &&
+          err->env.body.error.in_reply_to == w.host_seq[LINK_USB]);
+    host_send(w, LINK_USB, icon_request(icon, (uint32_t)file.size()));
+    err = last(w, deckpult_v0_Envelope_error_tag);
+    CHECK(err && err->env.body.error.code == deckpult_v0_ErrorCode_ERROR_CODE_UNKNOWN_ICON &&
+          err->env.body.error.in_reply_to == w.host_seq[LINK_USB]);
+    CHECK_EQ(bodies(w, LINK_USB), std::string("error error error error"));
+
+    // IconRequest read-back: chunks of 4 096 bytes, total_size, the bytes as uploaded.
+    clear_out(w);
+    std::vector<uint8_t> got;
+    for (uint32_t at = 0; at < file.size();) {
+        host_send(w, LINK_USB, icon_request(icon, at));
+        const Out *c = last(w, deckpult_v0_Envelope_icon_chunk_tag);
+        if (!c || !c->env.body.icon_chunk.data) break;
+        const deckpult_v0_IconChunk &ic = c->env.body.icon_chunk;
+        CHECK(ic.offset == at && ic.total_size == file.size() && ic.data->size <= 4096);
+        CHECK_EQ(std::string(ic.icon_id), std::string(icon));
+        got.insert(got.end(), ic.data->bytes, ic.data->bytes + ic.data->size);
+        at += ic.data->size;
+    }
+    CHECK(got == file);
+    CHECK_EQ(bodies(w, LINK_USB), std::string("icon_chunk icon_chunk"));
+    CHECK(w.host_rx.too_long == 0);
+
+    // A transport that cannot take a large envelope loses it (the app's 15 s timeout covers it); nothing leaks.
+    w.refuse_send[LINK_USB] = true;
+    host_send(w, LINK_USB, page_request(7, 0));
+    w.refuse_send[LINK_USB] = false;
+
+    // An icon upload goes with its link: USB lost in the middle, the next chunk on Wi-Fi is refused.
+    clear_out(w);
+    std::vector<uint8_t> other = icon_file("i-293571917e56fe95789a");
+    host_send(w, LINK_USB, icon_chunk("i-293571917e56fe95789a", other, 0, 500));
+    int lost = w.lost_calls;
+    link_manager_down(&w.m, LINK_USB);
+    CHECK_EQ(w.lost_calls, lost + 1);
+    host_send(w, LINK_WIFI, icon_chunk("i-293571917e56fe95789a", other, 500, other.size() - 500));
+    err = last(w, deckpult_v0_Envelope_error_tag);
+    CHECK(err && err->link == LINK_WIFI && err->env.body.error.code == deckpult_v0_ErrorCode_ERROR_CODE_BAD_ICON_CHUNK &&
+          err->env.body.error.in_reply_to == w.host_seq[LINK_WIFI]);
+    // Sent again from the start on Wi-Fi: stored; the LayoutState goes on Wi-Fi.
+    clear_out(w);
+    host_send(w, LINK_WIFI, icon_chunk("i-293571917e56fe95789a", other, 0, other.size()));
+    host_send(w, LINK_WIFI, ping(200));
+    CHECK_EQ(bodies(w, LINK_WIFI), std::string("layout_state pong"));
+
+    // The best link is lost: the next best gets a LayoutState (a send or pull starts again there); losing a link that
+    // is not the best sends nothing.
+    open_usb(w);
+    clear_out(w);
+    link_manager_down(&w.m, LINK_USB);
+    CHECK_EQ(bodies(w, LINK_WIFI), std::string("layout_state"));
+    open_usb(w);
+    open_wifi(w);
+    clear_out(w);
+    link_manager_down(&w.m, LINK_WIFI);
+    CHECK_EQ(bodies(w, LINK_USB), std::string(""));
+    // The best link times out (USB: the session restarts, the port stays): Wi-Fi gets it.
+    open_wifi(w);
+    clear_out(w);
+    w.now += LINK_TIMEOUT_MS / 2;
+    host_send(w, LINK_WIFI, ping(300));
+    w.now += LINK_TIMEOUT_MS / 2 + 1;
+    host_send(w, LINK_WIFI, ping(301));
+    link_manager_poll(&w.m, w.now);
+    CHECK_EQ(bodies(w, LINK_WIFI), std::string("pong pong layout_state"));
+    CHECK_EQ(bodies(w, LINK_USB), std::string(""));
+    world_free(w);
+}
+
 }  // namespace
 
-int main() {
+int main(int argc, char **argv) {
+    if (argc < 2) {
+        std::printf("usage: link_manager_test <tests/icons>\n");
+        return 2;
+    }
+    g_icons_dir = argv[1];
     g_print_log = std::getenv("LINK_TEST_LOG") != nullptr;  // quiet unless asked
     usb_opening();
     sessions_and_timeouts();
     failover();
     interrupted_upload();
     wifi_config_rules();
+    editor_answers();
     return test_summary("link_manager");
 }

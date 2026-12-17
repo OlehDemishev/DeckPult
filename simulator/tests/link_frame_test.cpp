@@ -1,6 +1,7 @@
 // USB frame codec (firmware/src/link/link_frame.c): the golden frames and stream of tests/link-vectors.json, then
 // what a serial port really delivers: bytes one at a time, log text and garbage between frames, frames cut short,
-// corrupt CRCs, pieces longer than the limit (nothing may be allocated for them), and memory running out.
+// corrupt CRCs, pieces longer than the limit (nothing may be allocated for them), and memory running out. The streaming
+// frame writer (large envelopes) must give exactly the bytes of link_frame_encode, however it is cut into pieces.
 // Usage: link_frame_test <tests/link-vectors.json>
 #include "link/link_frame.h"
 
@@ -252,6 +253,54 @@ void size_limit() {
     }
 }
 
+// The streaming writer against the one-shot encoder: zero runs at the start and end, non-zero runs around the COBS
+// block length of 254, random data up to LINK_MAX_ENVELOPE, pieces of 1 byte to more than the frame.
+void streaming_writer() {
+    std::printf("streaming writer\n");
+    std::vector<std::vector<uint8_t>> cases = {{}, {0}, {0, 0}, {1}, {0, 1, 0}};
+    for (size_t run : {253u, 254u, 255u, 508u, 509u, 1000u}) {
+        cases.push_back(std::vector<uint8_t>(run, 0x41));
+        std::vector<uint8_t> v(run, 0x42);
+        v.push_back(0);
+        cases.push_back(v);
+        v.insert(v.begin(), 0);
+        cases.push_back(v);
+    }
+    uint32_t seed = 12345;
+    auto rnd = [&] { return seed = seed * 1103515245u + 12345u, (seed >> 16) & 0x7FFF; };
+    for (size_t len : {(size_t)100, (size_t)4096, (size_t)17420, (size_t)LINK_MAX_ENVELOPE}) {
+        std::vector<uint8_t> v(len);
+        for (auto &b : v) b = (uint8_t)(rnd() % 7 == 0 ? 0 : rnd());  // some zeros
+        cases.push_back(v);
+        for (auto &b : v) b = (uint8_t)(rnd() % 255 + 1);  // none
+        cases.push_back(v);
+    }
+    for (const auto &env : cases) {
+        std::vector<uint8_t> want = encode(env);
+        for (size_t piece : {1u, 2u, 3u, 7u, 64u, 254u, 255u, 100000u, 0u}) {  // 0: random sizes
+            link_frame_writer_t w;
+            link_frame_writer_init(&w, env.data(), env.size());
+            std::vector<uint8_t> got;
+            uint8_t buf[1024];
+            for (;;) {
+                size_t max = piece ? std::min<size_t>(piece, sizeof(buf)) : rnd() % 300 + 1;
+                size_t n = link_frame_writer_next(&w, buf, max);
+                CHECK(n <= max);
+                if (!n) break;
+                got.insert(got.end(), buf, buf + n);
+            }
+            CHECK(link_frame_writer_done(&w));
+            CHECK(got == want);
+            if (got != want) {
+                std::printf("  envelope of %zu bytes, pieces of %zu\n", env.size(), piece);
+                return;
+            }
+        }
+        auto back = decode(want);  // and the decoder takes it back
+        if (!env.empty()) CHECK(back.size() == 1 && back[0] == env);
+    }
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -263,5 +312,6 @@ int main(int argc, char **argv) {
     golden(v);
     garbage_and_truncation();
     size_limit();
+    streaming_writer();
     return test_summary("link_frame");
 }

@@ -1,9 +1,12 @@
 #include "link_session.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
+#include "deck/deck_alloc.h"
 #include "hw/log.h"
+#include "link_frame.h"  // LINK_MAX_ENVELOPE
 #include "pb_encode.h"
 
 #define COPY(dst, src) snprintf(dst, sizeof(dst), "%s", src)
@@ -30,11 +33,13 @@ void link_device_id(const uint8_t mac[6], char *out, size_t size) {
     snprintf(out, size, "dp-%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
 }
 
-void link_session_init(link_session_t *s, link_id_t id, const link_device_info_t *info, link_send_fn send, void *ctx) {
+void link_session_init(link_session_t *s, link_id_t id, const link_device_info_t *info, link_send_fn send,
+                       link_send_owned_fn send_owned, void *ctx) {
     memset(s, 0, sizeof(*s));
     s->id = id;
     s->info = info;
     s->send = send;
+    s->send_owned = send_owned;
     s->send_ctx = ctx;
 }
 
@@ -52,14 +57,75 @@ bool link_session_send(link_session_t *s, deckpult_v0_Envelope *msg) {
     if (s->state == LINK_SESSION_DOWN || !s->send) return false;
     msg->seq = ++s->tx_seq;
     msg->ack = s->rx_seq;
-    uint8_t buf[LINK_MAX_SEND];
-    pb_ostream_t os = pb_ostream_from_buffer(buf, sizeof(buf));
-    if (!pb_encode(&os, deckpult_v0_Envelope_fields, msg)) {
-        deck_log("link %s: cannot encode message %u: %s", link_name(s->id), (unsigned)msg->which_body,
-                 PB_GET_ERROR(&os));
+    size_t size = 0;
+    if (!pb_get_encoded_size(&size, deckpult_v0_Envelope_fields, msg) || size > LINK_MAX_ENVELOPE) {
+        deck_log("link %s: cannot encode message %u", link_name(s->id), (unsigned)msg->which_body);
         return false;
     }
-    return s->send(s->send_ctx, s->id, buf, os.bytes_written);
+    if (size <= LINK_MAX_SEND) {
+        uint8_t buf[LINK_MAX_SEND];
+        pb_ostream_t os = pb_ostream_from_buffer(buf, sizeof(buf));
+        if (!pb_encode(&os, deckpult_v0_Envelope_fields, msg)) {
+            deck_log("link %s: cannot encode message %u: %s", link_name(s->id), (unsigned)msg->which_body,
+                     PB_GET_ERROR(&os));
+            return false;
+        }
+        return s->send(s->send_ctx, s->id, buf, os.bytes_written);
+    }
+    uint8_t *buf = s->send_owned ? deck_big_alloc(size) : NULL;
+    if (!buf) {
+        deck_log("link %s: no memory to send message %u (%u bytes)", link_name(s->id), (unsigned)msg->which_body,
+                 (unsigned)size);
+        return false;
+    }
+    pb_ostream_t os = pb_ostream_from_buffer(buf, size);
+    if (!pb_encode(&os, deckpult_v0_Envelope_fields, msg)) {
+        free(buf);
+        return false;
+    }
+    return s->send_owned(s->send_ctx, s->id, buf, os.bytes_written);
+}
+
+// Writes a field as nanopb would: zero values of proto3 scalars are left out.
+static bool put_u32_field(pb_ostream_t *os, uint32_t tag, uint32_t value) {
+    return !value || (pb_encode_tag(os, PB_WT_VARINT, tag) && pb_encode_varint(os, value));
+}
+
+static size_t varint_size(uint64_t v) {
+    size_t n = 1;
+    while (v >= 0x80) {
+        v >>= 7;
+        n++;
+    }
+    return n;
+}
+
+bool link_session_send_page(link_session_t *s, uint32_t revision, uint32_t index, uint8_t *buf, size_t page_len) {
+    if (s->state == LINK_SESSION_DOWN || !s->send_owned) {
+        free(buf);
+        return false;
+    }
+    // LayoutPage {revision = 1, index = 2, page = 3}; the page's bytes are already encoded and are copied by nobody.
+    size_t lp_len = (revision ? 1 + varint_size(revision) : 0) + (index ? 1 + varint_size(index) : 0) + 1 +
+                    varint_size(page_len) + page_len;
+    uint32_t seq = ++s->tx_seq;
+    uint8_t head[LINK_PAGE_HEADROOM];
+    pb_ostream_t os = pb_ostream_from_buffer(head, sizeof(head));
+    bool ok = put_u32_field(&os, deckpult_v0_Envelope_seq_tag, seq) &&
+              put_u32_field(&os, deckpult_v0_Envelope_ack_tag, s->rx_seq) &&
+              pb_encode_tag(&os, PB_WT_STRING, deckpult_v0_Envelope_layout_page_tag) && pb_encode_varint(&os, lp_len) &&
+              put_u32_field(&os, deckpult_v0_LayoutPage_revision_tag, revision) &&
+              put_u32_field(&os, deckpult_v0_LayoutPage_index_tag, index) &&
+              pb_encode_tag(&os, PB_WT_STRING, deckpult_v0_LayoutPage_page_tag) && pb_encode_varint(&os, page_len);
+    size_t total = os.bytes_written + page_len;
+    if (!ok || total > LINK_MAX_ENVELOPE) {
+        deck_log("link %s: cannot encode page %lu", link_name(s->id), (unsigned long)index);
+        free(buf);
+        return false;
+    }
+    memmove(buf + os.bytes_written, buf + LINK_PAGE_HEADROOM, page_len);
+    memcpy(buf, head, os.bytes_written);
+    return s->send_owned(s->send_ctx, s->id, buf, total);
 }
 
 bool link_session_send_error(link_session_t *s, deckpult_v0_ErrorCode code, const char *message, uint32_t in_reply_to) {
