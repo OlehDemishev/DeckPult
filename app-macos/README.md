@@ -2,9 +2,9 @@
 Swift menu-bar shell: transports (USB CDC, CoreBluetooth GATT, WebSocket), action runner + allowlist, active-app watcher,
 macro recorder, esptool flasher, WKWebView hosting the shared editor. Owner: Opus.
 
-Phase 2 state: the menu-bar app connects to decks over USB and Wi-Fi (docs/LINK.md), exchanges Hello / HelloAck /
-Ping / Pong, lists connected decks with their best link and a firmware-mismatch note, and sets a deck up for Wi-Fi
-over USB ("Set up Wi-Fi…"). Bluetooth data comes after risk test R1.
+Phase 2 state: the menu-bar app connects to decks over USB, Bluetooth and Wi-Fi (docs/LINK.md), exchanges Hello /
+HelloAck / Ping / Pong, lists connected decks with their best link and a firmware-mismatch note, and sets a deck up for
+Wi-Fi over USB or Bluetooth ("Set up Wi-Fi…"). The Bluetooth link is provisional until risk test R1 passes on a board.
 
 ## Layout
 
@@ -14,9 +14,10 @@ over USB ("Set up Wi-Fi…"). Bluetooth data comes after risk test R1.
 | `Sources/DeckPultCore/` | Platform-neutral logic: `Strings` (i18n lookup, English fallback, `{placeholder}` substitution). |
 | `Sources/DeckPultLink/` | Links to decks, no UI (see below). |
 | `Sources/DeckPultApp/` | The menu-bar app (SwiftUI `MenuBarExtra`, accessory activation policy: no Dock icon) and the Wi-Fi set-up window. |
+| `Support/DeckPult-Info.plist` | Info.plist linked into the `swift run` executable (Bluetooth usage description). |
 | `Plugins/BundleI18n/` | Build-tool plugin: copies `<repo>/i18n/*.json` into `DeckPultCore`'s resource bundle at build time. |
 | `Tests/DeckPultTests/` | Swift Testing: protocol fixtures (`tests/protocol-fixtures/`) and i18n. |
-| `Tests/DeckPultLinkTests/` | Swift Testing: link vectors (`tests/link-vectors.json`), sessions on a fake clock, registry failover, serial end to end over a pseudo terminal, Wi-Fi end to end over loopback. |
+| `Tests/DeckPultLinkTests/` | Swift Testing: link vectors (`tests/link-vectors.json`), sessions on a fake clock, registry failover, serial end to end over a pseudo terminal, Wi-Fi end to end over loopback, Bluetooth with a fake central and fake peers. |
 
 ## Link layer (`DeckPultLink`)
 
@@ -27,12 +28,13 @@ over USB ("Set up Wi-Fi…"). Bluetooth data comes after risk test R1.
 | `Session/SessionMachine.swift` | The session of docs/LINK.md as a pure state machine (no I/O, no timers), shared by all transports. |
 | `Registry/DeviceRegistry.swift` | Main-actor registry: one `DeckDevice` per `device_id`, best live link, failover, `send(_:to:over:)`, `messages()`. |
 | `USB/` | `USBSerialMonitor` (IOKit, vendor ID 0x303A, `/dev/cu.*` only), `SerialChannel` (open, termios, I/O on its own queue), `USBManager` (when to open, leave alone, retry). |
+| `Bluetooth/` | `BluetoothCentral` / `BluetoothPeer` (what the link needs from CoreBluetooth; faked in tests), `BluetoothChannel` (frames on RX/TX, write pacing), `BluetoothManager` (finding decks, when to open, let go, retry), `CoreBluetoothCentral` (the real one), `ProcessResponsibility`. |
 | `WiFi/` | `WifiServer` (Network.framework TCP listener, own HTTP upgrade + WebSocket framing), `SecureChannel` (DPW1 handshake, HKDF, AES-GCM), `WifiService` (listener on/off, set-up), `HostAddress`. |
 | `Keys/LinkKeyStore.swift` | `LinkKeyStore` (Keychain or in memory), `LinkKeyVault` (actor: keeps Keychain calls off the main actor). |
 | `LinkCoordinator.swift` | Wires it all together for the app. |
 
-A Bluetooth transport will be one more `LinkChannel` with `kind = .bluetooth`, handed to `DeviceRegistry.adopt`;
-the registry, the session and the menu need no change.
+Every transport is a `LinkChannel` handed to `DeviceRegistry.adopt`; the registry, the session and the menu do not
+know which one they talk to.
 
 Design notes:
 - **USB.** A port is opened with `O_NONBLOCK | O_NOCTTY`, `TIOCEXCL` and a non-blocking `flock` (esptool/pyserial
@@ -43,6 +45,18 @@ Design notes:
   for a deck that is gone; all port I/O runs on a per-port queue. A port that never answered with `Hello` within 5 s
   is closed and left alone until it is plugged in again; a busy port, and a port whose deck answered and then fell
   silent, are retried every 5 s. After wake every linked port gets a fresh session.
+- **Bluetooth.** The app never scans and never pairs: the deck is paired as a keyboard in System Settings and the
+  system connects it. macOS has no connection events for such peripherals (`registerForConnectionEvents` is iOS only),
+  so the app asks `retrieveConnectedPeripherals(withServices:)` for the data service every 3 s (a local call to the
+  Bluetooth daemon, no radio). It then connects for its own use, discovers the service, subscribes to TX and pings
+  like on USB. RX is written without response, in pieces of `maximumWriteValueLength(for: .withoutResponse)`, only
+  while `canSendWriteWithoutResponse` (the rest waits for `peripheralIsReady`); more than 256 KB unsent closes the link.
+  No `Hello` within 5 s, a missing service or a failed subscription: unsubscribe, cancel the app's own connection
+  (`cancelPeripheralConnection` leaves the system's keyboard connection alone) and try again after 30 s,
+  or at once when the deck reconnects. A deck that answered and fell silent is retried after 5 s; one that disconnects and comes back
+  is retried at once. Bluetooth off, not allowed, unsupported or resetting ends only the Bluetooth links. CoreBluetooth
+  runs on the main queue (a few notifications per second at most); the protocol seam keeps CoreBluetooth out of the
+  tests, which never create a `CBCentralManager`.
 - **Sessions** use the suspending clock: time asleep does not count against the 15 s idle limit.
 - **Wi-Fi.** Network.framework's WebSocket server shows the request headers to `setClientRequestHandler`, but neither
   the request path nor which connection the request belongs to. Because other paths must be refused, the app accepts
@@ -54,7 +68,7 @@ Design notes:
   least one deck has a key.
 - **Keys.** One random 32-byte key per deck in the login Keychain (generic passwords, service `org.deckpult.link-key`, not
   synchronised). The `host_id` is no secret: it is in the app's preferences, created when the first deck connects.
-- **Wi-Fi set-up** sends `WifiConfig` only over USB (or Bluetooth later). The password is typed by the user, sent once
+- **Wi-Fi set-up** sends `WifiConfig` only over USB or Bluetooth. The password is typed by the user, sent once
   and kept nowhere; closing the window discards it. `host_address` is the IPv4 address of a real network interface
   (not VPN, AirDrop, VM bridges or loopback), preferring the one with the default route. "Turn off Wi-Fi on the deck"
   sends an empty `WifiConfig`, then deletes the key.
@@ -63,6 +77,14 @@ Design notes:
   `log stream --level debug --predicate 'subsystem == "org.deckpult.app"'`.
 
 ## What macOS may ask
+
+- **Bluetooth**: at launch the app starts CoreBluetooth, and macOS asks once whether DeckPult may use Bluetooth. Decline
+  and Bluetooth decks are not linked; USB and Wi-Fi keep working. Change it in System Settings > Privacy & Security >
+  Bluetooth. macOS ends a process that uses CoreBluetooth while the app it is attributed to has no
+  `NSBluetoothAlwaysUsageDescription`, and a bare executable started from a shell is attributed to the terminal (Terminal
+  has none). So `swift run` builds embed `Support/DeckPult-Info.plist` (linker section `__TEXT,__info_plist`), and the
+  executable first replaces itself with a copy that is responsible for itself (same pid, see `ProcessResponsibility`);
+  the dialog then names DeckPult. If that is impossible, the app leaves Bluetooth off instead of touching it.
 
 - **Local network** (macOS 15 and newer): the first time the app advertises itself over Bonjour, that is when the
   first deck gets a Wi-Fi key, macOS asks whether DeckPult may find and connect to devices on the local network.
@@ -99,7 +121,7 @@ swift run   --package-path app-macos DeckPult         # start the menu-bar app (
 `swift-protobuf` version in `Package.swift` is pinned exactly and pins the generated code too.
 
 `swift run` starts a bare executable, not a signed `.app` bundle. The `.app` bundle (Info.plist with
-`LSUIElement`, `NSLocalNetworkUsageDescription` and `NSBonjourServices` = `_deckpult._tcp`, Bluetooth usage strings,
-signing) is still to come; without `NSLocalNetworkUsageDescription` macOS shows its generic local-network prompt.
+`LSUIElement`, `NSLocalNetworkUsageDescription` and `NSBonjourServices` = `_deckpult._tcp`, localised Bluetooth usage
+string, signing) is still to come; without `NSLocalNetworkUsageDescription` macOS shows its generic local-network prompt.
 
 Build output goes to `app-macos/.build/` (gitignored).

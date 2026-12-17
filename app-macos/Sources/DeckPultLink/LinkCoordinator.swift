@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import SystemConfiguration
 
-/// Wires the link layer together for the app: key vault, device registry, USB ports, Wi-Fi server.
+/// Wires the link layer together for the app: key vault, device registry, USB ports, Bluetooth, Wi-Fi server.
 @MainActor
 @Observable
 public final class LinkCoordinator {
@@ -10,6 +10,7 @@ public final class LinkCoordinator {
     public let wifi: WifiService
     @ObservationIgnored public let vault: LinkKeyVault
     @ObservationIgnored private var usb: USBManager!
+    @ObservationIgnored private var bluetoothManager: BluetoothManager!
     @ObservationIgnored private let monitor = USBSerialMonitor()
     @ObservationIgnored private let appVersion: String
     @ObservationIgnored private var started = false
@@ -42,9 +43,16 @@ public final class LinkCoordinator {
             guard await self?.ensureIdentity() == true else { return .failure(.failed(errno: EPERM)) }
             return await USBManager.openSerialPort(path)
         })
+        self.bluetoothManager = BluetoothManager(
+            registry: registry, prepare: { [weak self] in await self?.ensureIdentity() == true },
+            makeCentral: { CoreBluetoothCentral.makeIfConfigured() })
     }
 
-    /// Starts watching USB ports, and the Wi-Fi server if any deck has a key.
+    /// Whether Bluetooth can be used (off, not allowed, ...). Bluetooth problems never affect USB or Wi-Fi.
+    public var bluetoothAvailability: BluetoothAvailability { bluetoothManager.availability }
+
+    /// Starts watching USB ports and Bluetooth decks, and the Wi-Fi server if any deck has a key.
+    /// Starting Bluetooth is when macOS may ask for Bluetooth permission.
     public func start() async {
         guard !started else { return }
         started = true
@@ -54,18 +62,21 @@ public final class LinkCoordinator {
             Log.usb.notice("developer setting \(Self.serialPathVariable, privacy: .public): also opening \(path, privacy: .public)")
             usb.portAppeared(id: Self.extraPortID, path: path)
         }
+        bluetoothManager.start()
         await wifi.refresh()
     }
 
     /// Ends every link (app quits).
     public func stop() {
         usb.stop()
+        bluetoothManager.stop()
         wifi.stop()
         registry.closeAll()
     }
 
     public func systemDidWake() {
         usb.systemDidWake()
+        bluetoothManager.systemDidWake()
     }
 
     private func ensureIdentity() async -> Bool {

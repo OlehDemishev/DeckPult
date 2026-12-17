@@ -1,5 +1,13 @@
 // swift-tools-version: 6.0
+import Foundation
 import PackageDescription
+
+// `swift run` starts a bare executable, not an .app bundle. macOS ends a process that uses CoreBluetooth without
+// `NSBluetoothAlwaysUsageDescription` in its Info.plist, so the app's Info.plist is linked into the executable's
+// `__TEXT,__info_plist` section, where `Bundle.main` (and the system) read it. The absolute path keeps the flag
+// independent of the linker's working directory.
+let infoPlist = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    .appendingPathComponent("Support/DeckPult-Info.plist").path
 
 let package = Package(
     name: "DeckPult",
@@ -23,7 +31,7 @@ let package = Package(
             name: "DeckPultCore",
             plugins: ["BundleI18n"]
         ),
-        // Links to decks (USB, Wi-Fi; Bluetooth later): framing, encryption, sessions, device registry.
+        // Links to decks (USB, Bluetooth, Wi-Fi): framing, encryption, sessions, device registry.
         // No UI; everything that can run without hardware is covered by DeckPultLinkTests.
         .target(
             name: "DeckPultLink",
@@ -31,11 +39,15 @@ let package = Package(
                 "DeckPultProtocol",
                 .product(name: "SwiftProtobuf", package: "swift-protobuf"),
             ],
-            linkerSettings: [.linkedFramework("IOKit")]
+            linkerSettings: [.linkedFramework("IOKit"), .linkedFramework("CoreBluetooth")]
         ),
         .executableTarget(
             name: "DeckPultApp",
-            dependencies: ["DeckPultCore", "DeckPultLink", "DeckPultProtocol"]
+            dependencies: ["DeckPultCore", "DeckPultLink", "DeckPultProtocol"],
+            linkerSettings: [
+                .unsafeFlags(["-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__info_plist",
+                              "-Xlinker", infoPlist]),
+            ]
         ),
         .plugin(name: "BundleI18n", capability: .buildTool()),
         .testTarget(

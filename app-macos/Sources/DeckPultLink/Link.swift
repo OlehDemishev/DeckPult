@@ -4,8 +4,7 @@ import os
 /// The kinds of link a deck can have to this computer, best first (docs/LINK.md: USB, then Bluetooth, then Wi-Fi).
 public enum LinkKind: Int, Sendable, Hashable, Comparable, CaseIterable {
     case usb = 0
-    /// Reserved: the Bluetooth GATT transport comes after risk test R1. It will be one more `LinkChannel`,
-    /// adopted by `DeviceRegistry` like the others; nothing else in the registry or session needs to change.
+    /// The deck's own GATT data service on its keyboard connection (`BluetoothChannel`). Provisional until risk test R1.
     case bluetooth = 1
     case wifi = 2
 
@@ -45,9 +44,9 @@ public enum CloseReason: Sendable, Equatable {
     case protocolViolation
     /// A newer link of the same kind replaced this one.
     case replaced
-    /// The other side or the operating system closed the link (unplugged, connection reset, read error).
+    /// The other side or the operating system closed the link (unplugged, connection reset, read error, Bluetooth off).
     case transportClosed
-    /// The computer woke from sleep; USB ports are reopened with a fresh session.
+    /// The computer woke from sleep; USB ports and Bluetooth links are reopened with a fresh session.
     case systemWake
     /// This app ended the link (quit, Wi-Fi turned off, key deleted).
     case local
@@ -57,13 +56,13 @@ public enum CloseReason: Sendable, Equatable {
 public enum ChannelEvent: Sendable {
     /// One encoded `Envelope` (already unframed / decrypted).
     case envelope(Data)
-    /// Plain-text log output of the deck (USB only).
+    /// Plain-text log output of the deck (USB only; Bluetooth carries no log text).
     case log(String)
     /// The transport is gone; no more events follow.
     case closed(CloseReason)
 }
 
-/// One transport-level connection to a deck: a USB serial port, a Wi-Fi WebSocket, later a Bluetooth GATT link.
+/// One transport-level connection to a deck: a USB serial port, a Bluetooth GATT link, a Wi-Fi WebSocket.
 ///
 /// Implementations must be safe to call from any thread, never block the caller, keep the order of `send` calls,
 /// and report everything they receive as `ChannelEvent`s on the stream they hand to `DeviceRegistry.adopt`.
@@ -105,6 +104,7 @@ enum Log {
     static let session = Logger(subsystem: subsystem, category: "session")
     static let registry = Logger(subsystem: subsystem, category: "registry")
     static let usb = Logger(subsystem: subsystem, category: "usb")
+    static let bluetooth = Logger(subsystem: subsystem, category: "bluetooth")
     static let wifi = Logger(subsystem: subsystem, category: "wifi")
     static let keys = Logger(subsystem: subsystem, category: "keys")
     static let deck = Logger(subsystem: subsystem, category: "deck-log")
