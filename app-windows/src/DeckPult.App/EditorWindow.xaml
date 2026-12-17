@@ -1,0 +1,11 @@
+<Window x:Class="DeckPult.App.EditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="1180" Height="780" MinWidth="720" MinHeight="480"
+        WindowStartupLocation="CenterScreen" ShowInTaskbar="True">
+    <!-- The web view is added in code once the WebView2 runtime is found. All text comes from i18n/. -->
+    <Grid x:Name="Host">
+        <TextBlock x:Name="MessageText" Visibility="Collapsed" TextWrapping="Wrap" TextAlignment="Center"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" Margin="24" FontSize="14" />
+    </Grid>
+</Window>

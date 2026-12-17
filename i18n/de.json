@@ -43,5 +43,11 @@
   "wifi.state.connected": "Verbunden",
   "wifi.needs_cable": "Verbinde das Deck per USB oder Bluetooth, um WLAN einzurichten.",
   "wifi.error.send": "Die Einstellungen konnten nicht an das Deck gesendet werden.",
-  "wifi.error.listen": "Dieser Computer kann gerade keine WLAN-Verbindungen annehmen."
+  "wifi.error.listen": "Dieser Computer kann gerade keine WLAN-Verbindungen annehmen.",
+  "shell.open_editor": "Layouts bearbeiten…",
+  "shell.edit_deck": "Layout bearbeiten…",
+  "shell.editor_title": "{app} – Layouts",
+  "shell.editor_missing": "Der Editor fehlt in diesem Build.",
+  "shell.webview_missing": "Der Editor braucht die Microsoft Edge WebView2 Runtime. Installieren Sie sie von Microsoft und öffnen Sie den Editor dann erneut.",
+  "shell.editor_failed": "Der Editor konnte nicht gestartet werden. Schließen Sie dieses Fenster und öffnen Sie es erneut."
 }
