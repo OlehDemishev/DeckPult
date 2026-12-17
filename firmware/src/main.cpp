@@ -1,12 +1,18 @@
-// DeckPult firmware: boot, display + touch for the board's profile, LVGL, placeholder UI (or the hardware test screen
-// in the *-test envs), serial log.
+// DeckPult firmware: boot, display + touch for the board's profile, LVGL, the deck (layout + settings on LittleFS, tile
+// grid UI; or the hardware test screen in the *-test envs), serial log.
+// Phase 1: no transport yet. HID actions and KeyEvents for the host are only logged (sinks below).
 //
 // Nothing here reboots on a hardware error: a failed step is logged with what exactly failed, and the firmware keeps
 // running with what works (no touch -> display only; no display -> log only).
 #include <Arduino.h>
+#include <LittleFS.h>
 #include <esp_heap_caps.h>
 #include <lvgl.h>
+#include <sys/stat.h>
 
+#include "deck/deck_core.h"
+#include "deck/deck_fs.h"
+#include "deck/deck_store.h"
 #include "deckpult_board.h"  // generated from boards/<id>.json by scripts/board_profile.py
 #include "hw/hw.h"
 #include "hw/log.h"
@@ -25,14 +31,54 @@
 
 namespace {
 
-constexpr uint8_t kBrightness = 100;  // until settings storage exists
+// LittleFS on the data partition (label "spiffs" in the partition tables); the deck keeps its files in kDeckDir.
+constexpr const char *kFsBase = "/littlefs";
+constexpr const char *kDeckDir = "/littlefs/deck";
 
 bool display_ok;
-bool backlight_on;
+bool backlight_on;      // stays off until the first frame is on the panel
+uint8_t backlight_want; // last brightness the UI asked for (0 = asleep)
+
+deck_fs_t deck_fs;
+deck_fs_posix_t deck_fs_state;
+deck_store_t deck_store;
+deck_t *the_deck;
 
 uint32_t tick_ms() { return millis(); }
 
 void log_lvgl(lv_log_level_t, const char *message) { Serial.print(message); }
+
+#if !DECKPULT_TEST_SCREEN
+// ---- Sinks (Phase 1: log only; HID and the host link come with the transports) ----------------------------------------
+void run_hid(void *, const char *page_id, const char *key_id, const deckpult_v0_HidAction *, pb_size_t count,
+             const uint32_t *, pb_size_t) {
+    deck_log("hid: %s/%s, %u action(s) (no HID transport yet)", page_id, key_id, (unsigned)count);
+}
+
+void send_key_event(void *, const deckpult_v0_KeyEvent *e) {
+    deck_log("key event: %s/%s press %d (no host link yet)", e->page_id, e->key_id, (int)e->press);
+}
+
+void deck_changed(void *, deck_change_t what, const char *key_id) { deck_ui_changed(what, key_id); }
+
+void ui_backlight(uint8_t percent) {
+    backlight_want = percent;
+    if (backlight_on) hw::backlight_set(percent);
+}
+
+// Mounts LittleFS (formats it if it has never been formatted or cannot be mounted) and opens the deck store. Without a
+// file system the deck still runs on the default layout; uploads then fail with an error to the host.
+void storage_init() {
+    if (!LittleFS.begin(true, kFsBase, 10, "spiffs")) {
+        deck_log("ERROR: LittleFS mount failed (partition \"spiffs\"); layouts and settings will not be kept");
+    } else {
+        mkdir(kDeckDir, 0775);  // fails harmlessly if it exists
+        deck_log("LittleFS: %u of %u bytes used", (unsigned)LittleFS.usedBytes(), (unsigned)LittleFS.totalBytes());
+    }
+    deck_fs_posix_init(&deck_fs, &deck_fs_state, kDeckDir);
+    deck_store_open(&deck_store, &deck_fs);
+}
+#endif
 
 }  // namespace
 
@@ -68,8 +114,18 @@ void setup() {
     };
 #if DECKPULT_TEST_SCREEN
     deck_test_screen_build(lv_display_get_screen_active(display), &config, touch_ok);
+    backlight_want = 100;
 #else
-    deck_ui_build(lv_display_get_screen_active(display), &config);
+    storage_init();
+    const deck_screen_t screen = {config.width, config.height, config.round, config.screen_class};
+    const deck_sinks_t sinks = {nullptr, run_hid, send_key_event, deck_changed};
+    the_deck = deck_create(&deck_store, &screen, &sinks);
+    if (!the_deck) {
+        deck_log("ERROR: out of memory for the deck; nothing will be shown");
+        return;
+    }
+    deck_ui_build(lv_display_get_screen_active(display), &config, the_deck, ui_backlight);
+    backlight_want = (uint8_t)deck_settings(the_deck)->brightness;
 #endif
     lv_refr_now(display);
     deck_log("UI ready, touch %s, free heap %u bytes (internal %u)", touch_ok ? hw::touch_chip_name() : "none",
@@ -85,9 +141,9 @@ void loop() {
     uint32_t idle_ms = lv_timer_handler();
     // Backlight stays off until the first frame is on the panel (no flash of uninitialised panel memory).
     if (!backlight_on && hw::display_frame_shown()) {
-        hw::backlight_set(kBrightness);
+        hw::backlight_set(backlight_want);
         backlight_on = true;
-        deck_log("backlight on (%u %%)", kBrightness);
+        deck_log("backlight on (%u %%)", backlight_want);
     }
     delay(idle_ms < 5 ? idle_ms : 5);
 }

@@ -239,8 +239,18 @@ const("bool", "kTouchSwapXY", need("touch.swap_xy", is_bool, "true or false"))
 const("bool", "kTouchMirrorX", need("touch.mirror_x", is_bool, "true or false"))
 const("bool", "kTouchMirrorY", need("touch.mirror_y", is_bool, "true or false"))
 
-with open(os.path.join(repo_dir, "i18n", "en.json"), encoding="utf-8") as f:
+# --- UI strings -------------------------------------------------------------------------------------------------------
+# i18n/ by default; DECKPULT_I18N_DIR builds against another catalog (e.g. one still under review).
+i18n_dir = os.environ.get("DECKPULT_I18N_DIR") or os.path.join(repo_dir, "i18n")
+with open(os.path.join(i18n_dir, "en.json"), encoding="utf-8") as f:
     app_name = json.load(f)["app.name"]
+sys.path.insert(0, os.path.join(project_dir, "scripts"))
+import gen_strings  # noqa: E402
+
+gen_dir = os.path.join(env.subst("$BUILD_DIR"), "generated")  # noqa: F821
+error = gen_strings.generate(i18n_dir, os.path.join(gen_dir, "deck_strings.h"))
+if error:
+    fail(error)
 
 # --- Header -----------------------------------------------------------------------------------------------------------
 lines = [
@@ -263,7 +273,6 @@ lines += ["inline constexpr %s %s = %s;" % c for c in constants]
 lines += ["}  // namespace deckpult::board", "#endif", ""]
 header = "\n".join(lines)
 
-gen_dir = os.path.join(env.subst("$BUILD_DIR"), "generated")  # noqa: F821
 os.makedirs(gen_dir, exist_ok=True)
 header_path = os.path.join(gen_dir, "deckpult_board.h")
 old = open(header_path, encoding="utf-8").read() if os.path.exists(header_path) else None
@@ -271,6 +280,8 @@ if old != header:  # rewrite only on change so unchanged builds stay incremental
     with open(header_path, "w", encoding="utf-8") as f:
         f.write(header)
 env.Append(CPPPATH=[gen_dir])  # noqa: F821
+# deck_ui.c: compile the layout of this screen class only, so only its fonts are linked.
+env.Append(CPPDEFINES=["DECK_UI_ONLY_" + screen_class.upper()])  # noqa: F821
 
 # --- Sources: only this board's drivers -------------------------------------------------------------------------------
 src_filter = ["+<*>", "-<hw/>", "-<vendor/>"] + ["+<hw/%s>" % s for s in sorted(set(sources))]

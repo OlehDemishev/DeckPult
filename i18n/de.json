@@ -6,5 +6,15 @@
   "security.allow_command": "Diesen Befehl von DeckPult aus ausführen lassen?",
   "menu.no_device": "Kein Gerät verbunden",
   "menu.quit": "DeckPult beenden",
-  "editor.placeholder": "Der Layout-Editor kommt in Phase 3."
+  "editor.placeholder": "Der Layout-Editor kommt in Phase 3.",
+  "deck.page.home": "Start",
+  "deck.tile.search": "Suche",
+  "deck.tile.previous": "Vorheriger",
+  "deck.tile.play_pause": "Play/Pause",
+  "deck.tile.next": "Nächster",
+  "deck.tile.volume": "Lautstärke",
+  "deck.tile.volume_down": "Leiser",
+  "deck.tile.volume_up": "Lauter",
+  "deck.tile.mute": "Stumm",
+  "deck.tile.back": "Zurück"
 }

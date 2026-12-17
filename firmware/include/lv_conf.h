@@ -16,6 +16,8 @@
 #define LV_USE_LOG 1
 #define LV_LOG_LEVEL LV_LOG_LEVEL_WARN
 #define LV_LOG_PRINTF 0 /* firmware and simulator register their own print callback */
+/* Tile labels that need two lines may also wrap after a slash ("Play/Pause"). */
+#define LV_TXT_BREAK_CHARS " ,.;:-_)]}/"
 
 /* Fonts used by src/ui/deck_ui.c (tile icons, titles, status bar). Montserrat includes the LV_SYMBOL_* glyphs. */
 #define LV_FONT_MONTSERRAT_14 1

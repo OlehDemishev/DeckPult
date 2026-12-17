@@ -1,22 +1,31 @@
 # Status
 
 <!-- summary:start -->
-**Stage:** Phase 1 (firmware base), step 2 of 4: display and touch, waiting for the on-device check
+**Stage:** Phase 1 (firmware base), step 3 of 4: tile grid and storage; display and touch wait for the on-device check
 **Updated:** 2026-12-17
 
 **Now:**
-- Display + touch drivers and a hardware test screen (`feat/phase-1-display-touch`)
+- Tile grid, layout and settings storage (`feat/phase-1-layout-store`, stacked on the display + touch PR)
 
 **Next:**
-- Tile grid from a stored layout, settings storage
 - HID over USB (S3 boards) and BLE (all boards)
 
 **Needs Oleh:**
-- Merge in order: Phase 0 https://github.com/OlehDemishev/DeckPult/pull/1, board profiles https://github.com/OlehDemishev/DeckPult/pull/2
-- 🔧 Connect each board, flash its `-test` firmware and confirm "на экране ок" in the display + touch PR
+- 🔧 Connect each board, flash its `-test` firmware and confirm "на экране ок" in https://github.com/OlehDemishev/DeckPult/pull/3
 - Run the Windows tray app once on the Windows laptop
 - Decide on .NET 8 (D-040): its support ended in November 2026
 <!-- summary:end -->
+
+## 2026-12-17 — Tile grid and storage (branch `feat/phase-1-layout-store`)
+
+Done: deck core (layout upload, folders, toggles, live values, settings) that behaves like the virtual deck; layouts and
+settings on LittleFS, safe against power loss; grid, ring, carousel and single-widget pages; fonts with German and
+Ukrainian letters; default layout with Cmd+Space, media keys and a Volume folder; brightness and sleep; new partition
+table for the ESP32-2424S012 with two 1.75 MB app slots.
+Checked: CTest 35/35 with ASan and UBSan (power loss at every flash write step, corrupt files, scripted touches), six
+firmware builds, screenshots by eye. Nothing was run on a board.
+Left: key presses are only logged until HID is added. To check on the devices: LittleFS across a power cycle, free heap
+on the C3, touch timing. The new C3 partition table needs a full erase before the first flash.
 
 ## 2026-12-17 — Display and touch (branch `feat/phase-1-display-touch`)
 

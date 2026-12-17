@@ -1,0 +1,91 @@
+// Deck core: the device side of the layout protocol, without LVGL, Arduino or ESP-IDF (unit-tested on the host).
+//
+// Holds the active layout's manifest and only the current page decoded (the ESP32-C3 has no PSRAM, risk R2); every
+// other page stays on flash until it is opened. Applies LayoutBegin / LayoutPage / LayoutCommit, TileUpdate,
+// SettingsUpdate and ActivePage exactly as proto/deckpult.proto describes (tools/virtual-deck is the reference), keeps
+// folders' back stack, toggle states and live tile values, and turns presses into sink calls: HID actions run on the
+// device, KeyEvents go to the host.
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "deck_default.h"
+#include "deck_store.h"
+#include "proto/deckpult.pb.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum {
+    DECK_CHANGED_PAGE,      // another page (or layout) is current: rebuild everything
+    DECK_CHANGED_TILE,      // one tile of the current page shows something else (key_id given)
+    DECK_CHANGED_SETTINGS,  // settings changed (brightness, sleep, ...)
+} deck_change_t;
+
+typedef struct {
+    void *ctx;
+    // Run `count` HID actions of tile page_id/key_id on the device, waiting delays_ms[i] (if present) after action i.
+    // Next PR: USB / BLE HID.
+    void (*run_hid)(void *ctx, const char *page_id, const char *key_id, const deckpult_v0_HidAction *actions,
+                    pb_size_t count, const uint32_t *delays_ms, pb_size_t delays_count);
+    // Send a KeyEvent to the host. Phase 2: transports.
+    void (*send_key_event)(void *ctx, const deckpult_v0_KeyEvent *event);
+    // Something the UI shows changed. May be called from inside deck_press(); the UI must not rebuild synchronously.
+    void (*changed)(void *ctx, deck_change_t what, const char *key_id);
+} deck_sinks_t;
+
+// What a tile shows now: layout values, the toggle's "on" state and the host's live values combined.
+typedef struct {
+    const deckpult_v0_Tile *tile;
+    const char *label;
+    const char *icon_id;
+    uint32_t bg_color;       // 0 = default tile colour
+    const char *value_text;  // "" = none
+    float progress;          // < 0 = hidden
+    bool on;                 // toggle state
+} deck_tile_view_t;
+
+typedef struct deck deck_t;
+
+// `store` must be opened; the deck uses its layout, or the default layout if it has none, and its settings.
+deck_t *deck_create(deck_store_t *store, const deck_screen_t *screen, const deck_sinks_t *sinks);
+void deck_destroy(deck_t *deck);
+
+// ---- Host messages. Each returns true, or false with `error` filled (code + message; the transport sets
+// in_reply_to). Callers keep ownership of the message and release it.
+bool deck_layout_begin(deck_t *deck, const deckpult_v0_LayoutBegin *msg, deckpult_v0_Error *error);
+bool deck_layout_page(deck_t *deck, const deckpult_v0_LayoutPage *msg, deckpult_v0_Error *error);
+bool deck_layout_commit(deck_t *deck, const deckpult_v0_LayoutCommit *msg, deckpult_v0_Error *error);
+bool deck_tile_update(deck_t *deck, const deckpult_v0_TileUpdate *msg, deckpult_v0_Error *error);
+bool deck_settings_update(deck_t *deck, const deckpult_v0_SettingsUpdate *msg, deckpult_v0_Error *error);
+bool deck_active_page(deck_t *deck, const deckpult_v0_ActivePage *msg, deckpult_v0_Error *error);
+// Dispatches the bodies above; any other body is ERROR_CODE_UNEXPECTED_MESSAGE (Hello, Ping, ... are the transport's).
+bool deck_handle_host_message(deck_t *deck, const deckpult_v0_Envelope *msg, deckpult_v0_Error *error);
+// The link to the host is gone: a half-sent layout is discarded.
+void deck_link_lost(deck_t *deck);
+
+// ---- Presses on the current page. Every press is DOWN ... UP, with LONG in between for a long press.
+// HID tiles and HID toggles act on DOWN, folders on UP; host tiles (HOST, WIDGET, ENCODER, host toggles) send a
+// KeyEvent for each of DOWN, LONG and UP. UP always goes to the tile that got DOWN, even if the page changed since.
+// Returns false if `key_id` is not on the current page (DOWN) or no press is active (LONG, UP).
+bool deck_press(deck_t *deck, const char *key_id, deckpult_v0_PressType press);
+// Ends an active press as if the finger was lifted elsewhere (UP to the host, no folder change). No-op otherwise.
+void deck_press_cancel(deck_t *deck);
+bool deck_pressing(const deck_t *deck);
+
+// ---- State for the UI and tests
+const deckpult_v0_Page *deck_current_page(const deck_t *deck);
+deck_tile_view_t deck_tile_view(const deck_t *deck, const deckpult_v0_Tile *tile);
+const deck_manifest_t *deck_manifest(const deck_t *deck);  // of the layout in use (default layout included)
+const deckpult_v0_SettingsUpdate *deck_settings(const deck_t *deck);  // every field set
+const deck_screen_t *deck_screen(const deck_t *deck);
+bool deck_is_default_layout(const deck_t *deck);
+// Page mode and grid after automatic choices and clamping (3x2 ... 8x5 per docs/SPEC.md).
+deckpult_v0_PageMode deck_page_mode(const deck_t *deck, const deckpult_v0_Page *page);
+void deck_page_grid(const deck_t *deck, const deckpult_v0_Page *page, uint32_t *cols, uint32_t *rows);
+
+#ifdef __cplusplus
+}
+#endif

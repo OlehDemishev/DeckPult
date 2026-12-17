@@ -1,0 +1,9 @@
+[
+  {"host": {"activePage": {"pageId": "ring"}}},
+  {"tap": "r3"},
+  {"expect": {"keyEvents": 2}},
+  {"tap": [120, 120]},
+  {"screenshot": "second-ring"},
+  {"tap": "r12"},
+  {"expect": {"keyEvents": 4}}
+]

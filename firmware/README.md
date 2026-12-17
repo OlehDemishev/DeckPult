@@ -8,10 +8,22 @@ PlatformIO + Arduino core 3.x (pioarduino) + LVGL. Owner: Opus.
   `deckpult_board.h` in the env's build directory: `DECKPULT_*` macros (screen, which display / touch / backlight /
   expander driver) and C++ constants in `deckpult::board` (every pin, bus setting and timing). A missing value, a
   `"TODO"`, an unknown driver or a chip that does not match the env stops the build with the profile path and field.
-  It also sets the source filter so only this board's drivers are compiled.
+  It also sets the source filter so only this board's drivers are compiled, defines `DECK_UI_ONLY_<CLASS>` (the UI and
+  fonts of the board's screen class only) and runs `scripts/gen_strings.py`.
+- `scripts/gen_strings.py` — generates `deck_strings.h` (labels of the default layout) from `i18n/en.json`. A missing
+  key stops the build with its name. `DECKPULT_I18N_DIR=<dir>` builds against another catalog.
+- `scripts/gen-fonts.sh` — regenerates `src/ui/fonts/` (see `src/ui/fonts/README.md`, licences there).
+- `partitions/esp32-2424s012.csv` — the C3's 4 MB table (below). The S3 boards use the core's `default_16MB.csv`.
 - `include/lv_conf.h` — LVGL config, shared with `simulator/`.
-- `src/ui/` — the UI, plain LVGL (no Arduino), compiled by the simulator too: `deck_ui.c` (placeholder deck) and
-  `test_screen.c` (hardware test screen).
+- `src/deck/` — the deck, plain C (no Arduino, no LVGL), compiled and tested by the simulator too:
+  - `deck_core.c` — layout upload (LayoutBegin/Page/Commit with the proto's rules and error codes), current page,
+    folders and back, toggle state, live TileUpdate values, ActivePage, settings merge, presses. Side effects go
+    through sinks: run HID actions, send a KeyEvent, "something changed" for the UI;
+  - `deck_store.c` — layout and settings on flash through `deck_fs.h` (`deck_fs_posix.c`: stdio/POSIX, LittleFS on the
+    device, a directory on the desktop);
+  - `deck_default.c` — the first-boot layout per screen class and the default settings.
+- `src/ui/` — the UI, plain LVGL (no Arduino), compiled by the simulator too: `deck_ui.c` (tile grid, ring, carousel,
+  single widget, sleep), `test_screen.c` (hardware test screen), `fonts/` (generated, with DE and UK letters).
 - `src/hw/` — the hardware layer (`hw.h` is its interface):
   - `display_rgb.cpp` (RGB panels: two PSRAM frame buffers, LVGL direct mode, bounce buffer, tear-free buffer swap) and
     `display_spi.cpp` (SPI / QSPI panels: two small DMA draw buffers in internal RAM, LVGL partial mode);
@@ -24,7 +36,8 @@ PlatformIO + Arduino core 3.x (pioarduino) + LVGL. Owner: Opus.
   by the component manager, which needs a full ESP-IDF rebuild under pioarduino.
 - `src/proto/` — generated nanopb code + vendored nanopb 0.4.9.3 runtime. Do not edit; regenerate with
   `scripts/gen-proto.sh`. Built with `PB_ENABLE_MALLOC` (pages, tiles, icon data are `FT_POINTER`).
-- `src/main.cpp` — boot, display, touch, LVGL, placeholder UI or test screen, backlight on after the first frame.
+- `src/main.cpp` — boot, display, touch, LVGL, LittleFS + deck + UI (or the test screen), backlight on after the
+  first frame. Phase 1 has no transport: the HID and KeyEvent sinks only log.
 
 | Env | Board profile | Display | Touch |
 |---|---|---|---|
@@ -33,6 +46,36 @@ PlatformIO + Arduino core 3.x (pioarduino) + LVGL. Owner: Opus.
 | `esp32-2424s012` | `esp32-2424s012` | SPI GC9A01 240×240 round | CST816S/D |
 
 Each env has a `-test` twin (`waveshare-7b-test`, …) that shows the hardware test screen instead of the deck.
+
+## Deck: layout, storage, settings
+- **Memory.** Only the current page is decoded in RAM (nanopb, `PB_ENABLE_MALLOC`); a TileUpdate for another page
+  decodes that page briefly. Uploaded pages go straight to flash, same code on every board. Limits: 32 pages,
+  32 KB per encoded page, 64 tiles with live values.
+- **Files** (LittleFS, partition label `spiffs`, directory `/littlefs/deck`): `l<gen>/p<i>` one encoded `Page` per
+  file, `layout` the manifest (layout id, revision, start page, page ids), `settings` an encoded `SettingsUpdate`.
+  Every file ends with a CRC-32. Pages go into the new generation's directory; the manifest and the settings are
+  written as `*.tmp` and renamed. A layout becomes active only when its manifest is renamed into place, so power loss leaves either the old or the new layout. At boot, files of an
+  interrupted upload are removed; a corrupt manifest, page or settings file is logged (`store: …`), removed,
+  and the default layout / settings are used. Unchanged settings are not rewritten. If LittleFS cannot be mounted it
+  is formatted; if that fails too the deck runs on the default layout and uploads fail with an error.
+- **Default layout** (no layout on flash): Search (Cmd+Space: usage 0x2C + GUI), previous / play-pause / next, and a
+  Volume folder with volume down, mute, volume up and Back. Labels come from `i18n/en.json` at build time.
+- **Settings**: brightness (backlight) and `sleep_after_s` (screen off; the first touch only wakes it) are applied;
+  screensaver, host switch mode and language are stored only. Defaults: 100 %, never sleep, screensaver off, host
+  switch "tile", language "en".
+- **Presses**: HID tiles and HID toggles act on touch-down, folders on release, host tiles send KeyEvent
+  DOWN / LONG / UP. In a carousel a press counts only after the finger lifts without swiping.
+
+### Partitions
+| Board | Table | App slots | LittleFS | Core dump |
+|---|---|---|---|---|
+| ES3C35P, 7B (16 MB) | `default_16MB.csv` (Arduino core) | 2 × 6.25 MB | 3.375 MB at 0xC90000 | 64 KB |
+| ESP32-2424S012 (4 MB) | `partitions/esp32-2424s012.csv` | 2 × 1.75 MB (0x10000, 0x1D0000) | 384 KB at 0x390000 | 64 KB at 0x3F0000 |
+
+The C3 table ends exactly at 4 MB, app offsets are 64 KB aligned; `gen_esp32part.py` (run by the build) verifies it.
+Core dumps go to flash on both chips (`CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH` in the core's sdkconfig), so both tables
+need the `coredump` partition. Changing a table needs a full flash (`pio run -t erase`, then upload): the old LittleFS
+contents are lost.
 
 ## Behaviour on errors
 Nothing reboots on a hardware error. Each failed step is logged with what failed and the ESP-IDF error name, e.g.
@@ -47,6 +90,7 @@ toolchains into `~/.platformio` (several GB).
 ```sh
 cd firmware
 pio run                                  # build all six envs
+DECKPULT_I18N_DIR=/path/to/i18n pio run  # build against another i18n catalog (default: ../i18n)
 pio run -e es3c35p                       # one env
 pio run -e es3c35p-test -t upload        # flash the test screen
 pio device monitor                       # serial log, 115200 baud
