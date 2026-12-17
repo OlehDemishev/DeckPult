@@ -97,7 +97,8 @@ public partial class WifiSetupWindow : Window
         {
             result = await action();
         }
-        catch (Exception ex) when (ex is System.IO.IOException or InvalidOperationException or OperationCanceledException)
+        catch (Exception ex) when (ex is System.IO.IOException or InvalidOperationException or OperationCanceledException
+                                       or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
         {
             result = WifiSetupResult.SendFailed;
         }

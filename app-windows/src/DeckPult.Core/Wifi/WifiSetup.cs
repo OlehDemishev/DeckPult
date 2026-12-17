@@ -98,6 +98,11 @@ public sealed class WifiSetup
             _log.Write(LogLevel.Info, $"wifi set-up of {deviceId}: sent (host address {address}, port {port})");
             return WifiSetupResult.Sent;
         }
+        catch (OperationCanceledException)
+        {
+            Restore(deviceId, previous);
+            throw;
+        }
         finally
         {
             CryptographicOperations.ZeroMemory(key);
