@@ -28,8 +28,8 @@ with their protobuf library and never by hand.
 Limits, checked by the editor (with a message to the user) and again by the app (error `invalid_layout`): 1 to 32 pages;
 ids of pages and tiles 1 to 23 bytes of `A-Z a-z 0-9 _ -`, page ids unique in the layout, tile ids unique on their page; at
 most 64 tiles per page; tiles 1 or 2 cells in each direction, inside the grid and not overlapping; labels and names at most
-47 bytes of UTF-8; a `LayoutPage` envelope within LINK.md rule 5; every folder target and the start page exist. `cols` and
-`rows` are both 0 (the deck chooses) or 1 to 8 and 1 to 8. An unknown `format` is refused, never rewritten.
+47 bytes of UTF-8; a `LayoutPage` envelope within LINK.md rule 5; every folder target and the start page exist. With the grid left to
+the deck tiles are checked against 8 x 8. `cols` and `rows` are both 0 (the deck chooses) or 1 to 8 and 1 to 8. An unknown `format` is refused, never rewritten.
 
 Who sets what: `layoutId` is a UUID that the app assigns when it stores a document without one, or with `default`.
 `revision` is changed by the app only. The editor returns both as it got them.
@@ -51,13 +51,14 @@ The layout lives on the deck (D-030), and several computers may edit the same de
 | another id, not `default` | exists, never sent and not `edited` | pulls |
 | another id, not `default` | exists, was sent before or `edited` | `conflict`: asks the user |
 
-`edited` is set by `layout.save` with different content and cleared when a send or pull succeeds. A document pulled from
+`sendRequested` counts as `edited` in the rows about another revision or id. `edited` is set by `layout.save` with different content and cleared when a send or pull succeeds. A document pulled from
 `default` is stored with a new UUID, `syncedRevision` 0 and not `edited`.
 
 **Send.** Revision = max(document, deck) + 1. `LayoutBegin`, every `LayoutPage`, `LayoutCommit`, each confirmed with `Ping` (LINK.md
 rule 7). It succeeded when `LayoutState` with this id and revision arrives; that message is sent before the commit's `Pong`.
 An `Error` with `in_reply_to` of one of these messages, or a lost link, fails it: the document stays `sendRequested` and
-the app tries again on the next `LayoutState` (that is, after a reconnect), not in a loop. Edits saved during a send stay `edited`.
+the app tries again on the next `LayoutState` (that is, after a reconnect) or when the user sends again, not in a loop and not on
+`layout.save`. Edits saved during a send stay `edited`; `layout.send` during a send is remembered and runs after it.
 
 **Icons.** After the commit the deck lists `missing_icons`. While that list holds an icon the app has and has not failed to send on
 this link, it uploads the first such icon (chunks of at most 4 096 bytes, each confirmed as in rule 7) and waits for the
@@ -68,7 +69,8 @@ next `LayoutState`. The same happens after a reconnect, so an interrupted upload
 app does not have, chunk by chunk. `BAD_LAYOUT` (it changed meanwhile) restarts from the next `LayoutState`. The document is stored only when all pages
 are there; icons may follow. No answer within 15 s ends the pull as failed.
 
-Only one send or pull per deck runs at a time. With a protocol mismatch (LINK.md rule 4) nothing is sent or read.
+Only one send or pull per deck runs at a time, on one link: if the best link changes, it fails and starts again with the
+`LayoutState` that the deck sends on the new link. With a protocol mismatch (LINK.md rule 4) nothing is sent or read.
 
 ## Icons
 Two kinds of `icon_id`:
@@ -108,7 +110,7 @@ Text messages, each one JSON object. Editor to app: `window.webkit.messageHandle
     event     {"event": "devices.changed", "params": {...}}                             app -> editor
 
 Requests are answered in any order. Events sent before `app.info` was answered are dropped: the editor asks for the state first.
-Error codes: `bad_request`, `unknown_method`, `not_found`, `not_connected`, `invalid_layout`, `invalid_icon`, `storage`, `busy`.
+Error codes: `bad_request`, `unknown_method`, `not_found`, `invalid_layout`, `invalid_icon`, `storage`, `busy`.
 An error may carry `detail` (English, for logs only, never shown).
 
 | Method | Params | Result |
@@ -118,9 +120,9 @@ An error may carry `detail` (English, for logs only, never shown).
 | `device.rename` | `deviceId, name` (1 to 40 characters after trimming; empty = back to the default name) | `{}` |
 | `device.forget` | `deviceId` | `{}` — deletes document, name and Wi-Fi key; `busy` while the deck is connected |
 | `layout.get` | `deviceId` | `{layout: document or null, sync: Sync}` |
-| `layout.save` | `deviceId, layout` | `{layout}` — stored, not sent |
-| `layout.send` | `deviceId` | `{}` — requested; progress comes as events. Not connected: sent on the next connection |
-| `layout.resolve` | `deviceId, keep: "computer" or "deck"` | `{}` — ends a conflict by a send or a pull |
+| `layout.save` | `deviceId, layout` | `{layout}` — stored, not sent. Unknown fields: `invalid_layout` |
+| `layout.send` | `deviceId` | `{}` — requested; progress comes as events. Not connected: sent on the next connection. `busy` during a conflict |
+| `layout.resolve` | `deviceId, keep: "computer" or "deck"` | `{}` — ends a conflict by a send or a pull; not connected: done on the next connection. Without a conflict: the same |
 | `icon.put` | `data` (base64 of an icon file) | `{iconId}` |
 | `icon.get` | `iconId` | `{data}` |
 
@@ -138,6 +140,7 @@ Sync   {state: "none" | "draft" | "pending" | "sending" | "pulling" | "synced" |
         progress: 0..1 or null,
         error: null or "link" | "rejected" | "storage_full" | "timeout"}
 ```
+The default name of a deck is "DeckPult " + the last 4 digits of its id in upper case. Icon uploads do not change `state`.
 `none`: no document and nothing to read yet. `draft`: stored here, not on the deck. `pending`: will be sent when the deck is
 connected. `failed`: the last send or pull failed (`error` says why) and waits for a reconnect or the user.
 `devices` holds every deck the app knows, connected or not; the app remembers the data of `Hello`.

@@ -305,11 +305,13 @@ export class VirtualDeck {
   /** The transport under `link` is gone. */
   linkLost(link: DeckLink): void {
     if (link.closed) return;
+    const wasBest = link === this.bestLink;
     this.resetSession(link);
     link.closed = true;
     this.links.splice(this.links.indexOf(link), 1);
     this.log(`link ${transportName(link.transport)} lost`);
     this.reportWifi();
+    if (wasBest && this.bestLink) this.sendLayoutState(this.bestLink);
   }
 
   /** Ends every link and stops joining Wi-Fi. */
@@ -426,8 +428,10 @@ export class VirtualDeck {
     link.idleTimer = setTimeout(() => {
       this.log(`link ${transportName(link.transport)}: nothing from the host for ${this.timing.idleTimeoutMs} ms`);
       if (link.transport === Transport.USB) {
+        const wasBest = link === this.bestLink;
         this.resetSession(link); // the port stays; wait for the host to open a new session
         this.reportWifi();
+        if (wasBest && this.bestLink) this.sendLayoutState(this.bestLink);
       } else {
         link.port.close();
         this.linkLost(link);
