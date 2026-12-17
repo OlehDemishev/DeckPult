@@ -1,5 +1,6 @@
 // USB HID on boards with USB OTG (capabilities.usb_hid): a keyboard and a consumer control through the Arduino core's
-// TinyUSB device stack. On the ES3C35P the same USB device also carries the serial log (CDC + HID composite device).
+// TinyUSB device stack. The same USB device has a CDC port for the host app (CDC + HID composite device); on the ES3C35P it
+// also carries the serial log.
 //
 // - Report descriptors: the core's USBHIDKeyboard and USBHIDConsumerControl, i.e. TinyUSB's standard templates; the
 //   BLE report map (hid/hid_descriptor.h) is checked against them below.
@@ -74,10 +75,9 @@ void usb_event(void *, esp_event_base_t, int32_t id, void *data) {
 
 }  // namespace
 
-#if DECKPULT_LOG_USB_CDC
-// The serial log's port (log.cpp) on boards whose only connector is the native USB: a CDC interface next to HID.
-USBCDC LogSerial(0);
-#endif
+// The data port to the host app (usb_link.cpp): a CDC interface next to HID. On the ES3C35P, whose only connector is the
+// native USB, it carries the serial log too.
+USBCDC DataSerial(0);
 
 bool usb_hid_start() {
     USB.productName(DECKPULT_APP_NAME);

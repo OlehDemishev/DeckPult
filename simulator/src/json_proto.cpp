@@ -1,5 +1,6 @@
 #include "json_proto.h"
 
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <stdexcept>
@@ -189,8 +190,40 @@ void body(const json &j, deckpult_v0_Envelope *e) {
     } else if (j.contains("activePage")) {
         e->which_body = deckpult_v0_Envelope_active_page_tag;
         str(j["activePage"], "pageId", e->body.active_page.page_id);
+    } else if (j.contains("ping")) {
+        e->which_body = deckpult_v0_Envelope_ping_tag;
+        e->body.ping.timestamp_ms = j["ping"].value("timestampMs", (uint64_t)0);
+    } else if (j.contains("pong")) {
+        e->which_body = deckpult_v0_Envelope_pong_tag;
+        e->body.pong.timestamp_ms = j["pong"].value("timestampMs", (uint64_t)0);
+    } else if (j.contains("helloAck")) {
+        const json &a = j["helloAck"];
+        deckpult_v0_HelloAck *o = &e->body.hello_ack;
+        e->which_body = deckpult_v0_Envelope_hello_ack_tag;
+        o->protocol_version = a.contains("protocolVersion") ? u32(a, "protocolVersion") : 1;
+        str(a, "hostName", o->host_name);
+        str(a, "appVersion", o->app_version);
+        str(a, "hostId", o->host_id);
+        o->firmware_update_available = a.value("firmwareUpdateAvailable", false);
+    } else if (j.contains("wifiConfig")) {
+        const json &c = j["wifiConfig"];
+        deckpult_v0_WifiConfig *o = &e->body.wifi_config;
+        e->which_body = deckpult_v0_Envelope_wifi_config_tag;
+        str(c, "ssid", o->ssid);
+        str(c, "password", o->password);
+        str(c, "hostId", o->host_id);
+        str(c, "hostAddress", o->host_address);
+        o->port = u32(c, "port");
+        if (c.contains("linkKey")) {  // hex
+            std::string hex = c["linkKey"].get<std::string>();
+            if (hex.size() % 2 || hex.size() / 2 > sizeof(o->link_key.bytes)) bad("linkKey", "hex, at most 32 bytes");
+            for (size_t i = 0; i < hex.size(); i += 2)
+                o->link_key.bytes[i / 2] = (uint8_t)std::stoul(hex.substr(i, 2), nullptr, 16);
+            o->link_key.size = (pb_size_t)(hex.size() / 2);
+        }
     } else {
-        bad("(envelope)", "expected layoutBegin, layoutPage, layoutCommit, tileUpdate, settingsUpdate or activePage");
+        bad("(envelope)", "expected layoutBegin, layoutPage, layoutCommit, tileUpdate, settingsUpdate, activePage, "
+                          "ping, pong, helloAck or wifiConfig");
     }
 }
 
@@ -200,9 +233,35 @@ void envelope_from_json(const json &j, deckpult_v0_Envelope *out) {
     std::memset(out, 0, sizeof(*out));
     try {
         out->seq = u32(j, "seq");
+        out->ack = u32(j, "ack");
         body(j, out);
     } catch (...) {
         pb_release(deckpult_v0_Envelope_fields, out);
         throw;
     }
+}
+
+std::string envelope_summary(const deckpult_v0_Envelope &e) {
+    char buf[160];
+    switch (e.which_body) {
+        case deckpult_v0_Envelope_hello_tag:
+            std::snprintf(buf, sizeof(buf), "hello %s transport %d", e.body.hello.device_id, (int)e.body.hello.transport);
+            break;
+        case deckpult_v0_Envelope_pong_tag:
+            std::snprintf(buf, sizeof(buf), "pong %llu", (unsigned long long)e.body.pong.timestamp_ms);
+            break;
+        case deckpult_v0_Envelope_key_event_tag:
+            std::snprintf(buf, sizeof(buf), "key_event %s/%s %d", e.body.key_event.page_id, e.body.key_event.key_id,
+                          (int)e.body.key_event.press);
+            break;
+        case deckpult_v0_Envelope_wifi_status_tag:
+            std::snprintf(buf, sizeof(buf), "wifi_status %d", (int)e.body.wifi_status.state);
+            break;
+        case deckpult_v0_Envelope_error_tag:
+            std::snprintf(buf, sizeof(buf), "error %d re %lu", (int)e.body.error.code,
+                          (unsigned long)e.body.error.in_reply_to);
+            break;
+        default: std::snprintf(buf, sizeof(buf), "body %u", (unsigned)e.which_body);
+    }
+    return buf;
 }

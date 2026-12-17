@@ -5,12 +5,14 @@
 **Updated:** 2026-12-17
 
 **Now:**
-- Link layer for USB and Wi-Fi (`docs/LINK.md`, `feat/phase-2-link-protocol`), then both apps and the firmware side
-- Waiting for boards: pull/3 (display + touch), pull/4 (tile grid), pull/5 (HID)
+- Phase 2 code is written without a board: USB, Bluetooth and Wi-Fi links in the firmware and in both apps (pull/6 to pull/11
+  and the Bluetooth branches)
+- Waiting for boards: pull/3 (display + touch), pull/4 (tile grid), pull/5 (HID); everything after them is stacked on these
 
 **Next:**
 - On-device check of the three boards, fixes from it
-- Risk test R1 on a board (our GATT data next to the OS's HID connection), then Bluetooth data
+- Risk test R1 on a board (keys and app data on one Bluetooth connection; steps in `firmware/README.md`), then merge Phase 2
+  and freeze the protocol
 
 **Needs Oleh:**
 - 🔧 Connect each board, flash its `-test` firmware from `feat/phase-1-hid` (it checks display, touch and keys at once) and confirm
@@ -33,6 +35,71 @@ Done: the virtual deck and the mock host follow `docs/LINK.md`: encrypted Wi-Fi,
 Fixed: `tools/virtual-deck/bin/` was hidden by the root `.gitignore`, so `npm run deck` did not work on a fresh clone.
 Checked: 97 vitest tests, among them all golden examples and two runs through a real pseudo terminal.
 Left: no mDNS search (uses the address from `WifiConfig`); no Bluetooth link.
+
+## 2026-12-17 — Windows app talks to decks over Bluetooth (branch `feat/phase-2-windows-ble`)
+
+Done: the Windows app finds paired decks that Windows is connected to, subscribes to the data service of `docs/LINK.md` and
+opens the same session as over USB. It never scans and never pairs. Wi-Fi can be set up over Bluetooth too. Three
+tests that failed now and then under load are fixed. No new NuGet packages; the Windows projects now target
+`net8.0-windows10.0.17763.0` (Windows 10 1809), which adds Microsoft's `Microsoft.Windows.SDK.NET.dll` to the app.
+Checked: 218 xUnit tests on macOS, 96 runs in a row under load; the GATT code compiles on macOS, the WPF part only in CI.
+Left: the GATT code has never run on Windows or against a board. `Microsoft.Windows.SDK.NET.dll` has its own Microsoft licence;
+whether the app may ship it under GPL-3.0 without an extra permission must be decided before the first Windows release.
+
+## 2026-12-17 — Windows app connects to decks (branch `feat/phase-2-windows-link`)
+
+Done: the Windows app has the same links as the Mac app: USB ports with Espressif's vendor ID, encrypted Wi-Fi server,
+tray entries per deck, Wi-Fi set-up window. Link keys are protected with DPAPI. No new packages.
+Checked: 187 xUnit tests on macOS; the WPF part is built by CI.
+Left: never run on Windows: COM ports, DPAPI, mDNS, firewall prompt, tray and window need the laptop; no real board.
+
+## 2026-12-17 — Mac app talks to decks over Bluetooth (branch `feat/phase-2-macos-ble`)
+
+Done: the Mac app finds decks that macOS is connected to (it asks every 3 s; it never scans and never pairs), subscribes to
+the data service of `docs/LINK.md` and opens the same session as over USB. Wi-Fi can be set up over Bluetooth too.
+Bluetooth that is off or not allowed affects only Bluetooth links.
+Checked: 112 Swift tests, among them 18 for Bluetooth with a fake system side; the built app starts and reaches "powered on".
+Left: never run against a board. Started from a terminal, the app first restarts itself through an undocumented macOS
+function, because macOS otherwise ends it when it uses Bluetooth; a signed `.app` bundle will not need that. The
+Bluetooth permission text is English only until that bundle exists.
+
+## 2026-12-17 — Fix the macOS test crash in CI (branch `feat/phase-2-macos-link`)
+
+Done: the app's tests crashed (signal 10) in CI when a serial port was opened. Debug builds of Swift 6.3 (Xcode 26.4 to 26.6)
+miscompile an async closure that returns a tuple with an existential inside a `Result`; the closure now returns a struct.
+Checked: in CI with Xcode 26.6 the old code crashed in 8 of 8 runs, the same rewrite in 0 of 8. Xcode 26.0 to 26.3, release
+builds and the local Swift 6.4 never crashed.
+Left: nothing.
+
+## 2026-12-17 — macOS app connects to decks (branch `feat/phase-2-macos-link`)
+
+Done: the Mac app finds decks on USB (Espressif ports only) and accepts them over encrypted Wi-Fi, shows them in the menu,
+and has a window to set a deck up for Wi-Fi. Link keys are in the Keychain. Bluetooth has its place but no code yet.
+Checked: 94 Swift tests; the running app exchanged Hello, HelloAck and Ping/Pong with the virtual deck behind a pseudo
+terminal; the app's Wi-Fi server did the same with the virtual deck on loopback for 17 s.
+Left: not seen by eye (menu, set-up window); no real board; Keychain, Bonjour and the macOS network prompts not exercised;
+no way yet to remove a deck that is not connected by cable.
+
+## 2026-12-17 — Firmware exchanges data over Bluetooth (branch `feat/phase-2-firmware-ble`)
+
+Done: the deck offers the data service of `docs/LINK.md` next to its Bluetooth keyboard, only on an encrypted and authenticated
+connection. Key reports go first; app data is sent with the room that is left. Wi-Fi can be set up over Bluetooth. The
+simulator runs the same code, with lost pieces, full buffers and reconnects in the tests. R1 steps are in
+`firmware/README.md`.
+Checked: 53 simulator tests (ASan/UBSan), all six firmware builds without warnings. The round board keeps 608 KB of flash.
+Left: no board has run this. To check with R1: NimBLE stores 8 subscriptions for all paired computers, and three paired
+computers may need 9; the deck would then forget the oldest computer (D-037 promises three). This was so before this change.
+
+## 2026-12-17 — USB and Wi-Fi links in the firmware (branch `feat/phase-2-firmware-link`)
+
+Done: frames on the USB data port, shared safely with the log; encrypted Wi-Fi link with mDNS, back-off and settings in
+NVS; one link manager for all transports (best link, Hello / Ping, 15 s timeout, interrupted uploads); Wi-Fi icon; key
+events go to the host. The same code runs in the simulator, which can also open a pseudo terminal (`--pty`).
+New simulator-only dependency: mbedTLS 3.6.7 (Apache-2.0).
+Checked: CTest 51/51 with ASan and UBSan (golden examples, lost and damaged frames, a real pseudo terminal session), six
+firmware builds without warnings. Nothing was run on a board.
+Left: the ESP32-2424S012 is built without the Wi-Fi link: the image is 108 KB larger than its app slot, and the estimated
+free memory (40-60 KB) is too small for a full layout page. USB ports, joining a network, mDNS and free memory need boards.
 
 ## 2026-12-17 — Link layer definition (branch `feat/phase-2-link-protocol`)
 
