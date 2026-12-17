@@ -90,8 +90,11 @@ set(DECK_INCLUDES "${FIRMWARE_SRC}" "${FIRMWARE_SRC}/proto" "${FIRMWARE_SRC}/pro
 # --- Simulator ----------------------------------------------------------------------------------------------------
 
 file(GLOB DECK_FONTS CONFIGURE_DEPENDS "${FIRMWARE_SRC}/ui/fonts/*.c")
-add_executable(deckpult-sim src/main.cpp src/json_proto.cpp src/png_write.c ${DECK_SOURCES} ${DECK_FONTS}
-    "${FIRMWARE_SRC}/ui/deck_ui.c" "${FIRMWARE_SRC}/ui/test_screen.c")
+# HID engine (firmware/src/hid): plain C, no LVGL; hid_link.c is the glue to the screen (ui/link_ui.c).
+set(HID_SOURCES "${FIRMWARE_SRC}/hid/hid_engine.c")
+add_executable(deckpult-sim src/main.cpp src/json_proto.cpp src/png_write.c ${DECK_SOURCES} ${DECK_FONTS} ${HID_SOURCES}
+    "${FIRMWARE_SRC}/hid/hid_link.c" "${FIRMWARE_SRC}/ui/deck_ui.c" "${FIRMWARE_SRC}/ui/link_ui.c"
+    "${FIRMWARE_SRC}/ui/test_screen.c")
 target_include_directories(deckpult-sim PRIVATE ${DECK_INCLUDES} "${nlohmann_json_SOURCE_DIR}/single_include")
 target_link_libraries(deckpult-sim PRIVATE lvgl)
 target_compile_definitions(deckpult-sim PRIVATE PB_ENABLE_MALLOC LV_LVGL_H_INCLUDE_SIMPLE
@@ -147,6 +150,20 @@ foreach(test deck_core_test deck_store_test)
     endif()
 endforeach()
 add_test(NAME deck_core COMMAND deck_core_test "${REPO_DIR}/tests/protocol-fixtures/pb")
+
+# HID engine: report sequences and timing, stuck-key safety, invalid layout data, US text mapping, link choice.
+add_executable(hid_engine_test tests/hid_engine_test.c ${HID_SOURCES} ${NANOPB_SOURCES})
+target_include_directories(hid_engine_test PRIVATE ${DECK_INCLUDES})
+target_compile_definitions(hid_engine_test PRIVATE PB_ENABLE_MALLOC)
+if(NOT MSVC)
+    target_compile_options(hid_engine_test PRIVATE -Wall -Wextra)
+endif()
+if(DECKPULT_SANITIZE AND NOT MSVC)
+    target_compile_options(hid_engine_test PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer
+                                                   -fno-sanitize-recover=undefined)
+    target_link_options(hid_engine_test PRIVATE -fsanitize=address,undefined)
+endif()
+add_test(NAME hid_engine COMMAND hid_engine_test)
 add_test(NAME deck_store COMMAND deck_store_test "${REPO_DIR}/tests/protocol-fixtures/pb")
 
 # Screenshot smoke test per board: render headless, then check size and that the image is not blank.
@@ -200,6 +217,28 @@ foreach(board lcdwiki-es3c35p esp32-2424s012)
     add_test(NAME script_sleep_${board}
         COMMAND deckpult-sim --board ${board} --script "${SCRIPTS}/sleep.json" --screenshot "${SHOTS}/sleep-${board}.png")
 endforeach()
+# Bluetooth pairing code over the current page, on every board (round included); it wakes a sleeping screen.
+foreach(profile ${BOARD_PROFILES})
+    get_filename_component(board "${profile}" NAME_WE)
+    add_test(NAME script_pairing_${board}
+        COMMAND deckpult-sim --board ${board} --script "${SCRIPTS}/pairing.json"
+                --screenshot "${SHOTS}/pairing-${board}.png")
+    # Test screen: the Cmd+Space button goes through the chosen link; no link shows the hint.
+    add_test(NAME script_test_screen_hotkey_${board}
+        COMMAND deckpult-sim --board ${board} --test-screen --script "${SCRIPTS}/test_screen_hotkey.json"
+                --screenshot "${SHOTS}/test-screen-hotkey-${board}.png")
+endforeach()
+# Link choice and stuck-key safety with the deck: USB before BLE, hint without a computer, link lost mid-text.
+add_test(NAME script_hid_links_usb
+    COMMAND deckpult-sim --board lcdwiki-es3c35p --layout "${SCRIPTS}/../layouts/hid.json"
+            --script "${SCRIPTS}/hid_links_usb.json" --screenshot "${SHOTS}/hid-links-usb.png")
+add_test(NAME script_hid_links_ble
+    COMMAND deckpult-sim --board esp32-2424s012 --layout "${SCRIPTS}/../layouts/hid.json"
+            --script "${SCRIPTS}/hid_links_ble.json" --screenshot "${SHOTS}/hid-links-ble.png")
+# A board without USB HID must refuse a USB link (capability degradation, golden rule 5).
+add_test(NAME script_no_usb_on_c3
+    COMMAND deckpult-sim --board esp32-2424s012 --connect usb --screenshot "${SHOTS}/no-usb-on-c3.png")
+set_tests_properties(script_no_usb_on_c3 PROPERTIES WILL_FAIL TRUE)
 add_test(NAME script_ring_pages
     COMMAND deckpult-sim --board esp32-2424s012 --layout "${SHOWCASE}" --script "${SCRIPTS}/ring_pages.json"
             --screenshot "${SHOTS}/ring-pages.png")

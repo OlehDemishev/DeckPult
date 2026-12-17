@@ -16,5 +16,10 @@
   "deck.tile.volume_down": "Leiser",
   "deck.tile.volume_up": "Lauter",
   "deck.tile.mute": "Stumm",
-  "deck.tile.back": "Zurück"
+  "deck.tile.back": "Zurück",
+  "deck.pairing.title": "Bluetooth-Kopplung",
+  "deck.pairing.enter_code": "Gib diesen Code am Computer ein",
+  "deck.pairing.failed": "Kopplung fehlgeschlagen",
+  "deck.hint.no_computer": "Kein Computer verbunden",
+  "deck.test.send_hotkey": "Cmd+Leertaste senden"
 }

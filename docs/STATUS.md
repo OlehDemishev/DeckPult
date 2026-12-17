@@ -1,20 +1,33 @@
 # Status
 
 <!-- summary:start -->
-**Stage:** Phase 1 (firmware base), step 3 of 4: tile grid and storage; display and touch wait for the on-device check
+**Stage:** Phase 1 (firmware base), all code written; waiting for the on-device check on three boards
 **Updated:** 2026-12-17
 
 **Now:**
-- Tile grid, layout and settings storage (`feat/phase-1-layout-store`, stacked on the display + touch PR)
+- HID over USB and Bluetooth (`feat/phase-1-hid`), stacked on tile grid and storage (pull/4) and display + touch (pull/3)
 
 **Next:**
-- HID over USB (S3 boards) and BLE (all boards)
+- On-device check of the three boards, fixes from it
+- Phase 2: risk test R1 (our GATT data next to the OS's HID connection), then the host link
 
 **Needs Oleh:**
-- 🔧 Connect each board, flash its `-test` firmware and confirm "на экране ок" in https://github.com/OlehDemishev/DeckPult/pull/3
+- 🔧 Connect each board, flash its `-test` firmware from `feat/phase-1-hid` (it checks display, touch and keys at once) and confirm
+  "на экране ок" in pull/3, pull/4 and the HID PR
 - Run the Windows tray app once on the Windows laptop
 - Decide on .NET 8 (D-040): its support ended in November 2026
+- Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-17 — HID over USB and Bluetooth (branch `feat/phase-1-hid`)
+
+Done: hotkeys, text (US layout) and media keys over USB (S3 boards) and Bluetooth (all boards); release of held keys
+after any disconnect; pairing with a random 6-digit code on the screen (LE Secure Connections, D-037); link icons and a
+"no computer connected" hint; a Cmd+Space button in the `-test` firmware.
+Checked: CTest 45/45 with ASan and UBSan (report sequences, disconnect mid-press, invalid layouts, pairing screen on each
+board), six firmware builds, screenshots by eye. USB, Bluetooth and pairing themselves have not run on a board.
+Left: everything that needs a board, above all free heap on the ESP32-2424S012 (estimated 50-100 KB, R2). A text action
+types at most about 127 characters, and only characters of a US keyboard.
 
 ## 2026-12-17 — Tile grid and storage (branch `feat/phase-1-layout-store`)
 

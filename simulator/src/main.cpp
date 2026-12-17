@@ -7,7 +7,10 @@
 //   --host <file.pb>                                send one encoded Envelope (e.g. a protocol fixture); repeatable
 //   --script <file.json>                            taps, host messages, waits, checks, screenshots (README)
 //   --test-screen                                   the hardware test screen instead of the deck UI
-// Sink calls (HID actions, KeyEvents, backlight) and errors for the host are printed to stdout, the log to stderr.
+//   --connect usb|ble                               a computer on that fake link from the start; repeatable
+// Sink calls (HID actions, KeyEvents, backlight), HID reports on the fake USB / BLE links and errors for the host are
+// printed to stdout, the log to stderr. The HID engine (firmware/src/hid) runs as on the device; scripts connect and
+// disconnect the links, show a pairing code and check the reports sent.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -27,11 +30,14 @@
 #include <nlohmann/json.hpp>
 
 #include "deck/deck_core.h"
+#include "hid/hid_engine.h"
+#include "hid/hid_link.h"
 #include "json_proto.h"
 #include "lvgl.h"
 #include "pb_decode.h"
 #include "png_write.h"
 #include "ui/deck_ui.h"
+#include "ui/link_ui.h"
 #include "ui/test_screen.h"
 
 using nlohmann::json;
@@ -110,7 +116,8 @@ std::string action_text(const deckpult_v0_HidAction &a) {
     }
 }
 
-void run_hid(void *, const char *page_id, const char *key_id, const deckpult_v0_HidAction *actions, pb_size_t count,
+// The deck's HID sink: printed, then handed to the HID engine as on the device (hid_link_run).
+void run_hid(void *ctx, const char *page_id, const char *key_id, const deckpult_v0_HidAction *actions, pb_size_t count,
              const uint32_t *delays, pb_size_t delays_count) {
     g_hid_count++;
     g_last_hid.clear();
@@ -119,6 +126,44 @@ void run_hid(void *, const char *page_id, const char *key_id, const deckpult_v0_
         if (i < delays_count && delays[i]) g_last_hid += " +" + std::to_string(delays[i]) + "ms";
     }
     std::printf("hid %s/%s: %s\n", page_id, key_id, g_last_hid.c_str());
+    hid_link_run(ctx, page_id, key_id, actions, count, delays, delays_count);
+}
+
+// ---- Fake USB / BLE links ---------------------------------------------------------------------------------------------
+// Reports are recorded as "<link> kb <modifiers> [<keys>]" or "<link> cc <usage>", e.g. "usb kb 08 2c", "ble cc 00cd".
+
+hid_engine_t g_engine;
+std::vector<std::string> g_reports;  // since the last {"clearReports": true}
+int g_budget[HID_LINK_COUNT] = {-1, -1, -1};  // reports the link still takes, -1 = any ({"busy": {...}})
+bool g_usb, g_ble;                   // link state the script set
+
+std::string report_text(hid_link_t link, const hid_report_t *r) {
+    char buf[64];
+    std::string out = link == HID_LINK_USB ? "usb" : "ble";
+    if (r->kind == HID_REPORT_CONSUMER) {
+        std::snprintf(buf, sizeof(buf), " cc %04x", (unsigned)r->usage);
+        return out + buf;
+    }
+    std::snprintf(buf, sizeof(buf), " kb %02x", (unsigned)r->modifiers);
+    out += buf;
+    for (int i = 0; i < 6 && r->keys[i]; i++) {
+        std::snprintf(buf, sizeof(buf), "%s%02x", i ? "," : " ", (unsigned)r->keys[i]);
+        out += buf;
+    }
+    return out;
+}
+
+bool fake_send(void *, hid_link_t link, const hid_report_t *report) {
+    if (g_budget[link] == 0) return false;
+    if (g_budget[link] > 0) g_budget[link]--;
+    g_reports.push_back(report_text(link, report));
+    std::printf("report %s\n", g_reports.back().c_str());
+    return true;
+}
+
+void link_event(link_event_type_t type, uint32_t value = 0) {
+    link_event_t ev = {(uint8_t)type, value};
+    hid_link_event(&ev);
 }
 
 const char *press_name(deckpult_v0_PressType p) {
@@ -170,6 +215,7 @@ void touch_read(lv_indev_t *, lv_indev_data_t *data) {
 void advance(uint32_t ms) {
     for (uint32_t t = 0; t < ms; t += 5) {
         g_ms += 5;
+        hid_engine_poll(&g_engine, g_ms);  // main.cpp loop(): HID first, then LVGL
         lv_timer_handler();
     }
 }
@@ -252,7 +298,9 @@ int write_screenshot(const deck_ui_config_t &cfg, const std::string &out_path) {
 // ---- Script -------------------------------------------------------------------------------------------------------
 
 void point_of(const json &target, int32_t *x, int32_t *y) {
-    if (target.is_string()) {
+    if (target == "testButton") {
+        if (!deck_test_screen_button_center(x, y)) throw std::runtime_error("no test screen button");
+    } else if (target.is_string()) {
         std::string key = target.get<std::string>();
         if (!deck_ui_tile_center(key.c_str(), x, y)) throw std::runtime_error("no tile '" + key + "' on screen");
     } else {
@@ -277,15 +325,38 @@ int check(const json &want) {
             failures++;
         }
     };
-    expect("page", deck_current_page(g_deck)->page_id);
-    expect("layout", deck_manifest(g_deck)->layout_id);
+    if (g_deck) {
+        expect("page", deck_current_page(g_deck)->page_id);
+        expect("layout", deck_manifest(g_deck)->layout_id);
+    }
     expect("hid", g_hid_count);
     expect("keyEvents", g_key_count);
     expect("sleeping", deck_ui_sleeping());
     expect("backlight", g_backlight);
     expect("lastHid", g_last_hid);
+    expect("reports", g_reports);
+    expect("link", hid_link_name(hid_engine_link(&g_engine)));
+    expect("idle", hid_engine_idle(&g_engine));
+    expect("hint", link_ui_hint_visible());
+    expect("pairing", link_ui_pairing_visible());
     if (failures == 0) std::printf("ok   expect %s\n", want.dump().c_str());
     return failures;
+}
+
+// {"link": {"usb": true, "ble": false}}: what a computer did to the links, as the USB / BLE tasks would post it.
+void set_links(const json &j, const deck_ui_config_t &cfg) {
+    if (j.contains("usb")) {
+        bool usb = j["usb"].get<bool>();
+        if (usb && !cfg.usb_hid) throw std::runtime_error("this board has no USB HID (capabilities.usb_hid)");
+        if (usb != g_usb) link_event(usb ? LINK_EVENT_USB_MOUNTED : LINK_EVENT_USB_UNMOUNTED);
+        g_usb = usb;
+    }
+    if (j.contains("usbAsleep")) link_event(j["usbAsleep"].get<bool>() ? LINK_EVENT_USB_SUSPENDED : LINK_EVENT_USB_RESUMED);
+    if (j.contains("ble")) {
+        bool ble = j["ble"].get<bool>();
+        if (ble != g_ble) link_event(ble ? LINK_EVENT_BLE_CONNECTED : LINK_EVENT_BLE_DISCONNECTED);
+        g_ble = ble;
+    }
 }
 
 int run_script(const json &steps, const deck_ui_config_t &cfg, bool headless, const std::string &out_path) {
@@ -325,6 +396,21 @@ int run_script(const json &steps, const deck_ui_config_t &cfg, bool headless, co
         } else if (step.contains("host")) {
             send_host_json(step["host"]);
             advance(20);
+        } else if (step.contains("link")) {
+            set_links(step["link"], cfg);
+            advance(20);
+        } else if (step.contains("pairing")) {  // the 6-digit code the BLE stack asks the deck to show
+            link_event(LINK_EVENT_PAIRING_CODE, step["pairing"].get<uint32_t>());
+            advance(20);
+        } else if (step.contains("pairingEnd")) {  // true = paired, false = failed / timed out / disconnected
+            link_event(LINK_EVENT_PAIRING_ENDED, step["pairingEnd"].get<bool>() ? 1 : 0);
+            advance(20);
+        } else if (step.contains("busy")) {  // {"usb": true}: refuses reports; a number n: takes n more; false: any
+            for (auto &[name, busy] : step["busy"].items())
+                g_budget[name == "usb" ? HID_LINK_USB : HID_LINK_BLE] =
+                    busy.is_boolean() ? (busy.get<bool>() ? 0 : -1) : busy.get<int>();
+        } else if (step.contains("clearReports")) {
+            g_reports.clear();
         } else if (step.contains("expect")) {
             failures += check(step["expect"]);
         } else if (step.contains("screenshot")) {  // saved as <main screenshot>-<name>.png
@@ -375,6 +461,7 @@ lv_display_t *create_headless(const deck_ui_config_t &cfg, std::vector<uint8_t> 
 
 [[noreturn]] void run_window() {
     for (;;) {  // closing the window exits the process (LV_SDL_DIRECT_EXIT)
+        hid_engine_poll(&g_engine, tick());
         uint32_t idle_ms = lv_timer_handler();
         std::this_thread::sleep_for(std::chrono::milliseconds(idle_ms < 5 ? idle_ms : 5));
     }
@@ -385,7 +472,8 @@ void log_print(lv_log_level_t, const char *message) { std::fputs(message, stderr
 int usage() {
     std::fprintf(stderr,
                  "usage: deckpult-sim --board <id> [--screenshot out.png] [--flash <dir>] [--layout <file.json>]\n"
-                 "                    [--host <file.pb>]... [--script <file.json>] [--test-screen] [--boards-dir <dir>]\n");
+                 "                    [--host <file.pb>]... [--script <file.json>] [--test-screen] [--boards-dir <dir>]\n"
+                 "                    [--connect usb|ble]...\n");
     return 2;
 }
 
@@ -393,7 +481,7 @@ int usage() {
 
 int main(int argc, char **argv) {
     std::string board, out, flash_dir, layout_path, script_path, boards_dir = std::string(DECKPULT_REPO_DIR) + "/boards";
-    std::vector<std::string> host_files;
+    std::vector<std::string> host_files, connect;
     bool test_screen = false;
     for (int i = 1; i < argc; i++) {
         std::string arg = argv[i];
@@ -409,6 +497,7 @@ int main(int argc, char **argv) {
         else if (arg == "--layout") layout_path = argv[++i];
         else if (arg == "--host") host_files.push_back(argv[++i]);
         else if (arg == "--script") script_path = argv[++i];
+        else if (arg == "--connect") connect.push_back(argv[++i]);
         else return usage();
     }
     if (board.empty()) return usage();
@@ -444,13 +533,42 @@ int main(int argc, char **argv) {
         display = create_headless(cfg, fb);
     }
 
+    const hid_sink_t hid_sink = {nullptr, fake_send};
+    hid_engine_init(&g_engine, &hid_sink);
+    hid_link_init(&g_engine);
+
+    // A computer on the fake links from the start (--connect usb|ble); scripts change them with {"link": ...}.
+    auto connect_links = [&] {
+        json links = json::object();
+        for (const auto &c : connect) links[c] = true;
+        set_links(links, cfg);
+    };
+
     if (test_screen) {
-        deck_test_screen_build(lv_display_get_screen_active(display), &cfg, true);
+        link_ui_init(&cfg, nullptr);
+        deck_test_screen_build(lv_display_get_screen_active(display), &cfg, true, hid_link_send_test_hotkey);
+        try {
+            connect_links();
+        } catch (const std::exception &e) {
+            std::fprintf(stderr, "deckpult-sim: %s\n", e.what());
+            return 1;
+        }
         if (cfg.round) add_round_mask(display, std::min(cfg.width, cfg.height));
         if (!headless) run_window();
-        // Show the touch marker as if a finger were near the bottom of the screen.
-        deck_test_screen_show_touch(cfg.width / 3, cfg.height * 7 / 8, true);
-        return write_screenshot(cfg, out);
+        int failures = 0;
+        if (!script_path.empty()) {
+            try {
+                failures += run_script(read_json(script_path), cfg, headless, out);
+            } catch (const std::exception &e) {
+                std::fprintf(stderr, "deckpult-sim: %s\n", e.what());
+                failures++;
+            }
+        } else {
+            // Show the touch marker as if a finger were near the bottom of the screen.
+            deck_test_screen_show_touch(cfg.width / 3, cfg.height * 7 / 8, true);
+        }
+        if (!failures) failures += write_screenshot(cfg, out);
+        return failures ? 1 : 0;
     }
 
     // Flash: the given directory (kept), or a temp directory removed at exit.
@@ -486,6 +604,7 @@ int main(int argc, char **argv) {
         if (cfg.round) add_round_mask(display, std::min(cfg.width, cfg.height));
         backlight((uint8_t)deck_settings(g_deck)->brightness);  // main.cpp: after the first frame
         try {
+            connect_links();
             if (!layout_path.empty()) upload_layout(read_json(layout_path));
             for (const auto &f : host_files) send_host_pb(f);
             advance(20);

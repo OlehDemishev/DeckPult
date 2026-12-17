@@ -12,7 +12,7 @@ import os
 import sys
 
 # Macro -> i18n key. Labels end up in Tile.label / Page.name, which hold 47 bytes of UTF-8 (proto/deckpult.options).
-STRINGS = {
+LABELS = {
     "DECK_STR_PAGE_HOME": "deck.page.home",
     "DECK_STR_TILE_SEARCH": "deck.tile.search",
     "DECK_STR_TILE_PREVIOUS": "deck.tile.previous",
@@ -24,7 +24,17 @@ STRINGS = {
     "DECK_STR_TILE_MUTE": "deck.tile.mute",
     "DECK_STR_TILE_BACK": "deck.tile.back",
 }
-MAX_BYTES = 47
+LABEL_MAX_BYTES = 47
+# Other UI text of the firmware (link_ui.c, test_screen.c). Shown as is, wrapped where needed.
+TEXTS = {
+    "DECK_STR_PAIRING_TITLE": "deck.pairing.title",
+    "DECK_STR_PAIRING_ENTER_CODE": "deck.pairing.enter_code",
+    "DECK_STR_PAIRING_FAILED": "deck.pairing.failed",
+    "DECK_STR_HINT_NO_COMPUTER": "deck.hint.no_computer",
+    "DECK_STR_TEST_SEND_HOTKEY": "deck.test.send_hotkey",
+}
+TEXT_MAX_BYTES = 160
+STRINGS = {**LABELS, **TEXTS}
 
 
 def c_string(value):
@@ -56,8 +66,9 @@ def generate(i18n_dir, out_path):
         text = catalog[key]
         if not isinstance(text, str) or not text.strip():
             return "%s: %s is empty" % (en_path, key)
-        if len(text.encode("utf-8")) > MAX_BYTES:
-            return "%s: %s is longer than %d bytes of UTF-8" % (en_path, key, MAX_BYTES)
+        max_bytes = LABEL_MAX_BYTES if macro in LABELS else TEXT_MAX_BYTES
+        if len(text.encode("utf-8")) > max_bytes:
+            return "%s: %s is longer than %d bytes of UTF-8" % (en_path, key, max_bytes)
         lines.append("#define %s %s  // %s" % (macro, c_string(text), key))
     content = "\n".join(lines) + "\n"
     os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)

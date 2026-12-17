@@ -1,5 +1,5 @@
 # simulator/
-The firmware's deck (`firmware/src/deck/`) and UI (`firmware/src/ui/`), same sources and same
+The firmware's deck (`firmware/src/deck/`), HID engine (`firmware/src/hid/`) and UI (`firmware/src/ui/`), same sources and same
 `firmware/include/lv_conf.h`, built for the desktop, plus the C/C++ tests. Renders any board profile's resolution and shape; round screens get a circular mask. Owner: Opus.
 
 LVGL and nlohmann/json are downloaded by CMake FetchContent into the build directory. The LVGL version
@@ -22,6 +22,8 @@ ctest --test-dir build --output-on-failure
 ./build/deckpult-sim --board lcdwiki-es3c35p --test-screen             # hardware test screen; the mouse is the finger
 ```
 `--board` takes a profile id (`boards/<id>.json`); `--boards-dir <dir>` reads profiles from elsewhere.
+`--connect usb|ble` (repeatable) starts with a computer on that fake link; `usb` fails on a board without
+`capabilities.usb_hid`.
 
 Deck options:
 - `--flash <dir>` — directory used as the board's flash (kept; layouts and settings survive a restart). Without it a
@@ -33,10 +35,17 @@ Deck options:
 - `--script <file.json>` — a list of steps, run headless on a virtual clock: `{"tap": "<keyId>" | [x, y]}`,
   `{"long": …}` (800 ms), `{"down": …}` … `{"up": true}` (hold across other steps), `{"drag": {"from": "<keyId>" | [x, y], "by": [dx, dy]}}`, `{"wait": ms}`,
   `{"host": {"tileUpdate": {…}}}` (any host message as JSON), `{"screenshot": "<name>"}` (next to the main PNG as
-  `<png>-<name>.png`), `{"expect": {"page", "layout", "hid", "keyEvents", "lastHid", "sleeping", "backlight"}}`.
+  `<png>-<name>.png`), `{"expect": {"page", "layout", "hid", "keyEvents", "lastHid", "sleeping", "backlight",
+  "reports", "link", "idle", "hint", "pairing"}}`.
+  Links: `{"link": {"usb": true, "ble": false, "usbAsleep": true}}` (a computer connects / disconnects / suspends USB), `{"pairing": 482915}` (the BLE
+  stack asks to show a code), `{"pairingEnd": true | false}` (paired / failed), `{"busy": {"usb": true | false | n}}`
+  (the link refuses reports, takes any, or takes n more), `{"clearReports": true}`. `reports` lists every report since
+  the last clear as `usb kb 08 2c` (link, keyboard, modifiers, keys) or `ble cc 00e2` (consumer usage); `link` is
+  `USB`, `BLE` or `none`; `idle` = nothing queued or owed; `hint` = "No computer connected" is up. With
+  `--test-screen`, `"testButton"` is a tap target (the Send Cmd+Space button).
   A failed expectation prints `FAIL …` and the exit code is 1. Examples in `tests/scripts/`.
 
-Sink calls go to stdout (`hid <page>/<key>: hotkey(mods=0x08 keys=0x2c)`, `key_event <page>/<key> DOWN`,
+Sink calls go to stdout (`hid <page>/<key>: hotkey(mods=0x08 keys=0x2c)`, `report usb kb 08 2c`, `key_event <page>/<key> DOWN`,
 `backlight 60%`, `error <code>: …` for a rejected host message); the firmware log goes to stderr (`log: …`).
 
 The default layout's labels come from `i18n/en.json`. To try another catalog, configure with
@@ -62,6 +71,15 @@ The default layout's labels come from `i18n/en.json`. To try another catalog, co
   failures without restart; corrupt, truncated and missing files fall back to defaults. ASan + UBSan.
 - `showcase_<board>` — `tests/layouts/showcase.json` (Ukrainian and German labels, 2×1 and 2×2 tiles, toggles on,
   progress, light colours) plus its carousel, single-widget and ring pages.
+- `hid_engine` — the HID engine against fake links: report sequences and timing (hotkeys, text, media keys, delays,
+  clamped delays), the US layout table, invalid layout data (more than 6 keys, unknown modifier bits, out-of-range
+  usages, one bad action drops the press), full queue and ring wrap-around, link choice, stuck-key safety (link lost
+  mid-press, USB taking over from BLE, cancel, a link that stops taking reports). ASan + UBSan.
+- `script_pairing_<board>` — the pairing code over the page on every board: wakes a sleeping screen and keeps it
+  awake, swallows taps, leading zeros, success, failure hint. `script_test_screen_hotkey_<board>` — the test screen's
+  Send Cmd+Space button with and without a link. `script_hid_links_usb` / `_ble` — `tests/layouts/hid.json` through the
+  links: USB before BLE, the no-computer hint, typed text, a dropped invalid press, a delay, a link lost mid-press.
+  `script_no_usb_on_c3` — a USB link on the C3 must fail.
 - `script_*` — scripted taps: default layout (Search sends 0x2C + GUI, folder and back, mute), carousel drag sends no
   press, sleep (first touch only wakes), ring pages, the protocol fixtures uploaded with `--host`, and
   `flash_persist_*` (a layout written to `--flash` is active after a restart).

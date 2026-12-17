@@ -16,5 +16,10 @@
   "deck.tile.volume_down": "Тихіше",
   "deck.tile.volume_up": "Гучніше",
   "deck.tile.mute": "Без звуку",
-  "deck.tile.back": "Назад"
+  "deck.tile.back": "Назад",
+  "deck.pairing.title": "Створення пари Bluetooth",
+  "deck.pairing.enter_code": "Введіть цей код на комп’ютері",
+  "deck.pairing.failed": "Не вдалося створити пару",
+  "deck.hint.no_computer": "Комп’ютер не підключено",
+  "deck.test.send_hotkey": "Надіслати Cmd+Пробіл"
 }
