@@ -235,10 +235,10 @@ Static RAM / flash (app image) from `pio run`, before → after the host link:
 | *-test envs | 66 276 → 74 644, 67 752 → 76 832, 24 204 → 29 508 | 1 288 573 → 1 293 881, 1 277 686 → 1 274 334, 1 182 999 → 1 187 981 |
 
 The ESP32-2424S012 with Wi-Fi is 1 900 417 bytes without mDNS, still 65 KB over. ESP-IDF's Wi-Fi stack (net80211,
-lwIP, wpa_supplicant, pp, the rest of mbedTLS) is about 0.6 MB. Options, to be decided: one app slot of ~3.6 MB on
-this board (OTA, D-044, then needs another scheme), or shrink the image by well over 110 KB (for example a digits-only
-font for the pairing code instead of Montserrat 48: 97 KB; no mDNS: 42 KB). Until then this env builds with
-`DECKPULT_WIFI_LINK=0` (Hello says `wifi: false`); USB data works.
+lwIP, wpa_supplicant, pp, the rest of mbedTLS) is about 0.6 MB. Decision D-028: this
+env builds with `DECKPULT_WIFI_LINK=0` (Hello says `wifi: false`) and keeps two app slots (D-044). Ways back, if R1 fails:
+one app slot of ~3.6 MB with another update scheme, or an image at least 110 KB smaller (a digits-only font for the
+pairing code saves 97 KB, no mDNS 42 KB); both also need more free memory, see below.
 
 Receive memory on the ESP32-C3: the frame decoder grows 256 B … 8 KB, then straight to the maximum (33 028 B), so the
 largest moment is one realloc holding 8 KB + 33 KB; the receive budget (44 KB) counts that peak. A contiguous 33 KB
