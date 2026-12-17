@@ -3,5 +3,8 @@
   "device.connected": "Підключено до {host}",
   "device.usb_hid_unavailable": "USB-клавіатура недоступна на цій платі. Гарячі клавіші працюють через Bluetooth.",
   "pairing.enter_code": "Введіть код, показаний на екрані DeckPult",
-  "security.allow_command": "Дозволити виконання цієї команди з DeckPult?"
+  "security.allow_command": "Дозволити виконання цієї команди з DeckPult?",
+  "menu.no_device": "Пристрій не підключено",
+  "menu.quit": "Вийти з DeckPult",
+  "editor.placeholder": "Редактор макетів з’явиться у фазі 3."
 }
