@@ -1,0 +1,27 @@
+{
+  "id": "lcdwiki-es3c35p",
+  "name": "LCDWIKI ES3C35P 3.5\" ESP32-S3 Display",
+  "tier": 1,
+  "chip": "esp32s3",
+  "memory": { "flash_mb": 16, "psram_mb": 8 },
+  "display": {
+    "size_in": 3.5,
+    "width": 320,
+    "height": 480,
+    "shape": "rect",
+    "bus": "qspi",
+    "driver": "st77922",
+    "driver_component": "espressif/esp_lcd_st77922",
+    "pins": "TODO (from LCDWIKI I/O allocation table)",
+    "backlight": "TODO"
+  },
+  "touch": { "driver": "TODO (check LCDWIKI spec)", "bus": "i2c", "pins": "TODO" },
+  "extras": ["microphone", "speaker_amp", "tf_card", "rgb_led", "li_battery_charger"],
+  "capabilities": { "usb_hid": true, "ble": true, "wifi": true },
+  "screen_class": "medium",
+  "sources": [
+    "https://www.lcdwiki.com/3.5inch_ESP32-S3_Display",
+    "https://www.lcdwiki.com/res/ES3C35P/3.5inch_IPS_ESP32-S3_Specification_V1.0.pdf",
+    "https://components.espressif.com/components/espressif/esp_lcd_st77922"
+  ]
+}

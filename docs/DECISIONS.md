@@ -1,0 +1,67 @@
+# DeckPult — decision log
+
+Settled decisions (Dec 2026, design interview with the owner). Format: decision — reason.
+To change one, open a PR that adds a new entry superseding it; do not silently diverge in code.
+
+## Product
+- **D-001 Open-source product, GPL-3.0.** Built first for the owner's desk, coded clean enough to publish. GPL keeps forks open.
+- **D-002 Name: DeckPult.**
+- **D-003 v1 = everything, first reproducing Ulanzi D200X features** (minus its USB-C dock), built in dependency order (SPEC §3).
+- **D-004 Hosts: macOS + Windows with full apps.** iPad deferred; it works as a keyboard anyway.
+- **D-005 Monorepo**, one shared product version + a separate `PROTOCOL_VERSION`; apps check it on connect and offer a firmware update on mismatch.
+
+## Hardware & firmware
+- **D-010 Any ESP32 board with a touch screen**, via board profiles. Support tiers: Tier 1 (owner-tested), Tier 2 (community profiles via PR), Tier 3 ("custom board" mode in the web flasher).
+- **D-011 Profiles describe display families** (controller + bus + resolution), not every clone. UI layout class is chosen automatically from screen size and shape.
+- **D-012 Display/touch drivers: esp_lcd + esp_lcd_touch** (official Espressif; covers RGB, SPI, QSPI, MIPI-DSI).
+- **D-013 Firmware stack: PlatformIO + Arduino core 3.x + LVGL.**
+- **D-014 Boards without USB OTG** (C3, C6, classic ESP32) are supported: HID over BLE only, USB for data. Apps state the limitation.
+- **D-015 No physical encoders in v1**; on-screen virtual encoders, protocol type "encoder" reserved for hardware later.
+- **D-016 USB-powered**; battery later.
+- **D-017 The 3D-printed case is a separate project.**
+
+## Connectivity & protocol
+- **D-020 Transports: USB, BLE (ESP32 has BLE only, no Classic BT), Wi-Fi.** Auto-select: USB if connected, else BLE; Wi-Fi for OTA and remote link.
+- **D-021 Protocol Buffers**, one `proto/deckpult.proto`; nanopb on device, swift-protobuf, Google.Protobuf. Debug logs print JSON.
+- **D-022 3 host slots.** Switching mode chosen in settings: tile + status-bar indicator, swipe-down shade, or auto (auto only among hosts running the app).
+- **D-023 Several DeckPults per computer**, each with its own layout.
+
+## Storage, rendering, security
+- **D-030 Hybrid storage.** On device: layout, appearance, HID actions (hotkey, text, media). On each computer: host actions (apps, URLs, scripts, plugins) keyed by slot + action ID. Preset export/import.
+- **D-031 Device renders tiles itself (LVGL)** from descriptions; icons uploaded once and cached. Host never streams bitmaps.
+- **D-032 Each device has its own layout**; "copy from another device" re-flows automatically.
+- **D-033 Grid configurable per page** (3×2 … 8×5), tiles 1×1 / 2×1 / 2×2. Small/round screens: carousel, ring or widget mode (setting).
+- **D-034 Device sends IDs, never commands.** Shell/script actions run only from the per-computer allowlist (approve once, stored by hash).
+- **D-035 BLE pairing with a 6-digit code on the device screen; signed firmware only.**
+
+## Host apps
+- **D-040 Native shells: Swift (macOS), .NET 8 + WPF (Windows).**
+- **D-041 One shared editor (Svelte + TypeScript)** inside WKWebView / WebView2. Shells do tray/menu bar, transports, actions, permissions.
+- **D-042 Windows build unsigned in v1** (winget + GitHub Releases); Azure Trusted Signing before a public release.
+- **D-043 First run:** install → app flashes the board (bundled esptool) → BLE pairing → starter preset → OS permissions with explanations. Web flasher (ESP Web Tools) also offered.
+- **D-044 Firmware updates: web flasher + OTA.**
+
+## Actions
+- **D-050 All 9 action types in v1** (hotkey, text, media, open app/URL, shell/script, multi-action, pages/folders, toggle, widget) + per-app profile switching + macro recorder.
+
+## Plugins & integrations
+- **D-060 Plugins are separate processes talking to the host app over local WebSocket (JSON)**, protocol modelled on the Stream Deck SDK; Stream Deck plugin compatibility is a v2 goal.
+- **D-061 First-party plugins in TypeScript, run in one shared plugin host** (JS runtime shipped once with the app). Third parties may ship any executable.
+- **D-062 Claude Code plugin works standalone** (hooks for status; PreToolUse hook for Confirm/Cancel); AI Hub Bar, if installed, adds precise limits.
+- **D-063 Gemini plugin:** limits, Gemini CLI sessions, quick AI prompt (generic "AI prompt" action for any AI).
+- **D-064 Mail via IMAP**, several accounts, read-only.
+- **D-065 Window management: own code** for macOS and Windows (independent of the owner's Dexterity project; code may be borrowed, both GPL).
+- **D-066 Smart home: Matter (matter.js) + Tuya local LAN + Home Assistant.** No native HomeKit (Mac Catalyst + App Store only) and no Google Home APIs (Android/iOS only) — both reached through Matter multi-admin. Xiaomi in the next batch.
+- **D-067 Tuya: local LAN only** (no cloud fallback), with an in-editor wizard for obtaining local keys.
+- **D-068 v1 presets:** macOS, Windows, Developer, Claude Code & AI, Windows management, Media, Smart home. GitHub gallery from first release.
+
+## Languages
+- **D-070 English source; German and Ukrainian in v1; no Russian** (free product). All strings via i18n files. Later: ES, ZH-Hans, FR, PT, JA.
+
+## Other devices as decks
+- **D-090 iPad (and any tablet/phone) as a DeckPult deck via a web deck (PWA).** Built right after Phase 3, in parallel with Phases 4–6. It is a virtual DeckPult with a UI: same protocol over WebSocket, same layouts, appears as one more device (D-023). iOS apps cannot act as a Bluetooth keyboard, so every action — hotkeys included — is executed by the host app; the host app must be running. A native SwiftUI app only if the PWA proves insufficient. (D-004 is unchanged: iPad as a *controlled host* stays deferred.)
+
+## Process
+- **D-080 Built by the agent team:** Fable orchestrates/reviews; Opus — firmware, BLE, Swift, C#; Gemini — editor, plugins, presets, translations.
+- **D-081 Test without hardware from day one:** LVGL simulator, virtual DeckPult, shared protocol fixtures.
+- **D-082 Hardware gates:** stages touching real hardware merge only after the owner confirms on the device. Windows app tested over SSH on the owner's Windows laptop + manual check; CI builds every PR.

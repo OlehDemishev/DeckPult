@@ -1,0 +1,7 @@
+{
+  "app.name": "DeckPult",
+  "device.connected": "Connected to {host}",
+  "device.usb_hid_unavailable": "USB keyboard is not available on this board. Hotkeys work over Bluetooth.",
+  "pairing.enter_code": "Enter the code shown on the DeckPult screen",
+  "security.allow_command": "Allow this command to run from DeckPult?"
+}

@@ -1,0 +1,24 @@
+# PlatformIO
+.pio/
+firmware/.pio/
+# Node / editor / plugins
+node_modules/
+dist/
+.svelte-kit/
+# Swift / Xcode
+.build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+# .NET
+bin/
+obj/
+*.user
+# OS
+.DS_Store
+Thumbs.db
+# Secrets
+.env
+*.pem
+*.key
+signing/

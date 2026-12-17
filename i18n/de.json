@@ -1,0 +1,7 @@
+{
+  "app.name": "DeckPult",
+  "device.connected": "Verbunden mit {host}",
+  "device.usb_hid_unavailable": "USB-Tastatur ist auf diesem Board nicht verfügbar. Tastenkürzel funktionieren über Bluetooth.",
+  "pairing.enter_code": "Gib den Code ein, der auf dem DeckPult-Bildschirm angezeigt wird",
+  "security.allow_command": "Diesen Befehl von DeckPult aus ausführen lassen?"
+}

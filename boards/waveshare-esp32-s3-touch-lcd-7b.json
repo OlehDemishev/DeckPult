@@ -1,0 +1,30 @@
+{
+  "id": "waveshare-esp32-s3-touch-lcd-7b",
+  "name": "Waveshare ESP32-S3-Touch-LCD-7B",
+  "tier": 1,
+  "chip": "esp32s3",
+  "memory": { "flash_mb": 16, "psram_mb": 8 },
+  "display": {
+    "size_in": 7.0,
+    "width": 1024,
+    "height": 600,
+    "shape": "rect",
+    "bus": "rgb",
+    "driver": "TODO (from vendor wiki/example)",
+    "pins": "TODO (from vendor schematic)",
+    "backlight": "TODO (adjustable per vendor; control path from schematic)"
+  },
+  "touch": {
+    "driver": "gt911",
+    "points": 5,
+    "bus": "i2c",
+    "pins": { "sda": 8, "scl": 9, "irq": 4, "rst": "io_expander:EXIO1" }
+  },
+  "io_expander": "TODO (model + address from schematic)",
+  "capabilities": { "usb_hid": true, "ble": true, "wifi": true, "battery_voltage": true },
+  "screen_class": "large",
+  "sources": [
+    "https://www.waveshare.com/wiki/ESP32-S3-Touch-LCD-7B",
+    "https://docs.waveshare.com/ESP32-S3-Touch-LCD-7B"
+  ]
+}

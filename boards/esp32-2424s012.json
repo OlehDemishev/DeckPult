@@ -1,0 +1,22 @@
+{
+  "id": "esp32-2424s012",
+  "name": "ESP32-2424S012 1.28\" round",
+  "tier": 1,
+  "chip": "esp32c3",
+  "memory": { "flash_mb": "TODO", "psram_mb": 0 },
+  "display": {
+    "size_in": 1.28,
+    "width": 240,
+    "height": 240,
+    "shape": "round",
+    "bus": "spi",
+    "driver": "gc9a01",
+    "pins": "TODO (from vendor schematic)",
+    "backlight": "TODO"
+  },
+  "touch": { "driver": "cst816d", "points": 1, "bus": "i2c", "pins": "TODO" },
+  "capabilities": { "usb_hid": false, "ble": true, "wifi": true },
+  "screen_class": "small",
+  "notes": "No USB OTG on ESP32-C3: HID over BLE only. No PSRAM: keep LVGL buffers small (risk R2).",
+  "sources": ["TODO (vendor documentation link)"]
+}

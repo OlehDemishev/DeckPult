@@ -1,0 +1,182 @@
+// DeckPult device <-> host protocol. DRAFT v0 — to be finalized in Phase 0, frozen after Phase 2.
+// Single source of truth: regenerate nanopb (firmware), swift-protobuf (macOS), Google.Protobuf (Windows)
+// and update tests/protocol-fixtures in the same PR. Breaking change => bump PROTOCOL_VERSION.
+syntax = "proto3";
+
+package deckpult.v0;
+
+// Bump on any breaking change.
+enum ProtocolVersion {
+  PROTOCOL_VERSION_UNSPECIFIED = 0;
+  PROTOCOL_VERSION_CURRENT = 1;
+}
+
+message Envelope {
+  uint32 seq = 1;                 // sender's sequence number
+  uint32 ack = 2;                 // last seq received (0 = none)
+  oneof body {
+    Hello hello = 10;
+    HelloAck hello_ack = 11;
+    Ping ping = 12;
+    KeyEvent key_event = 20;
+    EncoderEvent encoder_event = 21;
+    LayoutPush layout_push = 30;
+    TileUpdate tile_update = 31;
+    IconChunk icon_chunk = 32;
+    SettingsUpdate settings_update = 33;
+    ActivePage active_page = 34;
+    Error error = 90;
+  }
+}
+
+enum Transport { TRANSPORT_UNSPECIFIED = 0; USB = 1; BLE = 2; WIFI = 3; }
+
+enum ScreenShape { SHAPE_UNSPECIFIED = 0; RECT = 1; ROUND = 2; }
+
+message Capabilities {
+  bool usb_hid = 1;
+  bool ble = 2;
+  bool wifi = 3;
+  uint32 touch_points = 4;
+  bool psram = 5;
+}
+
+// device -> host, first message on a new link
+message Hello {
+  uint32 protocol_version = 1;
+  string firmware_version = 2;
+  string device_id = 3;           // stable unique id
+  string board_id = 4;            // board profile id
+  uint32 width = 5;
+  uint32 height = 6;
+  ScreenShape shape = 7;
+  Capabilities capabilities = 8;
+  Transport transport = 9;
+  uint32 host_slot = 10;          // 0..2
+}
+
+// host -> device
+message HelloAck {
+  uint32 protocol_version = 1;
+  string host_name = 2;
+  string app_version = 3;
+  bool firmware_update_available = 4;
+}
+
+message Ping { uint64 timestamp_ms = 1; }
+
+enum PressType { PRESS_UNSPECIFIED = 0; DOWN = 1; UP = 2; LONG = 3; }
+
+// device -> host, for host-side actions only (HID actions are executed on the device)
+message KeyEvent {
+  string page_id = 1;
+  string key_id = 2;
+  PressType press = 3;
+}
+
+// device -> host, virtual (and later physical) encoders
+message EncoderEvent {
+  string page_id = 1;
+  string encoder_id = 2;
+  sint32 delta = 3;
+  uint32 layer = 4;
+  bool pressed = 5;
+}
+
+// ---- layout (host -> device) ----
+
+message HidAction {
+  oneof kind {
+    Hotkey hotkey = 1;
+    string text = 2;
+    MediaKey media = 3;
+  }
+}
+
+message Hotkey {
+  uint32 modifiers = 1;           // bitmask: ctrl=1, shift=2, alt=4, gui(cmd/win)=8
+  repeated uint32 keycodes = 2;   // HID usage IDs
+}
+
+enum MediaKey {
+  MEDIA_UNSPECIFIED = 0; PLAY_PAUSE = 1; NEXT = 2; PREV = 3;
+  VOLUME_UP = 4; VOLUME_DOWN = 5; MUTE = 6;
+}
+
+enum TileKind {
+  TILE_UNSPECIFIED = 0;
+  HID = 1;          // executed on the device
+  HOST = 2;         // KeyEvent sent to host (apps, URLs, scripts, plugins)
+  FOLDER = 3;       // opens target_page_id
+  TOGGLE = 4;
+  WIDGET = 5;
+  ENCODER = 6;      // virtual encoder
+}
+
+message Tile {
+  string key_id = 1;
+  uint32 col = 2;
+  uint32 row = 3;
+  uint32 col_span = 4;            // 1 or 2
+  uint32 row_span = 5;            // 1 or 2
+  TileKind kind = 6;
+  string label = 7;
+  string icon_id = 8;
+  uint32 bg_color = 9;            // 0xRRGGBB
+  repeated HidAction hid_actions = 10;   // HID tiles; multi-action = several entries
+  repeated uint32 delays_ms = 11;        // delay after each hid_action
+  string target_page_id = 12;            // FOLDER
+}
+
+enum PageMode { MODE_UNSPECIFIED = 0; GRID = 1; RING = 2; CAROUSEL = 3; SINGLE_WIDGET = 4; }
+
+message Page {
+  string page_id = 1;
+  string name = 2;
+  PageMode mode = 3;
+  uint32 cols = 4;
+  uint32 rows = 5;
+  repeated Tile tiles = 6;
+}
+
+message LayoutPush {
+  string layout_id = 1;
+  uint32 revision = 2;
+  repeated Page pages = 3;
+  string start_page_id = 4;
+}
+
+// host -> device, live state for a tile
+message TileUpdate {
+  string page_id = 1;
+  string key_id = 2;
+  string label = 3;
+  string value_text = 4;          // e.g. "73%"
+  float progress = 5;             // 0..1, <0 = hidden
+  uint32 bg_color = 6;
+  string icon_id = 7;
+  bool toggle_state = 8;
+}
+
+message IconChunk {
+  string icon_id = 1;
+  uint32 offset = 2;
+  uint32 total_size = 3;
+  bytes data = 4;                 // image format decided in Phase 3
+}
+
+message SettingsUpdate {
+  uint32 brightness = 1;          // 0..100
+  uint32 sleep_after_s = 2;
+  string screensaver = 3;         // "clock" | "claude_status" | "photo" | "off"
+  string host_switch_mode = 4;    // "tile" | "shade" | "auto"
+  string language = 5;            // "en" | "de" | "uk"
+}
+
+// host -> device: switch page (e.g. per-app profile)
+message ActivePage { string page_id = 1; }
+
+message Error {
+  uint32 code = 1;
+  string message = 2;
+}
