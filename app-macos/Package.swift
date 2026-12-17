@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .library(name: "DeckPultProtocol", targets: ["DeckPultProtocol"]),
+        .library(name: "DeckPultLink", targets: ["DeckPultLink"]),
         .executable(name: "DeckPult", targets: ["DeckPultApp"]),
     ],
     dependencies: [
@@ -22,15 +23,33 @@ let package = Package(
             name: "DeckPultCore",
             plugins: ["BundleI18n"]
         ),
+        // Links to decks (USB, Wi-Fi; Bluetooth later): framing, encryption, sessions, device registry.
+        // No UI; everything that can run without hardware is covered by DeckPultLinkTests.
+        .target(
+            name: "DeckPultLink",
+            dependencies: [
+                "DeckPultProtocol",
+                .product(name: "SwiftProtobuf", package: "swift-protobuf"),
+            ],
+            linkerSettings: [.linkedFramework("IOKit")]
+        ),
         .executableTarget(
             name: "DeckPultApp",
-            dependencies: ["DeckPultCore"]
+            dependencies: ["DeckPultCore", "DeckPultLink", "DeckPultProtocol"]
         ),
         .plugin(name: "BundleI18n", capability: .buildTool()),
         .testTarget(
             name: "DeckPultTests",
             dependencies: [
                 "DeckPultCore",
+                "DeckPultProtocol",
+                .product(name: "SwiftProtobuf", package: "swift-protobuf"),
+            ]
+        ),
+        .testTarget(
+            name: "DeckPultLinkTests",
+            dependencies: [
+                "DeckPultLink",
                 "DeckPultProtocol",
                 .product(name: "SwiftProtobuf", package: "swift-protobuf"),
             ]
