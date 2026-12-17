@@ -1,26 +1,35 @@
 # Status
 
 <!-- summary:start -->
-**Stage:** Phase 2 (link + shells) started with everything that needs no board; Phase 1 code waits for the on-device check
+**Stage:** Phase 3 (editor + layouts) in work with everything that needs no board; Phases 1 and 2 wait for the on-device check
 **Updated:** 2026-12-17
 
 **Now:**
-- Phase 2 code is written without a board: USB, Bluetooth and Wi-Fi links in the firmware and in both apps (pull/6 to pull/11
-  and the Bluetooth branches)
-- Waiting for boards: pull/3 (display + touch), pull/4 (tile grid), pull/5 (HID); everything after them is stacked on these
+- Phase 3: protocol additions and `docs/EDITOR.md`, then the editor, both apps, the firmware and the virtual deck in parallel
+- Waiting for boards: pull/3 (display + touch), pull/4 (tile grid), pull/5 (HID); Phases 2 and 3 are stacked on these
 
 **Next:**
 - On-device check of the three boards, fixes from it
 - Risk test R1 on a board (keys and app data on one Bluetooth connection; steps in `firmware/README.md`), then merge Phase 2
   and freeze the protocol
+- Phase 3b (web deck) and Phase 4 (actions)
 
 **Needs Oleh:**
 - 🔧 Connect each board, flash its `-test` firmware from `feat/phase-1-hid` (it checks display, touch and keys at once) and confirm
   "на экране ок" in pull/3, pull/4 and pull/5
 - Run the Windows tray app once on the Windows laptop
 - Decide on .NET 8 (D-040): its support ended in November 2026
+- Before the first Windows release: decide on a GPL linking permission for Microsoft's Windows SDK library (needed for
+  Bluetooth), or have the app call Windows without that library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-17 — Join the Phase 2 branches (branch `feat/phase-2-integration`)
+
+Done: merged the virtual deck, firmware, macOS and Windows branches of Phase 2 (pull/7 to pull/13) into one branch, the base
+of Phase 3. The only conflict was this journal. The branches themselves stay open for their own review.
+Checked: i18n, board profiles, generated code; macOS, Windows, simulator and virtual-deck tests; all firmware envs.
+Left: merges into `main` only after the hardware gates of pull/3 to pull/5.
 
 ## 2026-12-17 — One large message at a time in the mock host (branch `feat/phase-2-virtual-deck-link`)
 
