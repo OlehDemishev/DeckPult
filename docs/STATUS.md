@@ -20,6 +20,13 @@
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
 
+## 2026-12-17 — Windows app connects to decks (branch `feat/phase-2-windows-link`)
+
+Done: the Windows app has the same links as the Mac app: USB ports with Espressif's vendor ID, encrypted Wi-Fi server,
+tray entries per deck, Wi-Fi set-up window. Link keys are protected with DPAPI. No new packages.
+Checked: 187 xUnit tests on macOS; the WPF part is built by CI.
+Left: never run on Windows: COM ports, DPAPI, mDNS, firewall prompt, tray and window need the laptop; no real board.
+
 ## 2026-12-17 — Link layer definition (branch `feat/phase-2-link-protocol`)
 
 Done: `docs/LINK.md`: sessions, USB frames that share the port with the text log, Wi-Fi discovery, encryption with a key
