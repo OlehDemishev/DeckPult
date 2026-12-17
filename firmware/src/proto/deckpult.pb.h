@@ -249,7 +249,7 @@ typedef struct _deckpult_v0_LayoutCommit {
 } deckpult_v0_LayoutCommit;
 
 /* device -> host: which layout is active and which of its icons are not stored. Sent on the best link after its HelloAck,
- after every LayoutCommit that took effect and after every icon that was stored. How the host uses it: docs/EDITOR.md. */
+ when another link becomes the best one, after every LayoutCommit that took effect and after every icon that was stored. How the host uses it: docs/EDITOR.md. */
 typedef struct _deckpult_v0_LayoutState {
     char layout_id[40]; /* "default" = the firmware's first-boot layout, empty = none */
     uint32_t revision;

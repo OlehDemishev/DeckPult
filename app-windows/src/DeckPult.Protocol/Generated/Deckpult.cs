@@ -7346,7 +7346,7 @@ namespace DeckPult.Protocol {
   /**
    * <summary>
    *  device -> host: which layout is active and which of its icons are not stored. Sent on the best link after its HelloAck,
-   *  after every LayoutCommit that took effect and after every icon that was stored. How the host uses it: docs/EDITOR.md.
+   *  when another link becomes the best one, after every LayoutCommit that took effect and after every icon that was stored. How the host uses it: docs/EDITOR.md.
    * </summary>
    */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
