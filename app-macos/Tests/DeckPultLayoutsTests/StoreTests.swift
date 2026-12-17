@@ -57,6 +57,19 @@ import Testing
         #expect(refused(document(pages, start: "two")) == nil)
     }
 
+    @Test func rotationIsQuarterTurnsAndPartOfTheContent() throws {
+        var turned = document([page("home")])
+        turned.rotation = 90
+        #expect(refused(turned) == nil)
+        #expect(try LayoutDocument(json: turned.json()) == turned)
+        #expect(!turned.hasSameContent(as: document([page("home")])))
+        turned.rotation = 45
+        #expect(refused(turned) != nil)
+        #expect(throws: LayoutError.self) {
+            try LayoutDocument(json: ["format": 1, "rotation": "90", "pages": []])
+        }
+    }
+
     @Test func limitsAreChecked() {
         #expect(refused(document([])) != nil)
         #expect(refused(document((0..<33).map { page("p\($0)") })) != nil)

@@ -43,6 +43,7 @@ const LAYOUT: Layout = {
   layoutId: "desk",
   revision: 42,
   startPageId: "main",
+  rotation: 0,
   pages: [pageOf("layout_page_first"), pageOf("layout_page_toggles")],
 };
 

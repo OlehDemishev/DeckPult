@@ -1,8 +1,8 @@
 // "Copy from another deck": the pages of one deck, re-flowed for another screen. Tiles keep their reading order and
 // size; what does not fit goes onto extra pages ("Name 2"), and folders keep pointing at the right page.
-import { type Screen, autoGrid, autoMode } from "../geometry/screen";
+import { type Rotation, type Screen, autoGrid, autoMode, pageGrid, turned } from "../geometry/screen";
 import { type Grid, overlaps } from "./commands";
-import { MAX_PAGES, MAX_TEXT_BYTES, MAX_TILES, cloneJson, cutToBytes, placeOf, setField, startPageId, uniqueId, withPlace } from "./doc";
+import { MAX_PAGES, MAX_TEXT_BYTES, MAX_TILES, cloneJson, cutToBytes, pageMode, placeOf, rotationOf, setField, startPageId, uniqueId, withPlace } from "./doc";
 import type { LayoutDoc, Page, Tile } from "./types";
 
 export interface ReflowResult {
@@ -115,4 +115,32 @@ export function reflowLayout(source: LayoutDoc, target: Screen, keepIds: { layou
   if (keepIds.layoutId !== undefined) doc.layoutId = keepIds.layoutId;
   if (keepIds.revision !== undefined) doc.revision = keepIds.revision;
   return { doc, extraPages, droppedPages: Math.max(0, wanted - out.length) };
+}
+
+/**
+ * The layout for the deck turned to `rotation`. Between upright and sideways every grid page swaps columns and rows.
+ * Tiles stay where they are if all of them still fit, else they are laid out again in reading order; if that needs more
+ * room, rows become columns, which always fits. `native` is the deck's screen as built.
+ */
+export function turnLayout(doc: LayoutDoc, native: Screen, rotation: Rotation): LayoutDoc {
+  if ((rotationOf(doc) - rotation) % 180 === 0) return { ...doc, rotation };
+  const screen = turned(native, rotation);
+  const pages = doc.pages.map((page) => {
+    if ((pageMode(page) ?? autoMode(screen)) !== "grid") return page;
+    const next: Page = page.cols || page.rows ? { ...page, cols: page.rows, rows: page.cols } : { ...page };
+    const grid = pageGrid(screen, next.cols ?? 0, next.rows ?? 0);
+    const tiles = page.tiles ?? [];
+    const fits = tiles.map(placeOf).every((p) => p.col + p.colSpan <= grid.cols && p.row + p.rowSpan <= grid.rows);
+    if (fits) return next;
+    const packed = pack(readingOrder(tiles), grid, false);
+    next.tiles =
+      packed.length === 1
+        ? packed[0]!
+        : tiles.map((t) => {
+            const p = placeOf(t);
+            return withPlace(t, { col: p.row, row: p.col, colSpan: p.rowSpan, rowSpan: p.colSpan });
+          });
+    return next;
+  });
+  return { ...doc, rotation, pages };
 }

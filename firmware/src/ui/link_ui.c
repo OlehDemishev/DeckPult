@@ -57,10 +57,13 @@ static struct {
     int wifi;                                  // deckpult_v0_WifiState
     lv_obj_t *usb_icon, *ble_icon, *wifi_icon;  // of the status row on screen (NULL once deleted)
     lv_obj_t *pairing;              // overlay with the code
+    uint32_t code;                  // the code it shows
     lv_timer_t *awake_timer;        // keeps the screen from sleeping while the code is shown
     lv_obj_t *hint;
     lv_timer_t *hint_timer;
 } s;
+
+static void hint_hide(lv_timer_t *t);
 
 // Width of the text area: most of the screen, or the part of a round screen where text lines are wide enough.
 static int32_t text_width(void) {
@@ -90,6 +93,14 @@ void link_ui_init(const deck_ui_config_t *cfg, void (*wake)(void)) {
     s.cfg = *cfg;
     s.f = fonts_for(cfg->screen_class);
     s.wake = wake;
+}
+
+void link_ui_resized(int32_t width, int32_t height) {
+    if (width == s.cfg.width && height == s.cfg.height) return;
+    s.cfg.width = width;
+    s.cfg.height = height;
+    if (s.hint) hint_hide(NULL);
+    if (s.pairing) link_ui_pairing_show(s.code);  // the code stays readable
 }
 
 // ---- Status icons -------------------------------------------------------------------------------------------------
@@ -211,6 +222,7 @@ void link_ui_pairing_show(uint32_t code) {
     if (s.wake) s.wake();
     lv_display_trigger_activity(NULL);
     if (s.pairing) lv_obj_delete(s.pairing);
+    s.code = code;
     if (s.hint) hint_hide(NULL);
 
     // Covers the page and takes its touches: the page must not get presses meant for the code screen.

@@ -102,7 +102,9 @@ const deckpult_v0_Page *deck_current_page(const deck_t *deck);
 deck_tile_view_t deck_tile_view(const deck_t *deck, const deckpult_v0_Tile *tile);
 const deck_manifest_t *deck_manifest(const deck_t *deck);  // of the layout in use (default layout included)
 const deckpult_v0_SettingsUpdate *deck_settings(const deck_t *deck);  // every field set
-const deck_screen_t *deck_screen(const deck_t *deck);
+const deck_screen_t *deck_screen(const deck_t *deck);  // as it stands now: width and height follow deck_rotation()
+// 0, 90, 180 or 270: how far the active layout wants the deck turned clockwise.
+uint16_t deck_rotation(const deck_t *deck);
 bool deck_is_default_layout(const deck_t *deck);
 // Page mode and grid after automatic choices and clamping (3x2 ... 8x5 per docs/SPEC.md).
 deckpult_v0_PageMode deck_page_mode(const deck_t *deck, const deckpult_v0_Page *page);

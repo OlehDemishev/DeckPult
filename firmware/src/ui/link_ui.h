@@ -16,6 +16,8 @@ extern "C" {
 // Call once after the screen is built. `wake` (may be NULL) turns a sleeping screen on; it is called before the
 // pairing code is shown.
 void link_ui_init(const deck_ui_config_t *cfg, void (*wake)(void));
+// The deck was turned: the code is laid out again, a hint goes. Nothing happens if the size is the same.
+void link_ui_resized(int32_t width, int32_t height);
 
 // Status icons in a row: USB, Bluetooth, Wi-Fi. Dim = not connected, bright = connected. USB is bright while a
 // computer uses the deck as a USB keyboard or the app talks to it over USB. Wi-Fi: dim = off, blue = joining the

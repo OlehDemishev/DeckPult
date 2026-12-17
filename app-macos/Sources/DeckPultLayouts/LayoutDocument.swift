@@ -22,18 +22,22 @@ public struct LayoutDocument: Sendable, Equatable {
     public var layoutId: String
     public var revision: UInt32
     public var startPageId: String
+    /// How far the deck is turned clockwise from its native position: 0, 90, 180 or 270.
+    public var rotation: UInt32
     public var pages: [DPPage]
 
-    public init(layoutId: String = "", revision: UInt32 = 0, startPageId: String = "", pages: [DPPage]) {
+    public init(layoutId: String = "", revision: UInt32 = 0, startPageId: String = "", rotation: UInt32 = 0,
+                pages: [DPPage]) {
         self.layoutId = layoutId
         self.revision = revision
         self.startPageId = startPageId
+        self.rotation = rotation
         self.pages = pages
     }
 
     // MARK: - JSON
 
-    private static let keys: Set<String> = ["format", "layoutId", "revision", "startPageId", "pages"]
+    private static let keys: Set<String> = ["format", "layoutId", "revision", "startPageId", "rotation", "pages"]
 
     /// Reads a document. Unknown keys, an unknown `format` and pages that are not valid `Page` JSON are refused.
     /// Limits are checked separately by `validate()`.
@@ -61,6 +65,12 @@ public struct LayoutDocument: Sendable, Equatable {
         case .string(let id): startPageId = id
         default: throw LayoutError("startPageId is not a string")
         }
+        switch object["rotation"] {
+        case nil, .null: rotation = 0
+        case let value?:
+            guard let number = value.integer(UInt32.self) else { throw LayoutError("rotation is not a uint32") }
+            rotation = number
+        }
         guard case .array(let list)? = object["pages"] else { throw LayoutError("pages missing") }
         guard list.count <= Limits.maxPages else { throw LayoutError("more than \(Limits.maxPages) pages") }
         var pages: [DPPage] = []
@@ -87,13 +97,14 @@ public struct LayoutDocument: Sendable, Equatable {
             "layoutId": .string(layoutId),
             "revision": .number(Double(revision)),
             "startPageId": .string(startPageId),
+            "rotation": .number(Double(rotation)),
             "pages": .array(pages),
         ]
     }
 
-    /// Same pages and start page (what the user edits; id and revision belong to the app).
+    /// Same pages, start page and rotation (what the user edits; id and revision belong to the app).
     public func hasSameContent(as other: LayoutDocument) -> Bool {
-        startPageId == other.startPageId && pages == other.pages
+        startPageId == other.startPageId && rotation == other.rotation && pages == other.pages
     }
 
     // MARK: - Limits
@@ -122,6 +133,7 @@ public struct LayoutDocument: Sendable, Equatable {
     public func validate() throws(LayoutError) {
         guard (1...Limits.maxPages).contains(pages.count) else { throw LayoutError("\(pages.count) pages") }
         guard layoutId.utf8.count <= Limits.maxLayoutIdBytes else { throw LayoutError("layoutId too long") }
+        guard [0, 90, 180, 270].contains(rotation) else { throw LayoutError("rotation \(rotation)") }
         var pageIds = Set<String>()
         for (index, page) in pages.enumerated() {
             guard Self.isValidId(page.pageID) else { throw LayoutError("page \(index): bad page id") }

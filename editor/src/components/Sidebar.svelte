@@ -97,7 +97,7 @@
             </div>
           {:else}
             <button class="pick" onclick={() => void ed.selectDevice(d.deviceId)} ondblclick={() => startRenameDeck(d)}>
-              <span class="shape" class:round={d.shape === "round"} class:portrait={d.height > d.width} aria-hidden="true"></span>
+              <span class="shape" class:round={d.shape === "round"} class:portrait={d.deviceId === ed.deviceId && ed.screen ? ed.screen.height > ed.screen.width : d.height > d.width} aria-hidden="true"></span>
               <span class="text">
                 <span class="name">{d.name}</span>
                 <span class="sub">

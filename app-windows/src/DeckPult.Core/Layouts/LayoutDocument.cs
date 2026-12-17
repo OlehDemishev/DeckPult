@@ -12,7 +12,7 @@ public sealed class LayoutException(string message) : Exception(message);
 
 /// <summary>
 /// One deck's layout document (docs/EDITOR.md, "Layout document"): <c>format</c> 1, <c>layoutId</c>, <c>revision</c>,
-/// <c>startPageId</c> and the pages as <c>deckpult.v0.Page</c> in canonical proto3 JSON. Immutable.
+/// <c>startPageId</c>, <c>rotation</c> and the pages as <c>deckpult.v0.Page</c> in canonical proto3 JSON. Immutable.
 /// </summary>
 public sealed class LayoutDocument
 {
@@ -21,13 +21,14 @@ public sealed class LayoutDocument
 
     private static readonly JsonParser Parser = new(JsonParser.Settings.Default.WithIgnoreUnknownFields(false));
     private static readonly JsonFormatter Formatter = new(JsonFormatter.Settings.Default);
-    private static readonly HashSet<string> Keys = ["format", "layoutId", "revision", "startPageId", "pages"];
+    private static readonly HashSet<string> Keys = ["format", "layoutId", "revision", "startPageId", "rotation", "pages"];
 
-    public LayoutDocument(string layoutId, uint revision, string startPageId, IReadOnlyList<Page> pages)
+    public LayoutDocument(string layoutId, uint revision, string startPageId, IReadOnlyList<Page> pages, uint rotation = 0)
     {
         LayoutId = layoutId;
         Revision = revision;
         StartPageId = startPageId;
+        Rotation = rotation;
         Pages = pages.Select(p => p.Clone()).ToList();
         ContentKey = ComputeContentKey();
     }
@@ -35,13 +36,15 @@ public sealed class LayoutDocument
     public string LayoutId { get; }
     public uint Revision { get; }
     public string StartPageId { get; }
+    /// <summary>How far the deck is turned clockwise from its native position: 0, 90, 180 or 270.</summary>
+    public uint Rotation { get; }
     public IReadOnlyList<Page> Pages { get; }
 
     /// <summary>The content without id and revision, in one canonical text: equal text = equal layout.</summary>
     public string ContentKey { get; }
 
     public LayoutDocument With(string? layoutId = null, uint? revision = null) =>
-        new(layoutId ?? LayoutId, revision ?? Revision, StartPageId, Pages);
+        new(layoutId ?? LayoutId, revision ?? Revision, StartPageId, Pages, Rotation);
 
     /// <summary>Ids of uploaded icons the layout uses, in the order of first use, without duplicates.</summary>
     public IReadOnlyList<string> UploadedIcons() => Pages
@@ -64,6 +67,8 @@ public sealed class LayoutDocument
         var startPageId = OptionalString(obj, "startPageId");
         uint revision = 0;
         if (obj["revision"] is { } rev && !TryUInt(rev, out revision)) throw new LayoutException("revision is not a number");
+        uint rotation = 0;
+        if (obj["rotation"] is { } turn && !TryUInt(turn, out rotation)) throw new LayoutException("rotation is not a number");
         if (obj["pages"] is not JsonArray array) throw new LayoutException("pages is not a list");
         var pages = new List<Page>(array.Count);
         foreach (var item in array)
@@ -79,7 +84,7 @@ public sealed class LayoutDocument
                 throw new LayoutException($"page {pages.Count} is not a Page ({ex.GetType().Name})");
             }
         }
-        return new LayoutDocument(layoutId, revision, startPageId, pages);
+        return new LayoutDocument(layoutId, revision, startPageId, pages, rotation);
     }
 
     public static LayoutDocument FromJson(string text)
@@ -106,6 +111,7 @@ public sealed class LayoutDocument
             ["layoutId"] = LayoutId,
             ["revision"] = Revision,
             ["startPageId"] = StartPageId,
+            ["rotation"] = Rotation,
             ["pages"] = pages,
         };
     }
@@ -113,7 +119,7 @@ public sealed class LayoutDocument
     private string ComputeContentKey()
     {
         var text = new StringBuilder();
-        text.Append(JsonSerializer.Serialize(StartPageId)).Append('\n');
+        text.Append(JsonSerializer.Serialize(StartPageId)).Append('\n').Append(Rotation).Append('\n');
         foreach (var page in Pages) text.Append(Formatter.Format(page)).Append('\n');
         return text.ToString();
     }
@@ -157,6 +163,7 @@ public static class LayoutRules
     {
         if (Encoding.UTF8.GetByteCount(layout.LayoutId) > MaxLayoutIdBytes) return "layoutId too long";
         if (layout.Pages.Count is < 1 or > MaxPages) return $"{layout.Pages.Count} pages";
+        if (layout.Rotation is not (0 or 90 or 180 or 270)) return $"rotation {layout.Rotation}";
         var pageIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var page in layout.Pages)
         {

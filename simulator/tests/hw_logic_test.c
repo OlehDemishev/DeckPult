@@ -116,6 +116,32 @@ static void test_backlight(void) {
     CHECK(b.enable && b.pwm == 20 * 255 / 100);
 }
 
+static void test_turned(void) {
+    enum { W = 48, H = 40 };  // native panel; pixel value = its own place in the turned picture
+    static uint16_t picture[W * H], panel[W * H];
+    for (int turns = 0; turns < 4; turns++) {
+        int pw = turns % 2 ? H : W, ph = turns % 2 ? W : H;
+        for (int i = 0; i < W * H; i++) picture[i] = (uint16_t)(i + 1), panel[i] = 0;
+        // Two areas, one of them odd-sized and larger than a copy block.
+        deck_area_t areas[2] = {{0, 0, pw - 1, 18}, {0, 19, pw - 1, ph - 1}};
+        for (int i = 0; i < 2; i++) {
+            deck_area_t a = areas[i], to = deck_turn_area(a, W, H, turns);
+            CHECK(to.x1 >= 0 && to.y1 >= 0 && to.x2 < W && to.y2 < H && to.x1 <= to.x2 && to.y1 <= to.y2);
+            deck_turn_pixels(picture + a.y1 * pw + a.x1, pw, a.x2 - a.x1 + 1, a.y2 - a.y1 + 1, panel + to.y1 * W + to.x1, W,
+                             turns);
+        }
+        // Where LVGL's lv_display_rotate_point() puts a touch at panel pixel x, y.
+        int wrong = 0;
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++) {
+                int px = turns == 0 ? x : turns == 1 ? H - 1 - y : turns == 2 ? W - 1 - x : y;
+                int py = turns == 0 ? y : turns == 1 ? x : turns == 2 ? H - 1 - y : W - 1 - x;
+                wrong += panel[y * W + x] != picture[py * pw + px];
+            }
+        CHECK(wrong == 0);
+    }
+}
+
 static void test_expander_guard(void) {
     CHECK(deck_expander_guard(0x58, 0x20) == 0x58);  // 7B initial_output passes unchanged
     CHECK(deck_expander_guard(0xFF, 0x20) == 0xDF);  // the vendor's start value would select CAN: bit 5 cleared
@@ -132,6 +158,7 @@ int main(void) {
     test_align();
     test_backlight();
     test_expander_guard();
+    test_turned();
     if (failures) {
         printf("%d check(s) failed\n", failures);
         return 1;

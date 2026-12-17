@@ -239,6 +239,7 @@ message LayoutBegin {
   uint32 revision = 2;
   uint32 page_count = 3;
   string start_page_id = 4;
+  uint32 rotation = 5;            // how far the deck is turned clockwise: 0, 90, 180 or 270 degrees, others BAD_LAYOUT
 }
 
 message LayoutPage {
@@ -257,6 +258,7 @@ message LayoutState {
   uint32 page_count = 3;
   string start_page_id = 4;
   repeated string missing_icons = 5;  // uploaded-icon ids the layout uses, without duplicates, at most 64
+  uint32 rotation = 6;            // as in LayoutBegin
 }
 
 // host -> device: read the active layout back, one page at a time. The answer is LayoutPage with the same index, or Error

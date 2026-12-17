@@ -49,6 +49,7 @@ To change one, open a PR that adds a new entry superseding it; do not silently d
 - **D-040 Native shells: Swift (macOS), .NET 8 + WPF (Windows).**
 - **D-041 One shared editor (Svelte + TypeScript)** inside WKWebView / WebView2. Shells do tray/menu bar, transports, actions, permissions.
 - **D-045 The editor edits a JSON document and talks to the app over a small message bridge** ([EDITOR.md](EDITOR.md)). Pages are protobuf messages in canonical JSON form; files, revisions and sending are the app's job. Edits are saved at once but reach the deck only with "Send to deck". *(Phase 3)*
+- **D-046 The screen's orientation belongs to the layout** (0, 90, 180 or 270 degrees), not to the device settings: grid and tiles are made for one orientation, so both change in one step, with undo and "Send to deck" like every other edit. Turning a layout by a quarter swaps columns and rows and re-flows the tiles. The firmware turns the picture in software; no panel needs to support it. *(Phase 3)*
 - **D-042 Windows build unsigned in v1** (winget + GitHub Releases); Azure Trusted Signing before a public release.
 - **D-043 First run:** install → app flashes the board (bundled esptool) → BLE pairing → starter preset → OS permissions with explanations. Web flasher (ESP Web Tools) also offered.
 - **D-044 Firmware updates: web flasher + OTA.**

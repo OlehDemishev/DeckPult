@@ -21,6 +21,7 @@ with their protobuf library and never by hand.
   "layoutId": "0b0c6c7e-6f0e-4a6e-9a6b-0f6f2a1f4d55",
   "revision": 4,
   "startPageId": "home",
+  "rotation": 0,
   "pages": [{ "pageId": "home", "name": "Home", "cols": 5, "rows": 3, "tiles": [] }]
 }
 ```
@@ -30,6 +31,10 @@ ids of pages and tiles 1 to 23 bytes of `A-Z a-z 0-9 _ -`, page ids unique in th
 most 64 tiles per page; tiles 1 or 2 cells in each direction, inside the grid and not overlapping; labels and names at most
 47 bytes of UTF-8; a `LayoutPage` envelope within LINK.md rule 5; every folder target and the start page exist. With the grid left to
 the deck tiles are checked against 8 x 8. `cols` and `rows` are both 0 (the deck chooses) or 1 to 8 and 1 to 8. An unknown `format` is refused, never rewritten.
+
+`rotation` (D-046) says how far the deck is turned clockwise from its native position: 0, 90, 180 or 270. Absent means 0, any other
+value is `invalid_layout`. With 90 and 270 width and height change places, for the automatic grid as well. It travels in `LayoutBegin` and
+`LayoutState`; the deck turns picture and touch when the layout takes effect. `Hello` and `Device` always carry the native size.
 
 Who sets what: `layoutId` is a UUID that the app assigns when it stores a document without one, or with `default`.
 `revision` is changed by the app only. The editor returns both as it got them.

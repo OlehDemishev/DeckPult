@@ -124,7 +124,7 @@ set(HID_SOURCES "${FIRMWARE_SRC}/hid/hid_engine.c")
 add_executable(deckpult-sim src/main.cpp src/json_proto.cpp src/png_write.c src/sim_link.cpp ${DECK_SOURCES}
     ${DECK_FONTS} ${HID_SOURCES} ${LINK_SOURCES}
     "${FIRMWARE_SRC}/hid/hid_link.c" "${FIRMWARE_SRC}/ui/deck_ui.c" "${FIRMWARE_SRC}/ui/link_ui.c"
-    "${FIRMWARE_SRC}/ui/test_screen.c")
+    "${FIRMWARE_SRC}/ui/test_screen.c" "${FIRMWARE_SRC}/hw/hw_logic.c")
 target_include_directories(deckpult-sim PRIVATE ${DECK_INCLUDES} "${nlohmann_json_SOURCE_DIR}/single_include")
 target_link_libraries(deckpult-sim PRIVATE lvgl mbedcrypto)
 target_compile_definitions(deckpult-sim PRIVATE PB_ENABLE_MALLOC LV_LVGL_H_INCLUDE_SIMPLE
@@ -240,6 +240,10 @@ foreach(board lcdwiki-es3c35p esp32-2424s012)
     add_test(NAME script_default_presses_${board}
         COMMAND deckpult-sim --board ${board} --script "${SCRIPTS}/default_presses.json"
                 --screenshot "${SHOTS}/default-presses-${board}.png")
+    add_test(NAME script_turned_${board}
+        COMMAND deckpult-sim --board ${board} --layout "${CMAKE_CURRENT_SOURCE_DIR}/tests/geometry/turned.json"
+                --script "${SCRIPTS}/turned.json" --screenshot "${SHOTS}/turned-${board}.png")
+    set_tests_properties(script_turned_${board} PROPERTIES FAIL_REGULAR_EXPRESSION "\\[Warn\\]")
     add_test(NAME script_carousel_drag_${board}
         COMMAND deckpult-sim --board ${board} --layout "${SHOWCASE}" --script "${SCRIPTS}/carousel_drag.json"
                 --screenshot "${SHOTS}/carousel-drag-${board}.png")

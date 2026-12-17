@@ -44,7 +44,7 @@ const pageOf = (name: string) => {
   if (body.case !== "layoutPage" || !body.value.page) throw new Error(`${name} is not a LayoutPage`);
   return body.value.page;
 };
-const LAYOUT: Layout = { layoutId: "desk", revision: 42, startPageId: "main", pages: [pageOf("layout_page_first"), pageOf("layout_page_toggles")] };
+const LAYOUT: Layout = { layoutId: "desk", revision: 42, startPageId: "main", rotation: 0, pages: [pageOf("layout_page_first"), pageOf("layout_page_toggles")] };
 const env = (seq: number, body: Body, ack = 0) => toBinary(EnvelopeSchema, create(EnvelopeSchema, { seq, ack, body }));
 const ping = (_seq?: number): Body => ({ case: "ping", value: create(PingSchema, { timestampMs: 7n }) });
 

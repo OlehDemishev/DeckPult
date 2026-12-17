@@ -41,7 +41,8 @@ typedef struct {
 
 struct deck {
     deck_store_t *store;
-    deck_screen_t screen;
+    deck_screen_t native;  // as built
+    deck_screen_t screen;  // as the active layout turns it
     deck_sinks_t sinks;
 
     bool use_default;  // the store has no layout: pages come from deck_default_page()
@@ -149,7 +150,13 @@ static void clear_live(deck_t *d) {
     d->live_count = d->live_cap = 0;
 }
 
+// The active layout decides how the deck stands; a quarter turn swaps width and height.
 static void open_start_page(deck_t *d) {
+    d->screen = d->native;
+    if (manifest(d)->rotation % 180) {
+        d->screen.width = d->native.height;
+        d->screen.height = d->native.width;
+    }
     int start = find_page(d, manifest(d)->start_page_id);
     d->back_count = 0;
     open_page(d, start > 0 ? (uint16_t)start : 0);
@@ -288,7 +295,7 @@ deck_t *deck_create(deck_store_t *store, const deck_screen_t *screen, const deck
     deck_t *d = calloc(1, sizeof(*d));
     if (!d) return NULL;
     d->store = store;
-    d->screen = *screen;
+    d->native = *screen;
     d->sinks = *sinks;
     deck_default_manifest(&d->default_manifest);
     deck_default_settings(&d->settings);
@@ -336,6 +343,9 @@ bool deck_layout_begin(deck_t *d, const deckpult_v0_LayoutBegin *msg, deckpult_v
         return fail(error, deckpult_v0_ErrorCode_ERROR_CODE_BAD_LAYOUT, "%lu pages, at most %d supported",
                     (unsigned long)msg->page_count, DECK_MAX_PAGES);
     }
+    if (msg->rotation % 90 || msg->rotation > 270) {
+        return fail(error, deckpult_v0_ErrorCode_ERROR_CODE_BAD_LAYOUT, "rotation %lu", (unsigned long)msg->rotation);
+    }
     size_t n = msg->page_count ? msg->page_count : 1;
     d->staged.received = calloc(n, sizeof(bool));
     d->staged.ids = calloc(n, sizeof(deck_page_id_t));
@@ -377,7 +387,8 @@ bool deck_layout_commit(deck_t *d, const deckpult_v0_LayoutCommit *msg, deckpult
     const deckpult_v0_ErrorCode bad = deckpult_v0_ErrorCode_ERROR_CODE_BAD_LAYOUT;
     if (!d->staged.active) return fail(error, bad, "LayoutCommit without LayoutBegin");
     const deckpult_v0_LayoutBegin *b = &d->staged.begin;
-    deck_manifest_t m = {.revision = b->revision, .page_count = (uint16_t)b->page_count, .page_ids = d->staged.ids};
+    deck_manifest_t m = {.revision = b->revision, .rotation = (uint16_t)b->rotation,
+                         .page_count = (uint16_t)b->page_count, .page_ids = d->staged.ids};
     COPY(m.layout_id, b->layout_id);
     bool ok = false;
     char missing[64] = "";
@@ -531,6 +542,7 @@ bool deck_layout_state(const deck_t *d, deckpult_v0_LayoutState *out) {
     COPY(out->layout_id, m->layout_id);
     out->revision = m->revision;
     out->page_count = m->page_count;
+    out->rotation = m->rotation;
     COPY(out->start_page_id, m->start_page_id);
     pb_size_t missing = 0;
     for (uint16_t i = 0; i < d->used_count; i++) missing += !d->used[i].present;
@@ -796,6 +808,8 @@ const deckpult_v0_Page *deck_current_page(const deck_t *d) { return &d->page; }
 const deck_manifest_t *deck_manifest(const deck_t *d) { return manifest(d); }
 const deckpult_v0_SettingsUpdate *deck_settings(const deck_t *d) { return &d->settings; }
 const deck_screen_t *deck_screen(const deck_t *d) { return &d->screen; }
+
+uint16_t deck_rotation(const deck_t *d) { return manifest(d)->rotation; }
 bool deck_is_default_layout(const deck_t *d) { return d->use_default; }
 
 deck_tile_view_t deck_tile_view(const deck_t *d, const deckpult_v0_Tile *t) {
