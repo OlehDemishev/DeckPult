@@ -134,6 +134,19 @@ public sealed class VirtualDeckEndToEndTests : IAsyncLifetime
         }
     }
 
+    /// <summary>The deck's sync state, or null while this app has not met the deck yet.</summary>
+    private static async Task<SyncInfo?> SyncOf(LayoutSync sync)
+    {
+        try
+        {
+            return (await sync.GetLayoutAsync(DeviceId)).Sync;
+        }
+        catch (BridgeException ex) when (ex.Code == BridgeError.NotFound)
+        {
+            return null;
+        }
+    }
+
     [VirtualDeckFact]
     public async Task SendWithIconsThenReadItAllBackOnAnotherComputer()
     {
@@ -159,13 +172,13 @@ public sealed class VirtualDeckEndToEndTests : IAsyncLifetime
             sync.Start();
             _deck = VirtualDeckProcess.Start(_wifi.Port!.Value, keyFile, DeviceId);
             await UntilAsync(async () => (await sync.ListDevicesAsync()).Any(d => d.Connected), () => _deck.Output);
-            await UntilAsync(async () => (await sync.GetLayoutAsync(DeviceId)).Sync == SyncInfo.None, () => _deck.Output);
+            await UntilAsync(async () => await SyncOf(sync) == SyncInfo.None, () => _deck.Output);
 
             Assert.Equal(bigId, await sync.PutIconAsync(bigData));
             Assert.Equal(smallId, await sync.PutIconAsync(smallData));
             var saved = await sync.SaveLayoutAsync(DeviceId, Layout(layoutId: "default", label: "End to end", icons: [bigId, smallId]).ToJson());
             await sync.SendLayoutAsync(DeviceId);
-            await UntilAsync(async () => (await sync.GetLayoutAsync(DeviceId)).Sync == new SyncInfo(SyncState.Synced), () => _deck.Output);
+            await UntilAsync(async () => await SyncOf(sync) == new SyncInfo(SyncState.Synced), () => _deck.Output);
             Assert.Equal(1u, (await sync.GetLayoutAsync(DeviceId)).Layout!.Revision);
             Assert.Equal(saved.LayoutId, (await sync.GetLayoutAsync(DeviceId)).Layout!.LayoutId);
             // Icons follow the commit without changing the state; done when the deck lists none as missing.
@@ -178,7 +191,7 @@ public sealed class VirtualDeckEndToEndTests : IAsyncLifetime
         {
             sync.Start();
             _registry.CloseLinks(DeviceId, LinkKind.Wifi); // the deck reconnects and says LayoutState again
-            await UntilAsync(async () => (await sync.GetLayoutAsync(DeviceId)).Sync == new SyncInfo(SyncState.Synced), () => _deck.Output);
+            await UntilAsync(async () => await SyncOf(sync) == new SyncInfo(SyncState.Synced), () => _deck.Output);
             var pulled = (await sync.GetLayoutAsync(DeviceId)).Layout!;
             Assert.Equal("End to end", pulled.Pages[0].Tiles[0].Label);
             Assert.Equal(Secret, pulled.Pages[0].Tiles[1].HidActions[0].Text);
