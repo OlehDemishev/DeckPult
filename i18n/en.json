@@ -40,5 +40,8 @@
   "wifi.state.wrong_password": "Wrong password",
   "wifi.state.not_found": "Network not found",
   "wifi.state.searching": "Looking for this computer…",
-  "wifi.state.connected": "Connected"
+  "wifi.state.connected": "Connected",
+  "wifi.needs_cable": "Connect the deck by USB to set up Wi-Fi.",
+  "wifi.error.send": "Could not send the settings to the deck.",
+  "wifi.error.listen": "This computer cannot accept Wi-Fi connections right now."
 }
