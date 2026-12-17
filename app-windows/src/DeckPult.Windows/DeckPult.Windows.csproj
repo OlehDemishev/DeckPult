@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Windows-only platform code behind DeckPult.Core interfaces: COM ports (SetupAPI, cfgmgr32, kernel32),
+       DPAPI (crypt32) and DNS-SD (dnsapi). Plain P/Invoke, no packages, no WPF: it also compiles on macOS/Linux. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DeckPult.Core\DeckPult.Core.csproj" />
+  </ItemGroup>
+</Project>
