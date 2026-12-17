@@ -65,7 +65,7 @@ key. Only a computer that is paired with the deck reaches the service.
 
 **Bytes.** RX and TX are two byte streams that carry the frames of the USB section (`0x00 COBS(envelope | CRC-32) 0x00`),
 cut into pieces of any size up to ATT MTU - 3. Pieces have no header: the receiver feeds them to the same decoder, and a
-lost piece costs one frame, whose CRC then fails. No log text travels here; bytes that are not a frame are ignored.
+lost piece costs the frame it belonged to (two, if it held their boundary): the CRC fails. No log text travels here; bytes that are not a frame are ignored.
 
 **Opening.** As on USB: after it subscribed to TX the host sends `Ping` with `seq` 1 once per second until `Hello`, and every
 `Envelope` with `seq` 1 restarts the session. The transport is gone when the connection ends or the host unsubscribes.
