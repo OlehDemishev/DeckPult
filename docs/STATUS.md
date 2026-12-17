@@ -30,6 +30,9 @@ layout and icons back and the editor inside the app shows them. Fixed on the way
 never appeared in the editor; large ones were hidden instead of scaled down; the label of the send button was hardly readable.
 The geometry references now cover uploaded icons (case `pictures`), and the editor matches the firmware on all three boards.
 Checked: 145 editor, 177 macOS, 343 Windows (1 skipped), 129 virtual-deck and 105 simulator tests; i18n, boards, generated code.
+On the ES3C35P the screen looks the same as the editor's preview (owner).
+Open: while USB was connected too, the Bluetooth data link went silent twice (after 1 and 4 minutes: two pings without an
+answer) and came back by itself within 8 s; keys are not affected. Not seen again in 9 minutes; cause unknown.
 Left: sending from the editor to the real deck, icons over Bluetooth and Wi-Fi, the Windows app on Windows, the other two boards.
 
 ## 2026-12-17 — Icons and layouts on the ES3C35P (branch `feat/phase-3-firmware`)
