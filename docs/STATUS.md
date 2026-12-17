@@ -24,6 +24,15 @@
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
 
+## 2026-12-17 — Icons and layouts on the ES3C35P (branch `feat/phase-3-firmware`)
+
+Done: the Phase 3 firmware runs on the real ES3C35P. Only the app partition was written, so the Bluetooth bond survived.
+Checked over USB with the mock host: a layout of 2 pages (103 ms) and 5 icons, 16 864 bytes in 593 ms for the largest
+(21 to 31 KB/s up); layout and icons read back identical, also after a restart; `LayoutState` listed the missing icons
+correctly. Icon images land in PSRAM (103 KB used); internal memory free at boot 32 332 bytes, largest block 23 540.
+99 simulator tests, six firmware environments.
+Left: 🔧 how the icons look on the screen (owner), large sends over Bluetooth and Wi-Fi, the 7B and the ESP32-2424S012.
+
 ## 2026-12-17 — Editor, layout and icon definition (branch `feat/phase-3-editor-protocol`)
 
 Done: `docs/EDITOR.md` (layout document, keeping computer and deck in step, icon format, bridge between editor and app);
