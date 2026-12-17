@@ -90,31 +90,36 @@ namespace DeckPult.Protocol {
             "aG9zdF9zd2l0Y2hfbW9kZRgEIAEoCUgDiAEBEhUKCGxhbmd1YWdlGAUgASgJ",
             "SASIAQFCDQoLX2JyaWdodG5lc3NCEAoOX3NsZWVwX2FmdGVyX3NCDgoMX3Nj",
             "cmVlbnNhdmVyQhMKEV9ob3N0X3N3aXRjaF9tb2RlQgsKCV9sYW5ndWFnZSId",
-            "CgpBY3RpdmVQYWdlEg8KB3BhZ2VfaWQYASABKAkiOwoFRXJyb3ISDAoEY29k",
-            "ZRgBIAEoDRIPCgdtZXNzYWdlGAIgASgJEhMKC2luX3JlcGx5X3RvGAMgASgN",
-            "KlEKD1Byb3RvY29sVmVyc2lvbhIgChxQUk9UT0NPTF9WRVJTSU9OX1VOU1BF",
-            "Q0lGSUVEEAASHAoYUFJPVE9DT0xfVkVSU0lPTl9DVVJSRU5UEAEqYAoJVHJh",
-            "bnNwb3J0EhkKFVRSQU5TUE9SVF9VTlNQRUNJRklFRBAAEhEKDVRSQU5TUE9S",
-            "VF9VU0IQARIRCg1UUkFOU1BPUlRfQkxFEAISEgoOVFJBTlNQT1JUX1dJRkkQ",
-            "AypaCgtTY3JlZW5TaGFwZRIcChhTQ1JFRU5fU0hBUEVfVU5TUEVDSUZJRUQQ",
-            "ABIVChFTQ1JFRU5fU0hBUEVfUkVDVBABEhYKElNDUkVFTl9TSEFQRV9ST1VO",
-            "RBACKmQKCVByZXNzVHlwZRIaChZQUkVTU19UWVBFX1VOU1BFQ0lGSUVEEAAS",
-            "EwoPUFJFU1NfVFlQRV9ET1dOEAESEQoNUFJFU1NfVFlQRV9VUBACEhMKD1BS",
-            "RVNTX1RZUEVfTE9ORxADKq8BCghNZWRpYUtleRIZChVNRURJQV9LRVlfVU5T",
-            "UEVDSUZJRUQQABIYChRNRURJQV9LRVlfUExBWV9QQVVTRRABEhIKDk1FRElB",
-            "X0tFWV9ORVhUEAISEgoOTUVESUFfS0VZX1BSRVYQAxIXChNNRURJQV9LRVlf",
-            "Vk9MVU1FX1VQEAQSGQoVTUVESUFfS0VZX1ZPTFVNRV9ET1dOEAUSEgoOTUVE",
-            "SUFfS0VZX01VVEUQBiqlAQoIVGlsZUtpbmQSGQoVVElMRV9LSU5EX1VOU1BF",
-            "Q0lGSUVEEAASEQoNVElMRV9LSU5EX0hJRBABEhIKDlRJTEVfS0lORF9IT1NU",
-            "EAISFAoQVElMRV9LSU5EX0ZPTERFUhADEhQKEFRJTEVfS0lORF9UT0dHTEUQ",
-            "BBIUChBUSUxFX0tJTkRfV0lER0VUEAUSFQoRVElMRV9LSU5EX0VOQ09ERVIQ",
-            "BiqCAQoIUGFnZU1vZGUSGQoVUEFHRV9NT0RFX1VOU1BFQ0lGSUVEEAASEgoO",
-            "UEFHRV9NT0RFX0dSSUQQARISCg5QQUdFX01PREVfUklORxACEhYKElBBR0Vf",
-            "TU9ERV9DQVJPVVNFTBADEhsKF1BBR0VfTU9ERV9TSU5HTEVfV0lER0VUEARC",
-            "GaoCEURlY2tQdWx0LlByb3RvY29sugICRFBiBnByb3RvMw=="));
+            "CgpBY3RpdmVQYWdlEg8KB3BhZ2VfaWQYASABKAkiUwoFRXJyb3ISJAoEY29k",
+            "ZRgBIAEoDjIWLmRlY2twdWx0LnYwLkVycm9yQ29kZRIPCgdtZXNzYWdlGAIg",
+            "ASgJEhMKC2luX3JlcGx5X3RvGAMgASgNKlEKD1Byb3RvY29sVmVyc2lvbhIg",
+            "ChxQUk9UT0NPTF9WRVJTSU9OX1VOU1BFQ0lGSUVEEAASHAoYUFJPVE9DT0xf",
+            "VkVSU0lPTl9DVVJSRU5UEAEqYAoJVHJhbnNwb3J0EhkKFVRSQU5TUE9SVF9V",
+            "TlNQRUNJRklFRBAAEhEKDVRSQU5TUE9SVF9VU0IQARIRCg1UUkFOU1BPUlRf",
+            "QkxFEAISEgoOVFJBTlNQT1JUX1dJRkkQAypaCgtTY3JlZW5TaGFwZRIcChhT",
+            "Q1JFRU5fU0hBUEVfVU5TUEVDSUZJRUQQABIVChFTQ1JFRU5fU0hBUEVfUkVD",
+            "VBABEhYKElNDUkVFTl9TSEFQRV9ST1VORBACKmQKCVByZXNzVHlwZRIaChZQ",
+            "UkVTU19UWVBFX1VOU1BFQ0lGSUVEEAASEwoPUFJFU1NfVFlQRV9ET1dOEAES",
+            "EQoNUFJFU1NfVFlQRV9VUBACEhMKD1BSRVNTX1RZUEVfTE9ORxADKq8BCghN",
+            "ZWRpYUtleRIZChVNRURJQV9LRVlfVU5TUEVDSUZJRUQQABIYChRNRURJQV9L",
+            "RVlfUExBWV9QQVVTRRABEhIKDk1FRElBX0tFWV9ORVhUEAISEgoOTUVESUFf",
+            "S0VZX1BSRVYQAxIXChNNRURJQV9LRVlfVk9MVU1FX1VQEAQSGQoVTUVESUFf",
+            "S0VZX1ZPTFVNRV9ET1dOEAUSEgoOTUVESUFfS0VZX01VVEUQBiqlAQoIVGls",
+            "ZUtpbmQSGQoVVElMRV9LSU5EX1VOU1BFQ0lGSUVEEAASEQoNVElMRV9LSU5E",
+            "X0hJRBABEhIKDlRJTEVfS0lORF9IT1NUEAISFAoQVElMRV9LSU5EX0ZPTERF",
+            "UhADEhQKEFRJTEVfS0lORF9UT0dHTEUQBBIUChBUSUxFX0tJTkRfV0lER0VU",
+            "EAUSFQoRVElMRV9LSU5EX0VOQ09ERVIQBiqCAQoIUGFnZU1vZGUSGQoVUEFH",
+            "RV9NT0RFX1VOU1BFQ0lGSUVEEAASEgoOUEFHRV9NT0RFX0dSSUQQARISCg5Q",
+            "QUdFX01PREVfUklORxACEhYKElBBR0VfTU9ERV9DQVJPVVNFTBADEhsKF1BB",
+            "R0VfTU9ERV9TSU5HTEVfV0lER0VUEAQqvgEKCUVycm9yQ29kZRIaChZFUlJP",
+            "Ul9DT0RFX1VOU1BFQ0lGSUVEEAASIQodRVJST1JfQ09ERV9VTkVYUEVDVEVE",
+            "X01FU1NBR0UQARIbChdFUlJPUl9DT0RFX1VOS05PV05fUEFHRRACEhsKF0VS",
+            "Uk9SX0NPREVfVU5LTk9XTl9USUxFEAMSHQoZRVJST1JfQ09ERV9CQURfSUNP",
+            "Tl9DSFVOSxAEEhkKFUVSUk9SX0NPREVfQkFEX0xBWU9VVBAFQhmqAhFEZWNr",
+            "UHVsdC5Qcm90b2NvbLoCAkRQYgZwcm90bzM="));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { },
-          new pbr::GeneratedClrTypeInfo(new[] {typeof(global::DeckPult.Protocol.ProtocolVersion), typeof(global::DeckPult.Protocol.Transport), typeof(global::DeckPult.Protocol.ScreenShape), typeof(global::DeckPult.Protocol.PressType), typeof(global::DeckPult.Protocol.MediaKey), typeof(global::DeckPult.Protocol.TileKind), typeof(global::DeckPult.Protocol.PageMode), }, null, new pbr::GeneratedClrTypeInfo[] {
+          new pbr::GeneratedClrTypeInfo(new[] {typeof(global::DeckPult.Protocol.ProtocolVersion), typeof(global::DeckPult.Protocol.Transport), typeof(global::DeckPult.Protocol.ScreenShape), typeof(global::DeckPult.Protocol.PressType), typeof(global::DeckPult.Protocol.MediaKey), typeof(global::DeckPult.Protocol.TileKind), typeof(global::DeckPult.Protocol.PageMode), typeof(global::DeckPult.Protocol.ErrorCode), }, null, new pbr::GeneratedClrTypeInfo[] {
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Envelope), global::DeckPult.Protocol.Envelope.Parser, new[]{ "Seq", "Ack", "Hello", "HelloAck", "Ping", "Pong", "KeyEvent", "EncoderEvent", "LayoutBegin", "TileUpdate", "IconChunk", "SettingsUpdate", "ActivePage", "LayoutPage", "LayoutCommit", "Error" }, new[]{ "Body" }, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Capabilities), global::DeckPult.Protocol.Capabilities.Parser, new[]{ "UsbHid", "Ble", "Wifi", "TouchPoints", "Psram" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Hello), global::DeckPult.Protocol.Hello.Parser, new[]{ "ProtocolVersion", "FirmwareVersion", "DeviceId", "BoardId", "Width", "Height", "Shape", "Capabilities", "Transport", "HostSlot" }, null, null, null, null),
@@ -218,6 +223,20 @@ namespace DeckPult.Protocol {
     [pbr::OriginalName("PAGE_MODE_RING")] Ring = 2,
     [pbr::OriginalName("PAGE_MODE_CAROUSEL")] Carousel = 3,
     [pbr::OriginalName("PAGE_MODE_SINGLE_WIDGET")] SingleWidget = 4,
+  }
+
+  public enum ErrorCode {
+    [pbr::OriginalName("ERROR_CODE_UNSPECIFIED")] Unspecified = 0,
+    /**
+     * <summary>
+     *  undecodable, or not allowed at this point
+     * </summary>
+     */
+    [pbr::OriginalName("ERROR_CODE_UNEXPECTED_MESSAGE")] UnexpectedMessage = 1,
+    [pbr::OriginalName("ERROR_CODE_UNKNOWN_PAGE")] UnknownPage = 2,
+    [pbr::OriginalName("ERROR_CODE_UNKNOWN_TILE")] UnknownTile = 3,
+    [pbr::OriginalName("ERROR_CODE_BAD_ICON_CHUNK")] BadIconChunk = 4,
+    [pbr::OriginalName("ERROR_CODE_BAD_LAYOUT")] BadLayout = 5,
   }
 
   #endregion
@@ -2146,6 +2165,8 @@ namespace DeckPult.Protocol {
   /**
    * <summary>
    *  host -> device
+   *  On a protocol_version mismatch both sides keep the link but exchange only Hello, HelloAck, Ping, Pong and Error
+   *  until the firmware is updated.
    * </summary>
    */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
@@ -2860,7 +2881,9 @@ namespace DeckPult.Protocol {
 
   /**
    * <summary>
-   *  device -> host, for host-side actions only (HID actions are executed on the device)
+   *  device -> host, for host-side actions only (HID actions are executed on the device).
+   *  Every press is DOWN ... UP; a long press adds LONG in between, while the finger is still down.
+   *  Sent for HOST, WIDGET and ENCODER tiles and for host toggles.
    * </summary>
    */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
@@ -4290,7 +4313,7 @@ namespace DeckPult.Protocol {
     private string targetPageId_ = "";
     /**
      * <summary>
-     *  FOLDER
+     *  FOLDER; empty = back to the page this one was opened from
      * </summary>
      */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -5450,7 +5473,9 @@ namespace DeckPult.Protocol {
    * <summary>
    *  A layout is sent page by page so that a board without PSRAM never decodes more than one page at a time:
    *  LayoutBegin, then page_count x LayoutPage, then LayoutCommit. The device stages the pages and switches to the new
-   *  layout only on LayoutCommit with every page present; otherwise it answers Error and keeps the current layout.
+   *  layout only on LayoutCommit with every page present; otherwise it answers Error, drops the staged pages and keeps the
+   *  current layout. Page ids are unique, at least one page is required, an empty start_page_id means the first page, and
+   *  a repeated index replaces the staged page.
    *  A new LayoutBegin or a lost link discards whatever was staged.
    * </summary>
    */
@@ -6254,7 +6279,9 @@ namespace DeckPult.Protocol {
 
   /**
    * <summary>
-   *  host -> device, live state for a tile; absent fields stay as they are on the device
+   *  host -> device, live state for a tile; absent fields stay as they are on the device.
+   *  label, bg_color and icon_id override the layout's values in whichever toggle state is showing. A new layout clears
+   *  all live state.
    * </summary>
    */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
@@ -6813,6 +6840,11 @@ namespace DeckPult.Protocol {
 
   }
 
+  /**
+   * <summary>
+   *  Chunks of one icon arrive in order; offset 0 (re)starts it. Stored once total_size bytes have arrived.
+   * </summary>
+   */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class IconChunk : pb::IMessage<IconChunk>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -7824,10 +7856,10 @@ namespace DeckPult.Protocol {
 
     /// <summary>Field number for the "code" field.</summary>
     public const int CodeFieldNumber = 1;
-    private uint code_;
+    private global::DeckPult.Protocol.ErrorCode code_ = global::DeckPult.Protocol.ErrorCode.Unspecified;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public uint Code {
+    public global::DeckPult.Protocol.ErrorCode Code {
       get { return code_; }
       set {
         code_ = value;
@@ -7893,7 +7925,7 @@ namespace DeckPult.Protocol {
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override int GetHashCode() {
       int hash = 1;
-      if (Code != 0) hash ^= Code.GetHashCode();
+      if (Code != global::DeckPult.Protocol.ErrorCode.Unspecified) hash ^= Code.GetHashCode();
       if (Message.Length != 0) hash ^= Message.GetHashCode();
       if (InReplyTo != 0) hash ^= InReplyTo.GetHashCode();
       if (_unknownFields != null) {
@@ -7914,9 +7946,9 @@ namespace DeckPult.Protocol {
     #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
       output.WriteRawMessage(this);
     #else
-      if (Code != 0) {
+      if (Code != global::DeckPult.Protocol.ErrorCode.Unspecified) {
         output.WriteRawTag(8);
-        output.WriteUInt32(Code);
+        output.WriteEnum((int) Code);
       }
       if (Message.Length != 0) {
         output.WriteRawTag(18);
@@ -7936,9 +7968,9 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
-      if (Code != 0) {
+      if (Code != global::DeckPult.Protocol.ErrorCode.Unspecified) {
         output.WriteRawTag(8);
-        output.WriteUInt32(Code);
+        output.WriteEnum((int) Code);
       }
       if (Message.Length != 0) {
         output.WriteRawTag(18);
@@ -7958,8 +7990,8 @@ namespace DeckPult.Protocol {
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public int CalculateSize() {
       int size = 0;
-      if (Code != 0) {
-        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(Code);
+      if (Code != global::DeckPult.Protocol.ErrorCode.Unspecified) {
+        size += 1 + pb::CodedOutputStream.ComputeEnumSize((int) Code);
       }
       if (Message.Length != 0) {
         size += 1 + pb::CodedOutputStream.ComputeStringSize(Message);
@@ -7979,7 +8011,7 @@ namespace DeckPult.Protocol {
       if (other == null) {
         return;
       }
-      if (other.Code != 0) {
+      if (other.Code != global::DeckPult.Protocol.ErrorCode.Unspecified) {
         Code = other.Code;
       }
       if (other.Message.Length != 0) {
@@ -8008,7 +8040,7 @@ namespace DeckPult.Protocol {
             _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
             break;
           case 8: {
-            Code = input.ReadUInt32();
+            Code = (global::DeckPult.Protocol.ErrorCode) input.ReadEnum();
             break;
           }
           case 18: {
@@ -8039,7 +8071,7 @@ namespace DeckPult.Protocol {
             _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
             break;
           case 8: {
-            Code = input.ReadUInt32();
+            Code = (global::DeckPult.Protocol.ErrorCode) input.ReadEnum();
             break;
           }
           case 18: {

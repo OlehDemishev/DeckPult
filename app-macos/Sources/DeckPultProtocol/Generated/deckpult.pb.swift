@@ -352,6 +352,58 @@ public nonisolated enum DPPageMode: SwiftProtobuf.Enum, Swift.CaseIterable {
 
 }
 
+public nonisolated enum DPErrorCode: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+
+  /// undecodable, or not allowed at this point
+  case unexpectedMessage // = 1
+  case unknownPage // = 2
+  case unknownTile // = 3
+  case badIconChunk // = 4
+  case badLayout // = 5
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .unexpectedMessage
+    case 2: self = .unknownPage
+    case 3: self = .unknownTile
+    case 4: self = .badIconChunk
+    case 5: self = .badLayout
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .unexpectedMessage: return 1
+    case .unknownPage: return 2
+    case .unknownTile: return 3
+    case .badIconChunk: return 4
+    case .badLayout: return 5
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [DPErrorCode] = [
+    .unspecified,
+    .unexpectedMessage,
+    .unknownPage,
+    .unknownTile,
+    .badIconChunk,
+    .badLayout,
+  ]
+
+}
+
 public nonisolated struct DPEnvelope: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -564,6 +616,8 @@ public nonisolated struct DPHello: Sendable {
 }
 
 /// host -> device
+/// On a protocol_version mismatch both sides keep the link but exchange only Hello, HelloAck, Ping, Pong and Error
+/// until the firmware is updated.
 public nonisolated struct DPHelloAck: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -607,7 +661,9 @@ public nonisolated struct DPPong: Sendable {
   public init() {}
 }
 
-/// device -> host, for host-side actions only (HID actions are executed on the device)
+/// device -> host, for host-side actions only (HID actions are executed on the device).
+/// Every press is DOWN ... UP; a long press adds LONG in between, while the finger is still down.
+/// Sent for HOST, WIDGET and ENCODER tiles and for host toggles.
 public nonisolated struct DPKeyEvent: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -769,7 +825,7 @@ public nonisolated struct DPTile: @unchecked Sendable {
     set {_uniqueStorage()._delaysMs = newValue}
   }
 
-  /// FOLDER
+  /// FOLDER; empty = back to the page this one was opened from
   public var targetPageID: String {
     get {_storage._targetPageID}
     set {_uniqueStorage()._targetPageID = newValue}
@@ -841,7 +897,9 @@ public nonisolated struct DPPage: Sendable {
 
 /// A layout is sent page by page so that a board without PSRAM never decodes more than one page at a time:
 /// LayoutBegin, then page_count x LayoutPage, then LayoutCommit. The device stages the pages and switches to the new
-/// layout only on LayoutCommit with every page present; otherwise it answers Error and keeps the current layout.
+/// layout only on LayoutCommit with every page present; otherwise it answers Error, drops the staged pages and keeps the
+/// current layout. Page ids are unique, at least one page is required, an empty start_page_id means the first page, and
+/// a repeated index replaces the staged page.
 /// A new LayoutBegin or a lost link discards whatever was staged.
 public nonisolated struct DPLayoutBegin: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
@@ -900,7 +958,9 @@ public nonisolated struct DPLayoutCommit: Sendable {
   public init() {}
 }
 
-/// host -> device, live state for a tile; absent fields stay as they are on the device
+/// host -> device, live state for a tile; absent fields stay as they are on the device.
+/// label, bg_color and icon_id override the layout's values in whichever toggle state is showing. A new layout clears
+/// all live state.
 public nonisolated struct DPTileUpdate: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -978,6 +1038,7 @@ public nonisolated struct DPTileUpdate: Sendable {
   fileprivate var _toggleState: Bool? = nil
 }
 
+/// Chunks of one icon arrive in order; offset 0 (re)starts it. Stored once total_size bytes have arrived.
 public nonisolated struct DPIconChunk: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -1081,7 +1142,7 @@ public nonisolated struct DPError: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var code: UInt32 = 0
+  public var code: DPErrorCode = .unspecified
 
   /// English, for logs only — never shown in the UI
   public var message: String = String()
@@ -1124,6 +1185,10 @@ nonisolated extension DPTileKind: SwiftProtobuf._ProtoNameProviding {
 
 nonisolated extension DPPageMode: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0PAGE_MODE_UNSPECIFIED\0\u{1}PAGE_MODE_GRID\0\u{1}PAGE_MODE_RING\0\u{1}PAGE_MODE_CAROUSEL\0\u{1}PAGE_MODE_SINGLE_WIDGET\0")
+}
+
+nonisolated extension DPErrorCode: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0ERROR_CODE_UNSPECIFIED\0\u{1}ERROR_CODE_UNEXPECTED_MESSAGE\0\u{1}ERROR_CODE_UNKNOWN_PAGE\0\u{1}ERROR_CODE_UNKNOWN_TILE\0\u{1}ERROR_CODE_BAD_ICON_CHUNK\0\u{1}ERROR_CODE_BAD_LAYOUT\0")
 }
 
 nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
@@ -2426,7 +2491,7 @@ nonisolated extension DPError: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
       // allocates stack space for every case branch when no optimizations are
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
-      case 1: try { try decoder.decodeSingularUInt32Field(value: &self.code) }()
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.code) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self.message) }()
       case 3: try { try decoder.decodeSingularUInt32Field(value: &self.inReplyTo) }()
       default: break
@@ -2435,8 +2500,8 @@ nonisolated extension DPError: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    if self.code != 0 {
-      try visitor.visitSingularUInt32Field(value: self.code, fieldNumber: 1)
+    if self.code != .unspecified {
+      try visitor.visitSingularEnumField(value: self.code, fieldNumber: 1)
     }
     if !self.message.isEmpty {
       try visitor.visitSingularStringField(value: self.message, fieldNumber: 2)

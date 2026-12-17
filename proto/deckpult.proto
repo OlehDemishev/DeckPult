@@ -75,6 +75,8 @@ message Hello {
 }
 
 // host -> device
+// On a protocol_version mismatch both sides keep the link but exchange only Hello, HelloAck, Ping, Pong and Error
+// until the firmware is updated.
 message HelloAck {
   uint32 protocol_version = 1;
   string host_name = 2;
@@ -93,7 +95,9 @@ enum PressType {
   PRESS_TYPE_LONG = 3;
 }
 
-// device -> host, for host-side actions only (HID actions are executed on the device)
+// device -> host, for host-side actions only (HID actions are executed on the device).
+// Every press is DOWN ... UP; a long press adds LONG in between, while the finger is still down.
+// Sent for HOST, WIDGET and ENCODER tiles and for host toggles.
 message KeyEvent {
   string page_id = 1;
   string key_id = 2;
@@ -156,7 +160,7 @@ message Tile {
   uint32 bg_color = 9;            // 0xRRGGBB
   repeated HidAction hid_actions = 10;   // HID tiles; multi-action = several entries
   repeated uint32 delays_ms = 11;        // delay after each hid_action
-  string target_page_id = 12;            // FOLDER
+  string target_page_id = 12;            // FOLDER; empty = back to the page this one was opened from
   ToggleOn toggle_on = 13;               // TOGGLE
 }
 
@@ -192,7 +196,9 @@ message Page {
 
 // A layout is sent page by page so that a board without PSRAM never decodes more than one page at a time:
 // LayoutBegin, then page_count x LayoutPage, then LayoutCommit. The device stages the pages and switches to the new
-// layout only on LayoutCommit with every page present; otherwise it answers Error and keeps the current layout.
+// layout only on LayoutCommit with every page present; otherwise it answers Error, drops the staged pages and keeps the
+// current layout. Page ids are unique, at least one page is required, an empty start_page_id means the first page, and
+// a repeated index replaces the staged page.
 // A new LayoutBegin or a lost link discards whatever was staged.
 message LayoutBegin {
   string layout_id = 1;
@@ -209,7 +215,9 @@ message LayoutPage {
 
 message LayoutCommit { uint32 revision = 1; }
 
-// host -> device, live state for a tile; absent fields stay as they are on the device
+// host -> device, live state for a tile; absent fields stay as they are on the device.
+// label, bg_color and icon_id override the layout's values in whichever toggle state is showing. A new layout clears
+// all live state.
 message TileUpdate {
   string page_id = 1;
   string key_id = 2;
@@ -221,6 +229,7 @@ message TileUpdate {
   optional bool toggle_state = 8;
 }
 
+// Chunks of one icon arrive in order; offset 0 (re)starts it. Stored once total_size bytes have arrived.
 message IconChunk {
   string icon_id = 1;
   uint32 offset = 2;
@@ -240,8 +249,17 @@ message SettingsUpdate {
 // host -> device: switch page (e.g. per-app profile)
 message ActivePage { string page_id = 1; }
 
+enum ErrorCode {
+  ERROR_CODE_UNSPECIFIED = 0;
+  ERROR_CODE_UNEXPECTED_MESSAGE = 1;  // undecodable, or not allowed at this point
+  ERROR_CODE_UNKNOWN_PAGE = 2;
+  ERROR_CODE_UNKNOWN_TILE = 3;
+  ERROR_CODE_BAD_ICON_CHUNK = 4;
+  ERROR_CODE_BAD_LAYOUT = 5;
+}
+
 message Error {
-  uint32 code = 1;
+  ErrorCode code = 1;
   string message = 2;             // English, for logs only — never shown in the UI
   uint32 in_reply_to = 3;         // seq of the message that caused it (0 = none)
 }

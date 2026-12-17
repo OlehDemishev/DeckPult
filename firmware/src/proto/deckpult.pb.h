@@ -64,6 +64,15 @@ typedef enum _deckpult_v0_PageMode {
     deckpult_v0_PageMode_PAGE_MODE_SINGLE_WIDGET = 4
 } deckpult_v0_PageMode;
 
+typedef enum _deckpult_v0_ErrorCode {
+    deckpult_v0_ErrorCode_ERROR_CODE_UNSPECIFIED = 0,
+    deckpult_v0_ErrorCode_ERROR_CODE_UNEXPECTED_MESSAGE = 1, /* undecodable, or not allowed at this point */
+    deckpult_v0_ErrorCode_ERROR_CODE_UNKNOWN_PAGE = 2,
+    deckpult_v0_ErrorCode_ERROR_CODE_UNKNOWN_TILE = 3,
+    deckpult_v0_ErrorCode_ERROR_CODE_BAD_ICON_CHUNK = 4,
+    deckpult_v0_ErrorCode_ERROR_CODE_BAD_LAYOUT = 5
+} deckpult_v0_ErrorCode;
+
 /* Struct definitions */
 typedef struct _deckpult_v0_Capabilities {
     bool usb_hid;
@@ -88,7 +97,9 @@ typedef struct _deckpult_v0_Hello {
     uint32_t host_slot; /* 0..2 */
 } deckpult_v0_Hello;
 
-/* host -> device */
+/* host -> device
+ On a protocol_version mismatch both sides keep the link but exchange only Hello, HelloAck, Ping, Pong and Error
+ until the firmware is updated. */
 typedef struct _deckpult_v0_HelloAck {
     uint32_t protocol_version;
     char host_name[64];
@@ -105,7 +116,9 @@ typedef struct _deckpult_v0_Pong {
     uint64_t timestamp_ms;
 } deckpult_v0_Pong;
 
-/* device -> host, for host-side actions only (HID actions are executed on the device) */
+/* device -> host, for host-side actions only (HID actions are executed on the device).
+ Every press is DOWN ... UP; a long press adds LONG in between, while the finger is still down.
+ Sent for HOST, WIDGET and ENCODER tiles and for host toggles. */
 typedef struct _deckpult_v0_KeyEvent {
     char page_id[24];
     char key_id[24];
@@ -150,7 +163,7 @@ typedef struct _deckpult_v0_Tile {
     struct _deckpult_v0_HidAction *hid_actions; /* HID tiles; multi-action = several entries */
     pb_size_t delays_ms_count;
     uint32_t *delays_ms; /* delay after each hid_action */
-    char target_page_id[24]; /* FOLDER */
+    char target_page_id[24]; /* FOLDER; empty = back to the page this one was opened from */
     struct _deckpult_v0_ToggleOn *toggle_on; /* TOGGLE */
 } deckpult_v0_Tile;
 
@@ -181,7 +194,9 @@ typedef struct _deckpult_v0_Page {
 
 /* A layout is sent page by page so that a board without PSRAM never decodes more than one page at a time:
  LayoutBegin, then page_count x LayoutPage, then LayoutCommit. The device stages the pages and switches to the new
- layout only on LayoutCommit with every page present; otherwise it answers Error and keeps the current layout.
+ layout only on LayoutCommit with every page present; otherwise it answers Error, drops the staged pages and keeps the
+ current layout. Page ids are unique, at least one page is required, an empty start_page_id means the first page, and
+ a repeated index replaces the staged page.
  A new LayoutBegin or a lost link discards whatever was staged. */
 typedef struct _deckpult_v0_LayoutBegin {
     char layout_id[40];
@@ -201,7 +216,9 @@ typedef struct _deckpult_v0_LayoutCommit {
     uint32_t revision;
 } deckpult_v0_LayoutCommit;
 
-/* host -> device, live state for a tile; absent fields stay as they are on the device */
+/* host -> device, live state for a tile; absent fields stay as they are on the device.
+ label, bg_color and icon_id override the layout's values in whichever toggle state is showing. A new layout clears
+ all live state. */
 typedef struct _deckpult_v0_TileUpdate {
     char page_id[24];
     char key_id[24];
@@ -219,6 +236,7 @@ typedef struct _deckpult_v0_TileUpdate {
     bool toggle_state;
 } deckpult_v0_TileUpdate;
 
+/* Chunks of one icon arrive in order; offset 0 (re)starts it. Stored once total_size bytes have arrived. */
 typedef struct _deckpult_v0_IconChunk {
     char icon_id[24];
     uint32_t offset;
@@ -246,7 +264,7 @@ typedef struct _deckpult_v0_ActivePage {
 } deckpult_v0_ActivePage;
 
 typedef struct _deckpult_v0_Error {
-    uint32_t code;
+    deckpult_v0_ErrorCode code;
     char message[96]; /* English, for logs only — never shown in the UI */
     uint32_t in_reply_to; /* seq of the message that caused it (0 = none) */
 } deckpult_v0_Error;
@@ -307,6 +325,10 @@ extern "C" {
 #define _deckpult_v0_PageMode_MAX deckpult_v0_PageMode_PAGE_MODE_SINGLE_WIDGET
 #define _deckpult_v0_PageMode_ARRAYSIZE ((deckpult_v0_PageMode)(deckpult_v0_PageMode_PAGE_MODE_SINGLE_WIDGET+1))
 
+#define _deckpult_v0_ErrorCode_MIN deckpult_v0_ErrorCode_ERROR_CODE_UNSPECIFIED
+#define _deckpult_v0_ErrorCode_MAX deckpult_v0_ErrorCode_ERROR_CODE_BAD_LAYOUT
+#define _deckpult_v0_ErrorCode_ARRAYSIZE ((deckpult_v0_ErrorCode)(deckpult_v0_ErrorCode_ERROR_CODE_BAD_LAYOUT+1))
+
 
 
 #define deckpult_v0_Hello_shape_ENUMTYPE deckpult_v0_ScreenShape
@@ -333,6 +355,7 @@ extern "C" {
 
 
 
+#define deckpult_v0_Error_code_ENUMTYPE deckpult_v0_ErrorCode
 
 
 /* Initializer values for message structs */
@@ -356,7 +379,7 @@ extern "C" {
 #define deckpult_v0_IconChunk_init_default       {"", 0, 0, NULL}
 #define deckpult_v0_SettingsUpdate_init_default  {false, 0, false, 0, false, "", false, "", false, ""}
 #define deckpult_v0_ActivePage_init_default      {""}
-#define deckpult_v0_Error_init_default           {0, "", 0}
+#define deckpult_v0_Error_init_default           {_deckpult_v0_ErrorCode_MIN, "", 0}
 #define deckpult_v0_Envelope_init_zero           {0, 0, 0, {deckpult_v0_Hello_init_zero}}
 #define deckpult_v0_Capabilities_init_zero       {0, 0, 0, 0, 0}
 #define deckpult_v0_Hello_init_zero              {0, "", "", "", 0, 0, _deckpult_v0_ScreenShape_MIN, false, deckpult_v0_Capabilities_init_zero, _deckpult_v0_Transport_MIN, 0}
@@ -377,7 +400,7 @@ extern "C" {
 #define deckpult_v0_IconChunk_init_zero          {"", 0, 0, NULL}
 #define deckpult_v0_SettingsUpdate_init_zero     {false, 0, false, 0, false, "", false, "", false, ""}
 #define deckpult_v0_ActivePage_init_zero         {""}
-#define deckpult_v0_Error_init_zero              {0, "", 0}
+#define deckpult_v0_Error_init_zero              {_deckpult_v0_ErrorCode_MIN, "", 0}
 
 /* Field tags (for use in manual encoding/decoding) */
 #define deckpult_v0_Capabilities_usb_hid_tag     1
@@ -687,7 +710,7 @@ X(a, STATIC,   SINGULAR, STRING,   page_id,           1)
 #define deckpult_v0_ActivePage_DEFAULT NULL
 
 #define deckpult_v0_Error_FIELDLIST(X, a) \
-X(a, STATIC,   SINGULAR, UINT32,   code,              1) \
+X(a, STATIC,   SINGULAR, UENUM,    code,              1) \
 X(a, STATIC,   SINGULAR, STRING,   message,           2) \
 X(a, STATIC,   SINGULAR, UINT32,   in_reply_to,       3)
 #define deckpult_v0_Error_CALLBACK NULL
@@ -750,7 +773,7 @@ extern const pb_msgdesc_t deckpult_v0_Error_msg;
 #define deckpult_v0_ActivePage_size              25
 #define deckpult_v0_Capabilities_size            14
 #define deckpult_v0_EncoderEvent_size            64
-#define deckpult_v0_Error_size                   109
+#define deckpult_v0_Error_size                   105
 #define deckpult_v0_HelloAck_size                98
 #define deckpult_v0_Hello_size                   159
 #define deckpult_v0_Hotkey_size                  42

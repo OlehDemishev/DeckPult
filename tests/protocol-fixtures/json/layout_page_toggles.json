@@ -59,6 +59,13 @@
               20
             ]
           }
+        },
+        {
+          "keyId": "back",
+          "colSpan": 1,
+          "rowSpan": 1,
+          "kind": "TILE_KIND_FOLDER",
+          "label": "Back"
         }
       ]
     }

@@ -1,7 +1,7 @@
 {
   "seq": 15,
   "error": {
-    "code": 2,
+    "code": "ERROR_CODE_UNKNOWN_PAGE",
     "message": "unknown page",
     "inReplyTo": 14
   }
