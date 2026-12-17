@@ -42,7 +42,8 @@ The deck also writes `0x00` after every log line, so the app sees the line at on
 **Opening.** A serial port does not tell the deck reliably that an app is listening, so the host opens the session:
 it sends `Ping` with `seq` 1, once per second, until `Hello` arrives. The deck (re)starts its session on every `Envelope`
 with `seq` 1, answers with `Hello` (not `Pong`) and discards a half-sent layout. It never sends `Hello` unasked on USB
-and ignores an `Envelope` with another `seq` while no session is open.
+and ignores an `Envelope` with another `seq` while no session is open. The opening pings use up the host's `seq` 1, so
+`HelloAck` carries `seq` 2 on USB (1 on Wi-Fi).
 
 ## Wi-Fi
 The host app is a WebSocket server, the deck the client (D-024). One binary message is one packet below.
