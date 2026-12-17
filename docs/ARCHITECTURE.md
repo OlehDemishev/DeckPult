@@ -27,10 +27,12 @@
 
 ## Key flows
 - **Press a HID tile** (hotkey/text/media): handled on the device, sent as HID over USB or BLE. Works with no app (iPad, any PC).
-- **Press a host tile** (app/URL/script/plugin): device sends `KeyEvent{device_id, page, key_id}` → shell looks up the action
+- **Press a host tile** (app/URL/script/plugin): device sends `KeyEvent{page_id, key_id, press}` (the link identifies the
+  device) → shell looks up the action
   for this slot+key → runs it (scripts only if allowlisted) or forwards to a plugin.
-- **Live tile** (widget/toggle state): plugin → shell → `TileUpdate{key_id, text, value, color, icon_id}` → device redraws.
-- **Edit layout:** editor → shell → `LayoutPush` (+ `IconChunk`s, uploaded over the fastest available link) → device stores it.
+- **Live tile** (widget/toggle state): plugin → shell → `TileUpdate{page_id, key_id, label, value_text, …}` → device redraws.
+- **Edit layout:** editor → shell → `LayoutBegin`, one `LayoutPage` per page, `LayoutCommit`
+  (+ `IconChunk`s, uploaded over the fastest available link) → device stores it and switches only on commit.
 
 ## Storage split (D-030)
 | On the device | On each computer |
@@ -41,7 +43,8 @@
 
 ## Transports
 Priority: USB (if data link present) → BLE → Wi-Fi. One logical session per host; the same protobuf `Envelope` over all
-three. Framing: length-prefixed for USB/WebSocket; GATT uses write/notify characteristics with chunking.
+three. Framing: length-prefixed on USB; one `Envelope` per binary message on WebSocket; GATT uses write/notify characteristics
+with chunking. On Wi-Fi the host app is the WebSocket server and the deck connects to it (a browser deck can only be a client).
 
 ## Versions
 Single product version for all parts. `PROTOCOL_VERSION` exchanged in `Hello`; mismatch → app offers firmware update.

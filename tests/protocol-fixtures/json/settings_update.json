@@ -1,0 +1,10 @@
+{
+  "seq": 12,
+  "settingsUpdate": {
+    "brightness": 0,
+    "sleepAfterS": 300,
+    "screensaver": "clock",
+    "hostSwitchMode": "shade",
+    "language": "uk"
+  }
+}

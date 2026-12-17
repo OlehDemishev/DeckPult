@@ -1,0 +1,73 @@
+{
+  "seq": 20,
+  "layoutPage": {
+    "revision": 42,
+    "index": 1,
+    "page": {
+      "pageId": "claude",
+      "name": "Claude",
+      "mode": "PAGE_MODE_RING",
+      "tiles": [
+        {
+          "keyId": "stop",
+          "colSpan": 1,
+          "rowSpan": 1,
+          "kind": "TILE_KIND_HOST",
+          "label": "Stop"
+        },
+        {
+          "keyId": "mic",
+          "colSpan": 1,
+          "rowSpan": 1,
+          "kind": "TILE_KIND_TOGGLE",
+          "label": "Mic off",
+          "toggleOn": {
+            "label": "Mic on",
+            "iconId": "ic-mic",
+            "bgColor": 65280
+          }
+        },
+        {
+          "keyId": "vol",
+          "colSpan": 1,
+          "rowSpan": 1,
+          "kind": "TILE_KIND_ENCODER"
+        },
+        {
+          "keyId": "mute",
+          "colSpan": 1,
+          "rowSpan": 1,
+          "kind": "TILE_KIND_TOGGLE",
+          "label": "Mute",
+          "hidActions": [
+            {
+              "media": "MEDIA_KEY_MUTE"
+            }
+          ],
+          "toggleOn": {
+            "label": "Muted",
+            "bgColor": 16711680,
+            "hidActions": [
+              {
+                "media": "MEDIA_KEY_MUTE"
+              },
+              {
+                "text": "x"
+              }
+            ],
+            "delaysMs": [
+              20
+            ]
+          }
+        },
+        {
+          "keyId": "back",
+          "colSpan": 1,
+          "rowSpan": 1,
+          "kind": "TILE_KIND_FOLDER",
+          "label": "Back"
+        }
+      ]
+    }
+  }
+}

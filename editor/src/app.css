@@ -1,0 +1,25 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f6f6f7;
+  --text: #1c1c1e;
+  --muted: #6b6b70;
+  --outline: #3a3a3c;
+  --screen: #ffffff;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1c1e;
+    --text: #f2f2f7;
+    --muted: #a1a1a6;
+    --outline: #d1d1d6;
+    --screen: #000000;
+  }
+}
+
+body {
+  margin: 0;
+}

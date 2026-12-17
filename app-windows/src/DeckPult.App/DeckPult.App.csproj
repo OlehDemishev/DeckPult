@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Tray shell. Phase 0: name, connection state and Quit only. Builds anywhere, runs on Windows only. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!-- Only for NotifyIcon (the built-in tray icon). -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- WPF and WinForms implicit usings clash (Application, MessageBox, …); keep usings explicit. -->
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>DeckPult</AssemblyName>
+    <RootNamespace>DeckPult.App</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DeckPult.Core\DeckPult.Core.csproj" />
+  </ItemGroup>
+</Project>

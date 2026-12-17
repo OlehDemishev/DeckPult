@@ -1,0 +1,9 @@
+{
+  "seq": 9,
+  "tileUpdate": {
+    "pageId": "main",
+    "keyId": "cpu",
+    "valueText": "73%",
+    "progress": 0.73
+  }
+}

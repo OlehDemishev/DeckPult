@@ -1,0 +1,12 @@
+[
+  { "expect": { "layout": "desk", "page": "main" } },
+  { "press": "k1" },
+  { "expect": { "hid": "k1", "hidCount": 1 } },
+  { "press": "k4" },
+  { "expect": { "page": "claude" } },
+  { "press": "stop" },
+  { "press": "mute" },
+  { "expect": { "tile": { "key": "mute", "on": true, "label": "Muted" } } },
+  { "wait": 100 },
+  { "press": "stop", "long": true }
+]

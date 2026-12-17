@@ -1,9 +1,16 @@
-// DeckPult device <-> host protocol. DRAFT v0 — to be finalized in Phase 0, frozen after Phase 2.
+// DeckPult device <-> host protocol, v0. May still change until the end of Phase 2, then frozen.
 // Single source of truth: regenerate nanopb (firmware), swift-protobuf (macOS), Google.Protobuf (Windows)
-// and update tests/protocol-fixtures in the same PR. Breaking change => bump PROTOCOL_VERSION.
+// and update tests/protocol-fixtures in the same PR (scripts/gen-proto.sh does all of it).
+// Breaking change => bump PROTOCOL_VERSION.
+//
+// Conventions: enum values carry the enum name as prefix (Swift and C# strip it). Fields marked `optional` mean
+// "absent = leave unchanged". Size limits for the device are in proto/deckpult.options (nanopb).
 syntax = "proto3";
 
 package deckpult.v0;
+
+option csharp_namespace = "DeckPult.Protocol";
+option swift_prefix = "DP";
 
 // Bump on any breaking change.
 enum ProtocolVersion {
@@ -12,26 +19,38 @@ enum ProtocolVersion {
 }
 
 message Envelope {
-  uint32 seq = 1;                 // sender's sequence number
+  uint32 seq = 1;                 // sender's sequence number, starts at 1 on every link
   uint32 ack = 2;                 // last seq received (0 = none)
   oneof body {
     Hello hello = 10;
     HelloAck hello_ack = 11;
     Ping ping = 12;
+    Pong pong = 13;
     KeyEvent key_event = 20;
     EncoderEvent encoder_event = 21;
-    LayoutPush layout_push = 30;
+    LayoutBegin layout_begin = 30;
     TileUpdate tile_update = 31;
     IconChunk icon_chunk = 32;
     SettingsUpdate settings_update = 33;
     ActivePage active_page = 34;
+    LayoutPage layout_page = 35;
+    LayoutCommit layout_commit = 36;
     Error error = 90;
   }
 }
 
-enum Transport { TRANSPORT_UNSPECIFIED = 0; USB = 1; BLE = 2; WIFI = 3; }
+enum Transport {
+  TRANSPORT_UNSPECIFIED = 0;
+  TRANSPORT_USB = 1;
+  TRANSPORT_BLE = 2;
+  TRANSPORT_WIFI = 3;
+}
 
-enum ScreenShape { SHAPE_UNSPECIFIED = 0; RECT = 1; ROUND = 2; }
+enum ScreenShape {
+  SCREEN_SHAPE_UNSPECIFIED = 0;
+  SCREEN_SHAPE_RECT = 1;
+  SCREEN_SHAPE_ROUND = 2;
+}
 
 message Capabilities {
   bool usb_hid = 1;
@@ -56,6 +75,8 @@ message Hello {
 }
 
 // host -> device
+// On a protocol_version mismatch both sides keep the link but exchange only Hello, HelloAck, Ping, Pong and Error
+// until the firmware is updated.
 message HelloAck {
   uint32 protocol_version = 1;
   string host_name = 2;
@@ -63,11 +84,20 @@ message HelloAck {
   bool firmware_update_available = 4;
 }
 
+// either side; the receiver answers with Pong carrying the same timestamp
 message Ping { uint64 timestamp_ms = 1; }
+message Pong { uint64 timestamp_ms = 1; }
 
-enum PressType { PRESS_UNSPECIFIED = 0; DOWN = 1; UP = 2; LONG = 3; }
+enum PressType {
+  PRESS_TYPE_UNSPECIFIED = 0;
+  PRESS_TYPE_DOWN = 1;
+  PRESS_TYPE_UP = 2;
+  PRESS_TYPE_LONG = 3;
+}
 
-// device -> host, for host-side actions only (HID actions are executed on the device)
+// device -> host, for host-side actions only (HID actions are executed on the device).
+// Every press is DOWN ... UP; a long press adds LONG in between, while the finger is still down.
+// Sent for HOST, WIDGET and ENCODER tiles and for host toggles.
 message KeyEvent {
   string page_id = 1;
   string key_id = 2;
@@ -99,18 +129,23 @@ message Hotkey {
 }
 
 enum MediaKey {
-  MEDIA_UNSPECIFIED = 0; PLAY_PAUSE = 1; NEXT = 2; PREV = 3;
-  VOLUME_UP = 4; VOLUME_DOWN = 5; MUTE = 6;
+  MEDIA_KEY_UNSPECIFIED = 0;
+  MEDIA_KEY_PLAY_PAUSE = 1;
+  MEDIA_KEY_NEXT = 2;
+  MEDIA_KEY_PREV = 3;
+  MEDIA_KEY_VOLUME_UP = 4;
+  MEDIA_KEY_VOLUME_DOWN = 5;
+  MEDIA_KEY_MUTE = 6;
 }
 
 enum TileKind {
-  TILE_UNSPECIFIED = 0;
-  HID = 1;          // executed on the device
-  HOST = 2;         // KeyEvent sent to host (apps, URLs, scripts, plugins)
-  FOLDER = 3;       // opens target_page_id
-  TOGGLE = 4;
-  WIDGET = 5;
-  ENCODER = 6;      // virtual encoder
+  TILE_KIND_UNSPECIFIED = 0;
+  TILE_KIND_HID = 1;  // executed on the device
+  TILE_KIND_HOST = 2;  // KeyEvent sent to host (apps, URLs, scripts, plugins)
+  TILE_KIND_FOLDER = 3;  // opens target_page_id
+  TILE_KIND_TOGGLE = 4;
+  TILE_KIND_WIDGET = 5;
+  TILE_KIND_ENCODER = 6;  // virtual encoder
 }
 
 message Tile {
@@ -125,10 +160,30 @@ message Tile {
   uint32 bg_color = 9;            // 0xRRGGBB
   repeated HidAction hid_actions = 10;   // HID tiles; multi-action = several entries
   repeated uint32 delays_ms = 11;        // delay after each hid_action
-  string target_page_id = 12;            // FOLDER
+  string target_page_id = 12;            // FOLDER; empty = back to the page this one was opened from
+  ToggleOn toggle_on = 13;               // TOGGLE
 }
 
-enum PageMode { MODE_UNSPECIFIED = 0; GRID = 1; RING = 2; CAROUSEL = 3; SINGLE_WIDGET = 4; }
+// Second state of a TOGGLE tile. The fields of Tile itself describe the "off" state.
+// - HID toggle (hid_actions set in Tile or here): the device runs Tile.hid_actions when switching on and
+//   ToggleOn.hid_actions when switching off, and flips the state itself.
+// - Host toggle (no hid_actions in either): the device sends KeyEvent; the state changes only when the host
+//   answers with TileUpdate.toggle_state.
+message ToggleOn {
+  string label = 1;
+  string icon_id = 2;
+  uint32 bg_color = 3;
+  repeated HidAction hid_actions = 4;
+  repeated uint32 delays_ms = 5;
+}
+
+enum PageMode {
+  PAGE_MODE_UNSPECIFIED = 0;
+  PAGE_MODE_GRID = 1;
+  PAGE_MODE_RING = 2;
+  PAGE_MODE_CAROUSEL = 3;
+  PAGE_MODE_SINGLE_WIDGET = 4;
+}
 
 message Page {
   string page_id = 1;
@@ -139,25 +194,42 @@ message Page {
   repeated Tile tiles = 6;
 }
 
-message LayoutPush {
+// A layout is sent page by page so that a board without PSRAM never decodes more than one page at a time:
+// LayoutBegin, then page_count x LayoutPage, then LayoutCommit. The device stages the pages and switches to the new
+// layout only on LayoutCommit with every page present; otherwise it answers Error, drops the staged pages and keeps the
+// current layout. Page ids are unique, at least one page is required, an empty start_page_id means the first page, and
+// a repeated index replaces the staged page.
+// A new LayoutBegin or a lost link discards whatever was staged.
+message LayoutBegin {
   string layout_id = 1;
   uint32 revision = 2;
-  repeated Page pages = 3;
+  uint32 page_count = 3;
   string start_page_id = 4;
 }
 
-// host -> device, live state for a tile
+message LayoutPage {
+  uint32 revision = 1;            // same as in LayoutBegin
+  uint32 index = 2;               // 0..page_count-1
+  Page page = 3;
+}
+
+message LayoutCommit { uint32 revision = 1; }
+
+// host -> device, live state for a tile; absent fields stay as they are on the device.
+// label, bg_color and icon_id override the layout's values in whichever toggle state is showing. A new layout clears
+// all live state.
 message TileUpdate {
   string page_id = 1;
   string key_id = 2;
-  string label = 3;
-  string value_text = 4;          // e.g. "73%"
-  float progress = 5;             // 0..1, <0 = hidden
-  uint32 bg_color = 6;
-  string icon_id = 7;
-  bool toggle_state = 8;
+  optional string label = 3;
+  optional string value_text = 4;          // e.g. "73%"
+  optional float progress = 5;             // 0..1, <0 = hidden
+  optional uint32 bg_color = 6;
+  optional string icon_id = 7;
+  optional bool toggle_state = 8;
 }
 
+// Chunks of one icon arrive in order; offset 0 (re)starts it. Stored once total_size bytes have arrived.
 message IconChunk {
   string icon_id = 1;
   uint32 offset = 2;
@@ -165,18 +237,29 @@ message IconChunk {
   bytes data = 4;                 // image format decided in Phase 3
 }
 
+// host -> device; absent fields stay as they are on the device
 message SettingsUpdate {
-  uint32 brightness = 1;          // 0..100
-  uint32 sleep_after_s = 2;
-  string screensaver = 3;         // "clock" | "claude_status" | "photo" | "off"
-  string host_switch_mode = 4;    // "tile" | "shade" | "auto"
-  string language = 5;            // "en" | "de" | "uk"
+  optional uint32 brightness = 1;          // 0..100
+  optional uint32 sleep_after_s = 2;
+  optional string screensaver = 3;         // "clock" | "claude_status" | "photo" | "off"
+  optional string host_switch_mode = 4;    // "tile" | "shade" | "auto"
+  optional string language = 5;            // "en" | "de" | "uk"
 }
 
 // host -> device: switch page (e.g. per-app profile)
 message ActivePage { string page_id = 1; }
 
+enum ErrorCode {
+  ERROR_CODE_UNSPECIFIED = 0;
+  ERROR_CODE_UNEXPECTED_MESSAGE = 1;  // undecodable, or not allowed at this point
+  ERROR_CODE_UNKNOWN_PAGE = 2;
+  ERROR_CODE_UNKNOWN_TILE = 3;
+  ERROR_CODE_BAD_ICON_CHUNK = 4;
+  ERROR_CODE_BAD_LAYOUT = 5;
+}
+
 message Error {
-  uint32 code = 1;
-  string message = 2;
+  ErrorCode code = 1;
+  string message = 2;             // English, for logs only — never shown in the UI
+  uint32 in_reply_to = 3;         // seq of the message that caused it (0 = none)
 }

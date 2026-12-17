@@ -3,5 +3,8 @@
   "device.connected": "Connected to {host}",
   "device.usb_hid_unavailable": "USB keyboard is not available on this board. Hotkeys work over Bluetooth.",
   "pairing.enter_code": "Enter the code shown on the DeckPult screen",
-  "security.allow_command": "Allow this command to run from DeckPult?"
+  "security.allow_command": "Allow this command to run from DeckPult?",
+  "menu.no_device": "No device connected",
+  "menu.quit": "Quit DeckPult",
+  "editor.placeholder": "The layout editor arrives in Phase 3."
 }

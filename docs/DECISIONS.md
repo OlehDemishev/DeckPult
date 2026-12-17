@@ -26,6 +26,8 @@ To change one, open a PR that adds a new entry superseding it; do not silently d
 - **D-022 3 host slots.** Switching mode chosen in settings: tile + status-bar indicator, swipe-down shade, or auto (auto only among hosts running the app).
 - **D-023 Several DeckPults per computer**, each with its own layout.
 
+- **D-024 On Wi-Fi the host app is the WebSocket server and the deck connects to it**, one `Envelope` per binary message. A browser deck (D-090) can only be a client, so every deck works the same way. *(Phase 0)*
+
 ## Storage, rendering, security
 - **D-030 Hybrid storage.** On device: layout, appearance, HID actions (hotkey, text, media). On each computer: host actions (apps, URLs, scripts, plugins) keyed by slot + action ID. Preset export/import.
 - **D-031 Device renders tiles itself (LVGL)** from descriptions; icons uploaded once and cached. Host never streams bitmaps.

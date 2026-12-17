@@ -1,0 +1,13 @@
+{
+  "seq": 10,
+  "tileUpdate": {
+    "pageId": "main",
+    "keyId": "cpu",
+    "label": "",
+    "valueText": "",
+    "progress": -1.0,
+    "bgColor": 0,
+    "iconId": "",
+    "toggleState": false
+  }
+}
