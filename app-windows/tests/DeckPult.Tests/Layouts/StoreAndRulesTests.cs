@@ -10,8 +10,8 @@ namespace DeckPult.Tests.Layouts;
 
 public class IconFileTests
 {
-    public static TheoryData<string> Good() => [.. Directory.GetFiles(IconsDirectory("good")).Select(Path.GetFileName)!];
-    public static TheoryData<string> Bad() => [.. Directory.GetFiles(IconsDirectory("bad")).Select(Path.GetFileName)!];
+    public static TheoryData<string> Good() => [.. Directory.GetFiles(IconsDirectory("good")).Select(f => Path.GetFileName(f)!)];
+    public static TheoryData<string> Bad() => [.. Directory.GetFiles(IconsDirectory("bad")).Select(f => Path.GetFileName(f)!)];
 
     [Theory]
     [MemberData(nameof(Good))]
