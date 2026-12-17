@@ -665,7 +665,19 @@ static void build_single(const deckpult_v0_Page *page) {
     }
 }
 
+// Turns the display as the active layout wants it. The display driver adapts in LV_EVENT_RESOLUTION_CHANGED and may
+// refuse by turning back, so the size is read back from the display.
+static void apply_rotation(void) {
+    lv_display_t *display = lv_obj_get_display(ui.screen);
+    lv_display_rotation_t want = (lv_display_rotation_t)(deck_rotation(ui.deck) / 90);
+    if (want != lv_display_get_rotation(display)) lv_display_set_rotation(display, want);
+    ui.cfg.width = lv_display_get_horizontal_resolution(display);
+    ui.cfg.height = lv_display_get_vertical_resolution(display);
+    link_ui_resized(ui.cfg.width, ui.cfg.height);
+}
+
 static void build_page(void) {
+    apply_rotation();
     if (ui.page_root) lv_obj_delete(ui.page_root);
     icons_free();  // after the objects that showed them
     memset(ui.tiles, 0, sizeof(ui.tiles));

@@ -602,6 +602,46 @@ static void test_envelope_dispatch(void) {
     teardown(&e);
 }
 
+// The layout says how the deck stands: size and automatic grid follow, across a restart too.
+static void test_rotation(void) {
+    env_t e;
+    setup(&e, false);
+    deck_destroy(e.deck);
+    const deck_screen_t tall = {320, 480, false, DECK_SCREEN_MEDIUM};
+    e.deck = deck_create(&e.store, &tall, &k_sinks);
+    CHECK(deck_rotation(e.deck) == 0);
+    deckpult_v0_LayoutBegin b = begin_msg("desk", 1, 2, "main");
+    const uint32_t bad[] = {1, 45, 360, 0xFFFFFFFFu};
+    for (int i = 0; i < 4; i++) {
+        b.rotation = bad[i];
+        CHECK(!deck_layout_begin(e.deck, &b, &e.error));
+        CHECK(error_is(&e, deckpult_v0_ErrorCode_ERROR_CODE_BAD_LAYOUT));
+    }
+    b.rotation = 270;
+    CHECK(deck_layout_begin(e.deck, &b, &e.error) && page(&e, 1, 0) && page(&e, 1, 1));
+    CHECK(deck_rotation(e.deck) == 0);  // not before the commit
+    CHECK(commit(&e, 1));
+    for (int boot = 0; boot < 2; boot++) {
+        CHECK(deck_rotation(e.deck) == 270);
+        CHECK(deck_screen(e.deck)->width == 480 && deck_screen(e.deck)->height == 320);
+        uint32_t cols, rows;
+        deck_auto_grid(deck_screen(e.deck), &cols, &rows);
+        CHECK(cols == 4 && rows == 3);
+        deckpult_v0_LayoutState s;
+        CHECK(deck_layout_state(e.deck, &s) && s.rotation == 270);
+        pb_release(deckpult_v0_LayoutState_fields, &s);
+        deck_destroy(e.deck);  // power off and on
+        deck_store_close(&e.store);
+        deck_store_open(&e.store, &e.fs);
+        e.deck = deck_create(&e.store, &tall, &k_sinks);
+    }
+    b.revision = 2;
+    b.rotation = 0;
+    CHECK(deck_layout_begin(e.deck, &b, &e.error) && page(&e, 2, 0) && page(&e, 2, 1) && commit(&e, 2));
+    CHECK(deck_screen(e.deck)->width == 320 && deck_screen(e.deck)->height == 480);
+    teardown(&e);
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) {
         fprintf(stderr, "usage: deck_core_test <tests/protocol-fixtures/pb>\n");
@@ -635,6 +675,7 @@ int main(int argc, char **argv) {
     test_layout_survives_reboot();
     test_default_layout();
     test_envelope_dispatch();
+    test_rotation();
 
     pb_release(deckpult_v0_Envelope_fields, &g_page_main);
     pb_release(deckpult_v0_Envelope_fields, &g_page_claude);

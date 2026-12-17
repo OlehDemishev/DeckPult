@@ -179,6 +179,7 @@ void body(const json &j, deckpult_v0_Envelope *e) {
         e->body.layout_begin.revision = u32(b, "revision");
         e->body.layout_begin.page_count = u32(b, "pageCount");
         str(b, "startPageId", e->body.layout_begin.start_page_id);
+        e->body.layout_begin.rotation = u32(b, "rotation");
     } else if (j.contains("layoutPage")) {
         const json &p = j["layoutPage"];
         e->which_body = deckpult_v0_Envelope_layout_page_tag;

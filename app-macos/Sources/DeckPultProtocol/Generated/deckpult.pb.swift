@@ -1081,6 +1081,9 @@ public nonisolated struct DPLayoutBegin: Sendable {
 
   public var startPageID: String = String()
 
+  /// how far the deck is turned clockwise: 0, 90, 180 or 270 degrees, others BAD_LAYOUT
+  public var rotation: UInt32 = 0
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1143,6 +1146,9 @@ public nonisolated struct DPLayoutState: Sendable {
 
   /// uploaded-icon ids the layout uses, without duplicates, at most 64
   public var missingIcons: [String] = []
+
+  /// as in LayoutBegin
+  public var rotation: UInt32 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -2578,7 +2584,7 @@ nonisolated extension DPPage: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
 
 nonisolated extension DPLayoutBegin: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".LayoutBegin"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}layout_id\0\u{1}revision\0\u{3}page_count\0\u{3}start_page_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}layout_id\0\u{1}revision\0\u{3}page_count\0\u{3}start_page_id\0\u{1}rotation\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2590,6 +2596,7 @@ nonisolated extension DPLayoutBegin: SwiftProtobuf.Message, SwiftProtobuf._Messa
       case 2: try { try decoder.decodeSingularUInt32Field(value: &self.revision) }()
       case 3: try { try decoder.decodeSingularUInt32Field(value: &self.pageCount) }()
       case 4: try { try decoder.decodeSingularStringField(value: &self.startPageID) }()
+      case 5: try { try decoder.decodeSingularUInt32Field(value: &self.rotation) }()
       default: break
       }
     }
@@ -2608,6 +2615,9 @@ nonisolated extension DPLayoutBegin: SwiftProtobuf.Message, SwiftProtobuf._Messa
     if !self.startPageID.isEmpty {
       try visitor.visitSingularStringField(value: self.startPageID, fieldNumber: 4)
     }
+    if self.rotation != 0 {
+      try visitor.visitSingularUInt32Field(value: self.rotation, fieldNumber: 5)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2616,6 +2626,7 @@ nonisolated extension DPLayoutBegin: SwiftProtobuf.Message, SwiftProtobuf._Messa
     if lhs.revision != rhs.revision {return false}
     if lhs.pageCount != rhs.pageCount {return false}
     if lhs.startPageID != rhs.startPageID {return false}
+    if lhs.rotation != rhs.rotation {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2697,7 +2708,7 @@ nonisolated extension DPLayoutCommit: SwiftProtobuf.Message, SwiftProtobuf._Mess
 
 nonisolated extension DPLayoutState: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".LayoutState"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}layout_id\0\u{1}revision\0\u{3}page_count\0\u{3}start_page_id\0\u{3}missing_icons\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}layout_id\0\u{1}revision\0\u{3}page_count\0\u{3}start_page_id\0\u{3}missing_icons\0\u{1}rotation\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2710,6 +2721,7 @@ nonisolated extension DPLayoutState: SwiftProtobuf.Message, SwiftProtobuf._Messa
       case 3: try { try decoder.decodeSingularUInt32Field(value: &self.pageCount) }()
       case 4: try { try decoder.decodeSingularStringField(value: &self.startPageID) }()
       case 5: try { try decoder.decodeRepeatedStringField(value: &self.missingIcons) }()
+      case 6: try { try decoder.decodeSingularUInt32Field(value: &self.rotation) }()
       default: break
       }
     }
@@ -2731,6 +2743,9 @@ nonisolated extension DPLayoutState: SwiftProtobuf.Message, SwiftProtobuf._Messa
     if !self.missingIcons.isEmpty {
       try visitor.visitRepeatedStringField(value: self.missingIcons, fieldNumber: 5)
     }
+    if self.rotation != 0 {
+      try visitor.visitSingularUInt32Field(value: self.rotation, fieldNumber: 6)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2740,6 +2755,7 @@ nonisolated extension DPLayoutState: SwiftProtobuf.Message, SwiftProtobuf._Messa
     if lhs.pageCount != rhs.pageCount {return false}
     if lhs.startPageID != rhs.startPageID {return false}
     if lhs.missingIcons != rhs.missingIcons {return false}
+    if lhs.rotation != rhs.rotation {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

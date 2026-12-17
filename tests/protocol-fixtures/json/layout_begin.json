@@ -4,6 +4,7 @@
     "layoutId": "desk",
     "revision": 42,
     "pageCount": 2,
-    "startPageId": "main"
+    "startPageId": "main",
+    "rotation": 90
   }
 }

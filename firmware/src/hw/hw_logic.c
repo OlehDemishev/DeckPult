@@ -74,3 +74,35 @@ deck_expander_backlight_t deck_backlight_expander(uint8_t percent, bool inverted
 }
 
 uint8_t deck_expander_guard(uint8_t requested, uint8_t forbidden_high) { return requested & (uint8_t)~forbidden_high; }
+
+deck_area_t deck_turn_area(deck_area_t a, int32_t width, int32_t height, int quarter_turns) {
+    switch (quarter_turns) {  // the same mapping as LVGL's lv_display_rotate_area(), which touches are turned back with
+        case 1: return (deck_area_t){a.y1, height - 1 - a.x2, a.y2, height - 1 - a.x1};
+        case 2: return (deck_area_t){width - 1 - a.x2, height - 1 - a.y2, width - 1 - a.x1, height - 1 - a.y1};
+        case 3: return (deck_area_t){width - 1 - a.y2, a.x1, width - 1 - a.y1, a.x2};
+        default: return a;
+    }
+}
+
+void deck_turn_pixels(const uint16_t *src, int32_t src_stride, int32_t w, int32_t h, uint16_t *dst, int32_t dst_stride,
+                      int quarter_turns) {
+    enum { BLOCK = 16 };  // small squares: both sides stay in the cache when the buffers are in PSRAM
+    for (int32_t by = 0; by < h; by += BLOCK) {
+        int32_t y_end = by + BLOCK < h ? by + BLOCK : h;
+        for (int32_t bx = 0; bx < w; bx += BLOCK) {
+            int32_t x_end = bx + BLOCK < w ? bx + BLOCK : w;
+            for (int32_t y = by; y < y_end; y++) {
+                const uint16_t *s = src + y * src_stride + bx;
+                uint16_t *d;
+                int32_t step;
+                switch (quarter_turns) {
+                    case 1: d = dst + (w - 1 - bx) * dst_stride + y, step = -dst_stride; break;
+                    case 2: d = dst + (h - 1 - y) * dst_stride + (w - 1 - bx), step = -1; break;
+                    case 3: d = dst + bx * dst_stride + (h - 1 - y), step = dst_stride; break;
+                    default: d = dst + y * dst_stride + bx, step = 1; break;
+                }
+                for (int32_t x = bx; x < x_end; x++, d += step) *d = *s++;
+            }
+        }
+    }
+}

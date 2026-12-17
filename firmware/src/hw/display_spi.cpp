@@ -41,19 +41,34 @@ esp_lcd_panel_handle_t panel;
 volatile bool sending_last_area;
 volatile bool frame_shown;
 bool draw_error_logged;
+void *draw_buf[2];
+volatile bool sending;  // the DMA reads a draw buffer
 
 bool on_transfer_done(esp_lcd_panel_io_handle_t, esp_lcd_panel_io_event_data_t *, void *ctx) {
     if (sending_last_area) frame_shown = true;
+    sending = false;
     lv_display_flush_ready(static_cast<lv_display_t *>(ctx));
     return false;
 }
 
 void flush_cb(lv_display_t *display, const lv_area_t *area, uint8_t *pixels) {
     sending_last_area = lv_display_flush_is_last(display);
-    esp_err_t err = esp_lcd_panel_draw_bitmap(panel, area->x1, area->y1, area->x2 + 1, area->y2 + 1, pixels);
+    deck_area_t on_panel = {area->x1, area->y1, area->x2, area->y2};
+    int turns = lv_display_get_rotation(display);
+    if (turns) {  // LVGL draws into draw_buf[0] only (see resolution_cb); the turned copy goes out from draw_buf[1]
+        int32_t w = lv_area_get_width(area), h = lv_area_get_height(area);
+        int32_t stride = lv_draw_buf_width_to_stride(w, lv_display_get_color_format(display)) / 2;
+        on_panel = deck_turn_area(on_panel, DECKPULT_SCREEN_WIDTH, DECKPULT_SCREEN_HEIGHT, turns);
+        deck_turn_pixels(reinterpret_cast<uint16_t *>(pixels), stride, w, h, static_cast<uint16_t *>(draw_buf[1]),
+                         turns % 2 ? h : w, turns);
+        pixels = static_cast<uint8_t *>(draw_buf[1]);
+    }
+    sending = true;
+    esp_err_t err = esp_lcd_panel_draw_bitmap(panel, on_panel.x1, on_panel.y1, on_panel.x2 + 1, on_panel.y2 + 1, pixels);
     if (err != ESP_OK) {  // no transfer, so no interrupt: release the buffer here
         if (!draw_error_logged) deck_log("display: draw failed: %s", esp_err_to_name(err));
         draw_error_logged = true;
+        sending = false;
         lv_display_flush_ready(display);
     }
 }
@@ -61,7 +76,24 @@ void flush_cb(lv_display_t *display, const lv_area_t *area, uint8_t *pixels) {
 // Partial updates must start and end on the panel's column alignment (ST77922: multiples of 4).
 void align_cb(lv_event_t *e) {
     lv_area_t *area = static_cast<lv_area_t *>(lv_event_get_param(e));
-    deck_align_x(&area->x1, &area->x2, board::kLcdXAlign);
+    // With a quarter turn the panel's columns are the picture's rows. The screen's width is a multiple of the alignment,
+    // so counting from the other side changes nothing.
+    static_assert(DECKPULT_SCREEN_WIDTH % board::kLcdXAlign == 0);
+    if (lv_display_get_rotation(static_cast<lv_display_t *>(lv_event_get_target(e))) % 2) {
+        deck_align_x(&area->y1, &area->y2, board::kLcdXAlign);
+    } else {
+        deck_align_x(&area->x1, &area->x2, board::kLcdXAlign);
+    }
+}
+
+// Turned by the host's layout: the second draw buffer becomes the one for turned pixels, so it costs no extra memory
+// (there is none to spare on the ESP32-C3).
+void resolution_cb(lv_event_t *e) {
+    lv_display_t *display = static_cast<lv_display_t *>(lv_event_get_target(e));
+    for (int i = 0; sending && i < 100; i++) vTaskDelay(1);  // the last transfer still reads a buffer
+    bool turned = lv_display_get_rotation(display) != LV_DISPLAY_ROTATION_0;
+    lv_display_set_buffers(display, draw_buf[0], turned ? nullptr : draw_buf[1], kBufferBytes,
+                           LV_DISPLAY_RENDER_MODE_PARTIAL);
 }
 
 esp_err_t panel_create(esp_lcd_panel_io_handle_t *io) {
@@ -134,12 +166,15 @@ esp_err_t display_init(lv_display_t **out) {
         deck_log("display: no internal DMA RAM for 2 x %u byte draw buffers", (unsigned)kBufferBytes);
         return ESP_ERR_NO_MEM;
     }
+    draw_buf[0] = buf1;
+    draw_buf[1] = buf2;
     lv_display_t *display = lv_display_create(DECKPULT_SCREEN_WIDTH, DECKPULT_SCREEN_HEIGHT);
     lv_display_set_color_format(display,
                                 DECKPULT_LCD_SWAP_BYTES ? LV_COLOR_FORMAT_RGB565_SWAPPED : LV_COLOR_FORMAT_RGB565);
     lv_display_set_buffers(display, buf1, buf2, kBufferBytes, LV_DISPLAY_RENDER_MODE_PARTIAL);
     lv_display_set_flush_cb(display, flush_cb);
     if (board::kLcdXAlign > 1) lv_display_add_event_cb(display, align_cb, LV_EVENT_INVALIDATE_AREA, nullptr);
+    lv_display_add_event_cb(display, resolution_cb, LV_EVENT_RESOLUTION_CHANGED, nullptr);
 
     esp_lcd_panel_io_callbacks_t cbs = {};
     cbs.on_color_trans_done = on_transfer_done;

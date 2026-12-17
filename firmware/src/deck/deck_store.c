@@ -172,7 +172,10 @@ static bool parse_manifest(const uint8_t *buf, size_t len, uint32_t *gen, deck_m
             return false;
         }
     }
-    return p == end;
+    if (p + 1 == end && *p < 4) m->rotation = (uint16_t)(*p++ * 90);  // absent = not turned (older files)
+    if (p == end) return true;
+    deck_manifest_free(m);
+    return false;
 }
 
 static bool write_manifest(deck_store_t *s, uint32_t gen, const deck_manifest_t *m) {
@@ -188,6 +191,7 @@ static bool write_manifest(deck_store_t *s, uint32_t gen, const deck_manifest_t 
     p += put_str(p, m->layout_id);
     p += put_str(p, m->start_page_id);
     for (uint16_t i = 0; i < m->page_count; i++) p += put_str(p, m->page_ids[i]);
+    if (m->rotation) *p++ = (uint8_t)(m->rotation / 90);
     bool ok = write_with_crc(s, MANIFEST_TMP, buf, (size_t)(p - buf));
     free(buf);
     // The atomic step: until this rename the old layout is the active one.

@@ -235,6 +235,7 @@ typedef struct _deckpult_v0_LayoutBegin {
     uint32_t revision;
     uint32_t page_count;
     char start_page_id[24];
+    uint32_t rotation; /* how far the deck is turned clockwise: 0, 90, 180 or 270 degrees, others BAD_LAYOUT */
 } deckpult_v0_LayoutBegin;
 
 typedef struct _deckpult_v0_LayoutPage {
@@ -257,6 +258,7 @@ typedef struct _deckpult_v0_LayoutState {
     char start_page_id[24];
     pb_size_t missing_icons_count;
     char **missing_icons; /* uploaded-icon ids the layout uses, without duplicates, at most 64 */
+    uint32_t rotation; /* as in LayoutBegin */
 } deckpult_v0_LayoutState;
 
 /* host -> device: read the active layout back, one page at a time. The answer is LayoutPage with the same index, or Error
@@ -446,10 +448,10 @@ extern "C" {
 #define deckpult_v0_Tile_init_default            {"", 0, 0, 0, 0, _deckpult_v0_TileKind_MIN, "", "", 0, 0, NULL, 0, NULL, "", NULL}
 #define deckpult_v0_ToggleOn_init_default        {"", "", 0, 0, NULL, 0, NULL}
 #define deckpult_v0_Page_init_default            {"", "", _deckpult_v0_PageMode_MIN, 0, 0, 0, NULL}
-#define deckpult_v0_LayoutBegin_init_default     {"", 0, 0, ""}
+#define deckpult_v0_LayoutBegin_init_default     {"", 0, 0, "", 0}
 #define deckpult_v0_LayoutPage_init_default      {0, 0, false, deckpult_v0_Page_init_default}
 #define deckpult_v0_LayoutCommit_init_default    {0}
-#define deckpult_v0_LayoutState_init_default     {"", 0, 0, "", 0, NULL}
+#define deckpult_v0_LayoutState_init_default     {"", 0, 0, "", 0, NULL, 0}
 #define deckpult_v0_LayoutPageRequest_init_default {0, 0}
 #define deckpult_v0_IconRequest_init_default     {"", 0}
 #define deckpult_v0_TileUpdate_init_default      {"", "", false, "", false, "", false, 0, false, 0, false, "", false, 0}
@@ -472,10 +474,10 @@ extern "C" {
 #define deckpult_v0_Tile_init_zero               {"", 0, 0, 0, 0, _deckpult_v0_TileKind_MIN, "", "", 0, 0, NULL, 0, NULL, "", NULL}
 #define deckpult_v0_ToggleOn_init_zero           {"", "", 0, 0, NULL, 0, NULL}
 #define deckpult_v0_Page_init_zero               {"", "", _deckpult_v0_PageMode_MIN, 0, 0, 0, NULL}
-#define deckpult_v0_LayoutBegin_init_zero        {"", 0, 0, ""}
+#define deckpult_v0_LayoutBegin_init_zero        {"", 0, 0, "", 0}
 #define deckpult_v0_LayoutPage_init_zero         {0, 0, false, deckpult_v0_Page_init_zero}
 #define deckpult_v0_LayoutCommit_init_zero       {0}
-#define deckpult_v0_LayoutState_init_zero        {"", 0, 0, "", 0, NULL}
+#define deckpult_v0_LayoutState_init_zero        {"", 0, 0, "", 0, NULL, 0}
 #define deckpult_v0_LayoutPageRequest_init_zero  {0, 0}
 #define deckpult_v0_IconRequest_init_zero        {"", 0}
 #define deckpult_v0_TileUpdate_init_zero         {"", "", false, "", false, "", false, 0, false, 0, false, "", false, 0}
@@ -557,6 +559,7 @@ extern "C" {
 #define deckpult_v0_LayoutBegin_revision_tag     2
 #define deckpult_v0_LayoutBegin_page_count_tag   3
 #define deckpult_v0_LayoutBegin_start_page_id_tag 4
+#define deckpult_v0_LayoutBegin_rotation_tag     5
 #define deckpult_v0_LayoutPage_revision_tag      1
 #define deckpult_v0_LayoutPage_index_tag         2
 #define deckpult_v0_LayoutPage_page_tag          3
@@ -566,6 +569,7 @@ extern "C" {
 #define deckpult_v0_LayoutState_page_count_tag   3
 #define deckpult_v0_LayoutState_start_page_id_tag 4
 #define deckpult_v0_LayoutState_missing_icons_tag 5
+#define deckpult_v0_LayoutState_rotation_tag     6
 #define deckpult_v0_LayoutPageRequest_revision_tag 1
 #define deckpult_v0_LayoutPageRequest_index_tag  2
 #define deckpult_v0_IconRequest_icon_id_tag      1
@@ -792,7 +796,8 @@ X(a, POINTER,  REPEATED, MESSAGE,  tiles,             6)
 X(a, STATIC,   SINGULAR, STRING,   layout_id,         1) \
 X(a, STATIC,   SINGULAR, UINT32,   revision,          2) \
 X(a, STATIC,   SINGULAR, UINT32,   page_count,        3) \
-X(a, STATIC,   SINGULAR, STRING,   start_page_id,     4)
+X(a, STATIC,   SINGULAR, STRING,   start_page_id,     4) \
+X(a, STATIC,   SINGULAR, UINT32,   rotation,          5)
 #define deckpult_v0_LayoutBegin_CALLBACK NULL
 #define deckpult_v0_LayoutBegin_DEFAULT NULL
 
@@ -814,7 +819,8 @@ X(a, STATIC,   SINGULAR, STRING,   layout_id,         1) \
 X(a, STATIC,   SINGULAR, UINT32,   revision,          2) \
 X(a, STATIC,   SINGULAR, UINT32,   page_count,        3) \
 X(a, STATIC,   SINGULAR, STRING,   start_page_id,     4) \
-X(a, POINTER,  REPEATED, STRING,   missing_icons,     5)
+X(a, POINTER,  REPEATED, STRING,   missing_icons,     5) \
+X(a, STATIC,   SINGULAR, UINT32,   rotation,          6)
 #define deckpult_v0_LayoutState_CALLBACK NULL
 #define deckpult_v0_LayoutState_DEFAULT NULL
 
@@ -945,7 +951,7 @@ extern const pb_msgdesc_t deckpult_v0_Error_msg;
 #define deckpult_v0_Hotkey_size                  42
 #define deckpult_v0_IconRequest_size             31
 #define deckpult_v0_KeyEvent_size                52
-#define deckpult_v0_LayoutBegin_size             78
+#define deckpult_v0_LayoutBegin_size             84
 #define deckpult_v0_LayoutCommit_size            6
 #define deckpult_v0_LayoutPageRequest_size       12
 #define deckpult_v0_Ping_size                    11

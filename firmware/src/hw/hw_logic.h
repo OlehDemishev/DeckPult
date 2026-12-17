@@ -38,6 +38,19 @@ deck_point_t deck_touch_map(deck_point_t raw, int32_t width, int32_t height, boo
 // Widens [*x1, *x2] so that x1 and the width are multiples of `align` (panels that need 4-pixel aligned updates).
 void deck_align_x(int32_t *x1, int32_t *x2, int32_t align);
 
+// --- Turned display --------------------------------------------------------------------------------------------------
+typedef struct {
+    int32_t x1, y1, x2, y2;  // inclusive, like lv_area_t
+} deck_area_t;
+
+// Where an area of the turned picture lies on the panel. `width` x `height` is the panel's native size, `quarter_turns`
+// (0..3) how far the deck is turned clockwise = LVGL's lv_display_rotation_t.
+deck_area_t deck_turn_area(deck_area_t area, int32_t width, int32_t height, int quarter_turns);
+// Copies w x h 16-bit pixels, turned to match deck_turn_area(). Strides in pixels; `dst` is the area's top left corner
+// on the panel (or in a packed buffer). The buffers must not overlap.
+void deck_turn_pixels(const uint16_t *src, int32_t src_stride, int32_t w, int32_t h, uint16_t *dst, int32_t dst_stride,
+                      int quarter_turns);
+
 // --- Backlight -------------------------------------------------------------------------------------------------------
 // LEDC duty for 0..100 % (values above 100 count as 100). `max_duty` is (1 << resolution) - 1.
 uint32_t deck_backlight_ledc_duty(uint8_t percent, uint32_t max_duty, bool active_high);
