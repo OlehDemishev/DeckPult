@@ -22,6 +22,7 @@ jobs:
       - run: python3 scripts/check-i18n.py
       - run: python3 scripts/check-boards.py
       - run: node scripts/gen-link-vectors.mjs --check
+      - run: node scripts/gen-icon-vectors.mjs --check
 
   virtual-deck:
     name: Virtual deck

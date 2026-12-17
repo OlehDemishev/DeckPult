@@ -12,8 +12,8 @@ The Bluetooth part is provisional until risk test R1 has been passed on a board.
 4. `Hello.protocol_version` differs: the link stays up for the messages of rule 2 only.
 5. An encoded `Envelope` is at most 33 024 bytes. A longer one is dropped; the receiver must not allocate for it first.
 6. `Hello` with a malformed `device_id` gets `Error` and no `HelloAck`. `WifiStatus` goes out on the best link, after its
-   `HelloAck` and on every change.
-7. One large message at a time: after an `Envelope` of more than 1 KB (a `LayoutPage`) the host sends `Ping` and waits until
+   `HelloAck` and on every change, `LayoutState` after it and whenever `proto/deckpult.proto` says.
+7. One large message at a time: after an `Envelope` of more than 1 KB (a `LayoutPage`, an `IconChunk`) the host sends `Ping` and waits until
    an `Envelope` with `ack` >= the large one's `seq` arrives before it sends another large one. The deck handles messages in
    order, so the `Pong` says that the page is stored (or follows its `Error`). Without this rule the deck's receive
    buffers overflow while it writes flash. After `LayoutCommit` the same `Ping` confirms the new layout. No answer within

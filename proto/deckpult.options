@@ -39,6 +39,10 @@ deckpult.v0.TileUpdate.key_id            max_size:24
 deckpult.v0.TileUpdate.label             max_size:48
 deckpult.v0.TileUpdate.value_text        max_size:32
 deckpult.v0.TileUpdate.icon_id           max_size:24
+deckpult.v0.LayoutState.layout_id        max_size:40
+deckpult.v0.LayoutState.start_page_id    max_size:24
+deckpult.v0.LayoutState.missing_icons    type:FT_POINTER max_size:24
+deckpult.v0.IconRequest.icon_id          max_size:24
 deckpult.v0.IconChunk.icon_id            max_size:24
 deckpult.v0.IconChunk.data               type:FT_POINTER
 deckpult.v0.SettingsUpdate.screensaver       max_size:16

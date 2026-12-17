@@ -324,9 +324,11 @@ describe("USB: opening and framing", () => {
     expect(cases).toEqual([
       [1, "hello"],
       [2, "wifiStatus"],
+      [3, "layoutState"],
       [1, "hello"],
       [2, "wifiStatus"],
-      [3, "error"],
+      [3, "layoutState"],
+      [4, "error"],
     ]);
     expect(probe.frames.at(-1)!.body.value).toMatchObject({ code: ErrorCode.BAD_LAYOUT, inReplyTo: 3 });
     probe.flush();
@@ -407,7 +409,7 @@ describe("WifiConfig and several links", () => {
     probe.send(env(3, config("Lab")));
     probe.send(env(4, config("Lab", KEY.subarray(0, 16))));
     probe.send(env(5, config("")));
-    const out = probe.frames.slice(2).map((e) => (e.body.case === "wifiStatus" ? [e.body.value.state, e.body.value.ssid] : [e.body.case]));
+    const out = probe.frames.slice(3).map((e) => (e.body.case === "wifiStatus" ? [e.body.value.state, e.body.value.ssid] : [e.body.case]));
     expect(out).toEqual([[WifiState.CONNECTING, "Lab"], ["error"], [WifiState.OFF, ""]]);
     expect(deck.wifiConfig).toBeUndefined();
   });

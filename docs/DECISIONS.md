@@ -42,10 +42,13 @@ To change one, open a PR that adds a new entry superseding it; do not silently d
 - **D-035 BLE pairing with a 6-digit code on the device screen; signed firmware only.**
 - **D-037 New Bluetooth pairings are accepted only while the deck has no paired computer, or in the first 2 minutes after power-on.** Outside that window the deck is not discoverable and refuses to pair. At most 3 computers stay paired; a fourth replaces the oldest. *(Phase 1)*
 - **D-036 Built-in icons have ids `sym:<name>`** (for example `sym:play`, the list is in `firmware/src/ui/deck_ui.c`). Every other icon id means an uploaded icon (Phase 3). *(Phase 1)*
+- **D-038 Uploaded icons are 256-colour images with alpha, named by their content** (`i-` + SHA-256 prefix, at most 128×128). A third of the memory of 16-bit colour with alpha (the C3 has no PSRAM), shorter Bluetooth uploads, and the deck can say which icons it lacks. *(Phase 3)*
+- **D-039 The deck reports its layout (`LayoutState`) and the app can read layout and icons back.** The layout lives on the deck and several computers may edit it: the app pulls what it does not know, and asks the user when both sides changed. *(Phase 3)*
 
 ## Host apps
 - **D-040 Native shells: Swift (macOS), .NET 8 + WPF (Windows).**
 - **D-041 One shared editor (Svelte + TypeScript)** inside WKWebView / WebView2. Shells do tray/menu bar, transports, actions, permissions.
+- **D-045 The editor edits a JSON document and talks to the app over a small message bridge** ([EDITOR.md](EDITOR.md)). Pages are protobuf messages in canonical JSON form; files, revisions and sending are the app's job. Edits are saved at once but reach the deck only with "Send to deck". *(Phase 3)*
 - **D-042 Windows build unsigned in v1** (winget + GitHub Releases); Azure Trusted Signing before a public release.
 - **D-043 First run:** install → app flashes the board (bundled esptool) → BLE pairing → starter preset → OS permissions with explanations. Web flasher (ESP Web Tools) also offered.
 - **D-044 Firmware updates: web flasher + OTA.**

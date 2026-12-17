@@ -1,0 +1,8 @@
+{
+  "seq": 6,
+  "ack": 3,
+  "iconRequest": {
+    "iconId": "i-0123456789abcdef0123",
+    "offset": 4096
+  }
+}

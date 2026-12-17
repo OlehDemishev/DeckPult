@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file deckpult.proto.
  */
 export const file_deckpult: GenFile = /*@__PURE__*/
-  fileDesc("Cg5kZWNrcHVsdC5wcm90bxILZGVja3B1bHQudjAihAYKCEVudmVsb3BlEgsKA3NlcRgBIAEoDRILCgNhY2sYAiABKA0SIwoFaGVsbG8YCiABKAsyEi5kZWNrcHVsdC52MC5IZWxsb0gAEioKCWhlbGxvX2FjaxgLIAEoCzIVLmRlY2twdWx0LnYwLkhlbGxvQWNrSAASIQoEcGluZxgMIAEoCzIRLmRlY2twdWx0LnYwLlBpbmdIABIhCgRwb25nGA0gASgLMhEuZGVja3B1bHQudjAuUG9uZ0gAEioKCWtleV9ldmVudBgUIAEoCzIVLmRlY2twdWx0LnYwLktleUV2ZW50SAASMgoNZW5jb2Rlcl9ldmVudBgVIAEoCzIZLmRlY2twdWx0LnYwLkVuY29kZXJFdmVudEgAEi4KC3dpZmlfc3RhdHVzGBYgASgLMhcuZGVja3B1bHQudjAuV2lmaVN0YXR1c0gAEjAKDGxheW91dF9iZWdpbhgeIAEoCzIYLmRlY2twdWx0LnYwLkxheW91dEJlZ2luSAASLgoLdGlsZV91cGRhdGUYHyABKAsyFy5kZWNrcHVsdC52MC5UaWxlVXBkYXRlSAASLAoKaWNvbl9jaHVuaxggIAEoCzIWLmRlY2twdWx0LnYwLkljb25DaHVua0gAEjYKD3NldHRpbmdzX3VwZGF0ZRghIAEoCzIbLmRlY2twdWx0LnYwLlNldHRpbmdzVXBkYXRlSAASLgoLYWN0aXZlX3BhZ2UYIiABKAsyFy5kZWNrcHVsdC52MC5BY3RpdmVQYWdlSAASLgoLbGF5b3V0X3BhZ2UYIyABKAsyFy5kZWNrcHVsdC52MC5MYXlvdXRQYWdlSAASMgoNbGF5b3V0X2NvbW1pdBgkIAEoCzIZLmRlY2twdWx0LnYwLkxheW91dENvbW1pdEgAEi4KC3dpZmlfY29uZmlnGCUgASgLMhcuZGVja3B1bHQudjAuV2lmaUNvbmZpZ0gAEiMKBWVycm9yGFogASgLMhIuZGVja3B1bHQudjAuRXJyb3JIAEIGCgRib2R5Il8KDENhcGFiaWxpdGllcxIPCgd1c2JfaGlkGAEgASgIEgsKA2JsZRgCIAEoCBIMCgR3aWZpGAMgASgIEhQKDHRvdWNoX3BvaW50cxgEIAEoDRINCgVwc3JhbRgFIAEoCCKXAgoFSGVsbG8SGAoQcHJvdG9jb2xfdmVyc2lvbhgBIAEoDRIYChBmaXJtd2FyZV92ZXJzaW9uGAIgASgJEhEKCWRldmljZV9pZBgDIAEoCRIQCghib2FyZF9pZBgEIAEoCRINCgV3aWR0aBgFIAEoDRIOCgZoZWlnaHQYBiABKA0SJwoFc2hhcGUYByABKA4yGC5kZWNrcHVsdC52MC5TY3JlZW5TaGFwZRIvCgxjYXBhYmlsaXRpZXMYCCABKAsyGS5kZWNrcHVsdC52MC5DYXBhYmlsaXRpZXMSKQoJdHJhbnNwb3J0GAkgASgOMhYuZGVja3B1bHQudjAuVHJhbnNwb3J0EhEKCWhvc3Rfc2xvdBgKIAEoDSKAAQoISGVsbG9BY2sSGAoQcHJvdG9jb2xfdmVyc2lvbhgBIAEoDRIRCglob3N0X25hbWUYAiABKAkSEwoLYXBwX3ZlcnNpb24YAyABKAkSIQoZZmlybXdhcmVfdXBkYXRlX2F2YWlsYWJsZRgEIAEoCBIPCgdob3N0X2lkGAUgASgJInMKCldpZmlDb25maWcSDAoEc3NpZBgBIAEoCRIQCghwYXNzd29yZBgCIAEoCRIPCgdob3N0X2lkGAMgASgJEhAKCGxpbmtfa2V5GAQgASgMEhQKDGhvc3RfYWRkcmVzcxgFIAEoCRIMCgRwb3J0GAYgASgNIk0KCldpZmlTdGF0dXMSJQoFc3RhdGUYASABKA4yFi5kZWNrcHVsdC52MC5XaWZpU3RhdGUSDAoEc3NpZBgCIAEoCRIKCgJpcBgDIAEoCSIcCgRQaW5nEhQKDHRpbWVzdGFtcF9tcxgBIAEoBCIcCgRQb25nEhQKDHRpbWVzdGFtcF9tcxgBIAEoBCJSCghLZXlFdmVudBIPCgdwYWdlX2lkGAEgASgJEg4KBmtleV9pZBgCIAEoCRIlCgVwcmVzcxgDIAEoDjIWLmRlY2twdWx0LnYwLlByZXNzVHlwZSJiCgxFbmNvZGVyRXZlbnQSDwoHcGFnZV9pZBgBIAEoCRISCgplbmNvZGVyX2lkGAIgASgJEg0KBWRlbHRhGAMgASgREg0KBWxheWVyGAQgASgNEg8KB3ByZXNzZWQYBSABKAgicgoJSGlkQWN0aW9uEiUKBmhvdGtleRgBIAEoCzITLmRlY2twdWx0LnYwLkhvdGtleUgAEg4KBHRleHQYAiABKAlIABImCgVtZWRpYRgDIAEoDjIVLmRlY2twdWx0LnYwLk1lZGlhS2V5SABCBgoEa2luZCItCgZIb3RrZXkSEQoJbW9kaWZpZXJzGAEgASgNEhAKCGtleWNvZGVzGAIgAygNIq0CCgRUaWxlEg4KBmtleV9pZBgBIAEoCRILCgNjb2wYAiABKA0SCwoDcm93GAMgASgNEhAKCGNvbF9zcGFuGAQgASgNEhAKCHJvd19zcGFuGAUgASgNEiMKBGtpbmQYBiABKA4yFS5kZWNrcHVsdC52MC5UaWxlS2luZBINCgVsYWJlbBgHIAEoCRIPCgdpY29uX2lkGAggASgJEhAKCGJnX2NvbG9yGAkgASgNEisKC2hpZF9hY3Rpb25zGAogAygLMhYuZGVja3B1bHQudjAuSGlkQWN0aW9uEhEKCWRlbGF5c19tcxgLIAMoDRIWCg50YXJnZXRfcGFnZV9pZBgMIAEoCRIoCgl0b2dnbGVfb24YDSABKAsyFS5kZWNrcHVsdC52MC5Ub2dnbGVPbiJ8CghUb2dnbGVPbhINCgVsYWJlbBgBIAEoCRIPCgdpY29uX2lkGAIgASgJEhAKCGJnX2NvbG9yGAMgASgNEisKC2hpZF9hY3Rpb25zGAQgAygLMhYuZGVja3B1bHQudjAuSGlkQWN0aW9uEhEKCWRlbGF5c19tcxgFIAMoDSKIAQoEUGFnZRIPCgdwYWdlX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSIwoEbW9kZRgDIAEoDjIVLmRlY2twdWx0LnYwLlBhZ2VNb2RlEgwKBGNvbHMYBCABKA0SDAoEcm93cxgFIAEoDRIgCgV0aWxlcxgGIAMoCzIRLmRlY2twdWx0LnYwLlRpbGUiXQoLTGF5b3V0QmVnaW4SEQoJbGF5b3V0X2lkGAEgASgJEhAKCHJldmlzaW9uGAIgASgNEhIKCnBhZ2VfY291bnQYAyABKA0SFQoNc3RhcnRfcGFnZV9pZBgEIAEoCSJOCgpMYXlvdXRQYWdlEhAKCHJldmlzaW9uGAEgASgNEg0KBWluZGV4GAIgASgNEh8KBHBhZ2UYAyABKAsyES5kZWNrcHVsdC52MC5QYWdlIiAKDExheW91dENvbW1pdBIQCghyZXZpc2lvbhgBIAEoDSKJAgoKVGlsZVVwZGF0ZRIPCgdwYWdlX2lkGAEgASgJEg4KBmtleV9pZBgCIAEoCRISCgVsYWJlbBgDIAEoCUgAiAEBEhcKCnZhbHVlX3RleHQYBCABKAlIAYgBARIVCghwcm9ncmVzcxgFIAEoAkgCiAEBEhUKCGJnX2NvbG9yGAYgASgNSAOIAQESFAoHaWNvbl9pZBgHIAEoCUgEiAEBEhkKDHRvZ2dsZV9zdGF0ZRgIIAEoCEgFiAEBQggKBl9sYWJlbEINCgtfdmFsdWVfdGV4dEILCglfcHJvZ3Jlc3NCCwoJX2JnX2NvbG9yQgoKCF9pY29uX2lkQg8KDV90b2dnbGVfc3RhdGUiTgoJSWNvbkNodW5rEg8KB2ljb25faWQYASABKAkSDgoGb2Zmc2V0GAIgASgNEhIKCnRvdGFsX3NpemUYAyABKA0SDAoEZGF0YRgEIAEoDCLoAQoOU2V0dGluZ3NVcGRhdGUSFwoKYnJpZ2h0bmVzcxgBIAEoDUgAiAEBEhoKDXNsZWVwX2FmdGVyX3MYAiABKA1IAYgBARIYCgtzY3JlZW5zYXZlchgDIAEoCUgCiAEBEh0KEGhvc3Rfc3dpdGNoX21vZGUYBCABKAlIA4gBARIVCghsYW5ndWFnZRgFIAEoCUgEiAEBQg0KC19icmlnaHRuZXNzQhAKDl9zbGVlcF9hZnRlcl9zQg4KDF9zY3JlZW5zYXZlckITChFfaG9zdF9zd2l0Y2hfbW9kZUILCglfbGFuZ3VhZ2UiHQoKQWN0aXZlUGFnZRIPCgdwYWdlX2lkGAEgASgJIlMKBUVycm9yEiQKBGNvZGUYASABKA4yFi5kZWNrcHVsdC52MC5FcnJvckNvZGUSDwoHbWVzc2FnZRgCIAEoCRITCgtpbl9yZXBseV90bxgDIAEoDSpRCg9Qcm90b2NvbFZlcnNpb24SIAocUFJPVE9DT0xfVkVSU0lPTl9VTlNQRUNJRklFRBAAEhwKGFBST1RPQ09MX1ZFUlNJT05fQ1VSUkVOVBABKmAKCVRyYW5zcG9ydBIZChVUUkFOU1BPUlRfVU5TUEVDSUZJRUQQABIRCg1UUkFOU1BPUlRfVVNCEAESEQoNVFJBTlNQT1JUX0JMRRACEhIKDlRSQU5TUE9SVF9XSUZJEAMqWgoLU2NyZWVuU2hhcGUSHAoYU0NSRUVOX1NIQVBFX1VOU1BFQ0lGSUVEEAASFQoRU0NSRUVOX1NIQVBFX1JFQ1QQARIWChJTQ1JFRU5fU0hBUEVfUk9VTkQQAirQAQoJV2lmaVN0YXRlEhoKFldJRklfU1RBVEVfVU5TUEVDSUZJRUQQABISCg5XSUZJX1NUQVRFX09GRhABEhkKFVdJRklfU1RBVEVfQ09OTkVDVElORxACEh0KGVdJRklfU1RBVEVfV1JPTkdfUEFTU1dPUkQQAxIgChxXSUZJX1NUQVRFX05FVFdPUktfTk9UX0ZPVU5EEAQSHQoZV0lGSV9TVEFURV9TRUFSQ0hJTkdfSE9TVBAFEhgKFFdJRklfU1RBVEVfQ09OTkVDVEVEEAYqZAoJUHJlc3NUeXBlEhoKFlBSRVNTX1RZUEVfVU5TUEVDSUZJRUQQABITCg9QUkVTU19UWVBFX0RPV04QARIRCg1QUkVTU19UWVBFX1VQEAISEwoPUFJFU1NfVFlQRV9MT05HEAMqrwEKCE1lZGlhS2V5EhkKFU1FRElBX0tFWV9VTlNQRUNJRklFRBAAEhgKFE1FRElBX0tFWV9QTEFZX1BBVVNFEAESEgoOTUVESUFfS0VZX05FWFQQAhISCg5NRURJQV9LRVlfUFJFVhADEhcKE01FRElBX0tFWV9WT0xVTUVfVVAQBBIZChVNRURJQV9LRVlfVk9MVU1FX0RPV04QBRISCg5NRURJQV9LRVlfTVVURRAGKqUBCghUaWxlS2luZBIZChVUSUxFX0tJTkRfVU5TUEVDSUZJRUQQABIRCg1USUxFX0tJTkRfSElEEAESEgoOVElMRV9LSU5EX0hPU1QQAhIUChBUSUxFX0tJTkRfRk9MREVSEAMSFAoQVElMRV9LSU5EX1RPR0dMRRAEEhQKEFRJTEVfS0lORF9XSURHRVQQBRIVChFUSUxFX0tJTkRfRU5DT0RFUhAGKoIBCghQYWdlTW9kZRIZChVQQUdFX01PREVfVU5TUEVDSUZJRUQQABISCg5QQUdFX01PREVfR1JJRBABEhIKDlBBR0VfTU9ERV9SSU5HEAISFgoSUEFHRV9NT0RFX0NBUk9VU0VMEAMSGwoXUEFHRV9NT0RFX1NJTkdMRV9XSURHRVQQBCq+AQoJRXJyb3JDb2RlEhoKFkVSUk9SX0NPREVfVU5TUEVDSUZJRUQQABIhCh1FUlJPUl9DT0RFX1VORVhQRUNURURfTUVTU0FHRRABEhsKF0VSUk9SX0NPREVfVU5LTk9XTl9QQUdFEAISGwoXRVJST1JfQ09ERV9VTktOT1dOX1RJTEUQAxIdChlFUlJPUl9DT0RFX0JBRF9JQ09OX0NIVU5LEAQSGQoVRVJST1JfQ09ERV9CQURfTEFZT1VUEAVCGaoCEURlY2tQdWx0LlByb3RvY29sugICRFBiBnByb3RvMw");
+  fileDesc("Cg5kZWNrcHVsdC5wcm90bxILZGVja3B1bHQudjAipwcKCEVudmVsb3BlEgsKA3NlcRgBIAEoDRILCgNhY2sYAiABKA0SIwoFaGVsbG8YCiABKAsyEi5kZWNrcHVsdC52MC5IZWxsb0gAEioKCWhlbGxvX2FjaxgLIAEoCzIVLmRlY2twdWx0LnYwLkhlbGxvQWNrSAASIQoEcGluZxgMIAEoCzIRLmRlY2twdWx0LnYwLlBpbmdIABIhCgRwb25nGA0gASgLMhEuZGVja3B1bHQudjAuUG9uZ0gAEioKCWtleV9ldmVudBgUIAEoCzIVLmRlY2twdWx0LnYwLktleUV2ZW50SAASMgoNZW5jb2Rlcl9ldmVudBgVIAEoCzIZLmRlY2twdWx0LnYwLkVuY29kZXJFdmVudEgAEi4KC3dpZmlfc3RhdHVzGBYgASgLMhcuZGVja3B1bHQudjAuV2lmaVN0YXR1c0gAEjAKDGxheW91dF9zdGF0ZRgXIAEoCzIYLmRlY2twdWx0LnYwLkxheW91dFN0YXRlSAASMAoMbGF5b3V0X2JlZ2luGB4gASgLMhguZGVja3B1bHQudjAuTGF5b3V0QmVnaW5IABIuCgt0aWxlX3VwZGF0ZRgfIAEoCzIXLmRlY2twdWx0LnYwLlRpbGVVcGRhdGVIABIsCgppY29uX2NodW5rGCAgASgLMhYuZGVja3B1bHQudjAuSWNvbkNodW5rSAASNgoPc2V0dGluZ3NfdXBkYXRlGCEgASgLMhsuZGVja3B1bHQudjAuU2V0dGluZ3NVcGRhdGVIABIuCgthY3RpdmVfcGFnZRgiIAEoCzIXLmRlY2twdWx0LnYwLkFjdGl2ZVBhZ2VIABIuCgtsYXlvdXRfcGFnZRgjIAEoCzIXLmRlY2twdWx0LnYwLkxheW91dFBhZ2VIABIyCg1sYXlvdXRfY29tbWl0GCQgASgLMhkuZGVja3B1bHQudjAuTGF5b3V0Q29tbWl0SAASLgoLd2lmaV9jb25maWcYJSABKAsyFy5kZWNrcHVsdC52MC5XaWZpQ29uZmlnSAASPQoTbGF5b3V0X3BhZ2VfcmVxdWVzdBgmIAEoCzIeLmRlY2twdWx0LnYwLkxheW91dFBhZ2VSZXF1ZXN0SAASMAoMaWNvbl9yZXF1ZXN0GCcgASgLMhguZGVja3B1bHQudjAuSWNvblJlcXVlc3RIABIjCgVlcnJvchhaIAEoCzISLmRlY2twdWx0LnYwLkVycm9ySABCBgoEYm9keSJfCgxDYXBhYmlsaXRpZXMSDwoHdXNiX2hpZBgBIAEoCBILCgNibGUYAiABKAgSDAoEd2lmaRgDIAEoCBIUCgx0b3VjaF9wb2ludHMYBCABKA0SDQoFcHNyYW0YBSABKAgilwIKBUhlbGxvEhgKEHByb3RvY29sX3ZlcnNpb24YASABKA0SGAoQZmlybXdhcmVfdmVyc2lvbhgCIAEoCRIRCglkZXZpY2VfaWQYAyABKAkSEAoIYm9hcmRfaWQYBCABKAkSDQoFd2lkdGgYBSABKA0SDgoGaGVpZ2h0GAYgASgNEicKBXNoYXBlGAcgASgOMhguZGVja3B1bHQudjAuU2NyZWVuU2hhcGUSLwoMY2FwYWJpbGl0aWVzGAggASgLMhkuZGVja3B1bHQudjAuQ2FwYWJpbGl0aWVzEikKCXRyYW5zcG9ydBgJIAEoDjIWLmRlY2twdWx0LnYwLlRyYW5zcG9ydBIRCglob3N0X3Nsb3QYCiABKA0igAEKCEhlbGxvQWNrEhgKEHByb3RvY29sX3ZlcnNpb24YASABKA0SEQoJaG9zdF9uYW1lGAIgASgJEhMKC2FwcF92ZXJzaW9uGAMgASgJEiEKGWZpcm13YXJlX3VwZGF0ZV9hdmFpbGFibGUYBCABKAgSDwoHaG9zdF9pZBgFIAEoCSJzCgpXaWZpQ29uZmlnEgwKBHNzaWQYASABKAkSEAoIcGFzc3dvcmQYAiABKAkSDwoHaG9zdF9pZBgDIAEoCRIQCghsaW5rX2tleRgEIAEoDBIUCgxob3N0X2FkZHJlc3MYBSABKAkSDAoEcG9ydBgGIAEoDSJNCgpXaWZpU3RhdHVzEiUKBXN0YXRlGAEgASgOMhYuZGVja3B1bHQudjAuV2lmaVN0YXRlEgwKBHNzaWQYAiABKAkSCgoCaXAYAyABKAkiHAoEUGluZxIUCgx0aW1lc3RhbXBfbXMYASABKAQiHAoEUG9uZxIUCgx0aW1lc3RhbXBfbXMYASABKAQiUgoIS2V5RXZlbnQSDwoHcGFnZV9pZBgBIAEoCRIOCgZrZXlfaWQYAiABKAkSJQoFcHJlc3MYAyABKA4yFi5kZWNrcHVsdC52MC5QcmVzc1R5cGUiYgoMRW5jb2RlckV2ZW50Eg8KB3BhZ2VfaWQYASABKAkSEgoKZW5jb2Rlcl9pZBgCIAEoCRINCgVkZWx0YRgDIAEoERINCgVsYXllchgEIAEoDRIPCgdwcmVzc2VkGAUgASgIInIKCUhpZEFjdGlvbhIlCgZob3RrZXkYASABKAsyEy5kZWNrcHVsdC52MC5Ib3RrZXlIABIOCgR0ZXh0GAIgASgJSAASJgoFbWVkaWEYAyABKA4yFS5kZWNrcHVsdC52MC5NZWRpYUtleUgAQgYKBGtpbmQiLQoGSG90a2V5EhEKCW1vZGlmaWVycxgBIAEoDRIQCghrZXljb2RlcxgCIAMoDSKtAgoEVGlsZRIOCgZrZXlfaWQYASABKAkSCwoDY29sGAIgASgNEgsKA3JvdxgDIAEoDRIQCghjb2xfc3BhbhgEIAEoDRIQCghyb3dfc3BhbhgFIAEoDRIjCgRraW5kGAYgASgOMhUuZGVja3B1bHQudjAuVGlsZUtpbmQSDQoFbGFiZWwYByABKAkSDwoHaWNvbl9pZBgIIAEoCRIQCghiZ19jb2xvchgJIAEoDRIrCgtoaWRfYWN0aW9ucxgKIAMoCzIWLmRlY2twdWx0LnYwLkhpZEFjdGlvbhIRCglkZWxheXNfbXMYCyADKA0SFgoOdGFyZ2V0X3BhZ2VfaWQYDCABKAkSKAoJdG9nZ2xlX29uGA0gASgLMhUuZGVja3B1bHQudjAuVG9nZ2xlT24ifAoIVG9nZ2xlT24SDQoFbGFiZWwYASABKAkSDwoHaWNvbl9pZBgCIAEoCRIQCghiZ19jb2xvchgDIAEoDRIrCgtoaWRfYWN0aW9ucxgEIAMoCzIWLmRlY2twdWx0LnYwLkhpZEFjdGlvbhIRCglkZWxheXNfbXMYBSADKA0iiAEKBFBhZ2USDwoHcGFnZV9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEiMKBG1vZGUYAyABKA4yFS5kZWNrcHVsdC52MC5QYWdlTW9kZRIMCgRjb2xzGAQgASgNEgwKBHJvd3MYBSABKA0SIAoFdGlsZXMYBiADKAsyES5kZWNrcHVsdC52MC5UaWxlIl0KC0xheW91dEJlZ2luEhEKCWxheW91dF9pZBgBIAEoCRIQCghyZXZpc2lvbhgCIAEoDRISCgpwYWdlX2NvdW50GAMgASgNEhUKDXN0YXJ0X3BhZ2VfaWQYBCABKAkiTgoKTGF5b3V0UGFnZRIQCghyZXZpc2lvbhgBIAEoDRINCgVpbmRleBgCIAEoDRIfCgRwYWdlGAMgASgLMhEuZGVja3B1bHQudjAuUGFnZSIgCgxMYXlvdXRDb21taXQSEAoIcmV2aXNpb24YASABKA0idAoLTGF5b3V0U3RhdGUSEQoJbGF5b3V0X2lkGAEgASgJEhAKCHJldmlzaW9uGAIgASgNEhIKCnBhZ2VfY291bnQYAyABKA0SFQoNc3RhcnRfcGFnZV9pZBgEIAEoCRIVCg1taXNzaW5nX2ljb25zGAUgAygJIjQKEUxheW91dFBhZ2VSZXF1ZXN0EhAKCHJldmlzaW9uGAEgASgNEg0KBWluZGV4GAIgASgNIi4KC0ljb25SZXF1ZXN0Eg8KB2ljb25faWQYASABKAkSDgoGb2Zmc2V0GAIgASgNIokCCgpUaWxlVXBkYXRlEg8KB3BhZ2VfaWQYASABKAkSDgoGa2V5X2lkGAIgASgJEhIKBWxhYmVsGAMgASgJSACIAQESFwoKdmFsdWVfdGV4dBgEIAEoCUgBiAEBEhUKCHByb2dyZXNzGAUgASgCSAKIAQESFQoIYmdfY29sb3IYBiABKA1IA4gBARIUCgdpY29uX2lkGAcgASgJSASIAQESGQoMdG9nZ2xlX3N0YXRlGAggASgISAWIAQFCCAoGX2xhYmVsQg0KC192YWx1ZV90ZXh0QgsKCV9wcm9ncmVzc0ILCglfYmdfY29sb3JCCgoIX2ljb25faWRCDwoNX3RvZ2dsZV9zdGF0ZSJOCglJY29uQ2h1bmsSDwoHaWNvbl9pZBgBIAEoCRIOCgZvZmZzZXQYAiABKA0SEgoKdG90YWxfc2l6ZRgDIAEoDRIMCgRkYXRhGAQgASgMIugBCg5TZXR0aW5nc1VwZGF0ZRIXCgpicmlnaHRuZXNzGAEgASgNSACIAQESGgoNc2xlZXBfYWZ0ZXJfcxgCIAEoDUgBiAEBEhgKC3NjcmVlbnNhdmVyGAMgASgJSAKIAQESHQoQaG9zdF9zd2l0Y2hfbW9kZRgEIAEoCUgDiAEBEhUKCGxhbmd1YWdlGAUgASgJSASIAQFCDQoLX2JyaWdodG5lc3NCEAoOX3NsZWVwX2FmdGVyX3NCDgoMX3NjcmVlbnNhdmVyQhMKEV9ob3N0X3N3aXRjaF9tb2RlQgsKCV9sYW5ndWFnZSIdCgpBY3RpdmVQYWdlEg8KB3BhZ2VfaWQYASABKAkiUwoFRXJyb3ISJAoEY29kZRgBIAEoDjIWLmRlY2twdWx0LnYwLkVycm9yQ29kZRIPCgdtZXNzYWdlGAIgASgJEhMKC2luX3JlcGx5X3RvGAMgASgNKlEKD1Byb3RvY29sVmVyc2lvbhIgChxQUk9UT0NPTF9WRVJTSU9OX1VOU1BFQ0lGSUVEEAASHAoYUFJPVE9DT0xfVkVSU0lPTl9DVVJSRU5UEAEqYAoJVHJhbnNwb3J0EhkKFVRSQU5TUE9SVF9VTlNQRUNJRklFRBAAEhEKDVRSQU5TUE9SVF9VU0IQARIRCg1UUkFOU1BPUlRfQkxFEAISEgoOVFJBTlNQT1JUX1dJRkkQAypaCgtTY3JlZW5TaGFwZRIcChhTQ1JFRU5fU0hBUEVfVU5TUEVDSUZJRUQQABIVChFTQ1JFRU5fU0hBUEVfUkVDVBABEhYKElNDUkVFTl9TSEFQRV9ST1VORBACKtABCglXaWZpU3RhdGUSGgoWV0lGSV9TVEFURV9VTlNQRUNJRklFRBAAEhIKDldJRklfU1RBVEVfT0ZGEAESGQoVV0lGSV9TVEFURV9DT05ORUNUSU5HEAISHQoZV0lGSV9TVEFURV9XUk9OR19QQVNTV09SRBADEiAKHFdJRklfU1RBVEVfTkVUV09SS19OT1RfRk9VTkQQBBIdChlXSUZJX1NUQVRFX1NFQVJDSElOR19IT1NUEAUSGAoUV0lGSV9TVEFURV9DT05ORUNURUQQBipkCglQcmVzc1R5cGUSGgoWUFJFU1NfVFlQRV9VTlNQRUNJRklFRBAAEhMKD1BSRVNTX1RZUEVfRE9XThABEhEKDVBSRVNTX1RZUEVfVVAQAhITCg9QUkVTU19UWVBFX0xPTkcQAyqvAQoITWVkaWFLZXkSGQoVTUVESUFfS0VZX1VOU1BFQ0lGSUVEEAASGAoUTUVESUFfS0VZX1BMQVlfUEFVU0UQARISCg5NRURJQV9LRVlfTkVYVBACEhIKDk1FRElBX0tFWV9QUkVWEAMSFwoTTUVESUFfS0VZX1ZPTFVNRV9VUBAEEhkKFU1FRElBX0tFWV9WT0xVTUVfRE9XThAFEhIKDk1FRElBX0tFWV9NVVRFEAYqpQEKCFRpbGVLaW5kEhkKFVRJTEVfS0lORF9VTlNQRUNJRklFRBAAEhEKDVRJTEVfS0lORF9ISUQQARISCg5USUxFX0tJTkRfSE9TVBACEhQKEFRJTEVfS0lORF9GT0xERVIQAxIUChBUSUxFX0tJTkRfVE9HR0xFEAQSFAoQVElMRV9LSU5EX1dJREdFVBAFEhUKEVRJTEVfS0lORF9FTkNPREVSEAYqggEKCFBhZ2VNb2RlEhkKFVBBR0VfTU9ERV9VTlNQRUNJRklFRBAAEhIKDlBBR0VfTU9ERV9HUklEEAESEgoOUEFHRV9NT0RFX1JJTkcQAhIWChJQQUdFX01PREVfQ0FST1VTRUwQAxIbChdQQUdFX01PREVfU0lOR0xFX1dJREdFVBAEKvgBCglFcnJvckNvZGUSGgoWRVJST1JfQ09ERV9VTlNQRUNJRklFRBAAEiEKHUVSUk9SX0NPREVfVU5FWFBFQ1RFRF9NRVNTQUdFEAESGwoXRVJST1JfQ09ERV9VTktOT1dOX1BBR0UQAhIbChdFUlJPUl9DT0RFX1VOS05PV05fVElMRRADEh0KGUVSUk9SX0NPREVfQkFEX0lDT05fQ0hVTksQBBIZChVFUlJPUl9DT0RFX0JBRF9MQVlPVVQQBRIbChdFUlJPUl9DT0RFX1NUT1JBR0VfRlVMTBAGEhsKF0VSUk9SX0NPREVfVU5LTk9XTl9JQ09OEAdCGaoCEURlY2tQdWx0LlByb3RvY29sugICRFBiBnByb3RvMw");
 
 /**
  * @generated from message deckpult.v0.Envelope
@@ -85,6 +85,12 @@ export type Envelope = Message<"deckpult.v0.Envelope"> & {
     case: "wifiStatus";
   } | {
     /**
+     * @generated from field: deckpult.v0.LayoutState layout_state = 23;
+     */
+    value: LayoutState;
+    case: "layoutState";
+  } | {
+    /**
      * @generated from field: deckpult.v0.LayoutBegin layout_begin = 30;
      */
     value: LayoutBegin;
@@ -131,6 +137,18 @@ export type Envelope = Message<"deckpult.v0.Envelope"> & {
      */
     value: WifiConfig;
     case: "wifiConfig";
+  } | {
+    /**
+     * @generated from field: deckpult.v0.LayoutPageRequest layout_page_request = 38;
+     */
+    value: LayoutPageRequest;
+    case: "layoutPageRequest";
+  } | {
+    /**
+     * @generated from field: deckpult.v0.IconRequest icon_request = 39;
+     */
+    value: IconRequest;
+    case: "iconRequest";
   } | {
     /**
      * @generated from field: deckpult.v0.Error error = 90;
@@ -814,6 +832,99 @@ export const LayoutCommitSchema: GenMessage<LayoutCommit> = /*@__PURE__*/
   messageDesc(file_deckpult, 17);
 
 /**
+ * device -> host: which layout is active and which of its icons are not stored. Sent on the best link after its HelloAck,
+ * when another link becomes the best one, after every LayoutCommit that took effect and after every icon that was stored. How the host uses it: docs/EDITOR.md.
+ *
+ * @generated from message deckpult.v0.LayoutState
+ */
+export type LayoutState = Message<"deckpult.v0.LayoutState"> & {
+  /**
+   * "default" = the firmware's first-boot layout, empty = none
+   *
+   * @generated from field: string layout_id = 1;
+   */
+  layoutId: string;
+
+  /**
+   * @generated from field: uint32 revision = 2;
+   */
+  revision: number;
+
+  /**
+   * @generated from field: uint32 page_count = 3;
+   */
+  pageCount: number;
+
+  /**
+   * @generated from field: string start_page_id = 4;
+   */
+  startPageId: string;
+
+  /**
+   * uploaded-icon ids the layout uses, without duplicates, at most 64
+   *
+   * @generated from field: repeated string missing_icons = 5;
+   */
+  missingIcons: string[];
+};
+
+/**
+ * Describes the message deckpult.v0.LayoutState.
+ * Use `create(LayoutStateSchema)` to create a new message.
+ */
+export const LayoutStateSchema: GenMessage<LayoutState> = /*@__PURE__*/
+  messageDesc(file_deckpult, 18);
+
+/**
+ * host -> device: read the active layout back, one page at a time. The answer is LayoutPage with the same index, or Error
+ * UNKNOWN_PAGE (no such index) or BAD_LAYOUT (another revision is active).
+ *
+ * @generated from message deckpult.v0.LayoutPageRequest
+ */
+export type LayoutPageRequest = Message<"deckpult.v0.LayoutPageRequest"> & {
+  /**
+   * @generated from field: uint32 revision = 1;
+   */
+  revision: number;
+
+  /**
+   * @generated from field: uint32 index = 2;
+   */
+  index: number;
+};
+
+/**
+ * Describes the message deckpult.v0.LayoutPageRequest.
+ * Use `create(LayoutPageRequestSchema)` to create a new message.
+ */
+export const LayoutPageRequestSchema: GenMessage<LayoutPageRequest> = /*@__PURE__*/
+  messageDesc(file_deckpult, 19);
+
+/**
+ * host -> device: read a stored icon back. The answer is one IconChunk that starts at offset, or Error UNKNOWN_ICON.
+ *
+ * @generated from message deckpult.v0.IconRequest
+ */
+export type IconRequest = Message<"deckpult.v0.IconRequest"> & {
+  /**
+   * @generated from field: string icon_id = 1;
+   */
+  iconId: string;
+
+  /**
+   * @generated from field: uint32 offset = 2;
+   */
+  offset: number;
+};
+
+/**
+ * Describes the message deckpult.v0.IconRequest.
+ * Use `create(IconRequestSchema)` to create a new message.
+ */
+export const IconRequestSchema: GenMessage<IconRequest> = /*@__PURE__*/
+  messageDesc(file_deckpult, 20);
+
+/**
  * host -> device, live state for a tile; absent fields stay as they are on the device.
  * label, bg_color and icon_id override the layout's values in whichever toggle state is showing. A new layout clears
  * all live state.
@@ -871,10 +982,11 @@ export type TileUpdate = Message<"deckpult.v0.TileUpdate"> & {
  * Use `create(TileUpdateSchema)` to create a new message.
  */
 export const TileUpdateSchema: GenMessage<TileUpdate> = /*@__PURE__*/
-  messageDesc(file_deckpult, 18);
+  messageDesc(file_deckpult, 21);
 
 /**
- * Chunks of one icon arrive in order; offset 0 (re)starts it. Stored once total_size bytes have arrived.
+ * Chunks of one icon arrive in order; offset 0 (re)starts it. Stored once total_size bytes have arrived and icon_id fits the
+ * content. Image format, ids and limits: docs/EDITOR.md, "Icons".
  *
  * @generated from message deckpult.v0.IconChunk
  */
@@ -895,7 +1007,7 @@ export type IconChunk = Message<"deckpult.v0.IconChunk"> & {
   totalSize: number;
 
   /**
-   * image format decided in Phase 3
+   * 1..4096 bytes
    *
    * @generated from field: bytes data = 4;
    */
@@ -907,7 +1019,7 @@ export type IconChunk = Message<"deckpult.v0.IconChunk"> & {
  * Use `create(IconChunkSchema)` to create a new message.
  */
 export const IconChunkSchema: GenMessage<IconChunk> = /*@__PURE__*/
-  messageDesc(file_deckpult, 19);
+  messageDesc(file_deckpult, 22);
 
 /**
  * host -> device; absent fields stay as they are on the device
@@ -954,7 +1066,7 @@ export type SettingsUpdate = Message<"deckpult.v0.SettingsUpdate"> & {
  * Use `create(SettingsUpdateSchema)` to create a new message.
  */
 export const SettingsUpdateSchema: GenMessage<SettingsUpdate> = /*@__PURE__*/
-  messageDesc(file_deckpult, 20);
+  messageDesc(file_deckpult, 23);
 
 /**
  * host -> device: switch page (e.g. per-app profile)
@@ -973,7 +1085,7 @@ export type ActivePage = Message<"deckpult.v0.ActivePage"> & {
  * Use `create(ActivePageSchema)` to create a new message.
  */
 export const ActivePageSchema: GenMessage<ActivePage> = /*@__PURE__*/
-  messageDesc(file_deckpult, 21);
+  messageDesc(file_deckpult, 24);
 
 /**
  * @generated from message deckpult.v0.Error
@@ -1004,7 +1116,7 @@ export type Error = Message<"deckpult.v0.Error"> & {
  * Use `create(ErrorSchema)` to create a new message.
  */
 export const ErrorSchema: GenMessage<Error> = /*@__PURE__*/
-  messageDesc(file_deckpult, 22);
+  messageDesc(file_deckpult, 25);
 
 /**
  * Bump on any breaking change.
@@ -1342,6 +1454,18 @@ export enum ErrorCode {
    * @generated from enum value: ERROR_CODE_BAD_LAYOUT = 5;
    */
   BAD_LAYOUT = 5,
+
+  /**
+   * a valid page or icon could not be written
+   *
+   * @generated from enum value: ERROR_CODE_STORAGE_FULL = 6;
+   */
+  STORAGE_FULL = 6,
+
+  /**
+   * @generated from enum value: ERROR_CODE_UNKNOWN_ICON = 7;
+   */
+  UNKNOWN_ICON = 7,
 }
 
 /**

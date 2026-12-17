@@ -32,7 +32,8 @@
   for this slot+key → runs it (scripts only if allowlisted) or forwards to a plugin.
 - **Live tile** (widget/toggle state): plugin → shell → `TileUpdate{page_id, key_id, label, value_text, …}` → device redraws.
 - **Edit layout:** editor → shell → `LayoutBegin`, one `LayoutPage` per page, `LayoutCommit`
-  (+ `IconChunk`s, uploaded over the fastest available link) → device stores it and switches only on commit.
+  → device stores it and switches only on commit, then answers `LayoutState` with the icons it lacks → `IconChunk`s.
+  Details, document format and bridge: [EDITOR.md](EDITOR.md).
 
 ## Storage split (D-030)
 | On the device | On each computer |

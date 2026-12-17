@@ -24,6 +24,15 @@
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
 
+## 2026-12-17 — Editor, layout and icon definition (branch `feat/phase-3-editor-protocol`)
+
+Done: `docs/EDITOR.md` (layout document, keeping computer and deck in step, icon format, bridge between editor and app);
+protocol additions `LayoutState`, `LayoutPageRequest`, `IconRequest` and two error codes (no field changed, version stays 1);
+generated code and fixtures; golden icons in `tests/icons`; the virtual deck and the mock host speak all of it.
+Decisions D-038, D-039, D-045.
+Checked: 128 virtual-deck tests, 228 Windows tests, 112 macOS tests, 53 simulator tests, generated code.
+Left: firmware, both apps and the editor (own branches). New dependency of the virtual deck: @noble/hashes 2.5.0 (MIT).
+
 ## 2026-12-17 — Join the Phase 2 branches (branch `feat/phase-2-integration`)
 
 Done: merged the virtual deck, firmware, macOS and Windows branches of Phase 2 (pull/7 to pull/13) into one branch, the base

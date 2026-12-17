@@ -424,6 +424,10 @@ public nonisolated enum DPErrorCode: SwiftProtobuf.Enum, Swift.CaseIterable {
   case unknownTile // = 3
   case badIconChunk // = 4
   case badLayout // = 5
+
+  /// a valid page or icon could not be written
+  case storageFull // = 6
+  case unknownIcon // = 7
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -438,6 +442,8 @@ public nonisolated enum DPErrorCode: SwiftProtobuf.Enum, Swift.CaseIterable {
     case 3: self = .unknownTile
     case 4: self = .badIconChunk
     case 5: self = .badLayout
+    case 6: self = .storageFull
+    case 7: self = .unknownIcon
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -450,6 +456,8 @@ public nonisolated enum DPErrorCode: SwiftProtobuf.Enum, Swift.CaseIterable {
     case .unknownTile: return 3
     case .badIconChunk: return 4
     case .badLayout: return 5
+    case .storageFull: return 6
+    case .unknownIcon: return 7
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -462,6 +470,8 @@ public nonisolated enum DPErrorCode: SwiftProtobuf.Enum, Swift.CaseIterable {
     .unknownTile,
     .badIconChunk,
     .badLayout,
+    .storageFull,
+    .unknownIcon,
   ]
 
 }
@@ -535,6 +545,14 @@ public nonisolated struct DPEnvelope: Sendable {
     set {body = .wifiStatus(newValue)}
   }
 
+  public var layoutState: DPLayoutState {
+    get {
+      if case .layoutState(let v)? = body {return v}
+      return DPLayoutState()
+    }
+    set {body = .layoutState(newValue)}
+  }
+
   public var layoutBegin: DPLayoutBegin {
     get {
       if case .layoutBegin(let v)? = body {return v}
@@ -599,6 +617,22 @@ public nonisolated struct DPEnvelope: Sendable {
     set {body = .wifiConfig(newValue)}
   }
 
+  public var layoutPageRequest: DPLayoutPageRequest {
+    get {
+      if case .layoutPageRequest(let v)? = body {return v}
+      return DPLayoutPageRequest()
+    }
+    set {body = .layoutPageRequest(newValue)}
+  }
+
+  public var iconRequest: DPIconRequest {
+    get {
+      if case .iconRequest(let v)? = body {return v}
+      return DPIconRequest()
+    }
+    set {body = .iconRequest(newValue)}
+  }
+
   public var error: DPError {
     get {
       if case .error(let v)? = body {return v}
@@ -617,6 +651,7 @@ public nonisolated struct DPEnvelope: Sendable {
     case keyEvent(DPKeyEvent)
     case encoderEvent(DPEncoderEvent)
     case wifiStatus(DPWifiStatus)
+    case layoutState(DPLayoutState)
     case layoutBegin(DPLayoutBegin)
     case tileUpdate(DPTileUpdate)
     case iconChunk(DPIconChunk)
@@ -625,6 +660,8 @@ public nonisolated struct DPEnvelope: Sendable {
     case layoutPage(DPLayoutPage)
     case layoutCommit(DPLayoutCommit)
     case wifiConfig(DPWifiConfig)
+    case layoutPageRequest(DPLayoutPageRequest)
+    case iconRequest(DPIconRequest)
     case error(DPError)
 
   }
@@ -1088,6 +1125,61 @@ public nonisolated struct DPLayoutCommit: Sendable {
   public init() {}
 }
 
+/// device -> host: which layout is active and which of its icons are not stored. Sent on the best link after its HelloAck,
+/// when another link becomes the best one, after every LayoutCommit that took effect and after every icon that was stored. How the host uses it: docs/EDITOR.md.
+public nonisolated struct DPLayoutState: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// "default" = the firmware's first-boot layout, empty = none
+  public var layoutID: String = String()
+
+  public var revision: UInt32 = 0
+
+  public var pageCount: UInt32 = 0
+
+  public var startPageID: String = String()
+
+  /// uploaded-icon ids the layout uses, without duplicates, at most 64
+  public var missingIcons: [String] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// host -> device: read the active layout back, one page at a time. The answer is LayoutPage with the same index, or Error
+/// UNKNOWN_PAGE (no such index) or BAD_LAYOUT (another revision is active).
+public nonisolated struct DPLayoutPageRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var revision: UInt32 = 0
+
+  public var index: UInt32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// host -> device: read a stored icon back. The answer is one IconChunk that starts at offset, or Error UNKNOWN_ICON.
+public nonisolated struct DPIconRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var iconID: String = String()
+
+  public var offset: UInt32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 /// host -> device, live state for a tile; absent fields stay as they are on the device.
 /// label, bg_color and icon_id override the layout's values in whichever toggle state is showing. A new layout clears
 /// all live state.
@@ -1168,7 +1260,8 @@ public nonisolated struct DPTileUpdate: Sendable {
   fileprivate var _toggleState: Bool? = nil
 }
 
-/// Chunks of one icon arrive in order; offset 0 (re)starts it. Stored once total_size bytes have arrived.
+/// Chunks of one icon arrive in order; offset 0 (re)starts it. Stored once total_size bytes have arrived and icon_id fits the
+/// content. Image format, ids and limits: docs/EDITOR.md, "Icons".
 public nonisolated struct DPIconChunk: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -1180,7 +1273,7 @@ public nonisolated struct DPIconChunk: Sendable {
 
   public var totalSize: UInt32 = 0
 
-  /// image format decided in Phase 3
+  /// 1..4096 bytes
   public var data: Data = Data()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -1322,12 +1415,12 @@ nonisolated extension DPPageMode: SwiftProtobuf._ProtoNameProviding {
 }
 
 nonisolated extension DPErrorCode: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0ERROR_CODE_UNSPECIFIED\0\u{1}ERROR_CODE_UNEXPECTED_MESSAGE\0\u{1}ERROR_CODE_UNKNOWN_PAGE\0\u{1}ERROR_CODE_UNKNOWN_TILE\0\u{1}ERROR_CODE_BAD_ICON_CHUNK\0\u{1}ERROR_CODE_BAD_LAYOUT\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0ERROR_CODE_UNSPECIFIED\0\u{1}ERROR_CODE_UNEXPECTED_MESSAGE\0\u{1}ERROR_CODE_UNKNOWN_PAGE\0\u{1}ERROR_CODE_UNKNOWN_TILE\0\u{1}ERROR_CODE_BAD_ICON_CHUNK\0\u{1}ERROR_CODE_BAD_LAYOUT\0\u{1}ERROR_CODE_STORAGE_FULL\0\u{1}ERROR_CODE_UNKNOWN_ICON\0")
 }
 
 nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Envelope"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}seq\0\u{1}ack\0\u{2}\u{8}hello\0\u{3}hello_ack\0\u{1}ping\0\u{1}pong\0\u{4}\u{7}key_event\0\u{3}encoder_event\0\u{3}wifi_status\0\u{4}\u{8}layout_begin\0\u{3}tile_update\0\u{3}icon_chunk\0\u{3}settings_update\0\u{3}active_page\0\u{3}layout_page\0\u{3}layout_commit\0\u{3}wifi_config\0\u{2}5error\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}seq\0\u{1}ack\0\u{2}\u{8}hello\0\u{3}hello_ack\0\u{1}ping\0\u{1}pong\0\u{4}\u{7}key_event\0\u{3}encoder_event\0\u{3}wifi_status\0\u{3}layout_state\0\u{4}\u{7}layout_begin\0\u{3}tile_update\0\u{3}icon_chunk\0\u{3}settings_update\0\u{3}active_page\0\u{3}layout_page\0\u{3}layout_commit\0\u{3}wifi_config\0\u{3}layout_page_request\0\u{3}icon_request\0\u{2}3error\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1426,6 +1519,19 @@ nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageI
         if let v = v {
           if hadOneofValue {try decoder.handleConflictingOneOf()}
           self.body = .wifiStatus(v)
+        }
+      }()
+      case 23: try {
+        var v: DPLayoutState?
+        var hadOneofValue = false
+        if let current = self.body {
+          hadOneofValue = true
+          if case .layoutState(let m) = current {v = m; self.body = nil}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.body = .layoutState(v)
         }
       }()
       case 30: try {
@@ -1532,6 +1638,32 @@ nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageI
           self.body = .wifiConfig(v)
         }
       }()
+      case 38: try {
+        var v: DPLayoutPageRequest?
+        var hadOneofValue = false
+        if let current = self.body {
+          hadOneofValue = true
+          if case .layoutPageRequest(let m) = current {v = m; self.body = nil}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.body = .layoutPageRequest(v)
+        }
+      }()
+      case 39: try {
+        var v: DPIconRequest?
+        var hadOneofValue = false
+        if let current = self.body {
+          hadOneofValue = true
+          if case .iconRequest(let m) = current {v = m; self.body = nil}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.body = .iconRequest(v)
+        }
+      }()
       case 90: try {
         var v: DPError?
         var hadOneofValue = false
@@ -1590,6 +1722,10 @@ nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageI
       guard case .wifiStatus(let v)? = self.body else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 22)
     }()
+    case .layoutState?: try {
+      guard case .layoutState(let v)? = self.body else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 23)
+    }()
     case .layoutBegin?: try {
       guard case .layoutBegin(let v)? = self.body else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 30)
@@ -1621,6 +1757,14 @@ nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageI
     case .wifiConfig?: try {
       guard case .wifiConfig(let v)? = self.body else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 37)
+    }()
+    case .layoutPageRequest?: try {
+      guard case .layoutPageRequest(let v)? = self.body else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 38)
+    }()
+    case .iconRequest?: try {
+      guard case .iconRequest(let v)? = self.body else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 39)
     }()
     case .error?: try {
       guard case .error(let v)? = self.body else { preconditionFailure() }
@@ -2546,6 +2690,126 @@ nonisolated extension DPLayoutCommit: SwiftProtobuf.Message, SwiftProtobuf._Mess
 
   public static func ==(lhs: DPLayoutCommit, rhs: DPLayoutCommit) -> Bool {
     if lhs.revision != rhs.revision {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension DPLayoutState: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".LayoutState"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}layout_id\0\u{1}revision\0\u{3}page_count\0\u{3}start_page_id\0\u{3}missing_icons\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.layoutID) }()
+      case 2: try { try decoder.decodeSingularUInt32Field(value: &self.revision) }()
+      case 3: try { try decoder.decodeSingularUInt32Field(value: &self.pageCount) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.startPageID) }()
+      case 5: try { try decoder.decodeRepeatedStringField(value: &self.missingIcons) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.layoutID.isEmpty {
+      try visitor.visitSingularStringField(value: self.layoutID, fieldNumber: 1)
+    }
+    if self.revision != 0 {
+      try visitor.visitSingularUInt32Field(value: self.revision, fieldNumber: 2)
+    }
+    if self.pageCount != 0 {
+      try visitor.visitSingularUInt32Field(value: self.pageCount, fieldNumber: 3)
+    }
+    if !self.startPageID.isEmpty {
+      try visitor.visitSingularStringField(value: self.startPageID, fieldNumber: 4)
+    }
+    if !self.missingIcons.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.missingIcons, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: DPLayoutState, rhs: DPLayoutState) -> Bool {
+    if lhs.layoutID != rhs.layoutID {return false}
+    if lhs.revision != rhs.revision {return false}
+    if lhs.pageCount != rhs.pageCount {return false}
+    if lhs.startPageID != rhs.startPageID {return false}
+    if lhs.missingIcons != rhs.missingIcons {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension DPLayoutPageRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".LayoutPageRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}revision\0\u{1}index\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt32Field(value: &self.revision) }()
+      case 2: try { try decoder.decodeSingularUInt32Field(value: &self.index) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.revision != 0 {
+      try visitor.visitSingularUInt32Field(value: self.revision, fieldNumber: 1)
+    }
+    if self.index != 0 {
+      try visitor.visitSingularUInt32Field(value: self.index, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: DPLayoutPageRequest, rhs: DPLayoutPageRequest) -> Bool {
+    if lhs.revision != rhs.revision {return false}
+    if lhs.index != rhs.index {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension DPIconRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".IconRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}icon_id\0\u{1}offset\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.iconID) }()
+      case 2: try { try decoder.decodeSingularUInt32Field(value: &self.offset) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.iconID.isEmpty {
+      try visitor.visitSingularStringField(value: self.iconID, fieldNumber: 1)
+    }
+    if self.offset != 0 {
+      try visitor.visitSingularUInt32Field(value: self.offset, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: DPIconRequest, rhs: DPIconRequest) -> Bool {
+    if lhs.iconID != rhs.iconID {return false}
+    if lhs.offset != rhs.offset {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

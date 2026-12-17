@@ -60,6 +60,15 @@ PB_BIND(deckpult_v0_LayoutPage, deckpult_v0_LayoutPage, AUTO)
 PB_BIND(deckpult_v0_LayoutCommit, deckpult_v0_LayoutCommit, AUTO)
 
 
+PB_BIND(deckpult_v0_LayoutState, deckpult_v0_LayoutState, AUTO)
+
+
+PB_BIND(deckpult_v0_LayoutPageRequest, deckpult_v0_LayoutPageRequest, AUTO)
+
+
+PB_BIND(deckpult_v0_IconRequest, deckpult_v0_IconRequest, AUTO)
+
+
 PB_BIND(deckpult_v0_TileUpdate, deckpult_v0_TileUpdate, AUTO)
 
 
