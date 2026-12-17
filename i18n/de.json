@@ -41,7 +41,7 @@
   "wifi.state.not_found": "Netzwerk nicht gefunden",
   "wifi.state.searching": "Dieser Computer wird gesucht …",
   "wifi.state.connected": "Verbunden",
-  "wifi.needs_cable": "Verbinde das Deck per USB, um WLAN einzurichten.",
+  "wifi.needs_cable": "Verbinde das Deck per USB oder Bluetooth, um WLAN einzurichten.",
   "wifi.error.send": "Die Einstellungen konnten nicht an das Deck gesendet werden.",
   "wifi.error.listen": "Dieser Computer kann gerade keine WLAN-Verbindungen annehmen."
 }
