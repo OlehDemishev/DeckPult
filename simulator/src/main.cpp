@@ -286,6 +286,69 @@ void upload_layout(const json &layout) {
     send_host_json({{"layoutCommit", {{"revision", revision}}}});
 }
 
+// ---- Icons ------------------------------------------------------------------------------------------------------------
+
+deck_store_t *g_store;
+
+std::vector<uint8_t> read_bytes(const std::string &path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) throw std::runtime_error("cannot read " + path);
+    return std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+// Relative paths in scripts are relative to the repository (tests/icons/...).
+std::string repo_path(const std::string &path) {
+    return fs::path(path).is_absolute() ? path : std::string(DECKPULT_REPO_DIR) + "/" + path;
+}
+
+// The icon id is the file name up to the first dot (tests/icons: i-<hex>.dpi, i-<hex>.<reason>.dpi).
+std::string icon_id_of(const std::string &path) {
+    std::string name = fs::path(path).filename().string();
+    return name.substr(0, name.find('.'));
+}
+
+std::string base64(const uint8_t *data, size_t len) {
+    static const char k[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out;
+    for (size_t i = 0; i < len; i += 3) {
+        uint32_t v = (uint32_t)data[i] << 16 | (i + 1 < len ? (uint32_t)data[i + 1] << 8 : 0) |
+                     (i + 2 < len ? data[i + 2] : 0);
+        out += k[v >> 18 & 63];
+        out += k[v >> 12 & 63];
+        out += i + 1 < len ? k[v >> 6 & 63] : '=';
+        out += i + 2 < len ? k[v & 63] : '=';
+    }
+    return out;
+}
+
+// IconChunk bodies of `file` (docs/EDITOR.md: at most 4 096 bytes each), chunks [first, last).
+std::vector<json> icon_chunks(const std::string &id, const std::vector<uint8_t> &file, size_t chunk) {
+    std::vector<json> out;
+    for (size_t at = 0; at < file.size() || (at == 0 && file.empty()); at += chunk) {
+        size_t n = std::min(chunk, file.size() - at);
+        out.push_back({{"iconChunk",
+                        {{"iconId", id}, {"offset", at}, {"totalSize", file.size()}, {"data", base64(file.data() + at, n)}}}});
+        if (file.empty()) break;
+    }
+    return out;
+}
+
+// --icon: straight into the deck core, as --layout does.
+void upload_icon(const std::string &path) {
+    for (const json &c : icon_chunks(icon_id_of(path), read_bytes(path), 4096)) send_host_json(c);
+}
+
+struct IconNames {
+    static void add(void *arg, const char *id) { static_cast<std::vector<std::string> *>(arg)->push_back(id); }
+};
+
+std::vector<std::string> stored_icons() {
+    std::vector<std::string> ids;
+    if (g_store) deck_store_icons(g_store, IconNames::add, &ids);
+    std::sort(ids.begin(), ids.end());
+    return ids;
+}
+
 // ---- Screenshots ------------------------------------------------------------------------------------------------------
 
 uint8_t *g_fb;
@@ -462,6 +525,7 @@ int check(const json &want) {
     expect("sent", sim_link_sent());
     expect("ready", sim_link_ready());
     expect("usbClean", sim_link_usb_clean());
+    expect("icons", stored_icons());
     if (failures == 0) std::printf("ok   expect %s\n", want.dump().c_str());
     return failures;
 }
@@ -567,6 +631,20 @@ int run_script(const json &steps, const deck_ui_config_t &cfg, bool headless, co
         } else if (step.contains("bleReconnect")) {  // disconnect + reconnect + subscribe before loop() looks
             sim_link_ble_reconnect(g_ms);
             advance(20);
+        } else if (step.contains("iconUpload")) {
+            // {"iconUpload": {"file": "tests/icons/good/...", "link": "usb", "chunk": 4096, "first": 0, "count": n,
+            //  "id": "..."}}: IconChunks on a link, each followed by a Ping (docs/LINK.md rule 7), as the app sends them.
+            const json &u = step["iconUpload"];
+            std::string file = repo_path(u.at("file").get<std::string>());
+            std::vector<json> chunks = icon_chunks(u.value("id", icon_id_of(file)), read_bytes(file), u.value("chunk", 4096u));
+            link_id_t link = sim_link_id(u.value("link", "usb"));
+            size_t first = u.value("first", 0u), count = u.value("count", chunks.size());
+            for (size_t i = first; i < chunks.size() && i < first + count; i++) {
+                sim_link_host(link, chunks[i], g_ms);
+                advance(20);
+                sim_link_host(link, {{"ping", {{"timestampMs", i}}}}, g_ms);
+                advance(20);
+            }
         } else if (step.contains("clearSent")) {
             sim_link_clear_sent();
         } else if (step.contains("expect")) {
@@ -633,7 +711,7 @@ int usage() {
     std::fprintf(stderr,
                  "usage: deckpult-sim --board <id> [--screenshot out.png] [--flash <dir>] [--layout <file.json>]\n"
                  "                    [--host <file.pb>]... [--script <file.json>] [--test-screen] [--boards-dir <dir>]\n"
-                 "                    [--connect usb|ble]... [--pty] [--geometry out.json]\n");
+                 "                    [--connect usb|ble]... [--pty] [--geometry out.json] [--icon <i-....dpi>]...\n");
     return 2;
 }
 
@@ -641,7 +719,7 @@ int usage() {
 
 int main(int argc, char **argv) {
     std::string board, out, geometry, flash_dir, layout_path, script_path, boards_dir = std::string(DECKPULT_REPO_DIR) + "/boards";
-    std::vector<std::string> host_files, connect;
+    std::vector<std::string> host_files, connect, icon_files;
     bool test_screen = false, pty = false;
     for (int i = 1; i < argc; i++) {
         std::string arg = argv[i];
@@ -663,6 +741,7 @@ int main(int argc, char **argv) {
         else if (arg == "--script") script_path = argv[++i];
         else if (arg == "--connect") connect.push_back(argv[++i]);
         else if (arg == "--geometry") geometry = argv[++i];
+        else if (arg == "--icon") icon_files.push_back(argv[++i]);
         else return usage();
     }
     if (board.empty()) return usage();
@@ -762,6 +841,7 @@ int main(int argc, char **argv) {
     }
     deck_store_t store;
     deck_store_open(&store, &flash);
+    g_store = &store;
     const deck_screen_t screen = {cfg.width, cfg.height, cfg.round, cfg.screen_class};
     const deck_sinks_t sinks = {nullptr, run_hid, send_key_event, changed};
     g_deck = deck_create(&store, &screen, &sinks);
@@ -780,6 +860,7 @@ int main(int argc, char **argv) {
         try {
             connect_links();
             if (!layout_path.empty()) upload_layout(read_json(layout_path));
+            for (const auto &f : icon_files) upload_icon(f);  // after the layout: icons it does not use are not kept
             for (const auto &f : host_files) send_host_pb(f);
             advance(20);
             if (!script_path.empty()) failures += run_script(read_json(script_path), cfg, headless, out);
@@ -795,6 +876,7 @@ int main(int argc, char **argv) {
     sim_link_free();
     deck_destroy(g_deck);
     deck_store_close(&store);
+    g_store = nullptr;
     if (temp_flash) fs::remove_all(flash_dir, ec);
     return failures ? 1 : 0;
 }

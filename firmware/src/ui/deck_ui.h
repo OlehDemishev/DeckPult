@@ -65,7 +65,7 @@ bool deck_ui_status_bar(deck_ui_rect_t *bar, deck_ui_rect_t *title, deck_ui_rect
 // Ring mode: the centre area (page name, link icons, ring page dots).
 bool deck_ui_ring_centre(deck_ui_rect_t *centre);
 
-// Built-in icon ids ("sym:play", ...) -> LVGL symbol, or NULL. Uploaded icons arrive in Phase 3.
+// Built-in icon ids ("sym:play", ...) -> LVGL symbol, or NULL. Uploaded icons ("i-...") come from the deck's store.
 const char *deck_ui_symbol(const char *icon_id);
 
 #ifdef __cplusplus

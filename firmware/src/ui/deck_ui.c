@@ -2,6 +2,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "fonts/deck_fonts.h"
@@ -98,6 +99,158 @@ const char *deck_ui_symbol(const char *icon_id) {
     return NULL;
 }
 
+// ---- Uploaded icons -------------------------------------------------------------------------------------------------
+// An icon file (docs/EDITOR.md) is converted once to RGB565A8 at the size it is shown: LVGL 9.6 draws that format
+// straight from memory, while an indexed (I8) image would be decoded to ARGB8888 (4 bytes a pixel) at every draw
+// (lv_bin_decoder.c, decode_indexed). Converted images are shared by the tiles of a page and freed when the page
+// changes. An icon that is not stored is remembered as missing (no pixels) until DECK_CHANGED_ICON says it arrived.
+
+#define ICON_CACHE 24     // converted images per page (one per icon id and size)
+#define ICON_HEADER 12    // DPI1 header bytes
+
+typedef struct {
+    char id[24];               // "" = free entry
+    uint16_t native_w, native_h;  // 0 = not stored (missing)
+    lv_image_dsc_t dsc;        // dsc.data == NULL: size known, no image at this entry
+} icon_entry_t;
+
+static icon_entry_t s_icons[ICON_CACHE];
+static deck_t *s_icon_deck;
+
+static bool is_uploaded_icon(const char *id) { return strncmp(id, "i-", 2) == 0; }
+
+static void icons_free(void) {
+    for (size_t i = 0; i < ICON_CACHE; i++) {
+        if (s_icons[i].dsc.data) {
+            lv_image_cache_drop(&s_icons[i].dsc);
+            free((void *)s_icons[i].dsc.data);
+        }
+    }
+    memset(s_icons, 0, sizeof(s_icons));
+}
+
+static void icons_forget(const char *id) {
+    for (size_t i = 0; i < ICON_CACHE; i++) {
+        if (strcmp(s_icons[i].id, id) != 0) continue;
+        if (s_icons[i].dsc.data) return;  // images in use stay (an icon never changes); only "missing" is forgotten
+        memset(&s_icons[i], 0, sizeof(s_icons[i]));
+    }
+}
+
+static icon_entry_t *icon_slot(void) {
+    for (size_t i = 0; i < ICON_CACHE; i++)
+        if (!s_icons[i].id[0]) return &s_icons[i];
+    deck_log("ui: too many icons on this page; some are not shown");
+    return NULL;
+}
+
+// The icon's own size from its header; false if it is not stored (or no entry is free).
+static bool icon_native(const char *id, uint16_t *w, uint16_t *h) {
+    for (size_t i = 0; i < ICON_CACHE; i++) {
+        if (strcmp(s_icons[i].id, id) == 0) {
+            *w = s_icons[i].native_w;
+            *h = s_icons[i].native_h;
+            return *w != 0;
+        }
+    }
+    icon_entry_t *e = icon_slot();
+    if (!e) return false;
+    snprintf(e->id, sizeof(e->id), "%s", id);
+    deckpult_v0_IconRequest req = deckpult_v0_IconRequest_init_zero;
+    snprintf(req.icon_id, sizeof(req.icon_id), "%s", id);
+    deckpult_v0_Error error;
+    uint8_t head[ICON_HEADER];
+    size_t n = 0;
+    uint32_t total = 0;
+    if (deck_read_icon(s_icon_deck, &req, head, sizeof(head), &n, &total, &error) && n == sizeof(head)) {
+        e->native_w = (uint16_t)(head[4] | head[5] << 8);
+        e->native_h = (uint16_t)(head[6] | head[7] << 8);
+    }
+    *w = e->native_w;
+    *h = e->native_h;
+    return *w != 0;
+}
+
+// Box filter over the source pixels each target pixel covers (only ever scaling down). Colours are weighted by alpha,
+// so transparent pixels do not darken the edges.
+static void icon_convert(const uint8_t *file, uint16_t nw, uint16_t nh, uint16_t tw, uint16_t th, uint8_t *out) {
+    uint16_t colors = (uint16_t)(file[8] | file[9] << 8);
+    const uint8_t *pal = file + ICON_HEADER;  // B, G, R, A
+    const uint8_t *idx = pal + 4u * colors;
+    uint16_t *rgb = (uint16_t *)out;
+    uint8_t *alpha = out + (size_t)tw * th * 2;  // RGB565A8: the colour plane, then the alpha plane
+    for (uint16_t ty = 0; ty < th; ty++) {
+        uint32_t y0 = (uint32_t)ty * nh / th, y1 = (uint32_t)(ty + 1) * nh / th;
+        if (y1 <= y0) y1 = y0 + 1;
+        for (uint16_t tx = 0; tx < tw; tx++) {
+            uint32_t x0 = (uint32_t)tx * nw / tw, x1 = (uint32_t)(tx + 1) * nw / tw;
+            if (x1 <= x0) x1 = x0 + 1;
+            uint32_t r = 0, g = 0, b = 0, a = 0, count = 0;
+            for (uint32_t y = y0; y < y1; y++) {
+                for (uint32_t x = x0; x < x1; x++) {
+                    const uint8_t *c = pal + 4u * idx[y * nw + x];
+                    b += (uint32_t)c[0] * c[3];
+                    g += (uint32_t)c[1] * c[3];
+                    r += (uint32_t)c[2] * c[3];
+                    a += c[3];
+                    count++;
+                }
+            }
+            lv_color_t px = a ? lv_color_make((uint8_t)(r / a), (uint8_t)(g / a), (uint8_t)(b / a)) : lv_color_black();
+            rgb[(size_t)ty * tw + tx] = lv_color_to_u16(px);
+            alpha[(size_t)ty * tw + tx] = (uint8_t)(a / count);
+        }
+    }
+}
+
+// The icon as an image of at most max_w x max_h (its own size if that fits); NULL if it is not stored, the room is
+// too small or memory is short (the tile then shows its label, as while the icon is missing).
+static const lv_image_dsc_t *icon_image(const char *id, int32_t max_w, int32_t max_h) {
+    uint16_t nw, nh;
+    if (max_w < 1 || max_h < 1 || !icon_native(id, &nw, &nh)) return NULL;
+    uint16_t tw = nw, th = nh;
+    if (tw > max_w || th > max_h) {  // scale down, keeping the aspect ratio
+        if ((int64_t)max_w * nh <= (int64_t)max_h * nw) {
+            tw = (uint16_t)max_w;
+            th = (uint16_t)LV_MAX(1, (int32_t)nh * max_w / nw);
+        } else {
+            th = (uint16_t)max_h;
+            tw = (uint16_t)LV_MAX(1, (int32_t)nw * max_h / nh);
+        }
+    }
+    for (size_t i = 0; i < ICON_CACHE; i++) {
+        const icon_entry_t *e = &s_icons[i];
+        if (e->dsc.data && strcmp(e->id, id) == 0 && e->dsc.header.w == tw && e->dsc.header.h == th) return &e->dsc;
+    }
+    icon_entry_t *e = NULL;
+    for (size_t i = 0; i < ICON_CACHE && !e; i++)  // the size-only entry of this icon, else a free one
+        if (!s_icons[i].dsc.data && strcmp(s_icons[i].id, id) == 0) e = &s_icons[i];
+    if (!e && !(e = icon_slot())) return NULL;
+    uint8_t *file = NULL, *pixels = NULL;
+    size_t len = 0;
+    if (!deck_icon_file(s_icon_deck, id, &file, &len)) return NULL;
+    if ((uint16_t)(file[4] | file[5] << 8) == nw && (uint16_t)(file[6] | file[7] << 8) == nh)
+        pixels = malloc((size_t)tw * th * 3);
+    if (pixels) icon_convert(file, nw, nh, tw, th, pixels);
+    free(file);
+    if (!pixels) {
+        deck_log("ui: no memory for icon %s (%ux%u); not shown", id, (unsigned)tw, (unsigned)th);
+        return NULL;
+    }
+    snprintf(e->id, sizeof(e->id), "%s", id);
+    e->native_w = nw;
+    e->native_h = nh;
+    memset(&e->dsc, 0, sizeof(e->dsc));
+    e->dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
+    e->dsc.header.cf = LV_COLOR_FORMAT_RGB565A8;
+    e->dsc.header.w = tw;
+    e->dsc.header.h = th;
+    e->dsc.header.stride = (uint32_t)tw * 2;  // the alpha plane's stride is half of it (lv_draw_sw_img.c)
+    e->dsc.data_size = (uint32_t)tw * th * 3;
+    e->dsc.data = pixels;
+    return &e->dsc;
+}
+
 // ---- State --------------------------------------------------------------------------------------------------------
 
 typedef enum { SHAPE_RECT, SHAPE_CIRCLE } tile_shape_t;
@@ -148,9 +301,10 @@ static bool is_light(uint32_t rgb) {
 
 // ---- Tiles --------------------------------------------------------------------------------------------------------
 // A tile object has these children, created once and updated in place by tile_refresh() (so a TileUpdate never
-// deletes a tile under the finger): icon, value text, label, progress (a bar along the bottom of rectangular tiles
-// with the fill as its child, an arc around circular ones).
-enum { PART_ICON, PART_VALUE, PART_LABEL, PART_PROGRESS };
+// deletes a tile under the finger): icon (built-in symbol), image (uploaded icon), value text, label, progress (a bar
+// along the bottom of rectangular tiles with the fill as its child, an arc around circular ones). Symbol and image
+// take the same place; at most one of them is shown.
+enum { PART_ICON, PART_IMAGE, PART_VALUE, PART_LABEL, PART_PROGRESS };
 
 static const deckpult_v0_Tile *tile_of(lv_obj_t *obj) {
     uintptr_t index = (uintptr_t)lv_obj_get_user_data(obj);
@@ -179,21 +333,29 @@ static void tile_refresh(lv_obj_t *obj) {
     lv_obj_set_style_outline_width(obj, v.on ? ui.m.outline : 0, 0);
 
     lv_obj_t *icon = lv_obj_get_child(obj, PART_ICON);
+    lv_obj_t *image = lv_obj_get_child(obj, PART_IMAGE);
     lv_obj_t *value = lv_obj_get_child(obj, PART_VALUE);
     lv_obj_t *name = lv_obj_get_child(obj, PART_LABEL);
     lv_obj_t *progress = lv_obj_get_child(obj, PART_PROGRESS);
 
     const char *symbol = deck_ui_symbol(v.icon_id);
+    // An uploaded icon that is stored counts like a symbol; a missing one like no icon (the label shows meanwhile).
+    uint16_t native_w = 0, native_h = 0;
+    bool uploaded = !symbol && is_uploaded_icon(v.icon_id) && icon_native(v.icon_id, &native_w, &native_h);
+    bool has_icon = symbol || uploaded;
     bool has_value = v.value_text[0] != 0;
     bool has_label = v.label[0] != 0;
     bool has_progress = v.progress >= 0;
     bool show_icon, show_value, show_label;
     int32_t line_h = lv_font_get_line_height(ui.m.text), label_lines = 1;
     int32_t w = lv_obj_get_style_width(obj, 0), h = lv_obj_get_style_height(obj, 0);
+    int32_t symbol_h = lv_font_get_line_height(ui.m.icon);
+    int32_t image_w = 0, image_h = 0;  // room for an uploaded icon
     if (circle && w < ui.cfg.width / 2) {  // a ring button has room for one thing: value, else icon, else the label
         show_value = has_value;
-        show_icon = !has_value && symbol;
-        show_label = !has_value && !symbol && has_label;
+        show_icon = !has_value && has_icon;
+        show_label = !has_value && !has_icon && has_label;
+        image_w = image_h = w * 7 / 10;  // the inscribed square
     } else {
         // What fits, in this order of priority: value, label, icon; then a second label line if there is room.
         int32_t gap = lv_obj_get_style_pad_row(obj, 0);
@@ -201,18 +363,32 @@ static void tile_refresh(lv_obj_t *obj) {
         int32_t room = circle ? h * 7 / 10 : h - 2 * lv_obj_get_style_pad_top(obj, 0);
         int32_t text_w = circle ? w * 7 / 10 : w - 2 * lv_obj_get_style_pad_left(obj, 0);
         if (has_progress && !circle) room -= lv_obj_get_style_height(progress, 0);
-        int32_t icon_h = lv_font_get_line_height(ui.m.icon) + gap, value_h = lv_font_get_line_height(ui.m.title) + gap;
+        int32_t value_h = lv_font_get_line_height(ui.m.title) + gap;
         show_value = has_value && value_h - gap <= room;
         if (show_value) room -= value_h;
         show_label = has_label && line_h <= room;
         if (show_label) room -= line_h + gap;
-        show_icon = symbol && icon_h - gap <= room;
-        if (show_icon) room -= icon_h;
+        // An uploaded icon needs the room a symbol needs, unless it is smaller itself; it then grows up to its size.
+        int32_t need = uploaded ? LV_MIN(symbol_h, native_h) : symbol_h;
+        show_icon = has_icon && need <= room;
+        if (show_icon) {
+            image_w = text_w;
+            image_h = uploaded ? LV_MIN(room, (int32_t)native_h) : 0;
+            room -= (uploaded ? image_h : symbol_h) + gap;
+        }
         lv_point_t size;
         lv_text_get_size(&size, v.label, ui.m.text, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
         if (show_label && size.x > text_w && room >= line_h)
             label_lines = 2;
     }
+    const lv_image_dsc_t *picture = show_icon && uploaded ? icon_image(v.icon_id, image_w, image_h) : NULL;
+    if (show_icon && uploaded && !picture) {  // no memory, or no room after all: as if the icon were missing
+        show_icon = false;
+        if (circle && w < ui.cfg.width / 2) show_label = !has_value && has_label;
+    }
+    if (lv_image_get_src(image) != picture) lv_image_set_src(image, picture);
+    set_visible(image, show_icon && picture);
+    show_icon = show_icon && !picture;  // from here on: the symbol
     set_visible(icon, show_icon);
     set_visible(value, show_value);
     set_visible(name, show_label);
@@ -283,6 +459,8 @@ static lv_obj_t *tile_create(lv_obj_t *parent, uint16_t index, int32_t w, int32_
     lv_obj_add_event_cb(t, tile_event, LV_EVENT_ALL, NULL);
 
     label(t, "", icon_font, lv_color_white());
+    lv_obj_t *image = lv_image_create(t);
+    lv_obj_set_hidden(image, true);
     label(t, "", ui.m.title, lv_color_white());
     lv_obj_t *name = label(t, "", ui.m.text, lv_color_white());
     lv_label_set_long_mode(name, LV_LABEL_LONG_MODE_DOTS);
@@ -488,6 +666,7 @@ static void build_single(const deckpult_v0_Page *page) {
 
 static void build_page(void) {
     if (ui.page_root) lv_obj_delete(ui.page_root);
+    icons_free();  // after the objects that showed them
     memset(ui.tiles, 0, sizeof(ui.tiles));
     ui.bar = ui.bar_title = ui.bar_icons = ui.ring_centre = NULL;
     ui.ring_pages = 1;
@@ -564,6 +743,8 @@ void deck_ui_build(lv_obj_t *screen, const deck_ui_config_t *cfg, deck_t *deck, 
     ui.m = metrics_for(cfg->screen_class);
     link_ui_init(cfg, deck_ui_wake);
     lv_obj_clean(screen);
+    icons_free();
+    s_icon_deck = deck;
     lv_obj_set_scrollable(screen, false);
     lv_obj_set_style_bg_color(screen, COLOR_BG, 0);
     lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
@@ -589,6 +770,14 @@ void deck_ui_changed(deck_change_t what, const char *key_id) {
             break;
         case DECK_CHANGED_SETTINGS:
             if (!ui.sleeping) set_backlight((uint8_t)deck_settings(ui.deck)->brightness);
+            break;
+        case DECK_CHANGED_ICON:  // tiles that waited for this icon draw it now
+            icons_forget(key_id);
+            for (size_t i = 0; i < MAX_TILES; i++) {
+                if (!ui.tiles[i] || !tile_of(ui.tiles[i])) continue;
+                deck_tile_view_t v = deck_tile_view(ui.deck, tile_of(ui.tiles[i]));
+                if (strcmp(v.icon_id, key_id) == 0) tile_refresh(ui.tiles[i]);
+            }
             break;
     }
 }
@@ -632,6 +821,7 @@ bool deck_ui_tile_geometry(uint16_t index, deck_ui_tile_geometry_t *out) {
     out->rect = rect_of(t);
     out->circle = lv_obj_get_style_radius(t, 0) == LV_RADIUS_CIRCLE;
     lv_obj_t *icon = lv_obj_get_child(t, PART_ICON), *name = lv_obj_get_child(t, PART_LABEL);
+    if (!shown(icon)) icon = lv_obj_get_child(t, PART_IMAGE);  // an uploaded icon takes the symbol's place
     out->icon = shown(icon);
     if (out->icon) out->icon_rect = rect_of(icon);
     out->label = shown(name);
