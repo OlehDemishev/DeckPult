@@ -1,0 +1,96 @@
+{
+ "format": 1,
+ "board": {
+  "id": "lcdwiki-es3c35p",
+  "width": 320,
+  "height": 480,
+  "shape": "rect",
+  "screenClass": "medium"
+ },
+ "layout": {
+  "layoutId": "geometry-single",
+  "revision": 1,
+  "startPageId": "single",
+  "pages": [
+   {
+    "pageId": "single",
+    "name": "Single widget",
+    "mode": "PAGE_MODE_SINGLE_WIDGET",
+    "tiles": [
+     {
+      "keyId": "w",
+      "kind": "TILE_KIND_HOST",
+      "label": "Widget",
+      "iconId": "sym:charge"
+     },
+     {
+      "keyId": "ignored",
+      "kind": "TILE_KIND_HOST",
+      "label": "Not shown",
+      "iconId": "sym:ok"
+     }
+    ]
+   },
+   {
+    "pageId": "single2",
+    "name": "Label only",
+    "mode": "PAGE_MODE_SINGLE_WIDGET",
+    "tiles": [
+     {
+      "keyId": "w2",
+      "kind": "TILE_KIND_HOST",
+      "label": "Only a label"
+     }
+    ]
+   }
+  ]
+ },
+ "pages": [
+  {
+   "pageId": "single",
+   "mode": "PAGE_MODE_SINGLE_WIDGET",
+   "statusBar": {
+    "rect": {"x": 0, "y": 0, "w": 320, "h": 40},
+    "title": {"x": 12, "y": 8, "w": 222, "h": 25},
+    "icons": {"x": 244, "y": 12, "w": 64, "h": 16}
+   },
+   "tiles": [
+    {
+     "keyId": "w",
+     "rect": {"x": 12, "y": 40, "w": 296, "h": 428},
+     "shape": "rect",
+     "icon": {"x": 151, "y": 224, "w": 18, "h": 30},
+     "label": {
+      "rect": {"x": 37, "y": 266, "w": 246, "h": 18},
+      "lines": 1
+     }
+    }
+   ],
+   "hidden": [
+    "ignored"
+   ]
+  },
+  {
+   "pageId": "single2",
+   "mode": "PAGE_MODE_SINGLE_WIDGET",
+   "statusBar": {
+    "rect": {"x": 0, "y": 0, "w": 320, "h": 40},
+    "title": {"x": 12, "y": 8, "w": 222, "h": 25},
+    "icons": {"x": 244, "y": 12, "w": 64, "h": 16}
+   },
+   "tiles": [
+    {
+     "keyId": "w2",
+     "rect": {"x": 12, "y": 40, "w": 296, "h": 428},
+     "shape": "rect",
+     "icon": null,
+     "label": {
+      "rect": {"x": 37, "y": 245, "w": 246, "h": 18},
+      "lines": 1
+     }
+    }
+   ],
+   "hidden": []
+  }
+ ]
+}

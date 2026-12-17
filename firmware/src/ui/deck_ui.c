@@ -111,6 +111,9 @@ static struct {
     lv_obj_t *page_root;     // everything of the current page; deleted on rebuild
     lv_obj_t *tiles[64];     // tile objects by tile index (NULL = not shown)
     uint16_t ring_page;      // ring mode: which part of an overfull ring is shown
+    uint16_t ring_pages;     // ring mode: how many parts there are (1 in other modes)
+    lv_obj_t *bar, *bar_title, *bar_icons;  // status bar of the current page (NULL if it has none)
+    lv_obj_t *ring_centre;   // ring mode: page name, icons and dots in the middle
     bool deferred;           // carousel: DOWN is sent only once a touch is known not to be a swipe
     bool rebuild_pending;
     bool sleeping;
@@ -324,12 +327,15 @@ static lv_obj_t *status_icons(lv_obj_t *parent) { return link_ui_status_icons(pa
 // Bar across the top: page name left, icons right; both line up with the tiles' outer edges at `inset`.
 static void status_bar(const char *title, int32_t inset) {
     lv_obj_t *bar = plain_obj(ui.page_root);
+    ui.bar = bar;
     lv_obj_set_size(bar, ui.cfg.width, ui.m.bar_h);
     lv_obj_set_style_pad_hor(bar, inset, 0);
     lv_obj_t *icons = status_icons(bar);
     lv_obj_align(icons, LV_ALIGN_RIGHT_MID, 0, 0);
     lv_obj_update_layout(icons);
     lv_obj_t *name = label(bar, title, ui.m.title, lv_color_hex(COLOR_TEXT_LIGHT));
+    ui.bar_icons = icons;
+    ui.bar_title = name;
     lv_label_set_long_mode(name, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_set_size(name, ui.cfg.width - 2 * inset - lv_obj_get_width(icons) - ui.m.gap,
                     lv_font_get_line_height(ui.m.title));
@@ -394,6 +400,7 @@ static void build_ring(const deckpult_v0_Page *page) {
     uint16_t count = page->tiles_count < MAX_TILES ? page->tiles_count : MAX_TILES;
     uint16_t rings = count ? (uint16_t)((count + per_ring - 1) / per_ring) : 1;
     ui.ring_page %= rings;
+    ui.ring_pages = rings;
     uint16_t first = (uint16_t)(ui.ring_page * per_ring);
     uint16_t n = (uint16_t)LV_MIN(per_ring, count - first);
 
@@ -407,6 +414,7 @@ static void build_ring(const deckpult_v0_Page *page) {
     // Centre: page name, status icons, and dots for the ring pages (tap the centre for the next one).
     int32_t inner = 2 * (ring_r - size / 2 - m->gap);
     lv_obj_t *centre = plain_obj(ui.page_root);
+    ui.ring_centre = centre;
     lv_obj_set_size(centre, inner, inner);
     lv_obj_set_style_radius(centre, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_flex_flow(centre, LV_FLEX_FLOW_COLUMN);
@@ -481,6 +489,8 @@ static void build_single(const deckpult_v0_Page *page) {
 static void build_page(void) {
     if (ui.page_root) lv_obj_delete(ui.page_root);
     memset(ui.tiles, 0, sizeof(ui.tiles));
+    ui.bar = ui.bar_title = ui.bar_icons = ui.ring_centre = NULL;
+    ui.ring_pages = 1;
     ui.deferred = false;
     ui.page_root = plain_obj(ui.screen);
     lv_obj_set_size(ui.page_root, ui.cfg.width, ui.cfg.height);
@@ -595,4 +605,55 @@ bool deck_ui_tile_center(const char *key_id, int32_t *x, int32_t *y) {
         return true;
     }
     return false;
+}
+
+// ---- Geometry (simulator: tests/ui-geometry) ------------------------------------------------------------------------
+
+static deck_ui_rect_t rect_of(lv_obj_t *obj) {
+    lv_area_t a;
+    lv_obj_get_coords(obj, &a);
+    return (deck_ui_rect_t){a.x1, a.y1, lv_area_get_width(&a), lv_area_get_height(&a)};
+}
+
+static bool shown(lv_obj_t *obj) { return obj && !lv_obj_is_hidden(obj); }
+
+uint16_t deck_ui_ring_pages(void) { return ui.ring_pages ? ui.ring_pages : 1; }
+
+void deck_ui_show_ring_page(uint16_t ring_page) {
+    ui.ring_page = ring_page;
+    rebuild(NULL);
+}
+
+bool deck_ui_tile_geometry(uint16_t index, deck_ui_tile_geometry_t *out) {
+    memset(out, 0, sizeof(*out));
+    if (index >= MAX_TILES || !ui.tiles[index]) return false;
+    lv_obj_update_layout(ui.screen);
+    lv_obj_t *t = ui.tiles[index];
+    out->rect = rect_of(t);
+    out->circle = lv_obj_get_style_radius(t, 0) == LV_RADIUS_CIRCLE;
+    lv_obj_t *icon = lv_obj_get_child(t, PART_ICON), *name = lv_obj_get_child(t, PART_LABEL);
+    out->icon = shown(icon);
+    if (out->icon) out->icon_rect = rect_of(icon);
+    out->label = shown(name);
+    if (out->label) {
+        out->label_rect = rect_of(name);
+        out->label_lines = (uint8_t)(lv_obj_get_height(name) / lv_font_get_line_height(ui.m.text));
+    }
+    return true;
+}
+
+bool deck_ui_status_bar(deck_ui_rect_t *bar, deck_ui_rect_t *title, deck_ui_rect_t *icons) {
+    if (!ui.bar) return false;
+    lv_obj_update_layout(ui.screen);
+    *bar = rect_of(ui.bar);
+    *title = rect_of(ui.bar_title);
+    *icons = rect_of(ui.bar_icons);
+    return true;
+}
+
+bool deck_ui_ring_centre(deck_ui_rect_t *centre) {
+    if (!ui.ring_centre) return false;
+    lv_obj_update_layout(ui.screen);
+    *centre = rect_of(ui.ring_centre);
+    return true;
 }
