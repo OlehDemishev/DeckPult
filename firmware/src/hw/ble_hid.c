@@ -1,0 +1,430 @@
+// BLE HID (HID over GATT) on every board: keyboard + consumer control, battery service, device information, GAP
+// appearance "keyboard". Uses the NimBLE host that ships precompiled in the Arduino core 3.3.13 (ESP-IDF 5.5), through
+// its C API (see firmware/README.md, "Bluetooth (all boards)", for why not the core's BLE library or NimBLE-Arduino).
+//
+// Security (D-035):
+// - LE Secure Connections only, MITM protection, bonding; the deck has a display and no keyboard, so the method is
+//   passkey entry: the deck shows a random 6-digit code, the computer's user types it. The code is never logged.
+// - Every HID characteristic and descriptor needs an encrypted, authenticated link. A link that ends up encrypted
+//   without MITM protection (Just Works) is dropped and its bond removed.
+// - Bonds persist in NVS (CONFIG_BT_NIMBLE_NVS_PERSIST), at most CONFIG_BT_NIMBLE_MAX_BONDS = 3 (D-022). A fourth
+//   computer that pairs replaces the oldest bond (ble_store_util_status_rr).
+// - Pairing is open only while the deck has no bond, or during the first PAIRING_WINDOW_MS after power-on; then the
+//   deck advertises without the discoverable flag (bonded computers reconnect, new ones do not see it) and drops any
+//   connection that tries to pair or does not authenticate within AUTH_TIMEOUT_MS. So a stranger cannot pop up a
+//   code over a deck in use, replace a bond, or hold the only connection.
+// - One connection at a time; advertising stops while a computer is connected.
+//
+// Threading: GAP and GATT callbacks run on the NimBLE host task. They only touch the atomics below and post
+// link_event_t (links.cpp); the loop task sends reports (ble_hid_send) and runs the timeouts (ble_hid_poll).
+//
+// Phase 2 (risk R1) adds DeckPult's own GATT data service to k_services, on the same connection and with the same
+// security; the core's NimBLE build has room for it (CONFIG_BT_NIMBLE_MAX_CCCDS 8, ATT MTU 256).
+#include <esp32-hal-alloc-ble-mem.h>  // tells the Arduino core not to release the BLE controller's memory
+#include <esp32-hal.h>                // millis()
+#include <esp_random.h>
+#include <esp_timer.h>
+#include <host/ble_gap.h>
+#include <host/ble_hs.h>
+#include <host/ble_store.h>
+#include <host/util/util.h>
+#include <nimble/nimble_port.h>
+#include <nimble/nimble_port_freertos.h>
+#include <services/gap/ble_svc_gap.h>
+#include <services/gatt/ble_svc_gatt.h>
+#include <stdatomic.h>
+#include <string.h>
+
+#include "deckpult_board.h"
+#include "hid/hid_descriptor.h"
+#include "links.h"
+#include "log.h"
+
+#if !DECKPULT_BLE
+#error "ble_hid.c is only for boards with capabilities.ble (scripts/board_profile.py)"
+#endif
+
+void ble_store_config_init(void);  // NimBLE's NVS bond store (ESP-IDF declares it in no header)
+
+#define PAIRING_WINDOW_MS (2 * 60 * 1000)
+#define ADV_RETRY_MS 5000              // not connected and not advertising for this long: start again
+#define AUTH_TIMEOUT_MS 10000          // pairing closed: a bonded computer encrypts at once
+#define PAIRING_AUTH_TIMEOUT_MS 60000  // pairing open: time to type the code
+#define MAX_NOTIFY_IN_FLIGHT 2
+#define APPEARANCE_KEYBOARD 0x03C1  // Bluetooth Assigned Numbers 2.6.3: category HID (0x00F), subcategory keyboard
+#define NO_CONN 0xFFFF
+
+// Device Information PnP ID (Bluetooth DIS 1.1): vendor ID source 2 = USB-IF. Same VID / PID as the S3 boards'
+// USB device (Arduino core defaults, firmware/README.md "USB (7B, ES3C35P)").
+#define PNP_VID 0x303A
+#define PNP_PID 0x1001
+#define PNP_VERSION 0x0100
+
+// ---- State shared between the NimBLE host task and the loop task ----------------------------------------------------
+
+static atomic_uint_fast16_t s_conn = NO_CONN;
+static atomic_bool s_authenticated;
+static atomic_bool s_kb_subscribed, s_cc_subscribed;
+static atomic_int s_in_flight;
+static atomic_uint_fast32_t s_connected_at;
+static atomic_bool s_code_shown;        // a passkey is on screen for this connection
+static atomic_bool s_adv_discoverable;  // advertising with the discoverable flag
+static uint8_t s_own_addr_type;
+static const char *s_name;
+
+static uint16_t s_kb_in_handle, s_cc_in_handle;
+static uint8_t s_kb_value[HID_KEYBOARD_INPUT_LEN], s_cc_value[HID_CONSUMER_INPUT_LEN], s_leds;
+
+static bool bonds_exist(void) {
+    int n = 0;
+    return ble_store_util_count(BLE_STORE_OBJ_TYPE_PEER_SEC, &n) == 0 && n > 0;
+}
+
+// 64-bit time: millis() wraps after 49.7 days, which would open the window again.
+static bool pairing_open(void) { return !bonds_exist() || esp_timer_get_time() < PAIRING_WINDOW_MS * 1000LL; }
+
+// ---- GATT ---------------------------------------------------------------------------------------------------------
+
+enum {
+    ATTR_HID_INFO,
+    ATTR_REPORT_MAP,
+    ATTR_CONTROL_POINT,
+    ATTR_KB_IN,
+    ATTR_KB_IN_REF,
+    ATTR_KB_OUT,
+    ATTR_KB_OUT_REF,
+    ATTR_CC_IN,
+    ATTR_CC_IN_REF,
+    ATTR_BATTERY,
+    ATTR_MANUFACTURER,
+    ATTR_PNP_ID,
+};
+
+static const uint8_t k_report_map[] = {HID_DESCRIPTOR_BYTES};
+static const uint8_t k_hid_info[] = {0x11, 0x01, 0x00, 0x02};  // bcdHID 1.11, country 0, flags: normally connectable
+static const uint8_t k_kb_in_ref[] = {DECK_HID_ID_KEYBOARD, 1};   // Report Reference: ID, type 1 = input
+static const uint8_t k_kb_out_ref[] = {DECK_HID_ID_KEYBOARD, 2};  // type 2 = output
+static const uint8_t k_cc_in_ref[] = {DECK_HID_ID_CONSUMER, 1};
+static const uint8_t k_battery = 100;  // USB-powered (D-016); HOGP asks for a battery service
+static const uint8_t k_pnp_id[] = {0x02, PNP_VID & 0xFF, PNP_VID >> 8, PNP_PID & 0xFF, PNP_PID >> 8,
+                                   PNP_VERSION & 0xFF, PNP_VERSION >> 8};
+
+static int read_bytes(struct ble_gatt_access_ctxt *ctxt, const void *data, size_t len) {
+    return os_mbuf_append(ctxt->om, data, len) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
+}
+
+static int access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt *ctxt, void *arg) {
+    (void)conn;
+    (void)attr;
+    bool write = ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR || ctxt->op == BLE_GATT_ACCESS_OP_WRITE_DSC;
+    switch ((int)(intptr_t)arg) {
+        case ATTR_HID_INFO: return read_bytes(ctxt, k_hid_info, sizeof(k_hid_info));
+        case ATTR_REPORT_MAP: return read_bytes(ctxt, k_report_map, sizeof(k_report_map));
+        case ATTR_CONTROL_POINT: return 0;  // suspend / exit suspend: nothing to do
+        case ATTR_KB_IN: return read_bytes(ctxt, s_kb_value, sizeof(s_kb_value));
+        case ATTR_KB_IN_REF: return read_bytes(ctxt, k_kb_in_ref, sizeof(k_kb_in_ref));
+        case ATTR_KB_OUT:
+            if (!write) return read_bytes(ctxt, &s_leds, 1);
+            if (OS_MBUF_PKTLEN(ctxt->om) != HID_KEYBOARD_OUTPUT_LEN) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+            return os_mbuf_copydata(ctxt->om, 0, 1, &s_leds) == 0 ? 0 : BLE_ATT_ERR_UNLIKELY;
+        case ATTR_KB_OUT_REF: return read_bytes(ctxt, k_kb_out_ref, sizeof(k_kb_out_ref));
+        case ATTR_CC_IN: return read_bytes(ctxt, s_cc_value, sizeof(s_cc_value));
+        case ATTR_CC_IN_REF: return read_bytes(ctxt, k_cc_in_ref, sizeof(k_cc_in_ref));
+        case ATTR_BATTERY: return read_bytes(ctxt, &k_battery, 1);
+        case ATTR_MANUFACTURER: return read_bytes(ctxt, s_name, strlen(s_name));
+        case ATTR_PNP_ID: return read_bytes(ctxt, k_pnp_id, sizeof(k_pnp_id));
+        default: return BLE_ATT_ERR_UNLIKELY;
+    }
+}
+
+#define ARG(a) ((void *)(intptr_t)(a))
+// HID data needs an encrypted link with MITM protection (LE Secure Connections passkey).
+#define SECURE_READ (BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_READ_AUTHEN)
+#define SECURE_WRITE (BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_ENC | BLE_GATT_CHR_F_WRITE_AUTHEN)
+#define SECURE_WRITE_NO_RSP (BLE_GATT_CHR_F_WRITE_NO_RSP | BLE_GATT_CHR_F_WRITE_ENC | BLE_GATT_CHR_F_WRITE_AUTHEN)
+#define SECURE_DSC_READ (BLE_ATT_F_READ | BLE_ATT_F_READ_ENC | BLE_ATT_F_READ_AUTHEN)
+
+static const struct ble_gatt_svc_def k_services[] = {
+    {
+        .type = BLE_GATT_SVC_TYPE_PRIMARY,
+        .uuid = BLE_UUID16_DECLARE(0x1812),  // Human Interface Device
+        .characteristics =
+            (struct ble_gatt_chr_def[]){
+                {.uuid = BLE_UUID16_DECLARE(0x2A4A), .access_cb = access, .arg = ARG(ATTR_HID_INFO),
+                 .flags = SECURE_READ},
+                {.uuid = BLE_UUID16_DECLARE(0x2A4B), .access_cb = access, .arg = ARG(ATTR_REPORT_MAP),
+                 .flags = SECURE_READ},
+                {.uuid = BLE_UUID16_DECLARE(0x2A4C), .access_cb = access, .arg = ARG(ATTR_CONTROL_POINT),
+                 .flags = SECURE_WRITE_NO_RSP},
+                {.uuid = BLE_UUID16_DECLARE(0x2A4D), .access_cb = access, .arg = ARG(ATTR_KB_IN),
+                 .flags = SECURE_READ | BLE_GATT_CHR_F_NOTIFY, .val_handle = &s_kb_in_handle,
+                 .descriptors =
+                     (struct ble_gatt_dsc_def[]){
+                         {.uuid = BLE_UUID16_DECLARE(0x2908), .att_flags = SECURE_DSC_READ, .access_cb = access,
+                          .arg = ARG(ATTR_KB_IN_REF)},
+                         {0}}},
+                {.uuid = BLE_UUID16_DECLARE(0x2A4D), .access_cb = access, .arg = ARG(ATTR_KB_OUT),
+                 .flags = SECURE_READ | SECURE_WRITE | SECURE_WRITE_NO_RSP,
+                 .descriptors =
+                     (struct ble_gatt_dsc_def[]){
+                         {.uuid = BLE_UUID16_DECLARE(0x2908), .att_flags = SECURE_DSC_READ, .access_cb = access,
+                          .arg = ARG(ATTR_KB_OUT_REF)},
+                         {0}}},
+                {.uuid = BLE_UUID16_DECLARE(0x2A4D), .access_cb = access, .arg = ARG(ATTR_CC_IN),
+                 .flags = SECURE_READ | BLE_GATT_CHR_F_NOTIFY, .val_handle = &s_cc_in_handle,
+                 .descriptors =
+                     (struct ble_gatt_dsc_def[]){
+                         {.uuid = BLE_UUID16_DECLARE(0x2908), .att_flags = SECURE_DSC_READ, .access_cb = access,
+                          .arg = ARG(ATTR_CC_IN_REF)},
+                         {0}}},
+                {0}},
+    },
+    {
+        .type = BLE_GATT_SVC_TYPE_PRIMARY,
+        .uuid = BLE_UUID16_DECLARE(0x180F),  // Battery
+        .characteristics =
+            (struct ble_gatt_chr_def[]){
+                {.uuid = BLE_UUID16_DECLARE(0x2A19), .access_cb = access, .arg = ARG(ATTR_BATTERY),
+                 .flags = BLE_GATT_CHR_F_READ},
+                {0}},
+    },
+    {
+        .type = BLE_GATT_SVC_TYPE_PRIMARY,
+        .uuid = BLE_UUID16_DECLARE(0x180A),  // Device Information
+        .characteristics =
+            (struct ble_gatt_chr_def[]){
+                {.uuid = BLE_UUID16_DECLARE(0x2A29), .access_cb = access, .arg = ARG(ATTR_MANUFACTURER),
+                 .flags = BLE_GATT_CHR_F_READ},
+                {.uuid = BLE_UUID16_DECLARE(0x2A50), .access_cb = access, .arg = ARG(ATTR_PNP_ID),
+                 .flags = BLE_GATT_CHR_F_READ},
+                {0}},
+    },
+    {0},
+};
+
+// ---- GAP ----------------------------------------------------------------------------------------------------------
+
+static int gap_event(struct ble_gap_event *event, void *arg);
+
+static void advertise(void) {
+    bool open = pairing_open();
+    struct ble_hs_adv_fields fields = {0};
+    // Without the discoverable flag computers do not list the deck, but bonded ones still reconnect.
+    fields.flags = (open ? BLE_HS_ADV_F_DISC_GEN : 0) | BLE_HS_ADV_F_BREDR_UNSUP;
+    fields.appearance = APPEARANCE_KEYBOARD;
+    fields.appearance_is_present = 1;
+    fields.uuids16 = (ble_uuid16_t[]){BLE_UUID16_INIT(0x1812)};
+    fields.num_uuids16 = 1;
+    fields.uuids16_is_complete = 1;
+    fields.name = (const uint8_t *)s_name;
+    fields.name_len = (uint8_t)strlen(s_name);
+    fields.name_is_complete = 1;
+    struct ble_gap_adv_params params = {.conn_mode = BLE_GAP_CONN_MODE_UND,
+                                        .disc_mode = open ? BLE_GAP_DISC_MODE_GEN : BLE_GAP_DISC_MODE_NON};
+    if (ble_gap_adv_set_fields(&fields) != 0 ||
+        ble_gap_adv_start(s_own_addr_type, NULL, BLE_HS_FOREVER, &params, gap_event, NULL) != 0) {
+        link_event_post(LINK_EVENT_BLE_NOTE, BLE_NOTE_ADVERTISING_FAILED);
+        return;
+    }
+    s_adv_discoverable = open;
+    link_event_post(LINK_EVENT_BLE_NOTE, open ? BLE_NOTE_ADVERTISING_OPEN : BLE_NOTE_ADVERTISING_BONDED);
+}
+
+// Random 6-digit code from the hardware RNG (uniform: values above the largest multiple of 10^6 are drawn again).
+static uint32_t random_passkey(void) {
+    const uint32_t limit = UINT32_MAX - UINT32_MAX % 1000000u;
+    uint32_t r;
+    do r = esp_random();
+    while (r >= limit);
+    return r % 1000000u;
+}
+
+static void connection_gone(void) {
+    s_conn = NO_CONN;
+    s_authenticated = false;
+    s_kb_subscribed = s_cc_subscribed = false;
+    s_in_flight = 0;
+    if (atomic_exchange(&s_code_shown, false)) link_event_post(LINK_EVENT_PAIRING_ENDED, 0);
+    link_event_post(LINK_EVENT_BLE_DISCONNECTED, 0);
+}
+
+static void encryption_changed(uint16_t conn, int status) {
+    struct ble_gap_conn_desc desc;
+    if (status != 0 || ble_gap_conn_find(conn, &desc) != 0) {
+        ble_gap_terminate(conn, BLE_ERR_AUTH_FAIL);  // pairing failed or timed out; DISCONNECT ends the code screen
+        return;
+    }
+    if (!desc.sec_state.encrypted || !desc.sec_state.authenticated || desc.sec_state.key_size < 16) {
+        // Never Just Works: whatever bond this produced is removed.
+        link_event_post(LINK_EVENT_BLE_NOTE, BLE_NOTE_NOT_AUTHENTICATED);
+        ble_store_util_delete_peer(&desc.peer_id_addr);
+        ble_gap_terminate(conn, BLE_ERR_AUTH_FAIL);
+        return;
+    }
+    s_authenticated = true;
+    if (atomic_exchange(&s_code_shown, false)) link_event_post(LINK_EVENT_PAIRING_ENDED, 1);
+    link_event_post(LINK_EVENT_BLE_CONNECTED, 0);
+}
+
+static int gap_event(struct ble_gap_event *event, void *arg) {
+    (void)arg;
+    switch (event->type) {
+        case BLE_GAP_EVENT_CONNECT:
+            if (event->connect.status != 0) {
+                advertise();
+                break;
+            }
+            if (s_conn != NO_CONN) {  // one computer at a time
+                ble_gap_terminate(event->connect.conn_handle, BLE_ERR_REM_USER_CONN_TERM);
+                break;
+            }
+            s_conn = event->connect.conn_handle;
+            s_authenticated = false;
+            s_in_flight = 0;
+            s_connected_at = millis();
+            ble_gap_security_initiate(event->connect.conn_handle);  // bonded computers encrypt, others must pair
+            break;
+        case BLE_GAP_EVENT_DISCONNECT:
+            if (event->disconnect.conn.conn_handle == s_conn) connection_gone();
+            if (s_conn == NO_CONN) advertise();
+            break;
+        case BLE_GAP_EVENT_ADV_COMPLETE:
+            if (s_conn == NO_CONN) advertise();
+            break;
+        case BLE_GAP_EVENT_ENC_CHANGE: encryption_changed(event->enc_change.conn_handle, event->enc_change.status); break;
+        case BLE_GAP_EVENT_PASSKEY_ACTION: {
+            uint16_t conn = event->passkey.conn_handle;
+            if (event->passkey.params.action != BLE_SM_IOACT_DISP || !pairing_open()) {
+                link_event_post(LINK_EVENT_BLE_NOTE, BLE_NOTE_PAIRING_REFUSED);
+                ble_gap_terminate(conn, BLE_ERR_REM_USER_CONN_TERM);
+                break;
+            }
+            struct ble_sm_io io = {.action = BLE_SM_IOACT_DISP, .passkey = random_passkey()};
+            if (ble_sm_inject_io(conn, &io) != 0) {
+                ble_gap_terminate(conn, BLE_ERR_AUTH_FAIL);
+                break;
+            }
+            s_code_shown = true;
+            s_connected_at = millis();  // the pairing timeout counts from the code
+            link_event_post(LINK_EVENT_PAIRING_CODE, io.passkey);
+            break;
+        }
+        case BLE_GAP_EVENT_REPEAT_PAIRING: {
+            // The computer lost its bond and wants a new one. Only while pairing is open: otherwise a stranger using
+            // a bonded computer's address could delete that bond.
+            if (!pairing_open()) {
+                link_event_post(LINK_EVENT_BLE_NOTE, BLE_NOTE_REPAIR_REFUSED);
+                return BLE_GAP_REPEAT_PAIRING_IGNORE;
+            }
+            struct ble_gap_conn_desc desc;
+            if (ble_gap_conn_find(event->repeat_pairing.conn_handle, &desc) == 0)
+                ble_store_util_delete_peer(&desc.peer_id_addr);
+            return BLE_GAP_REPEAT_PAIRING_RETRY;
+        }
+        case BLE_GAP_EVENT_SUBSCRIBE:
+            if (event->subscribe.attr_handle == s_kb_in_handle) s_kb_subscribed = event->subscribe.cur_notify;
+            if (event->subscribe.attr_handle == s_cc_in_handle) s_cc_subscribed = event->subscribe.cur_notify;
+            break;
+        case BLE_GAP_EVENT_NOTIFY_TX:
+            if (!event->notify_tx.indication && atomic_fetch_sub(&s_in_flight, 1) <= 0) s_in_flight = 0;
+            break;
+        default: break;
+    }
+    return 0;
+}
+
+static int store_status(struct ble_store_status_event *event, void *arg) {
+    if (event->event_code == BLE_STORE_EVENT_OVERFLOW) link_event_post(LINK_EVENT_BLE_NOTE, BLE_NOTE_BOND_REPLACED);
+    return ble_store_util_status_rr(event, arg);  // removes the oldest bond to make room
+}
+
+static void on_sync(void) {
+    ble_hs_util_ensure_addr(0);
+    ble_hs_id_infer_auto(0, &s_own_addr_type);
+    advertise();
+}
+
+static void host_task(void *param) {
+    (void)param;
+    nimble_port_run();  // returns only after nimble_port_stop()
+    nimble_port_freertos_deinit();
+}
+
+// ---- Public -------------------------------------------------------------------------------------------------------
+
+esp_err_t ble_hid_start(const char *device_name) {
+    s_name = device_name;
+    esp_err_t err = nimble_port_init();
+    if (err != ESP_OK) {
+        deck_log("ble: NimBLE init failed: %s", esp_err_to_name(err));
+        return err;
+    }
+    ble_hs_cfg.sync_cb = on_sync;
+    ble_hs_cfg.store_status_cb = store_status;
+    ble_hs_cfg.sm_io_cap = BLE_HS_IO_DISPLAY_ONLY;
+    ble_hs_cfg.sm_bonding = 1;
+    ble_hs_cfg.sm_mitm = 1;
+    ble_hs_cfg.sm_sc = 1;
+    ble_hs_cfg.sm_sc_only = 1;  // no legacy pairing
+    ble_hs_cfg.sm_our_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
+    ble_hs_cfg.sm_their_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
+
+    ble_svc_gap_init();
+    ble_svc_gatt_init();
+    int rc = ble_gatts_count_cfg(k_services);
+    if (rc == 0) rc = ble_gatts_add_svcs(k_services);
+    if (rc == 0) rc = ble_svc_gap_device_name_set(device_name);
+    if (rc == 0) rc = ble_svc_gap_device_appearance_set(APPEARANCE_KEYBOARD);
+    if (rc != 0) {
+        deck_log("ble: GATT setup failed: NimBLE error %d", rc);
+        return ESP_FAIL;
+    }
+    ble_store_config_init();
+    nimble_port_freertos_init(host_task);
+    return ESP_OK;
+}
+
+bool ble_hid_send(const hid_report_t *report) {
+    uint16_t conn = (uint16_t)s_conn;
+    bool keyboard = report->kind == HID_REPORT_KEYBOARD;
+    if (conn == NO_CONN || !s_authenticated || !(keyboard ? s_kb_subscribed : s_cc_subscribed)) return false;
+    if (s_in_flight >= MAX_NOTIFY_IN_FLIGHT) return false;
+    uint8_t bytes[8];
+    uint8_t len = hid_report_bytes(report, bytes);
+    struct os_mbuf *om = ble_hs_mbuf_from_flat(bytes, len);
+    if (!om) return false;
+    memcpy(keyboard ? s_kb_value : s_cc_value, bytes, len);  // what a read of the report returns
+    s_in_flight++;
+    // NimBLE takes the buffer and reports the outcome with BLE_GAP_EVENT_NOTIFY_TX, also on failure.
+    return ble_gatts_notify_custom(conn, keyboard ? s_kb_in_handle : s_cc_in_handle, om) == 0;
+}
+
+bool ble_hid_connected(void) { return s_conn != NO_CONN && s_authenticated; }
+
+void ble_hid_poll(void) {
+    static bool silent;  // no computer and not advertising
+    static uint32_t silent_since;
+    uint16_t conn = (uint16_t)s_conn;
+    if (conn != NO_CONN || !ble_hs_synced() || ble_gap_adv_active()) {
+        silent = false;
+    } else if (!silent) {
+        silent = true;
+        silent_since = millis();
+    } else if (millis() - silent_since > ADV_RETRY_MS) {
+        silent = false;
+        advertise();
+    }
+    if (conn != NO_CONN) {
+        uint32_t limit = s_code_shown || pairing_open() ? PAIRING_AUTH_TIMEOUT_MS : AUTH_TIMEOUT_MS;
+        if (!s_authenticated && millis() - (uint32_t)s_connected_at > limit) {
+            s_connected_at = millis();  // one terminate per timeout
+            link_event_post(LINK_EVENT_BLE_NOTE, BLE_NOTE_AUTH_TIMEOUT);
+            ble_gap_terminate(conn, BLE_ERR_REM_USER_CONN_TERM);
+        }
+    } else if (s_adv_discoverable && !pairing_open() && ble_gap_adv_active()) {
+        // The pairing window closed: advertise again without the discoverable flag.
+        s_adv_discoverable = false;
+        ble_gap_adv_stop();
+        advertise();
+    }
+}

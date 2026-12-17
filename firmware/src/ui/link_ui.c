@@ -1,0 +1,228 @@
+#include "link_ui.h"
+
+#include <stdio.h>
+
+#include "deck_strings.h"  // generated from i18n/en.json (scripts/gen_strings.py)
+#include "fonts/deck_fonts.h"
+
+#define COLOR_BG lv_color_hex(0x0F1318)
+#define COLOR_TEXT lv_color_hex(0xE6EBF0)
+#define COLOR_MUTED lv_color_hex(0x7D8994)
+#define COLOR_ACCENT lv_color_hex(0x4C9AFF)
+#define COLOR_HINT_BG lv_color_hex(0x2B3540)
+#define HINT_MS 2000
+
+// Same screen-class selection as deck_ui.c: the firmware links the fonts of its own class only.
+#if defined(DECK_UI_ONLY_SMALL)
+#define UI_SMALL 1
+#elif defined(DECK_UI_ONLY_MEDIUM)
+#define UI_MEDIUM 1
+#elif defined(DECK_UI_ONLY_LARGE)
+#define UI_LARGE 1
+#else
+#define UI_SMALL 1
+#define UI_MEDIUM 1
+#define UI_LARGE 1
+#endif
+
+typedef struct {
+    const lv_font_t *icon, *title, *text;
+} fonts_t;
+
+// The code itself is LVGL's Montserrat 48 on every screen (digits only are used).
+static fonts_t fonts_for(deck_screen_class_t screen_class) {
+    (void)screen_class;
+#ifdef UI_LARGE
+    if (screen_class == DECK_SCREEN_LARGE) return (fonts_t){&lv_font_montserrat_48, &deck_font_28, &deck_font_20};
+#endif
+#ifdef UI_MEDIUM
+    if (screen_class == DECK_SCREEN_MEDIUM) return (fonts_t){&lv_font_montserrat_28, &deck_font_20, &deck_font_14};
+#endif
+#ifdef UI_SMALL
+    return (fonts_t){&lv_font_montserrat_20, &deck_font_16, &deck_font_16};
+#elif defined(UI_MEDIUM)
+    return (fonts_t){&lv_font_montserrat_28, &deck_font_20, &deck_font_14};
+#else
+    return (fonts_t){&lv_font_montserrat_48, &deck_font_28, &deck_font_20};
+#endif
+}
+
+static struct {
+    deck_ui_config_t cfg;
+    fonts_t f;
+    void (*wake)(void);
+    bool usb, ble;
+    lv_obj_t *usb_icon, *ble_icon;  // of the status row on screen (NULL once deleted)
+    lv_obj_t *pairing;              // overlay with the code
+    lv_timer_t *awake_timer;        // keeps the screen from sleeping while the code is shown
+    lv_obj_t *hint;
+    lv_timer_t *hint_timer;
+} s;
+
+// Width of the text area: most of the screen, or the part of a round screen where text lines are wide enough.
+static int32_t text_width(void) {
+    int32_t d = LV_MIN(s.cfg.width, s.cfg.height);
+    return s.cfg.round ? d * 3 / 4 : s.cfg.width * 4 / 5;
+}
+
+static lv_obj_t *text(lv_obj_t *parent, const char *str, const lv_font_t *font, lv_color_t color) {
+    lv_obj_t *l = lv_label_create(parent);
+    lv_label_set_text(l, str);
+    lv_obj_set_style_text_font(l, font, 0);
+    lv_obj_set_style_text_color(l, color, 0);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    return l;
+}
+
+// Overlays go to the top layer, under anything already there (the simulator's round mask).
+static lv_obj_t *overlay_obj(void) {
+    lv_obj_t *o = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(o);
+    lv_obj_set_scrollable(o, false);
+    lv_obj_move_to_index(o, 0);
+    return o;
+}
+
+void link_ui_init(const deck_ui_config_t *cfg, void (*wake)(void)) {
+    s.cfg = *cfg;
+    s.f = fonts_for(cfg->screen_class);
+    s.wake = wake;
+}
+
+// ---- Status icons -------------------------------------------------------------------------------------------------
+
+static void refresh_icons(void) {
+    if (s.usb_icon) lv_obj_set_style_text_color(s.usb_icon, s.usb ? COLOR_TEXT : COLOR_MUTED, 0);
+    if (s.ble_icon) lv_obj_set_style_text_color(s.ble_icon, s.ble ? COLOR_TEXT : COLOR_MUTED, 0);
+}
+
+static void icon_deleted(lv_event_t *e) {
+    lv_obj_t *obj = lv_event_get_target_obj(e);
+    if (obj == s.usb_icon) s.usb_icon = NULL;
+    if (obj == s.ble_icon) s.ble_icon = NULL;
+}
+
+static lv_obj_t *icon(lv_obj_t *row, const char *symbol, const lv_font_t *font, lv_obj_t **track) {
+    lv_obj_t *l = text(row, symbol, font, COLOR_MUTED);
+    if (track) {
+        *track = l;
+        lv_obj_add_event_cb(l, icon_deleted, LV_EVENT_DELETE, NULL);
+    }
+    return l;
+}
+
+lv_obj_t *link_ui_status_icons(lv_obj_t *parent, const lv_font_t *font) {
+    lv_obj_t *row = lv_obj_create(parent);
+    lv_obj_remove_style_all(row);
+    lv_obj_set_scrollable(row, false);
+    lv_obj_set_clickable(row, false);
+    lv_obj_set_size(row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(row, lv_font_get_line_height(font) / 2, 0);
+    if (s.cfg.usb_hid) icon(row, LV_SYMBOL_USB, font, &s.usb_icon);
+    icon(row, LV_SYMBOL_BLUETOOTH, font, &s.ble_icon);
+    icon(row, LV_SYMBOL_WIFI, font, NULL);  // Wi-Fi: Phase 2
+    refresh_icons();
+    return row;
+}
+
+void link_ui_set_links(bool usb, bool ble) {
+    s.usb = usb;
+    s.ble = ble;
+    refresh_icons();
+}
+
+// ---- Hint ---------------------------------------------------------------------------------------------------------
+
+static void hint_hide(lv_timer_t *t) {
+    if (!t && s.hint_timer) lv_timer_delete(s.hint_timer);  // the timer deletes itself after it has run
+    s.hint_timer = NULL;
+    if (s.hint) lv_obj_delete(s.hint);
+    s.hint = NULL;
+}
+
+static void hint_show(const char *message) {
+    if (s.hint) lv_obj_delete(s.hint);
+    s.hint = overlay_obj();
+    lv_obj_set_clickable(s.hint, false);  // a toast: touches go to the tiles under it
+    lv_obj_set_size(s.hint, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_style_max_width(s.hint, text_width(), 0);
+    int32_t pad = lv_font_get_line_height(s.f.text) / 2;
+    lv_obj_set_style_pad_hor(s.hint, pad * 2, 0);
+    lv_obj_set_style_pad_ver(s.hint, pad, 0);
+    lv_obj_set_style_radius(s.hint, pad * 2, 0);
+    lv_obj_set_style_bg_color(s.hint, COLOR_HINT_BG, 0);
+    lv_obj_set_style_bg_opa(s.hint, LV_OPA_COVER, 0);
+    lv_obj_t *l = text(s.hint, message, s.f.text, COLOR_TEXT);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_set_style_max_width(l, text_width() - 4 * pad, 0);
+    lv_obj_set_width(l, LV_SIZE_CONTENT);
+    // Low on the screen; on a round one high enough that the box stays inside the circle.
+    lv_obj_align(s.hint, LV_ALIGN_BOTTOM_MID, 0, s.cfg.round ? -s.cfg.height / 7 : -s.cfg.height / 16);
+    if (s.hint_timer) lv_timer_delete(s.hint_timer);
+    s.hint_timer = lv_timer_create(hint_hide, HINT_MS, NULL);
+    lv_timer_set_repeat_count(s.hint_timer, 1);
+}
+
+void link_ui_hint_no_computer(void) {
+    if (s.hint && s.hint_timer) {  // already up: keep it there a bit longer
+        lv_timer_reset(s.hint_timer);
+        return;
+    }
+    hint_show(DECK_STR_HINT_NO_COMPUTER);
+}
+
+bool link_ui_hint_visible(void) { return s.hint != NULL; }
+
+// ---- Pairing code -------------------------------------------------------------------------------------------------
+
+static void keep_awake(lv_timer_t *t) {
+    (void)t;
+    lv_display_trigger_activity(NULL);
+}
+
+void link_ui_pairing_show(uint32_t code) {
+    if (s.wake) s.wake();
+    lv_display_trigger_activity(NULL);
+    if (s.pairing) lv_obj_delete(s.pairing);
+    if (s.hint) hint_hide(NULL);
+
+    // Covers the page and takes its touches: the page must not get presses meant for the code screen.
+    s.pairing = overlay_obj();
+    lv_obj_set_size(s.pairing, s.cfg.width, s.cfg.height);
+    lv_obj_set_clickable(s.pairing, true);
+    lv_obj_set_style_bg_color(s.pairing, COLOR_BG, 0);
+    lv_obj_set_style_bg_opa(s.pairing, LV_OPA_COVER, 0);
+    if (s.cfg.round) lv_obj_set_style_radius(s.pairing, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_flex_flow(s.pairing, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(s.pairing, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(s.pairing, lv_font_get_line_height(s.f.text) / 2, 0);
+
+    text(s.pairing, LV_SYMBOL_BLUETOOTH, s.f.icon, COLOR_ACCENT);
+    lv_obj_t *title = text(s.pairing, DECK_STR_PAIRING_TITLE, s.f.title, COLOR_TEXT);
+    lv_label_set_long_mode(title, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_set_width(title, text_width());
+
+    // Two groups of three digits read back more easily than six in a row.
+    char digits[8];
+    snprintf(digits, sizeof(digits), "%03lu %03lu", (unsigned long)(code / 1000 % 1000), (unsigned long)(code % 1000));
+    lv_obj_t *code_label = text(s.pairing, digits, &lv_font_montserrat_48, COLOR_TEXT);
+    lv_obj_set_style_text_letter_space(code_label, s.cfg.round ? 0 : 4, 0);  // round: keep clear of the edge
+
+    lv_obj_t *hint = text(s.pairing, DECK_STR_PAIRING_ENTER_CODE, s.f.text, COLOR_MUTED);
+    lv_label_set_long_mode(hint, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_set_width(hint, text_width());
+
+    if (!s.awake_timer) s.awake_timer = lv_timer_create(keep_awake, 1000, NULL);
+}
+
+void link_ui_pairing_hide(bool failed) {
+    if (s.awake_timer) lv_timer_delete(s.awake_timer);
+    s.awake_timer = NULL;
+    if (!s.pairing) return;
+    lv_obj_delete(s.pairing);
+    s.pairing = NULL;
+    if (failed) hint_show(DECK_STR_PAIRING_FAILED);
+}
+
+bool link_ui_pairing_visible(void) { return s.pairing != NULL; }

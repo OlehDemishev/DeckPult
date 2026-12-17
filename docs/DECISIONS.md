@@ -36,6 +36,7 @@ To change one, open a PR that adds a new entry superseding it; do not silently d
 - **D-033 Grid configurable per page** (3×2 … 8×5), tiles 1×1 / 2×1 / 2×2. Small/round screens: carousel, ring or widget mode (setting).
 - **D-034 Device sends IDs, never commands.** Shell/script actions run only from the per-computer allowlist (approve once, stored by hash).
 - **D-035 BLE pairing with a 6-digit code on the device screen; signed firmware only.**
+- **D-037 New Bluetooth pairings are accepted only while the deck has no paired computer, or in the first 2 minutes after power-on.** Outside that window the deck is not discoverable and refuses to pair. At most 3 computers stay paired; a fourth replaces the oldest. *(Phase 1)*
 - **D-036 Built-in icons have ids `sym:<name>`** (for example `sym:play`, the list is in `firmware/src/ui/deck_ui.c`). Every other icon id means an uploaded icon (Phase 3). *(Phase 1)*
 
 ## Host apps

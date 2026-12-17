@@ -6,6 +6,7 @@
 
 #include "fonts/deck_fonts.h"
 #include "hw/log.h"
+#include "link_ui.h"
 
 #define COLOR_BG lv_color_hex(0x0F1318)
 #define COLOR_TILE 0x1C232B
@@ -316,18 +317,9 @@ static lv_obj_t *tile_create(lv_obj_t *parent, uint16_t index, int32_t w, int32_
     return t;
 }
 
-// ---- Status bar (title and capability icons, dimmed until transports exist) ------------------------------------
+// ---- Status bar (title and link icons, link_ui.c) -----------------------------------------------------------------
 
-static lv_obj_t *status_icons(lv_obj_t *parent) {
-    lv_obj_t *row = plain_obj(parent);
-    lv_obj_set_size(row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_style_pad_column(row, lv_font_get_line_height(ui.m.status) / 2, 0);
-    if (ui.cfg.usb_hid) label(row, LV_SYMBOL_USB, ui.m.status, COLOR_MUTED);
-    label(row, LV_SYMBOL_BLUETOOTH, ui.m.status, COLOR_MUTED);
-    label(row, LV_SYMBOL_WIFI, ui.m.status, COLOR_MUTED);
-    return row;
-}
+static lv_obj_t *status_icons(lv_obj_t *parent) { return link_ui_status_icons(parent, ui.m.status); }
 
 // Bar across the top: page name left, icons right; both line up with the tiles' outer edges at `inset`.
 static void status_bar(const char *title, int32_t inset) {
@@ -542,6 +534,15 @@ static void sleep_timer(lv_timer_t *timer) {
 
 bool deck_ui_sleeping(void) { return ui.sleeping; }
 
+void deck_ui_wake(void) {
+    lv_display_trigger_activity(NULL);
+    if (!ui.sleeping) return;
+    ui.sleeping = false;
+    set_backlight((uint8_t)deck_settings(ui.deck)->brightness);
+    if (ui.blocker) lv_obj_delete(ui.blocker);
+    ui.blocker = NULL;
+}
+
 // ---- Public -------------------------------------------------------------------------------------------------------
 
 void deck_ui_build(lv_obj_t *screen, const deck_ui_config_t *cfg, deck_t *deck, deck_ui_backlight_cb backlight) {
@@ -551,6 +552,7 @@ void deck_ui_build(lv_obj_t *screen, const deck_ui_config_t *cfg, deck_t *deck, 
     ui.deck = deck;
     ui.backlight = backlight;
     ui.m = metrics_for(cfg->screen_class);
+    link_ui_init(cfg, deck_ui_wake);
     lv_obj_clean(screen);
     lv_obj_set_scrollable(screen, false);
     lv_obj_set_style_bg_color(screen, COLOR_BG, 0);

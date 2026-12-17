@@ -16,5 +16,10 @@
   "deck.tile.volume_down": "Volume down",
   "deck.tile.volume_up": "Volume up",
   "deck.tile.mute": "Mute",
-  "deck.tile.back": "Back"
+  "deck.tile.back": "Back",
+  "deck.pairing.title": "Bluetooth pairing",
+  "deck.pairing.enter_code": "Type this code on your computer",
+  "deck.pairing.failed": "Pairing failed",
+  "deck.hint.no_computer": "No computer connected",
+  "deck.test.send_hotkey": "Send Cmd+Space"
 }

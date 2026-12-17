@@ -5,6 +5,7 @@
 // into ring pages, a tap on the centre shows the next one), CAROUSEL (one tile per view, swipe sideways) and
 // SINGLE_WIDGET (the first tile fills the screen). PAGE_MODE_UNSPECIFIED picks one by screen class (docs/BOARDS.md).
 // Settings: brightness and sleep_after_s (screen off; the first touch only wakes it and is not passed on).
+// Status icons, the pairing code and the "no computer" hint are link_ui.c's; deck_ui_build() initialises it.
 #pragma once
 
 #include <stdbool.h>
@@ -36,6 +37,8 @@ void deck_ui_changed(deck_change_t what, const char *key_id);
 // For scripted taps (simulator): centre of the tile `key_id` on screen, if it is shown.
 bool deck_ui_tile_center(const char *key_id, int32_t *x, int32_t *y);
 bool deck_ui_sleeping(void);
+// Turns a sleeping screen on (pairing code). No-op when awake, apart from restarting the sleep countdown.
+void deck_ui_wake(void);
 
 // Built-in icon ids ("sym:play", ...) -> LVGL symbol, or NULL. Uploaded icons arrive in Phase 3.
 const char *deck_ui_symbol(const char *icon_id);
