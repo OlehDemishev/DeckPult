@@ -23,6 +23,15 @@
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
 
+## 2026-12-17 — Orientation firmware on the ES3C35P (branch `feat/orientation`)
+
+Done: commit d03587a (Bluetooth timeout fix and rotation) written to the ES3C35P.
+Checked: flash hash verified; the deck links over USB and Bluetooth; layouts with rotation 90 are accepted. After one Bluetooth disconnect
+17 s after the app started (cause unknown, back in 2 s), no drop in the next 6 minutes; before the fix "idle" drops came every 2 to 34 minutes.
+Left: Oleh has not confirmed the turned picture and touch; a longer Bluetooth run. A redesign of the editor and the tile look, not by this
+session, is uncommitted in this worktree and is not in the flashed firmware.
+
+
 ## 2026-12-17 — Screen orientation (branch `feat/orientation`)
 
 Done: the layout says how the deck stands (0, 90, 180, 270 degrees, D-046): protocol, firmware (picture turned in software, touch by
