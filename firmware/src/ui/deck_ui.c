@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "deck/deck_alloc.h"
 #include "fonts/deck_fonts.h"
 #include "hw/log.h"
 #include "link_ui.h"
@@ -230,7 +231,7 @@ static const lv_image_dsc_t *icon_image(const char *id, int32_t max_w, int32_t m
     size_t len = 0;
     if (!deck_icon_file(s_icon_deck, id, &file, &len)) return NULL;
     if ((uint16_t)(file[4] | file[5] << 8) == nw && (uint16_t)(file[6] | file[7] << 8) == nh)
-        pixels = malloc((size_t)tw * th * 3);
+        pixels = deck_big_alloc((size_t)tw * th * 3);
     if (pixels) icon_convert(file, nw, nh, tw, th, pixels);
     free(file);
     if (!pixels) {

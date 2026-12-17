@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "deck/deck_alloc.h"
 #include "hw/log.h"
 #include "link_frame.h"  // LINK_MAX_ENVELOPE
 #include "pb_decode.h"
@@ -168,7 +169,7 @@ static void answer_icon(link_manager_t *m, link_session_t *s, const deckpult_v0_
     e.which_body = deckpult_v0_Envelope_icon_chunk_tag;
     deckpult_v0_IconChunk *chunk = &e.body.icon_chunk;
     size_t n = 0;
-    chunk->data = m->io.deck_read_icon ? malloc(PB_BYTES_ARRAY_T_ALLOCSIZE(ICON_ANSWER_MAX)) : NULL;
+    chunk->data = m->io.deck_read_icon ? deck_big_alloc(PB_BYTES_ARRAY_T_ALLOCSIZE(ICON_ANSWER_MAX)) : NULL;
     if (!chunk->data) {
         error.code = m->io.deck_read_icon ? deckpult_v0_ErrorCode_ERROR_CODE_UNSPECIFIED
                                           : deckpult_v0_ErrorCode_ERROR_CODE_UNEXPECTED_MESSAGE;

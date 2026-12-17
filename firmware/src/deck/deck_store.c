@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "deck_alloc.h"
 #include "hw/log.h"
 #include "pb_decode.h"
 #include "pb_encode.h"
@@ -66,7 +67,7 @@ static bool encode_with_crc(deck_store_t *s, const char *path, const pb_msgdesc_
                             size_t max) {
     size_t size = 0;
     if (!pb_get_encoded_size(&size, fields, msg) || size > max) return false;
-    uint8_t *buf = malloc(size + 4);
+    uint8_t *buf = deck_big_alloc(size + 4);
     if (!buf) return false;
     pb_ostream_t os = pb_ostream_from_buffer(buf, size);
     bool ok = pb_encode(&os, fields, msg) && write_with_crc(s, path, buf, size);

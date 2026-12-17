@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "deck_alloc.h"
 #include "deck_sha256.h"
 #include "hw/log.h"
 #include "pb_decode.h"  // pb_release
@@ -572,14 +573,14 @@ bool deck_read_page(const deck_t *d, const deckpult_v0_LayoutPageRequest *req, s
     const char *problem = NULL;
     if (!d->use_default) {  // the stored bytes as they are: no decoding, one buffer
         if (!deck_store_page_size(d->store, index, len)) problem = "cannot be read";
-        else if (!(*buf = malloc(headroom + *len + 4))) problem = "does not fit in memory";
+        else if (!(*buf = deck_big_alloc(headroom + *len + 4))) problem = "does not fit in memory";
         else if (!deck_store_page_read(d->store, index, *buf + headroom, *len)) problem = "cannot be read";
     } else {
         deckpult_v0_Page page;
         if (!deck_default_page(index, &d->screen, &page)) {
             problem = "does not fit in memory";
         } else {
-            if (!pb_get_encoded_size(len, deckpult_v0_Page_fields, &page) || !(*buf = malloc(headroom + *len + 4))) {
+            if (!pb_get_encoded_size(len, deckpult_v0_Page_fields, &page) || !(*buf = deck_big_alloc(headroom + *len + 4))) {
                 problem = "does not fit in memory";
             } else {
                 pb_ostream_t os = pb_ostream_from_buffer(*buf + headroom, *len);

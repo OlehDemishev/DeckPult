@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "deck/deck_alloc.h"
 #include "hw/log.h"
 #include "link_frame.h"  // LINK_MAX_ENVELOPE
 #include "pb_encode.h"
@@ -71,7 +72,7 @@ bool link_session_send(link_session_t *s, deckpult_v0_Envelope *msg) {
         }
         return s->send(s->send_ctx, s->id, buf, os.bytes_written);
     }
-    uint8_t *buf = s->send_owned ? malloc(size) : NULL;
+    uint8_t *buf = s->send_owned ? deck_big_alloc(size) : NULL;
     if (!buf) {
         deck_log("link %s: no memory to send message %u (%u bytes)", link_name(s->id), (unsigned)msg->which_body,
                  (unsigned)size);

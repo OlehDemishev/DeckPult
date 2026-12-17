@@ -30,6 +30,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/task.h>
+#include "deck/deck_alloc.h"
 #include "deckpult_board.h"
 #include "device_link.h"
 #if DECKPULT_WIFI_MDNS
@@ -433,7 +434,7 @@ void handle(const Cmd &c) {
             bool ok = handshake_done && c.generation == generation && c.len <= LINK_MAX_ENVELOPE;
             if (ok) {
                 // Small envelopes use the static buffer; a large one (LayoutPage, IconChunk) gets its own for a moment.
-                uint8_t *out = c.len <= LINK_MAX_SEND ? seal_buf : static_cast<uint8_t *>(malloc(c.len + LINK_TAG_SIZE));
+                uint8_t *out = c.len <= LINK_MAX_SEND ? seal_buf : static_cast<uint8_t *>(deck_big_alloc(c.len + LINK_TAG_SIZE));
                 if (!out) {
                     deck_log("wifi: no memory to send %u bytes; message lost", (unsigned)c.len);
                 } else {

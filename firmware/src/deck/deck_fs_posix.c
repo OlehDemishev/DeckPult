@@ -7,6 +7,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "deck_alloc.h"
 #include "deck_fs.h"
 
 static int full_path(const deck_fs_posix_t *p, const char *path, char *out, size_t size) {
@@ -24,7 +25,7 @@ static int posix_read(void *ctx, const char *path, size_t max_len, uint8_t **dat
     int rc = -1;
     long size = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
     if (size >= 0 && (size_t)size <= max_len && fseek(f, 0, SEEK_SET) == 0) {
-        uint8_t *buf = malloc(size > 0 ? (size_t)size : 1);
+        uint8_t *buf = deck_big_alloc(size > 0 ? (size_t)size : 1);
         if (buf && fread(buf, 1, (size_t)size, f) == (size_t)size) {
             *data = buf;
             *len = (size_t)size;
