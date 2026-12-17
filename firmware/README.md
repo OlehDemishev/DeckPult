@@ -358,8 +358,8 @@ Security:
 
 ### Risk test R1: HID and data on one Bluetooth connection (on a board)
 D-027 and the Bluetooth part of docs/LINK.md stay provisional until this passes on macOS and on Windows. Use the
-ESP32-2424S012 (Bluetooth is its only HID link) and one S3 board. Until the apps speak Bluetooth, a GATT client that can
-write hex and subscribe stands in for the app (for example LightBlue on macOS, Microsoft's Bluetooth LE Explorer on
+ESP32-2424S012 (Bluetooth is its only HID link) and one S3 board. A GATT client that can write hex and
+subscribe can stand in for the app (for example LightBlue on macOS, Microsoft's Bluetooth LE Explorer on
 Windows). Watch the deck's log throughout (`pio device monitor`).
 1. Flash the normal env (not `-test`). Remove the deck from the computer's Bluetooth devices if it was paired before;
    power-cycle the deck so the 2-minute pairing window is open.
@@ -383,7 +383,8 @@ Windows). Watch the deck's log throughout (`pio device monitor`).
     connection within 10 s.
 11. Repeat 1–9 on Windows. Record OS versions, client, MTU, and anything that differed, in the PR.
 
-When the app speaks Bluetooth, R1 is repeated with it: a layout upload over Bluetooth while typing text from a tile.
+The macOS and Windows apps speak Bluetooth now: start with them (steps 1–3, then the deck must appear in the app's menu as
+connected while the keys keep working). The GATT client steps find the cause when the app does not connect.
 
 ## Hardware test screen (gate check)
 Flash the board's `-test` env. The screen shows:

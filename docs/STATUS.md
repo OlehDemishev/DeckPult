@@ -5,14 +5,14 @@
 **Updated:** 2026-12-17
 
 **Now:**
-- Phase 2 over USB and Wi-Fi: link layer (pull/6), virtual deck (pull/7), macOS (pull/8), Windows (pull/9), firmware
-  (`feat/phase-2-firmware-link`)
-- Waiting for boards: pull/3 (display + touch), pull/4 (tile grid), pull/5 (HID)
+- Phase 2 code is written without a board: USB, Bluetooth and Wi-Fi links in the firmware and in both apps (pull/6 to pull/11
+  and the Bluetooth branches)
+- Waiting for boards: pull/3 (display + touch), pull/4 (tile grid), pull/5 (HID); everything after them is stacked on these
 
 **Next:**
-- The macOS app against the simulator's serial link; the mock host follows LINK.md rule 7 (one large message at a time)
 - On-device check of the three boards, fixes from it
-- Risk test R1 on a board (our GATT data next to the OS's HID connection), then Bluetooth data
+- Risk test R1 on a board (keys and app data on one Bluetooth connection; steps in `firmware/README.md`), then merge Phase 2
+  and freeze the protocol
 
 **Needs Oleh:**
 - 🔧 Connect each board, flash its `-test` firmware from `feat/phase-1-hid` (it checks display, touch and keys at once) and confirm
@@ -21,6 +21,16 @@
 - Decide on .NET 8 (D-040): its support ended in November 2026
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-17 — Firmware exchanges data over Bluetooth (branch `feat/phase-2-firmware-ble`)
+
+Done: the deck offers the data service of `docs/LINK.md` next to its Bluetooth keyboard, only on an encrypted and authenticated
+connection. Key reports go first; app data is sent with the room that is left. Wi-Fi can be set up over Bluetooth. The
+simulator runs the same code, with lost pieces, full buffers and reconnects in the tests. R1 steps are in
+`firmware/README.md`.
+Checked: 53 simulator tests (ASan/UBSan), all six firmware builds without warnings. The round board keeps 608 KB of flash.
+Left: no board has run this. To check with R1: NimBLE stores 8 subscriptions for all paired computers, and three paired
+computers may need 9; the deck would then forget the oldest computer (D-037 promises three). This was so before this change.
 
 ## 2026-12-17 — USB and Wi-Fi links in the firmware (branch `feat/phase-2-firmware-link`)
 
