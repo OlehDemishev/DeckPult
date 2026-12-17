@@ -74,6 +74,7 @@ Run from the repository root; details and prerequisites are in each folder's REA
 |---|---|
 | Protocol (C, Swift, C#, fixtures) | `scripts/gen-proto.sh`, then `npm run gen` in `tools/virtual-deck`; `--check` / `gen:check` verify |
 | Translations | `python3 scripts/check-i18n.py` |
+| Board profiles | `python3 scripts/check-boards.py` |
 | Firmware | `pio run -d firmware` (all boards) or `-e waveshare-7b` / `es3c35p` / `esp32-2424s012` |
 | Simulator + C++ tests | `cmake -S simulator -B simulator/build -G Ninja && cmake --build simulator/build && ctest --test-dir simulator/build` |
 | macOS app | `swift test --package-path app-macos` |

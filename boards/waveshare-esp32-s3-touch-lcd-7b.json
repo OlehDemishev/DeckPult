@@ -3,28 +3,54 @@
   "name": "Waveshare ESP32-S3-Touch-LCD-7B",
   "tier": 1,
   "chip": "esp32s3",
-  "memory": { "flash_mb": 16, "psram_mb": 8 },
+  "memory": { "flash_mb": 16, "psram_mb": 8, "psram_mode": "octal" },
   "display": {
     "size_in": 7.0,
     "width": 1024,
     "height": 600,
     "shape": "rect",
     "bus": "rgb",
-    "driver": "TODO (from vendor wiki/example)",
-    "pins": "TODO (from vendor schematic)",
-    "backlight": "TODO (adjustable per vendor; control path from schematic)"
+    "driver": "none",
+    "pins": {
+      "hsync": 46, "vsync": 3, "de": 5, "pclk": 7,
+      "data": [14, 38, 18, 17, 10, 39, 0, 45, 48, 47, 21, 1, 2, 42, 41, 40]
+    },
+    "timing": {
+      "pclk_hz": 24000000,
+      "hsync_pulse": 162, "hsync_back": 152, "hsync_front": 48,
+      "vsync_pulse": 45, "vsync_back": 13, "vsync_front": 3,
+      "pclk_active_neg": true
+    },
+    "backlight": { "enable": "io_expander:2", "active_high": true, "pwm": "io_expander", "pwm_inverted": true }
   },
   "touch": {
     "driver": "gt911",
     "points": 5,
     "bus": "i2c",
-    "pins": { "sda": 8, "scl": 9, "irq": 4, "rst": "io_expander:EXIO1" }
+    "i2c_address": "0x5D",
+    "i2c_hz": 400000,
+    "pins": { "sda": 8, "scl": 9, "irq": 4, "rst": "io_expander:1" },
+    "swap_xy": false, "mirror_x": false, "mirror_y": false
   },
-  "io_expander": "TODO (model + address from schematic)",
+  "io_expander": {
+    "driver": "waveshare_mcu",
+    "i2c_address": "0x24",
+    "initial_output": "0x58",
+    "pins": { "touch_rst": 1, "backlight": 2, "lcd_rst": 3, "sd_cs": 4, "usb_can_select": 5, "lcd_vdd_enable": 6 }
+  },
   "capabilities": { "usb_hid": true, "ble": true, "wifi": true, "battery_voltage": true },
   "screen_class": "large",
+  "notes": [
+    "data is in esp_lcd order: B3-B7, G2-G7, R3-R7. The panel has no SPI init sequence.",
+    "Expander bit 5 must stay 0: 1 routes the native USB lines to the CAN transceiver and USB HID disappears. The vendor code starts from 0xFF and does exactly that. initial_output = LCD reset released, SD deselected, panel power on; touch in reset, backlight off, USB selected.",
+    "The vendor uses a 30 MHz pixel clock in the plain LCD example and 24 MHz in the LVGL 9 demo; 24 MHz is the lower PSRAM load.",
+    "Native USB is the USB-C connector marked USB; the one marked UART1 is a CH343P serial bridge (flashing, log).",
+    "Touch reset: rst low, irq driven low (selects address 0x5D), 100 ms, rst high, 200 ms."
+  ],
   "sources": [
     "https://www.waveshare.com/wiki/ESP32-S3-Touch-LCD-7B",
-    "https://docs.waveshare.com/ESP32-S3-Touch-LCD-7B"
+    "https://docs.waveshare.com/ESP32-S3-Touch-LCD-7B",
+    "https://files.waveshare.com/wiki/ESP32-S3-Touch-LCD-7B/ESP32-S3-Touch-LCD-7B-Schematic.pdf",
+    "https://github.com/waveshareteam/ESP32-S3-Touch-LCD-7B"
   ]
 }

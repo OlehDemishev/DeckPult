@@ -14,12 +14,13 @@ concurrency:
 
 jobs:
   i18n:
-    name: Translations
+    name: Translations + board profiles
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
       - run: python3 scripts/check-i18n.py
+      - run: python3 scripts/check-boards.py
 
   virtual-deck:
     name: Virtual deck

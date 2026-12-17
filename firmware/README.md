@@ -21,7 +21,7 @@ sequences.
 |---|---|---|
 | `waveshare-7b` | `waveshare-esp32-s3-touch-lcd-7b` | S3 N16R8, OPI PSRAM, USB-OTG mode |
 | `es3c35p` | `lcdwiki-es3c35p` | S3 N16R8, OPI PSRAM, USB-OTG mode |
-| `esp32-2424s012` | `esp32-2424s012` | C3, no PSRAM; flash size unknown (profile `TODO`), board default 4 MB is used |
+| `esp32-2424s012` | `esp32-2424s012` | C3, no PSRAM, 4 MB flash |
 
 ## Commands
 PlatformIO Core 6.x (`pip install platformio`, or `~/.local/bin/pio` here). The first build downloads the platform and
