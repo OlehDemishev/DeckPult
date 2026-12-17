@@ -873,6 +873,28 @@ void editor_answers() {
     host_send(w, LINK_WIFI, icon_chunk("i-293571917e56fe95789a", other, 0, other.size()));
     host_send(w, LINK_WIFI, ping(200));
     CHECK_EQ(bodies(w, LINK_WIFI), std::string("layout_state pong"));
+
+    // The best link is lost: the next best gets a LayoutState (a send or pull starts again there); losing a link that
+    // is not the best sends nothing.
+    open_usb(w);
+    clear_out(w);
+    link_manager_down(&w.m, LINK_USB);
+    CHECK_EQ(bodies(w, LINK_WIFI), std::string("layout_state"));
+    open_usb(w);
+    open_wifi(w);
+    clear_out(w);
+    link_manager_down(&w.m, LINK_WIFI);
+    CHECK_EQ(bodies(w, LINK_USB), std::string(""));
+    // The best link times out (USB: the session restarts, the port stays): Wi-Fi gets it.
+    open_wifi(w);
+    clear_out(w);
+    w.now += LINK_TIMEOUT_MS / 2;
+    host_send(w, LINK_WIFI, ping(300));
+    w.now += LINK_TIMEOUT_MS / 2 + 1;
+    host_send(w, LINK_WIFI, ping(301));
+    link_manager_poll(&w.m, w.now);
+    CHECK_EQ(bodies(w, LINK_WIFI), std::string("pong pong layout_state"));
+    CHECK_EQ(bodies(w, LINK_USB), std::string(""));
     world_free(w);
 }
 

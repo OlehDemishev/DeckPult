@@ -10,7 +10,8 @@
 //   session), the staged pages are discarded; a link dying elsewhere does not touch the upload.
 // - WifiConfig is accepted over USB and Bluetooth only; WifiStatus goes to the best link after its HelloAck
 //   and on every change.
-// - LayoutState (docs/EDITOR.md) goes to the best link after its HelloAck (after WifiStatus), and to the link that sent
+// - LayoutState (docs/EDITOR.md) goes to the best link after its HelloAck (after WifiStatus), to the next best link when
+//   the best one is lost or times out, and to the link that sent
 //   a LayoutCommit that took effect or the last chunk of a stored icon, before anything else that link gets later (so
 //   before the Pong of the host's next Ping, docs/LINK.md rule 7).
 // - LayoutPageRequest and IconRequest are answered on the link they came from (LayoutPage of up to 33 KB, IconChunk of
@@ -57,6 +58,7 @@ typedef struct {
     link_device_info_t info;
     link_session_t links[LINK_COUNT];
     int upload_link;  // link that carries the layout or icon upload in progress, -1 = none
+    int state_link;   // best link that was last sent a LayoutState, -1 = none
     bool wifi_capable;
     deckpult_v0_WifiStatus wifi_status;
     uint32_t key_events_lost;  // no READY link, or the link refused it

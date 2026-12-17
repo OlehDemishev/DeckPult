@@ -17,6 +17,7 @@ void link_manager_init(link_manager_t *m, const link_device_info_t *info, const 
     m->info = *info;
     m->io = *io;
     m->upload_link = -1;
+    m->state_link = -1;
     m->wifi_capable = info->capabilities.wifi;
     m->wifi_status.state = deckpult_v0_WifiState_WIFI_STATE_OFF;
     for (int i = 0; i < LINK_COUNT; i++)
@@ -33,6 +34,17 @@ bool link_manager_ready(const link_manager_t *m, link_id_t link) { return link_s
 
 const link_session_t *link_manager_session(const link_manager_t *m, link_id_t link) { return &m->links[link]; }
 
+static void send_layout_state(link_manager_t *m, link_session_t *s, bool due_only);
+
+// The best link was lost or restarted: the next best one gets a LayoutState, so a host app that was waiting on the old
+// link starts again there (docs/EDITOR.md "Only one send or pull per deck runs at a time").
+static void follow_best(link_manager_t *m) {
+    int best = link_manager_best(m);
+    if (best == m->state_link) return;
+    m->state_link = best;
+    if (best >= 0) send_layout_state(m, &m->links[best], false);
+}
+
 // The link that carried the upload in progress is gone or restarted: the deck discards the staged pages.
 static void upload_lost_on(link_manager_t *m, link_id_t link) {
     if (m->upload_link != (int)link) return;
@@ -48,6 +60,7 @@ void link_manager_up(link_manager_t *m, link_id_t link, uint32_t now_ms) {
         link_session_down(s);
     }
     link_session_up(s, now_ms);
+    follow_best(m);
     changed(m);
 }
 
@@ -57,6 +70,7 @@ void link_manager_down(link_manager_t *m, link_id_t link) {
     if (link_session_active(s)) deck_log("link %s: closed", link_name(link));
     link_session_down(s);
     upload_lost_on(m, link);
+    follow_best(m);
     changed(m);
 }
 
@@ -73,6 +87,7 @@ void link_manager_poll(link_manager_t *m, uint32_t now_ms) {
             link_session_up(s, now_ms);
         }
         upload_lost_on(m, s->id);
+        follow_best(m);
         changed(m);
     }
 }
@@ -234,6 +249,7 @@ void link_manager_receive(link_manager_t *m, link_id_t link, const uint8_t *data
     if ((r & LINK_RX_READY) && link_session_ready(s) && link_manager_best(m) == (int)link) {
         if (m->wifi_capable) send_wifi_status(s, &m->wifi_status);
         send_layout_state(m, s, false);
+        m->state_link = (int)link;
     }
     if (s->state != before) changed(m);
     if (r & LINK_RX_DELIVER) deliver(m, s, &msg);
