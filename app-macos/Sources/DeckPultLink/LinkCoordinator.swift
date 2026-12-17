@@ -37,11 +37,10 @@ public final class LinkCoordinator {
         self.wifi = WifiService(
             vault: vault, registry: registry, configuration: .init(ports: ports),
             portChanged: { port in defaults.set(Int(port), forKey: Self.lastPortKey) })
-        self.usb = USBManager(registry: registry, opener: { [weak self] path throws(SerialChannel.OpenError) in
+        self.usb = USBManager(registry: registry, opener: { [weak self] path in
             // The host id is created (and stored) only when a deck is about to need it.
-            guard await self?.ensureIdentity() == true else { throw .failed(errno: EPERM) }
-            let (channel, events) = try await SerialChannel.open(path: path)
-            return (channel, events)
+            guard await self?.ensureIdentity() == true else { return .failure(.failed(errno: EPERM)) }
+            return await USBManager.openSerialPort(path)
         })
     }
 
