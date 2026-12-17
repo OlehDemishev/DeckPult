@@ -72,6 +72,9 @@ jobs:
       - run: scripts/gen-proto.sh --check
       - run: swift build --package-path app-macos
       - run: swift test --package-path app-macos
+      - name: Crash reports
+        if: failure()
+        run: python3 scripts/print-crash-reports.py
 
   windows:
     name: Windows app
