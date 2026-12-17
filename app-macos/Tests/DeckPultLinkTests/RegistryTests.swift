@@ -38,6 +38,36 @@ import Testing
         #expect(wifi.sent.isEmpty)
     }
 
+    @Test func trackedSendsSayWhereTheyWentAndRefuseAnotherLink() async throws {
+        let events = registry.events()
+        let (wifi, wifiID) = connect(.wifi)
+        wifi.clearSent()
+        let sent = try registry.sendTracked(.ping(DPPing()), to: "dp-a1b2c3d4e5f6", on: wifiID)
+        #expect(sent.link == wifiID && sent.kind == .wifi)
+        #expect(wifi.sent.last?.seq == sent.seq)
+        #expect(registry.bestLinkID(for: "dp-a1b2c3d4e5f6") == wifiID)
+
+        let (_, usbID) = connect(.usb)
+        #expect(throws: LinkError.linkChanged) {
+            try registry.sendTracked(.ping(DPPing()), to: "dp-a1b2c3d4e5f6", on: wifiID)
+        }
+        #expect(wifi.sent.count == 1)
+
+        // A Pong reaches events() (for its ack), in order with the links coming and going.
+        registry.handle(.envelope(encoded(envelope(seq: 2, ack: sent.seq, .pong(DPPong())))), from: wifiID)
+        registry.handle(.closed(.transportClosed), from: usbID)
+        var iterator = events.makeAsyncIterator()
+        var seen: [String] = []
+        while seen.count < 4, let event = await iterator.next() {
+            switch event {
+            case .linkUp(_, let link, _): seen.append("up \(link == wifiID ? "wifi" : "usb")")
+            case .linkDown(_, let link): seen.append("down \(link == wifiID ? "wifi" : "usb")")
+            case .message(let message): seen.append("ack \(message.envelope.ack) on \(message.linkID == wifiID ? "wifi" : "usb")")
+            }
+        }
+        #expect(seen == ["up wifi", "up usb", "ack \(sent.seq) on wifi", "down usb"])
+    }
+
     @Test func failsOverToNextLinkAndSendsOnlyOnce() throws {
         let (wifi, wifiID) = connect(.wifi)
         let (usb, usbID) = connect(.usb)

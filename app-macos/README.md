@@ -6,6 +6,11 @@ Phase 2 state: the menu-bar app connects to decks over USB, Bluetooth and Wi-Fi 
 HelloAck / Ping / Pong, lists connected decks with their best link and a firmware-mismatch note, and sets a deck up for
 Wi-Fi over USB or Bluetooth ("Set up Wi-Fi…"). The Bluetooth link is provisional until risk test R1 passes on a board.
 
+Phase 3 state: one layout document per deck is stored on this Mac and kept in step with the deck (docs/EDITOR.md):
+send, icon upload, pull, conflicts and retries. The menu opens the layout editor (`editor/`, in a WKWebView) for one
+deck ("Edit Layout…") or for all ("Open Layout Editor…"). Decks are shown by name everywhere (the user's, or
+"DeckPult 4E5F" from the device id) and stay known while they are away.
+
 ## Layout
 
 | Path | What |
@@ -13,10 +18,15 @@ Wi-Fi over USB or Bluetooth ("Set up Wi-Fi…"). The Bluetooth link is provision
 | `Sources/DeckPultProtocol/` | Protocol messages. `Generated/` is written by `scripts/gen-proto.sh`; never edit it. |
 | `Sources/DeckPultCore/` | Platform-neutral logic: `Strings` (i18n lookup, English fallback, `{placeholder}` substitution). |
 | `Sources/DeckPultLink/` | Links to decks, no UI (see below). |
-| `Sources/DeckPultApp/` | The menu-bar app (SwiftUI `MenuBarExtra`, accessory activation policy: no Dock icon) and the Wi-Fi set-up window. |
+| `Sources/DeckPultLayouts/` | Layouts and icons, no UI (see below). |
+| `Sources/DeckPultEditorHost/` | The editor window: WKWebView, the `deckpult://editor/` scheme handler, the bundled editor. |
+| `Sources/DeckPultApp/` | The menu-bar app (SwiftUI `MenuBarExtra`, accessory activation policy: no Dock icon), the Wi-Fi set-up window, the Edit menu. |
 | `Support/DeckPult-Info.plist` | Info.plist linked into the `swift run` executable (Bluetooth usage description). |
 | `Plugins/BundleI18n/` | Build-tool plugin: copies `<repo>/i18n/*.json` into `DeckPultCore`'s resource bundle at build time. |
+| `Plugins/BundleEditor/` | Build-tool plugin: copies `<repo>/editor/dist` (if built) into `DeckPultEditorHost`'s resources as `Editor/`. |
 | `Tests/DeckPultTests/` | Swift Testing: protocol fixtures (`tests/protocol-fixtures/`) and i18n. |
+| `Tests/DeckPultLayoutsTests/` | Swift Testing: every row of the decision table, sends, pulls, icons, failures and conflicts against a fake deck through the real registry; files and corruption; the bridge; golden icons (`tests/icons/`); the virtual deck end to end over a pseudo terminal (when Node and `npm ci` in `tools/virtual-deck` are there). |
+| `Tests/DeckPultEditorHostTests/` | Swift Testing: file serving and path checks; a fixture page in a real WKWebView that drives the bridge, tries an iframe message, navigation and a new window. |
 | `Tests/DeckPultLinkTests/` | Swift Testing: link vectors (`tests/link-vectors.json`), sessions on a fake clock, registry failover, serial end to end over a pseudo terminal, Wi-Fi end to end over loopback, Bluetooth with a fake central and fake peers. |
 
 ## Link layer (`DeckPultLink`)
@@ -76,6 +86,52 @@ Design notes:
   deck's own log lines are logged at debug level as private. Watch with
   `log stream --level debug --predicate 'subsystem == "org.deckpult.app"'`.
 
+## Layouts (`DeckPultLayouts`)
+
+| File | What |
+|---|---|
+| `LayoutDocument.swift` | The document (`format` 1; pages as canonical proto3 JSON through SwiftProtobuf) and every limit of docs/EDITOR.md. |
+| `IconFile.swift` | Icon ids (`i-` + 20 hex digits of SHA-256) and the `DPI1` format check. |
+| `DocumentStore.swift` | `decks/<device_id>.json` (document, name, last `Hello`, `syncedRevision`, `edited`, `sendRequested`) and `icons/<icon_id>.dpi`. |
+| `LayoutSync.swift` | The decision table, send, icon upload, pull, conflicts, failures, progress; the list of known decks. |
+| `EditorBridge.swift` | The editor's JSON requests and events (docs/EDITOR.md, "Bridge"), with strict parameter checks; no WebKit. |
+| `JSONValue.swift`, `SyncTypes.swift` | Exact JSON values; `Sync`, `Device` and errors. |
+
+Design notes:
+- **Files.** Under `~/Library/Application Support/DeckPult`. Every write goes to a hidden temporary file in the same
+  folder and is renamed over the old one. A file that cannot be read becomes `<name>.bad` (or `<name>.<n>.bad`) and is
+  logged; it is never overwritten. Ids are checked against their exact form before they become part of a path. At start,
+  leftover temporary files and icons that no document uses are deleted; an icon file whose content does not fit its id
+  becomes `.bad` when it is read.
+- **One transfer per deck, on one link.** `DeviceRegistry.sendTracked` returns the link and `seq` of each message and
+  refuses to continue on another link; `DeviceRegistry.events()` carries link changes and messages (Pongs included, for
+  their `ack`) in one ordered stream. Every `LayoutBegin`, `LayoutPage`, `LayoutCommit` and `IconChunk` is followed by
+  a `Ping` and waits for an `ack` of it (LINK.md rule 7); an `Error` whose `in_reply_to` is one of the transfer's
+  messages fails it. A send succeeded when `LayoutState` with its id and revision arrives. If the deck's best link
+  changes, the transfer fails and starts again on the next `LayoutState`.
+- **Retries.** A failed send stays requested and is tried again on the next `LayoutState` (a reconnect) or when the user
+  presses Send; saving does not retry it, so a refused layout is not sent again on every edit. Icons refused on a link are
+  not tried again on it. A pull answers within 15 s or fails (`timeout`).
+- **Readings where docs/EDITOR.md says nothing** (to be settled there): a pending `layout.send` counts like an edit when the deck
+  shows another layout (conflict, not a silent pull); `layout.send` during a conflict is `busy`; `layout.resolve` also
+  works without a conflict (keep "deck" = read the deck's layout back); a `layout.send` made during a send is sent after
+  it.
+- **Nothing private in the log**: no labels, text actions, layouts or icons; ids, revisions and error codes only.
+
+## Editor window (`DeckPultEditorHost`)
+
+- The editor is served from the app's own resources under `deckpult://editor/` by a `WKURLSchemeHandler`: decoded path
+  segments only (no `..`, no hidden files, no symlinks out of the folder), MIME types by extension, a
+  `Content-Security-Policy` header on top of the editor's own (no network: `connect-src 'self'`), `no-store`.
+- Bridge messages (`window.webkit.messageHandlers.deckpult.postMessage(text)`) are accepted only from the main frame of
+  that origin; answers and events go to `window.deckpultReceive(text)` (`callAsyncJavaScript`, no string building).
+  Every other navigation, every new window and every download is refused. The web view uses a non-persistent data store.
+  Web Inspector is enabled in debug builds only.
+- `<input type=file>` opens the system's open panel as a sheet. The Edit menu (hidden in a menu-bar app, but its key
+  equivalents work) makes Cmd-C/V/X/A/Z reach the web view after the page had its chance.
+- `editor/dist` is bundled when it exists at build time (`npm ci && npm run build` in `editor/`). Without it the app
+  builds and the window says that the editor is missing.
+
 ## What macOS may ask
 
 - **Bluetooth**: at launch the app starts CoreBluetooth, and macOS asks once whether DeckPult may use Bluetooth. Decline
@@ -96,6 +152,13 @@ Design notes:
   DeckPult may use its own Keychain items ("Always Allow" is fine). Signed `.app` builds do not have this problem.
 - No dialog appears while no deck has a Wi-Fi key: the listener is not started then.
 
+## Developer settings (debug builds only)
+
+- `DECKPULT_DATA_DIR=/tmp/deckpult-data` keeps documents and icons in that folder instead of Application Support.
+- `DECKPULT_EDITOR_URL=http://localhost:5173` loads the editor from Vite's dev server (`npm run dev` in `editor/`);
+  only `http://localhost:<port>` and `http://127.0.0.1:<port>` are accepted.
+- `DECKPULT_OPEN_EDITOR=1` opens the editor window at launch.
+
 ## Developer setting: extra serial path
 
 `DECKPULT_SERIAL_PATH=/dev/ttys012 swift run --package-path app-macos DeckPult` opens one extra serial path in addition
@@ -113,7 +176,8 @@ Requires Xcode 16 or newer (Swift 6 toolchain with Swift Testing). Run from the 
 
 ```sh
 swift build --package-path app-macos                  # build everything
-swift test  --package-path app-macos                  # fixture, i18n and link tests (no hardware, no Keychain)
+(cd editor && npm ci && npm run build)                # optional: the editor the app bundles
+swift test  --package-path app-macos                  # fixture, i18n, link, layout and editor tests (no hardware, no Keychain)
 swift run   --package-path app-macos DeckPult         # start the menu-bar app (look for the grid icon; Quit or Ctrl-C)
 ```
 

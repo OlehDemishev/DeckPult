@@ -1,5 +1,7 @@
 import AppKit
 import DeckPultCore
+import DeckPultEditorHost
+import DeckPultLayouts
 import DeckPultLink
 import SwiftUI
 
@@ -13,7 +15,8 @@ enum Launcher {
     }
 }
 
-/// Menu-bar shell: connected decks, their links, and Wi-Fi set-up. Transports live in DeckPultLink.
+/// Menu-bar shell: connected decks, their links, Wi-Fi set-up and the layout editor. Transports live in DeckPultLink,
+/// layouts in DeckPultLayouts, the editor window in DeckPultEditorHost.
 struct DeckPultApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
@@ -41,12 +44,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Menu-bar only: no Dock icon, no main window.
         NSApplication.shared.setActivationPolicy(.accessory)
+        EditMenu.install(strings: model.strings)
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(didWake), name: NSWorkspace.didWakeNotification, object: nil)
+        // Before the links start, so the first LayoutState of every deck is seen.
+        model.layouts.start()
         Task { await model.links.start() }
+        #if DEBUG
+            // Developer setting: open the editor window at launch.
+            if ProcessInfo.processInfo.environment["DECKPULT_OPEN_EDITOR"] == "1" { model.openEditor() }
+        #endif
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        model.closeEditor()
+        model.layouts.stop()
         model.links.stop()
     }
 
@@ -59,15 +71,70 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 final class AppModel {
     let strings: Strings
     let links = LinkCoordinator()
+    let layouts: LayoutSync
+    private var editor: EditorWindowController?
     private var wifiWindows: [String: NSWindow] = [:]
     private var closeHandlers: [String: WindowCloseHandler] = [:]
 
-    init(strings: Strings) {
-        self.strings = strings
+    /// Developer setting (debug builds only): keep documents and icons in this folder instead of
+    /// `~/Library/Application Support/DeckPult`.
+    static let dataFolderVariable = "DECKPULT_DATA_DIR"
+
+    static var appVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0-dev"
     }
 
-    /// The name a deck is shown with.
-    func name(of device: DeckDevice) -> String { device.id }
+    init(strings: Strings) {
+        self.strings = strings
+        var root = DocumentStore.defaultRoot()
+        #if DEBUG
+            if let path = ProcessInfo.processInfo.environment[Self.dataFolderVariable], !path.isEmpty {
+                root = URL(filePath: path, directoryHint: .isDirectory)
+            }
+        #endif
+        layouts = LayoutSync(store: DocumentStore(root: root), registry: links.registry, defaultName: { deviceId in
+            // "dp-0a1b2c3d4e5f" -> "DeckPult 4E5F"
+            strings["shell.deck.default_name", ["suffix": String(deviceId.suffix(4)).uppercased()]]
+        })
+    }
+
+    /// The name a deck is shown with: the user's, or the default one.
+    func name(of deviceId: String) -> String {
+        layouts.deck(deviceId)?.name
+            ?? strings["shell.deck.default_name", ["suffix": String(deviceId.suffix(4)).uppercased()]]
+    }
+
+    /// Opens the editor window (one for all decks), with `deviceId` chosen if given.
+    func openEditor(selecting deviceId: String? = nil) {
+        // SwiftUI may have rebuilt the main menu since launch.
+        EditMenu.install(strings: strings)
+        if let editor {
+            editor.show(selecting: deviceId)
+            return
+        }
+        var devServer: URL?
+        #if DEBUG
+            devServer = EditorDevServer.url(from: ProcessInfo.processInfo.environment[EditorDevServer.variable])
+        #endif
+        let files = EditorFiles(root: EditorFiles.bundledRoot(), missingTitle: strings["shell.editor.title"],
+                                missingMessage: strings["shell.editor.missing"])
+        let layouts = layouts
+        let wifi = links.wifi
+        let info = EditorBridge.AppInfo(appVersion: Self.appVersion, language: strings.language)
+        let controller = EditorWindowController(
+            files: files, devServer: devServer, title: strings["shell.editor.title"],
+            makeBridge: { post in
+                EditorBridge(sync: layouts, info: info, forgetKey: { deviceId in try await wifi.forget(deviceId: deviceId) },
+                             post: post)
+            })
+        controller.onClose = { [weak self] in self?.editor = nil }
+        editor = controller
+        controller.show(selecting: deviceId)
+    }
+
+    func closeEditor() {
+        editor?.close()
+    }
 
     func openWifiSetup(for deviceId: String) {
         if let window = wifiWindows[deviceId] {
@@ -75,7 +142,7 @@ final class AppModel {
         } else {
             let view = WifiSetupView(model: self, deviceId: deviceId) { [weak self] in self?.wifiWindows[deviceId]?.close() }
             let window = NSWindow(contentViewController: NSHostingController(rootView: view))
-            window.title = strings["wifi.title", ["name": deviceId]]
+            window.title = strings["wifi.title", ["name": name(of: deviceId)]]
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
             window.center()
@@ -112,15 +179,18 @@ struct DeckMenu: View {
             Text(strings["menu.no_device"])
         }
         ForEach(devices) { device in
-            let name = model.name(of: device)
+            let name = model.name(of: device.id)
             Menu(strings["device.linked", ["name": name, "link": strings[device.activeLink.stringKey]]]) {
                 if device.firmwareMismatch {
                     Text(strings["device.update_needed", ["name": name]])
                 }
+                Button(strings["shell.editor.edit_deck"]) { model.openEditor(selecting: device.id) }
                 Button(strings["wifi.menu"]) { model.openWifiSetup(for: device.id) }
                     .disabled(!device.links.contains { WifiService.setupLinks.contains($0) })
             }
         }
+        Divider()
+        Button(strings["shell.editor.open"]) { model.openEditor() }
         Divider()
         Button(strings["menu.quit"]) { NSApplication.shared.terminate(nil) }
             .keyboardShortcut("q")

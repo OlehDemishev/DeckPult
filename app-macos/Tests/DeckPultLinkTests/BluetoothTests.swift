@@ -407,7 +407,10 @@ final class FakeCentral: BluetoothCentral {
         manager.poll()
         #expect(manager.state(ofPeer: peer.identifier) == .idle)
         #expect(central.releaseCalls == [peer.identifier], "the pending connect is cancelled")
-        clock.advance(by: .seconds(20))
+        clock.advance(by: .seconds(4))
+        manager.poll()
+        #expect(central.connectCalls.count == 1, "the user may still be typing the pairing code")
+        clock.advance(by: .seconds(1))
         manager.poll()
         #expect(central.connectCalls.count == 2, "retried 30 s after the attempt, no reconnect needed")
     }

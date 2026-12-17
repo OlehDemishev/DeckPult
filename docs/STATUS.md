@@ -24,6 +24,15 @@
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
 
+## 2026-12-17 — Risk test R1 on macOS (branch `feat/phase-3-macos`)
+
+Done: ES3C35P with the Phase 2 firmware and the Mac app on macOS 27.3. The app opened the deck's GATT data service while macOS
+held the same connection as a keyboard: Hello, HelloAck and pings went through for minutes without USB, MTU 527, keys kept working
+(confirmed by the owner). USB: the app found the deck and said Hello within 50 ms. So D-027 holds on macOS.
+Found: the first set-up attempt ran while the pairing code was being typed and the next came after 30 s; now after 5 s.
+A full-image flash erases the deck's pairing keys; then the computer must forget the deck before it can pair again (status 706).
+Left: reconnecting with the app after a power cycle, R1 on Windows, steps 10 and the C3 board.
+
 ## 2026-12-17 — Editor, layout and icon definition (branch `feat/phase-3-editor-protocol`)
 
 Done: `docs/EDITOR.md` (layout document, keeping computer and deck in step, icon format, bridge between editor and app);

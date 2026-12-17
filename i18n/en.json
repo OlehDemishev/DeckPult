@@ -43,5 +43,17 @@
   "wifi.state.connected": "Connected",
   "wifi.needs_cable": "Connect the deck by USB or Bluetooth to set up Wi-Fi.",
   "wifi.error.send": "Could not send the settings to the deck.",
-  "wifi.error.listen": "This computer cannot accept Wi-Fi connections right now."
+  "wifi.error.listen": "This computer cannot accept Wi-Fi connections right now.",
+  "shell.editor.open": "Open Layout Editor…",
+  "shell.editor.edit_deck": "Edit Layout…",
+  "shell.editor.title": "DeckPult Layout Editor",
+  "shell.editor.missing": "The layout editor is missing from this build. Build it in the editor folder (npm run build), then build the app again.",
+  "shell.deck.default_name": "DeckPult {suffix}",
+  "shell.menu.edit": "Edit",
+  "shell.menu.undo": "Undo",
+  "shell.menu.redo": "Redo",
+  "shell.menu.cut": "Cut",
+  "shell.menu.copy": "Copy",
+  "shell.menu.paste": "Paste",
+  "shell.menu.select_all": "Select All"
 }
