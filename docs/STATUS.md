@@ -30,6 +30,14 @@ Left: never run against a board. Started from a terminal, the app first restarts
 function, because macOS otherwise ends it when it uses Bluetooth; a signed `.app` bundle will not need that. The
 Bluetooth permission text is English only until that bundle exists.
 
+## 2026-12-17 — Fix the macOS test crash in CI (branch `feat/phase-2-macos-link`)
+
+Done: the app's tests crashed (signal 10) in CI when a serial port was opened. Debug builds of Swift 6.3 (Xcode 26.4 to 26.6)
+miscompile an async closure that returns a tuple with an existential inside a `Result`; the closure now returns a struct.
+Checked: in CI with Xcode 26.6 the old code crashed in 8 of 8 runs, the same rewrite in 0 of 8. Xcode 26.0 to 26.3, release
+builds and the local Swift 6.4 never crashed.
+Left: nothing.
+
 ## 2026-12-17 — macOS app connects to decks (branch `feat/phase-2-macos-link`)
 
 Done: the Mac app finds decks on USB (Espressif ports only) and accepts them over encrypted Wi-Fi, shows them in the menu,
