@@ -20,6 +20,23 @@
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
 
+## 2026-12-17 — Fix the macOS test crash in CI (branch `feat/phase-2-macos-link`)
+
+Done: the app's tests crashed (signal 10) in CI when a serial port was opened. Debug builds of Swift 6.3 (Xcode 26.4 to 26.6)
+miscompile an async closure that returns a tuple with an existential inside a `Result`; the closure now returns a struct.
+Checked: in CI with Xcode 26.6 the old code crashed in 8 of 8 runs, the same rewrite in 0 of 8. Xcode 26.0 to 26.3, release
+builds and the local Swift 6.4 never crashed.
+Left: nothing.
+
+## 2026-12-17 — macOS app connects to decks (branch `feat/phase-2-macos-link`)
+
+Done: the Mac app finds decks on USB (Espressif ports only) and accepts them over encrypted Wi-Fi, shows them in the menu,
+and has a window to set a deck up for Wi-Fi. Link keys are in the Keychain. Bluetooth has its place but no code yet.
+Checked: 94 Swift tests; the running app exchanged Hello, HelloAck and Ping/Pong with the virtual deck behind a pseudo
+terminal; the app's Wi-Fi server did the same with the virtual deck on loopback for 17 s.
+Left: not seen by eye (menu, set-up window); no real board; Keychain, Bonjour and the macOS network prompts not exercised;
+no way yet to remove a deck that is not connected by cable.
+
 ## 2026-12-17 — Link layer definition (branch `feat/phase-2-link-protocol`)
 
 Done: `docs/LINK.md`: sessions, USB frames that share the port with the text log, Wi-Fi discovery, encryption with a key
