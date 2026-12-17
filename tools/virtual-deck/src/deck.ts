@@ -1,5 +1,6 @@
-// The device side of the DeckPult protocol over WebSocket: one protobuf Envelope per binary message.
-// The deck is the WebSocket client and connects to the host app. Browser-safe: no Node imports.
+// The device side of the DeckPult protocol (docs/LINK.md): one deck state shared by any number of links, each with its
+// own session (seq from 1, HelloAck, staged layout). Transports: Wi-Fi (encrypted WebSocket, see link/wifi-client.ts)
+// and USB (framed byte stream, see attachUsb). Browser-safe: no Node imports.
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import {
   type Envelope,
@@ -13,10 +14,19 @@ import {
   type Page,
   PongSchema,
   PressType,
+  ProtocolVersion,
   type Tile,
   TileKind,
+  Transport,
+  type WifiConfig,
+  WifiState,
+  WifiStatusSchema,
 } from "./gen/deckpult_pb.js";
 import { type BoardProfile, type HelloOptions, helloFromBoard } from "./board.js";
+import { encodeUsbFrame, UsbFrameReader } from "./link/usb.js";
+import { type LinkTiming, linkTiming } from "./link/timing.js";
+import { WifiClient } from "./link/wifi-client.js";
+import { WIFI_PATH } from "./link/wifi.js";
 
 export type Body = Envelope["body"];
 
@@ -64,86 +74,247 @@ interface TileLive {
   on: boolean;
 }
 
+/** What a transport gives a link: a way to send one encoded Envelope and to end the link. */
+export interface LinkPort {
+  send(envelope: Uint8Array): void;
+  /** Ends the link (Wi-Fi: closes the connection). For USB the port stays; only the session ends. */
+  close(): void;
+}
+
+/** One link of the deck to a host, with its own session. */
+export class DeckLink {
+  /** Our last seq on this link (0 = nothing sent yet). */
+  seq = 0;
+  lastReceivedSeq = 0;
+  /** Last `ack` the host sent on this link, i.e. the last of our seqs it has seen. */
+  hostAck = 0;
+  helloAck: HelloAck | undefined;
+  /** HelloAck carried another protocol version: only Hello, HelloAck, Ping, Pong and Error are exchanged (rule 4). */
+  mismatch = false;
+  /** USB: false until the host opens a session with an Envelope of seq 1. Wi-Fi: true from the start. */
+  started: boolean;
+  closed = false;
+  /** @internal */ staged: { begin: LayoutBegin; pages: (Page | undefined)[] } | undefined;
+  /** @internal */ pendingIcons = new Map<string, { data: Uint8Array; received: number }>();
+  /** @internal */ idleTimer: ReturnType<typeof setTimeout> | undefined;
+  /** @internal */ onHelloAck: (() => void) | undefined;
+
+  constructor(
+    readonly transport: Transport,
+    readonly port: LinkPort,
+  ) {
+    this.started = transport !== Transport.USB;
+  }
+
+  /** The link carries the full protocol: session started, HelloAck with our protocol version received. */
+  get ready(): boolean {
+    return !this.closed && this.started && this.helloAck !== undefined && !this.mismatch;
+  }
+}
+
+/** What attachUsb returns: feed it the bytes from the host; it writes frames and log lines through `write`. */
+export interface UsbAttachment {
+  readonly link: DeckLink;
+  /** Bytes from the host, in any chunks. */
+  push(chunk: Uint8Array): void;
+  /** The cable is gone: ends the session for good. */
+  detach(): void;
+}
+
 export interface DeckOptions extends HelloOptions {
   board: BoardProfile;
+  /** Wi-Fi: the deck's 32-byte link key. Never logged. */
+  linkKey?: Uint8Array;
+  /** Wi-Fi: plain envelopes without encryption, a test mode refused for anything but loopback URLs. */
+  insecure?: boolean;
   /** WebSocket constructor; defaults to the global one (browsers, Node >= 22). */
   webSocket?: typeof WebSocket;
-  /** Called for every envelope sent ("out") or received ("in"), e.g. for logging. */
-  onEnvelope?: (direction: "in" | "out", envelope: Envelope) => void;
+  /** After a WifiConfig over USB, join the host at host_address:port like a real board (no mDNS here). */
+  autoWifi?: boolean;
+  /** Shorter timings for tests; defaults are docs/LINK.md's. */
+  timing?: Partial<LinkTiming>;
+  /** Called for every envelope sent ("out") or received ("in"), e.g. for logging. Contains secrets: see redact(). */
+  onEnvelope?: (direction: "in" | "out", envelope: Envelope, transport: Transport) => void;
+  /** Log lines like a board's (never with passwords or keys). On USB they are also written into the stream. */
+  onLog?: (line: string) => void;
 }
+
+const RULE_2 = new Set<Body["case"]>(["hello", "helloAck", "ping", "pong", "error"]);
 
 export class VirtualDeck {
   layout: Layout | undefined;
   currentPageId = "";
   settings: Settings = {};
-  helloAck: HelloAck | undefined;
   readonly icons = new Map<string, Uint8Array>();
   readonly hidLog: HidRecord[] = [];
   readonly received: Envelope[] = [];
   readonly sent: Envelope[] = [];
-  /** Last `ack` the host sent, i.e. the last of our seqs it has seen. */
-  hostAck = 0;
+  readonly links: DeckLink[] = [];
+  /** The Wi-Fi set-up last received by WifiConfig (kept in memory only). Contains the password and link key. */
+  wifiConfig: WifiConfig | undefined;
 
-  private socket: WebSocket | undefined;
-  private seq = 0;
-  private lastReceivedSeq = 0;
   private live = new Map<string, TileLive>();
   private openedFrom: string[] = []; // pages to go back to, newest last
-  private staged: { begin: LayoutBegin; pages: (Page | undefined)[] } | undefined;
-  private pendingIcons = new Map<string, { data: Uint8Array; received: number }>();
+  private readonly timing: LinkTiming;
+  private readonly started = Date.now();
+  private readonly usbSinks = new Map<DeckLink, (bytes: Uint8Array) => void>();
+  private wifiClients = new Set<WifiClient>();
+  private wifiPhase: "off" | "connecting" | "searching" = "off";
+  private reportedWifi: WifiState | undefined;
+  private autoWifiTimer: ReturnType<typeof setTimeout> | undefined;
+  private autoWifiClient: WifiClient | undefined;
+  private autoWifiDelay = 0;
 
-  constructor(private readonly options: DeckOptions) {}
+  constructor(private readonly options: DeckOptions) {
+    this.timing = linkTiming(options.timing);
+    // Fail early on a bad board, slot or device id.
+    helloFromBoard(options.board, options);
+  }
+
+  get deviceId(): string {
+    return helloFromBoard(this.options.board, this.options).deviceId;
+  }
+
+  /** The link everything is sent on: USB, then Bluetooth, then Wi-Fi, among links with a completed handshake. */
+  get bestLink(): DeckLink | undefined {
+    return this.links.filter((l) => l.ready).sort((a, b) => a.transport - b.transport)[0];
+  }
 
   get connected(): boolean {
-    return this.socket?.readyState === 1; // OPEN
+    return this.bestLink !== undefined;
   }
 
-  /** Opens the link, sends Hello and resolves with the host's HelloAck. */
+  /** HelloAck of the best link (or of any live link, e.g. one with a protocol mismatch). */
+  get helloAck(): HelloAck | undefined {
+    return (this.bestLink ?? this.links.find((l) => !l.closed && l.helloAck))?.helloAck;
+  }
+
+  /** Last `ack` from the host on the best link. */
+  get hostAck(): number {
+    return this.bestLink?.hostAck ?? 0;
+  }
+
+  /** The Wi-Fi state the deck reports in WifiStatus. */
+  get wifiState(): WifiState {
+    if (this.links.some((l) => l.transport === Transport.WIFI && l.ready)) return WifiState.CONNECTED;
+    if (this.wifiPhase === "connecting") return WifiState.CONNECTING;
+    if (this.wifiPhase === "searching") return WifiState.SEARCHING_HOST;
+    return WifiState.OFF;
+  }
+
+  /**
+   * Opens a Wi-Fi link to `url` (the host's WebSocket server, path /deck) and resolves with its HelloAck. Uses the
+   * link key from the options, or the insecure test mode on loopback URLs.
+   */
   connect(url: string, timeoutMs = 5000): Promise<HelloAck> {
-    const WS = this.options.webSocket ?? globalThis.WebSocket;
-    this.seq = 0;
-    this.lastReceivedSeq = 0;
-    this.hostAck = 0;
-    this.helloAck = undefined;
-    const socket = new WS(url);
-    socket.binaryType = "arraybuffer";
-    this.socket = socket;
-
     return new Promise((resolve, reject) => {
+      let link: DeckLink | undefined;
+      let settled = false;
+      const settle = (error?: Error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (error) reject(error);
+        else resolve(link!.helloAck!);
+      };
+      const client = new WifiClient(
+        url,
+        { deviceId: this.deviceId, linkKey: this.options.linkKey, insecure: this.options.insecure, webSocket: this.options.webSocket },
+        {
+          open: () => {
+            link = this.openLink(Transport.WIFI, { send: (e) => client.send(e), close: () => client.close() });
+            link.onHelloAck = () => settle();
+          },
+          envelope: (bytes) => link && this.receiveOn(link, bytes),
+          closed: (reason) => {
+            this.wifiClients.delete(client);
+            if (link) this.linkLost(link);
+            settle(new Error(reason));
+          },
+        },
+      );
+      this.wifiClients.add(client);
       const timer = setTimeout(() => {
-        reject(new Error(`no HelloAck from ${url} within ${timeoutMs} ms`));
-        socket.close();
+        settle(new Error(`no HelloAck from ${url} within ${timeoutMs} ms`));
+        client.close("no HelloAck in time");
       }, timeoutMs);
-      socket.onopen = () => {
-        this.send({ case: "hello", value: helloFromBoard(this.options.board, this.options) });
-      };
-      socket.onmessage = (event: MessageEvent) => {
-        this.receive(event.data);
-        if (this.helloAck) {
-          clearTimeout(timer);
-          resolve(this.helloAck);
-        }
-      };
-      socket.onerror = () => {
-        clearTimeout(timer);
-        reject(new Error(`cannot connect to ${url}`));
-      };
-      socket.onclose = () => {
-        clearTimeout(timer);
-        this.staged = undefined; // a lost link discards a half-sent layout
-        this.pendingIcons.clear();
-        reject(new Error(`link to ${url} closed`)); // no-op once resolved
-      };
     });
   }
 
-  close(): Promise<void> {
-    const socket = this.socket;
-    if (!socket || socket.readyState === 3) return Promise.resolve();
-    return new Promise((resolve) => {
-      socket.addEventListener("close", () => resolve());
-      socket.close();
-    });
+  /**
+   * Puts the deck behind a USB serial stream. `write` receives frames and log lines, mixed as a real board sends them.
+   * The deck stays silent on the data side until the host sends an Envelope with seq 1 (docs/LINK.md, "Opening").
+   */
+  attachUsb(write: (bytes: Uint8Array) => void): UsbAttachment {
+    const link = this.openLink(Transport.USB, { send: (e) => write(encodeUsbFrame(e)), close: () => {} });
+    this.usbSinks.set(link, write);
+    const reader = new UsbFrameReader({ envelope: (bytes) => this.receiveOn(link, bytes) }); // log text from the host is ignored
+    return {
+      link,
+      push: (chunk) => reader.push(chunk),
+      detach: () => {
+        this.usbSinks.delete(link);
+        this.linkLost(link);
+      },
+    };
+  }
+
+  /** Registers a link over any transport. Wi-Fi/Bluetooth links send Hello at once; USB waits for the host. */
+  openLink(transport: Transport, port: LinkPort): DeckLink {
+    const link = new DeckLink(transport, port);
+    this.links.push(link);
+    if (link.started) this.startSession(link);
+    return link;
+  }
+
+  /** One encoded Envelope arrived on `link` (already de-framed or decrypted). */
+  receiveOn(link: DeckLink, bytes: Uint8Array): void {
+    if (link.closed) return;
+    let envelope: Envelope;
+    try {
+      envelope = fromBinary(EnvelopeSchema, bytes);
+    } catch {
+      if (link.started) this.fail(link, ErrorCode.UNEXPECTED_MESSAGE, "cannot decode Envelope", 0);
+      return;
+    }
+    if (link.transport === Transport.USB && envelope.seq === 1) {
+      // The host (re)opens the session: answer Hello (not Pong) and forget the old session.
+      this.received.push(envelope);
+      this.options.onEnvelope?.("in", envelope, link.transport);
+      this.resetSession(link);
+      link.lastReceivedSeq = 1;
+      link.hostAck = envelope.ack;
+      this.startSession(link);
+      return;
+    }
+    if (!link.started) return; // USB before the host opened a session: nothing to answer
+    link.lastReceivedSeq = envelope.seq;
+    link.hostAck = envelope.ack;
+    this.touch(link);
+    this.received.push(envelope);
+    this.options.onEnvelope?.("in", envelope, link.transport);
+    this.handle(link, envelope);
+  }
+
+  /** The transport under `link` is gone. */
+  linkLost(link: DeckLink): void {
+    if (link.closed) return;
+    this.resetSession(link);
+    link.closed = true;
+    this.links.splice(this.links.indexOf(link), 1);
+    this.log(`link ${transportName(link.transport)} lost`);
+    this.reportWifi();
+  }
+
+  /** Ends every link and stops joining Wi-Fi. */
+  async close(): Promise<void> {
+    await Promise.all([...this.wifiClients].map((c) => c.flush())); // presses still being encrypted go out first
+    this.stopAutoWifi();
+    for (const client of [...this.wifiClients]) client.close();
+    for (const link of [...this.links]) {
+      link.port.close();
+      this.linkLost(link);
+    }
   }
 
   /** Simulates a press of a tile on the current page. Throws if the tile does not exist. */
@@ -175,11 +346,16 @@ export class VirtualDeck {
       live.on = !live.on;
       return;
     }
-    // Everything else (host tiles, host toggles, widgets, encoders) is handled by the host.
+    // Everything else (host tiles, host toggles, widgets, encoders) is handled by the host, on the best link.
+    const link = this.bestLink;
+    if (!link) {
+      this.log(`press ${keyId}: no computer connected`);
+      return;
+    }
     const presses = options.long
       ? [PressType.DOWN, PressType.LONG, PressType.UP]
       : [PressType.DOWN, PressType.UP];
-    for (const press of presses) this.send({ case: "keyEvent", value: create(KeyEventSchema, { pageId, keyId, press }) });
+    for (const press of presses) this.sendOn(link, { case: "keyEvent", value: create(KeyEventSchema, { pageId, keyId, press }) });
   }
 
   page(pageId: string): Page | undefined {
@@ -202,6 +378,14 @@ export class VirtualDeck {
     };
   }
 
+  /** A log line like ESP-IDF's, e.g. "I (1234) deckpult: link usb: session started". */
+  log(message: string): void {
+    const line = `I (${Date.now() - this.started}) deckpult: ${message}`.replace(/[\0\r\n]/g, " ");
+    this.options.onLog?.(line);
+    const bytes = new TextEncoder().encode(`${line}\n\0`); // the zero byte lets the app show the line at once
+    for (const write of this.usbSinks.values()) write(bytes);
+  }
+
   private liveState(pageId: string, keyId: string): TileLive {
     const key = `${pageId}/${keyId}`;
     let live = this.live.get(key);
@@ -209,69 +393,101 @@ export class VirtualDeck {
     return live;
   }
 
-  private send(body: Body): number {
-    const envelope = create(EnvelopeSchema, { seq: ++this.seq, ack: this.lastReceivedSeq, body });
+  private startSession(link: DeckLink): void {
+    link.started = true;
+    this.touch(link);
+    this.log(`link ${transportName(link.transport)}: session started`);
+    this.sendOn(link, { case: "hello", value: helloFromBoard(this.options.board, { ...this.options, transport: link.transport }) });
+  }
+
+  /** Forgets everything of the link's session; a half-sent layout is discarded. */
+  private resetSession(link: DeckLink): void {
+    clearTimeout(link.idleTimer);
+    link.idleTimer = undefined;
+    link.seq = 0;
+    link.lastReceivedSeq = 0;
+    link.hostAck = 0;
+    link.helloAck = undefined;
+    link.mismatch = false;
+    link.staged = undefined;
+    link.pendingIcons.clear();
+    if (link.transport === Transport.USB) link.started = false;
+  }
+
+  /** Something valid arrived: restart the idle timer (rule 3). */
+  private touch(link: DeckLink): void {
+    clearTimeout(link.idleTimer);
+    link.idleTimer = setTimeout(() => {
+      this.log(`link ${transportName(link.transport)}: nothing from the host for ${this.timing.idleTimeoutMs} ms`);
+      if (link.transport === Transport.USB) {
+        this.resetSession(link); // the port stays; wait for the host to open a new session
+        this.reportWifi();
+      } else {
+        link.port.close();
+        this.linkLost(link);
+      }
+    }, this.timing.idleTimeoutMs);
+  }
+
+  private sendOn(link: DeckLink, body: Body): number {
+    const envelope = create(EnvelopeSchema, { seq: ++link.seq, ack: link.lastReceivedSeq, body });
     this.sent.push(envelope);
-    this.options.onEnvelope?.("out", envelope);
-    this.socket?.send(toBinary(EnvelopeSchema, envelope));
+    this.options.onEnvelope?.("out", envelope, link.transport);
+    link.port.send(toBinary(EnvelopeSchema, envelope));
     return envelope.seq;
   }
 
-  private fail(code: ErrorCode, message: string, inReplyTo: number): void {
-    this.send({ case: "error", value: create(ErrorSchema, { code, message, inReplyTo }) });
+  private fail(link: DeckLink, code: ErrorCode, message: string, inReplyTo: number): void {
+    this.sendOn(link, { case: "error", value: create(ErrorSchema, { code, message, inReplyTo }) });
   }
 
-  private receive(data: unknown): void {
-    if (!(data instanceof ArrayBuffer)) return this.fail(ErrorCode.UNEXPECTED_MESSAGE, "expected a binary message", 0);
-    let envelope: Envelope;
-    try {
-      envelope = fromBinary(EnvelopeSchema, new Uint8Array(data));
-    } catch {
-      return this.fail(ErrorCode.UNEXPECTED_MESSAGE, "cannot decode Envelope", 0);
-    }
-    this.lastReceivedSeq = envelope.seq;
-    this.hostAck = envelope.ack;
-    this.received.push(envelope);
-    this.options.onEnvelope?.("in", envelope);
-    this.handle(envelope);
-  }
-
-  private handle({ seq, body }: Envelope): void {
-    if (!this.helloAck && body.case !== "helloAck" && body.case !== "ping") {
-      return this.fail(ErrorCode.UNEXPECTED_MESSAGE, `expected helloAck, got ${body.case ?? "empty body"}`, seq);
+  private handle(link: DeckLink, { seq, body }: Envelope): void {
+    if ((!link.helloAck || link.mismatch) && !RULE_2.has(body.case)) {
+      const why = link.mismatch ? "protocol version mismatch" : "expected helloAck";
+      return this.fail(link, ErrorCode.UNEXPECTED_MESSAGE, `${why}, got ${body.case ?? "empty body"}`, seq);
     }
     switch (body.case) {
-      case "helloAck":
-        this.helloAck = body.value;
+      case "helloAck": {
+        const first = link.helloAck === undefined;
+        link.helloAck = body.value;
+        link.mismatch = body.value.protocolVersion !== ProtocolVersion.CURRENT;
+        if (link.mismatch) {
+          this.log(`link ${transportName(link.transport)}: host speaks protocol ${body.value.protocolVersion}, we ${ProtocolVersion.CURRENT}`);
+        } else if (first) {
+          this.log(`link ${transportName(link.transport)}: connected to ${body.value.hostName}`);
+        }
+        if (link.transport === Transport.WIFI) this.autoWifiDelay = 0;
+        link.onHelloAck?.();
+        this.reportWifi(link === this.bestLink);
         return;
+      }
       case "ping":
-        this.send({ case: "pong", value: create(PongSchema, { timestampMs: body.value.timestampMs }) });
+        this.sendOn(link, { case: "pong", value: create(PongSchema, { timestampMs: body.value.timestampMs }) });
         return;
       case "pong":
       case "error":
         return; // kept in `received`
       case "layoutBegin":
-        this.staged = { begin: body.value, pages: new Array<Page | undefined>(body.value.pageCount).fill(undefined) };
+        link.staged = { begin: body.value, pages: new Array<Page | undefined>(body.value.pageCount).fill(undefined) };
         return;
       case "layoutPage": {
         const { revision, index, page } = body.value;
-        if (!this.staged) return this.fail(ErrorCode.BAD_LAYOUT, "LayoutPage without LayoutBegin", seq);
-        if (revision !== this.staged.begin.revision) {
-          return this.fail(ErrorCode.BAD_LAYOUT, `LayoutPage revision ${revision}, expected ${this.staged.begin.revision}`, seq);
+        const staged = link.staged;
+        if (!staged) return this.fail(link, ErrorCode.BAD_LAYOUT, "LayoutPage without LayoutBegin", seq);
+        if (revision !== staged.begin.revision) {
+          return this.fail(link, ErrorCode.BAD_LAYOUT, `LayoutPage revision ${revision}, expected ${staged.begin.revision}`, seq);
         }
-        if (index >= this.staged.pages.length) {
-          return this.fail(ErrorCode.BAD_LAYOUT, `LayoutPage index ${index} out of range`, seq);
-        }
-        if (!page) return this.fail(ErrorCode.BAD_LAYOUT, "LayoutPage without page", seq);
-        this.staged.pages[index] = page;
+        if (index >= staged.pages.length) return this.fail(link, ErrorCode.BAD_LAYOUT, `LayoutPage index ${index} out of range`, seq);
+        if (!page) return this.fail(link, ErrorCode.BAD_LAYOUT, "LayoutPage without page", seq);
+        staged.pages[index] = page;
         return;
       }
       case "layoutCommit":
-        return this.commit(body.value.revision, seq);
+        return this.commit(link, body.value.revision, seq);
       case "tileUpdate": {
         const u = body.value;
-        if (!this.page(u.pageId)) return this.fail(ErrorCode.UNKNOWN_PAGE, `unknown page ${u.pageId}`, seq);
-        if (!this.tile(u.pageId, u.keyId)) return this.fail(ErrorCode.UNKNOWN_TILE, `unknown tile ${u.keyId}`, seq);
+        if (!this.page(u.pageId)) return this.fail(link, ErrorCode.UNKNOWN_PAGE, `unknown page ${u.pageId}`, seq);
+        if (!this.tile(u.pageId, u.keyId)) return this.fail(link, ErrorCode.UNKNOWN_TILE, `unknown tile ${u.keyId}`, seq);
         const live = this.liveState(u.pageId, u.keyId);
         // Absent = leave unchanged; present (even empty) = replace.
         if (u.label !== undefined) live.label = u.label;
@@ -292,58 +508,157 @@ export class VirtualDeck {
         return;
       }
       case "iconChunk":
-        return this.iconChunk(body.value.iconId, body.value.offset, body.value.totalSize, body.value.data, seq);
+        return this.iconChunk(link, body.value.iconId, body.value.offset, body.value.totalSize, body.value.data, seq);
       case "activePage":
-        if (!this.page(body.value.pageId)) return this.fail(ErrorCode.UNKNOWN_PAGE, `unknown page ${body.value.pageId}`, seq);
+        if (!this.page(body.value.pageId)) return this.fail(link, ErrorCode.UNKNOWN_PAGE, `unknown page ${body.value.pageId}`, seq);
         this.currentPageId = body.value.pageId;
         this.openedFrom = [];
         return;
+      case "wifiConfig":
+        return this.wifiConfigured(link, body.value, seq);
       default:
-        return this.fail(ErrorCode.UNEXPECTED_MESSAGE, `unexpected ${body.case ?? "empty body"} from host`, seq);
+        return this.fail(link, ErrorCode.UNEXPECTED_MESSAGE, `unexpected ${body.case ?? "empty body"} from host`, seq);
     }
   }
 
-  private commit(revision: number, seq: number): void {
-    const staged = this.staged;
-    this.staged = undefined;
-    if (!staged) return this.fail(ErrorCode.BAD_LAYOUT, "LayoutCommit without LayoutBegin", seq);
+  private commit(link: DeckLink, revision: number, seq: number): void {
+    const staged = link.staged;
+    link.staged = undefined;
+    if (!staged) return this.fail(link, ErrorCode.BAD_LAYOUT, "LayoutCommit without LayoutBegin", seq);
     if (revision !== staged.begin.revision) {
-      return this.fail(ErrorCode.BAD_LAYOUT, `LayoutCommit revision ${revision}, expected ${staged.begin.revision}`, seq);
+      return this.fail(link, ErrorCode.BAD_LAYOUT, `LayoutCommit revision ${revision}, expected ${staged.begin.revision}`, seq);
     }
     const missing = staged.pages.flatMap((p, i) => (p ? [] : [i]));
-    if (missing.length > 0) return this.fail(ErrorCode.BAD_LAYOUT, `missing pages ${missing.join(",")}`, seq);
+    if (missing.length > 0) return this.fail(link, ErrorCode.BAD_LAYOUT, `missing pages ${missing.join(",")}`, seq);
     const pages = staged.pages as Page[];
-    if (pages.length === 0) return this.fail(ErrorCode.BAD_LAYOUT, "layout has no pages", seq);
+    if (pages.length === 0) return this.fail(link, ErrorCode.BAD_LAYOUT, "layout has no pages", seq);
     if (new Set(pages.map((p) => p.pageId)).size !== pages.length) {
-      return this.fail(ErrorCode.BAD_LAYOUT, "duplicate page ids", seq);
+      return this.fail(link, ErrorCode.BAD_LAYOUT, "duplicate page ids", seq);
     }
     const { layoutId, startPageId } = staged.begin;
     if (startPageId && !pages.some((p) => p.pageId === startPageId)) {
-      return this.fail(ErrorCode.BAD_LAYOUT, `unknown start page ${startPageId}`, seq);
+      return this.fail(link, ErrorCode.BAD_LAYOUT, `unknown start page ${startPageId}`, seq);
     }
     this.layout = { layoutId, revision, startPageId, pages };
     this.currentPageId = startPageId || pages[0]!.pageId;
     this.openedFrom = [];
     this.live.clear();
+    this.log(`layout ${layoutId} revision ${revision} active (${pages.length} pages)`);
   }
 
-  private iconChunk(iconId: string, offset: number, totalSize: number, data: Uint8Array, seq: number): void {
-    let pending = this.pendingIcons.get(iconId);
+  private iconChunk(link: DeckLink, iconId: string, offset: number, totalSize: number, data: Uint8Array, seq: number): void {
+    let pending = link.pendingIcons.get(iconId);
     if (offset === 0) {
       pending = { data: new Uint8Array(totalSize), received: 0 };
-      this.pendingIcons.set(iconId, pending);
+      link.pendingIcons.set(iconId, pending);
     }
     if (!pending || offset !== pending.received || totalSize !== pending.data.length || offset + data.length > totalSize) {
-      this.pendingIcons.delete(iconId);
-      return this.fail(ErrorCode.BAD_ICON_CHUNK, `bad chunk for ${iconId} at offset ${offset}`, seq);
+      link.pendingIcons.delete(iconId);
+      return this.fail(link, ErrorCode.BAD_ICON_CHUNK, `bad chunk for ${iconId} at offset ${offset}`, seq);
     }
     pending.data.set(data, offset);
     pending.received += data.length;
     if (pending.received === totalSize) {
       this.icons.set(iconId, pending.data);
-      this.pendingIcons.delete(iconId);
+      link.pendingIcons.delete(iconId);
     }
   }
+
+  // ---- Wi-Fi set-up (docs/LINK.md, "Set-up") ----
+
+  private wifiConfigured(link: DeckLink, config: WifiConfig, seq: number): void {
+    if (link.transport === Transport.WIFI) {
+      return this.fail(link, ErrorCode.UNEXPECTED_MESSAGE, "WifiConfig is accepted only over USB or Bluetooth", seq);
+    }
+    if (config.ssid !== "" && config.linkKey.length !== 32) {
+      return this.fail(link, ErrorCode.UNEXPECTED_MESSAGE, "WifiConfig needs a 32-byte link_key", seq);
+    }
+    this.stopAutoWifi();
+    for (const l of this.links.filter((l) => l.transport === Transport.WIFI)) {
+      l.port.close();
+      this.linkLost(l);
+    }
+    if (config.ssid === "") {
+      this.wifiConfig = undefined;
+      this.wifiPhase = "off";
+      this.log("wifi: network and key forgotten");
+    } else {
+      this.wifiConfig = config;
+      this.wifiPhase = "connecting";
+      this.log(`wifi: joining "${config.ssid}"`); // never the password or the key
+    }
+    this.sendWifiStatus(link); // the answer to WifiConfig, on the link it came from
+    if (config.ssid !== "" && this.options.autoWifi) {
+      // A virtual deck is always "in the network": go straight to looking for the host.
+      this.wifiPhase = "searching";
+      this.reportWifi();
+      this.autoWifiDelay = 0;
+      this.autoWifiConnect();
+    }
+  }
+
+  private autoWifiConnect(): void {
+    const config = this.wifiConfig;
+    if (!config) return;
+    if (!config.hostAddress || !config.port) {
+      this.log("wifi: no host address in WifiConfig and no mDNS in the virtual deck; waiting");
+      return;
+    }
+    const host = config.hostAddress.includes(":") ? `[${config.hostAddress}]` : config.hostAddress;
+    const url = `ws://${host}:${config.port}${WIFI_PATH}`;
+    let link: DeckLink | undefined;
+    const client = new WifiClient(
+      url,
+      { deviceId: this.deviceId, linkKey: config.linkKey, webSocket: this.options.webSocket },
+      {
+        open: () => {
+          link = this.openLink(Transport.WIFI, { send: (e) => client.send(e), close: () => client.close() });
+        },
+        envelope: (bytes) => link && this.receiveOn(link, bytes),
+        closed: (reason) => {
+          this.wifiClients.delete(client);
+          if (link) this.linkLost(link);
+          if (this.autoWifiClient !== client) return;
+          this.autoWifiClient = undefined;
+          this.autoWifiDelay = Math.min(
+            this.timing.wifiRetryMaxMs,
+            this.autoWifiDelay === 0 ? this.timing.wifiRetryMinMs : this.autoWifiDelay * 2,
+          );
+          this.log(`wifi: ${reason}; retry in ${this.autoWifiDelay} ms`);
+          this.autoWifiTimer = setTimeout(() => this.autoWifiConnect(), this.autoWifiDelay);
+        },
+      },
+    );
+    this.autoWifiClient = client;
+    this.wifiClients.add(client);
+  }
+
+  private stopAutoWifi(): void {
+    clearTimeout(this.autoWifiTimer);
+    this.autoWifiTimer = undefined;
+    const client = this.autoWifiClient;
+    this.autoWifiClient = undefined;
+    client?.close();
+  }
+
+  /** Sends WifiStatus on the best link when the state changed (or always, with `force`). */
+  private reportWifi(force = false): void {
+    if (this.options.board.capabilities?.wifi !== true) return;
+    const link = this.bestLink;
+    if (!link) return;
+    if (!force && this.wifiState === this.reportedWifi) return;
+    this.sendWifiStatus(link);
+  }
+
+  private sendWifiStatus(link: DeckLink): void {
+    const state = this.wifiState;
+    this.reportedWifi = state;
+    this.sendOn(link, { case: "wifiStatus", value: create(WifiStatusSchema, { state, ssid: this.wifiConfig?.ssid ?? "", ip: "" }) });
+  }
+}
+
+function transportName(transport: Transport): string {
+  return transport === Transport.USB ? "usb" : transport === Transport.BLE ? "ble" : transport === Transport.WIFI ? "wifi" : "?";
 }
 
 function isHidToggle(tile: Tile): boolean {
