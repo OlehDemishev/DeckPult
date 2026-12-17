@@ -1,0 +1,57 @@
+{
+ "layoutId": "geometry-3x2",
+ "revision": 1,
+ "startPageId": "g32",
+ "pages": [
+  {
+   "pageId": "g32",
+   "name": "Parts",
+   "mode": "PAGE_MODE_GRID",
+   "cols": 3,
+   "rows": 2,
+   "tiles": [
+    {
+     "keyId": "both",
+     "kind": "TILE_KIND_HOST",
+     "label": "Play",
+     "iconId": "sym:play"
+    },
+    {
+     "keyId": "icon",
+     "col": 1,
+     "kind": "TILE_KIND_HOST",
+     "iconId": "sym:home"
+    },
+    {
+     "keyId": "label",
+     "col": 2,
+     "kind": "TILE_KIND_HOST",
+     "label": "Label only"
+    },
+    {
+     "keyId": "long",
+     "row": 1,
+     "kind": "TILE_KIND_HOST",
+     "label": "Open the project folder in Finder",
+     "iconId": "sym:directory"
+    },
+    {
+     "keyId": "unknown",
+     "col": 1,
+     "row": 1,
+     "kind": "TILE_KIND_HOST",
+     "label": "Unknown symbol",
+     "iconId": "sym:no_such_symbol"
+    },
+    {
+     "keyId": "missing",
+     "col": 2,
+     "row": 1,
+     "kind": "TILE_KIND_HOST",
+     "label": "Missing upload",
+     "iconId": "i-0123456789abcdef0123"
+    }
+   ]
+  }
+ ]
+}

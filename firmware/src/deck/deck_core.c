@@ -10,8 +10,8 @@
 
 #define BACK_DEPTH 8     // folder levels remembered for "back"; deeper nesting forgets the oldest
 #define LIVE_MAX 64      // tiles with live values (TileUpdate, toggle state) across all pages
-#define GRID_MAX_COLS 8  // docs/SPEC.md: 3x2 ... 8x5
-#define GRID_MAX_ROWS 5
+#define GRID_MAX_COLS 8  // docs/EDITOR.md: cols and rows 1 to 8 each (8x5 landscape, 5x8 portrait, docs/SPEC.md)
+#define GRID_MAX_ROWS 8
 
 // Live values of one tile, set by TileUpdate or a HID toggle press. A new layout clears them all.
 typedef struct {

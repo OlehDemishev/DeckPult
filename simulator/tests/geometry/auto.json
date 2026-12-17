@@ -1,0 +1,64 @@
+{
+ "layoutId": "geometry-auto",
+ "revision": 1,
+ "startPageId": "auto",
+ "pages": [
+  {
+   "pageId": "auto",
+   "name": "Auto",
+   "tiles": [
+    {
+     "keyId": "a",
+     "kind": "TILE_KIND_HOST",
+     "label": "Play",
+     "iconId": "sym:play"
+    },
+    {
+     "keyId": "b",
+     "col": 1,
+     "kind": "TILE_KIND_HOST",
+     "label": "Home",
+     "iconId": "sym:home"
+    },
+    {
+     "keyId": "c",
+     "col": 2,
+     "kind": "TILE_KIND_HOST",
+     "label": "Settings",
+     "iconId": "sym:settings"
+    },
+    {
+     "keyId": "d",
+     "row": 1,
+     "kind": "TILE_KIND_HOST",
+     "label": "Sound",
+     "iconId": "sym:audio"
+    },
+    {
+     "keyId": "e",
+     "col": 1,
+     "row": 1,
+     "kind": "TILE_KIND_HOST",
+     "label": "Wi-Fi",
+     "iconId": "sym:wifi"
+    },
+    {
+     "keyId": "f",
+     "col": 2,
+     "row": 1,
+     "kind": "TILE_KIND_HOST",
+     "label": "Edit",
+     "iconId": "sym:edit"
+    },
+    {
+     "keyId": "g",
+     "col": 4,
+     "row": 2,
+     "kind": "TILE_KIND_HOST",
+     "label": "Far corner",
+     "iconId": "sym:save"
+    }
+   ]
+  }
+ ]
+}

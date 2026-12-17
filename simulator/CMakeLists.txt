@@ -325,3 +325,27 @@ add_test(NAME script_link_ble
 # --pty: a real pseudo terminal; a script plays the host app (Ping seq 1 -> Hello, HelloAck -> WifiStatus, log lines).
 add_test(NAME pty_session
     COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tests/pty_check.py" $<TARGET_FILE:deckpult-sim>)
+
+# Geometry golden files for the editor's preview (tests/ui-geometry/README.md): every case layout on every board, written
+# by --geometry and compared with the checked-in file. `cmake --build build --target ui-geometry` rewrites them.
+file(GLOB GEOMETRY_CASES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/geometry/*.json")
+set(GEOMETRY_GOLDEN "${REPO_DIR}/tests/ui-geometry")
+set(GEOMETRY_OUT "${CMAKE_CURRENT_BINARY_DIR}/ui-geometry")
+file(MAKE_DIRECTORY "${GEOMETRY_OUT}")
+set(GEOMETRY_UPDATE_COMMANDS)
+foreach(case_file ${GEOMETRY_CASES})
+    get_filename_component(case "${case_file}" NAME_WE)
+    foreach(profile ${BOARD_PROFILES})
+        get_filename_component(board "${profile}" NAME_WE)
+        set(name "${case}--${board}.json")
+        add_test(NAME geometry_${case}_${board}
+            COMMAND deckpult-sim --board ${board} --layout "${case_file}" --geometry "${GEOMETRY_OUT}/${name}")
+        add_test(NAME geometry_current_${case}_${board}
+            COMMAND ${CMAKE_COMMAND} -E compare_files "${GEOMETRY_OUT}/${name}" "${GEOMETRY_GOLDEN}/${name}")
+        set_tests_properties(geometry_current_${case}_${board} PROPERTIES DEPENDS geometry_${case}_${board})
+        list(APPEND GEOMETRY_UPDATE_COMMANDS
+            COMMAND deckpult-sim --board ${board} --layout "${case_file}" --geometry "${GEOMETRY_GOLDEN}/${name}")
+    endforeach()
+endforeach()
+add_custom_target(ui-geometry ${GEOMETRY_UPDATE_COMMANDS} DEPENDS deckpult-sim
+    COMMENT "Rewriting tests/ui-geometry/*.json")
