@@ -1,0 +1,117 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  i18n:
+    name: Translations
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 scripts/check-i18n.py
+
+  virtual-deck:
+    name: Virtual deck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tools/virtual-deck
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tools/virtual-deck/package-lock.json
+      - run: npm ci
+      - run: npm run gen:check
+      - run: npm run typecheck
+      - run: npm test
+
+  editor:
+    name: Editor
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: editor
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: editor/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+
+  macos:
+    name: Generated code + macOS app
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      # On macOS because this is the only runner that can regenerate every language, Swift included.
+      - run: scripts/gen-proto.sh --check
+      - run: swift build --package-path app-macos
+      - run: swift test --package-path app-macos
+
+  windows:
+    name: Windows app
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: app-windows/global.json
+      - run: dotnet build app-windows/DeckPult.sln -c Release
+      - run: dotnet test app-windows/DeckPult.sln -c Release --no-build
+
+  simulator:
+    name: Simulator + C++ fixtures
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - run: cmake -S simulator -B simulator/build -G Ninja -DDECKPULT_SIM_SDL=OFF
+      - run: cmake --build simulator/build
+      - run: ctest --test-dir simulator/build --output-on-failure
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots
+          path: simulator/build/screenshots/
+
+  firmware:
+    name: Firmware (${{ matrix.env }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [waveshare-7b, es3c35p, esp32-2424s012]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/cache@v6
+        with:
+          path: ~/.platformio
+          key: pio-${{ matrix.env }}-${{ hashFiles('firmware/platformio.ini') }}
+      - run: uvx --python 3.13 platformio==6.2.0 run -d firmware -e ${{ matrix.env }}

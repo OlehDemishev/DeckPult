@@ -68,4 +68,15 @@ except GitHub Actions CI.
 
 ## Build commands
 
-To be filled in Phase 0 (each part's README gets exact commands). Until then see each folder's README.
+Run from the repository root; details and prerequisites are in each folder's README.
+
+| Part | Command |
+|---|---|
+| Protocol (C, Swift, C#, fixtures) | `scripts/gen-proto.sh`, then `npm run gen` in `tools/virtual-deck`; `--check` / `gen:check` verify |
+| Translations | `python3 scripts/check-i18n.py` |
+| Firmware | `pio run -d firmware` (all boards) or `-e waveshare-7b` / `es3c35p` / `esp32-2424s012` |
+| Simulator + C++ tests | `cmake -S simulator -B simulator/build -G Ninja && cmake --build simulator/build && ctest --test-dir simulator/build` |
+| macOS app | `swift test --package-path app-macos` |
+| Windows app | `dotnet test app-windows/DeckPult.sln` (needs Microsoft's .NET 8 SDK; Homebrew's cannot build WPF) |
+| Virtual deck | `npm ci && npm run gen:check && npm run typecheck && npm test` in `tools/virtual-deck` |
+| Editor | `npm ci && npm run check && npm test && npm run build` in `editor` |
