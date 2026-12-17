@@ -44,18 +44,22 @@ public final class WifiServer: @unchecked Sendable {
     private let hostId: String
     private let keyLookup: KeyLookup
     private let onLink: LinkHandler
+    private let onFailure: @Sendable () -> Void
     let queue = DispatchQueue(label: "org.deckpult.wifi")
 
     private var listener: NWListener?
     private var connections: [ObjectIdentifier: WifiConnection] = [:]
     private var stopped = false
 
+    /// - Parameter onFailure: the listener died after it had started (for example the network stack restarted). The
+    ///   server is then stopped for good; start a new one.
     public init(configuration: Configuration, hostId: String, keyLookup: @escaping KeyLookup,
-                onLink: @escaping LinkHandler) {
+                onFailure: @escaping @Sendable () -> Void = {}, onLink: @escaping LinkHandler) {
         self.configuration = configuration
         self.hostId = hostId
         self.keyLookup = keyLookup
         self.onLink = onLink
+        self.onFailure = onFailure
     }
 
     public enum StartError: Error, Sendable {
@@ -131,6 +135,7 @@ public final class WifiServer: @unchecked Sendable {
                         continuation.resume(throwing: error)
                     } else {
                         Log.wifi.error("listener failed: \(String(describing: error), privacy: .public)")
+                        if case .failed = state { self?.listenerDied() }
                     }
                 default:
                     break
@@ -138,6 +143,12 @@ public final class WifiServer: @unchecked Sendable {
             }
             listener.start(queue: queue)
         }
+    }
+
+    private func listenerDied() {
+        guard !stopped else { return }
+        stop()
+        onFailure()
     }
 
     private func accept(_ connection: NWConnection) {

@@ -284,8 +284,9 @@ public struct SessionMachine: Sendable {
     private func helloAck() -> DPHelloAck {
         .with {
             $0.protocolVersion = protocolVersion
-            $0.hostName = identity.hostName
-            $0.appVersion = identity.appVersion
+            // A deck cannot decode longer fields (proto/deckpult.options).
+            $0.hostName = identity.hostName.limited(toUTF8Bytes: 63)
+            $0.appVersion = identity.appVersion.limited(toUTF8Bytes: 23)
             $0.firmwareUpdateAvailable = false
             $0.hostID = identity.hostId
         }
@@ -294,5 +295,20 @@ public struct SessionMachine: Sendable {
     static func milliseconds(_ duration: Duration) -> UInt64 {
         let (seconds, attoseconds) = duration.components
         return UInt64(max(0, seconds)) * 1000 + UInt64(max(0, attoseconds) / 1_000_000_000_000_000)
+    }
+}
+
+extension String {
+    /// The longest prefix of whole characters that fits into `limit` bytes of UTF-8.
+    func limited(toUTF8Bytes limit: Int) -> String {
+        guard utf8.count > limit else { return self }
+        var result = ""
+        var size = 0
+        for character in self {
+            size += character.utf8.count
+            if size > limit { break }
+            result.append(character)
+        }
+        return result
     }
 }

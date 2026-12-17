@@ -165,4 +165,14 @@ import Testing
         _ = session.start(now: .zero)
         #expect(throws: LinkError.notConnected) { try session.outgoing(.ping(DPPing())) }
     }
+
+    @Test func longNamesAreCutToWhatADeckCanDecode() throws {
+        let long = String(repeating: "ü", count: 40)  // 80 bytes
+        var session = SessionMachine(opening: .deckSendsHello,
+                                     identity: HostIdentity(hostId: "h", hostName: long, appVersion: long), now: .zero)
+        let ack = try #require(sent(session.receive(encoded(envelope(seq: 1, .hello(hello()))), now: .zero)).first).helloAck
+        #expect(ack.hostName == String(repeating: "ü", count: 31))
+        #expect(ack.appVersion == String(repeating: "ü", count: 11))
+        #expect("short".limited(toUTF8Bytes: 63) == "short")
+    }
 }

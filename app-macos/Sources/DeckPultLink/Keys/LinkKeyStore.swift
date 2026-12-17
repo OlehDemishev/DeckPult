@@ -43,11 +43,12 @@ public final class InMemoryLinkKeyStore: LinkKeyStore {
     public func setHostId(_ hostId: String) throws { state.withLock { $0.hostId = hostId } }
 }
 
-/// The login Keychain: generic passwords, not synchronised, readable only after the first unlock on this Mac.
+/// Link keys in the login Keychain: generic passwords, not synchronised, readable only after the first unlock on this
+/// Mac. The `host_id` is no secret and lives in the app's preferences, so the Keychain is untouched until a deck is set
+/// up for Wi-Fi.
 public struct KeychainLinkKeyStore: LinkKeyStore {
     public static let keyService = "org.deckpult.link-key"
-    public static let hostService = "org.deckpult.host-id"
-    private static let hostAccount = "host-id"
+    private static let hostIdKey = "host-id"
 
     public init() {}
 
@@ -77,13 +78,8 @@ public struct KeychainLinkKeyStore: LinkKeyStore {
         return items.compactMap { $0[kSecAttrAccount as String] as? String }.sorted()
     }
 
-    public func storedHostId() throws -> String? {
-        try read(service: Self.hostService, account: Self.hostAccount).flatMap { String(data: $0, encoding: .utf8) }
-    }
-
-    public func setHostId(_ hostId: String) throws {
-        try write(Data(hostId.utf8), service: Self.hostService, account: Self.hostAccount, label: "DeckPult host id")
-    }
+    public func storedHostId() throws -> String? { UserDefaults.standard.string(forKey: Self.hostIdKey) }
+    public func setHostId(_ hostId: String) throws { UserDefaults.standard.set(hostId, forKey: Self.hostIdKey) }
 
     private func baseQuery(service: String, account: String?) -> [String: Any] {
         var query: [String: Any] = [
@@ -145,6 +141,15 @@ public actor LinkKeyVault {
         try store.setKey(key, for: deviceId)
         Log.keys.info("new link key stored for \(deviceId, privacy: .public)")
         return key
+    }
+
+    /// Puts back the key from before a set-up that failed, or deletes the new one if there was none.
+    public func restore(_ previous: Data?, for deviceId: String) {
+        do {
+            if let previous { try store.setKey(previous, for: deviceId) } else { try store.removeKey(for: deviceId) }
+        } catch {
+            Log.keys.error("restoring the link key of \(deviceId, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+        }
     }
 
     public func removeKey(for deviceId: String) throws {

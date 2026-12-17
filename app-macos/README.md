@@ -52,9 +52,8 @@ Design notes:
   Bonjour `_deckpult._tcp` with TXT `id=<host_id>`. At most 8 unauthenticated connections, 5 s to authenticate.
   An unknown `device_id` gets a normal host hello and is dropped at its first packet. The listener runs only while at
   least one deck has a key.
-- **Keys.** One random 32-byte key per deck and the `host_id` in the login Keychain (generic passwords, services
-  `org.deckpult.link-key` and `org.deckpult.host-id`, not synchronised). The `host_id` is created only when the first
-  deck connects. Tests use `InMemoryLinkKeyStore` and never touch the Keychain.
+- **Keys.** One random 32-byte key per deck in the login Keychain (generic passwords, service `org.deckpult.link-key`, not
+  synchronised). The `host_id` is no secret: it is in the app's preferences, created when the first deck connects.
 - **Wi-Fi set-up** sends `WifiConfig` only over USB (or Bluetooth later). The password is typed by the user, sent once
   and kept nowhere; closing the window discards it. `host_address` is the IPv4 address of a real network interface
   (not VPN, AirDrop, VM bridges or loopback), preferring the one with the default route. "Turn off Wi-Fi on the deck"

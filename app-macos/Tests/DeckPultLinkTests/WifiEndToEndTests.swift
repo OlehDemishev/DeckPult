@@ -340,4 +340,49 @@ final class WifiTestDeck {
         #expect(try store.deviceIds().isEmpty)
         #expect(!service.isListening)
     }
+
+    @Test func failedSecondSetUpKeepsTheOldKey() async throws {
+        let old = Data(repeating: 7, count: 32)
+        try store.setKey(old, for: "dp-a1b2c3d4e5f6")
+        let usb = FakeChannel(.usb)
+        let id = try #require(registry.adopt(usb, events: usb.events, opening: .hostPings))
+        // Another protocol version: WifiConfig may not be sent, so the set-up fails after the new key was made.
+        registry.handle(.envelope(encoded(envelope(seq: 1, .hello(hello(version: 99))))), from: id)
+        await #expect(throws: WifiService.SetupError.send(.firmwareMismatch)) {
+            try await service.setUp(deviceId: "dp-a1b2c3d4e5f6", ssid: "n", password: "p")
+        }
+        #expect(try store.key(for: "dp-a1b2c3d4e5f6") == old)
+        #expect(service.isListening)
+        service.stop()
+    }
+
+    @Test func listensAgainAfterTheListenerFailed() async throws {
+        try store.setKey(Data(repeating: 7, count: 32), for: "dp-a1b2c3d4e5f6")
+        let service = WifiService(
+            vault: LinkKeyVault(store: store), registry: registry,
+            configuration: .init(ports: [0], loopbackOnly: true, advertise: false),
+            retryDelay: .milliseconds(50), hostAddress: { "192.168.1.20" })
+        await service.refresh()
+        #expect(service.isListening)
+        service.serverFailed()
+        #expect(!service.isListening)
+        #expect(await eventually { service.isListening })
+        service.stop()
+    }
+
+    @Test func listensLaterWhenThePortWasTakenAtFirst() async throws {
+        try store.setKey(Data(repeating: 7, count: 32), for: "dp-a1b2c3d4e5f6")
+        let blocker = WifiServer(configuration: .init(ports: [0], loopbackOnly: true, advertise: false),
+                                 hostId: "h", keyLookup: { _ in nil }, onLink: { _, _ in })
+        let port = try await blocker.start()
+        let service = WifiService(
+            vault: LinkKeyVault(store: store), registry: registry,
+            configuration: .init(ports: [port], loopbackOnly: true, advertise: false),
+            retryDelay: .milliseconds(50), hostAddress: { nil })
+        await service.refresh()
+        #expect(!service.isListening)
+        blocker.stop()
+        #expect(await eventually { service.isListening })
+        service.stop()
+    }
 }

@@ -17,16 +17,21 @@ public final class WifiService {
     @ObservationIgnored private let portChanged: @MainActor (UInt16) -> Void
     @ObservationIgnored private var server: WifiServer?
     @ObservationIgnored private var refreshing: Task<Void, Never>?
+    @ObservationIgnored private let retryDelay: Duration
+    @ObservationIgnored private var retry: Task<Void, Never>?
 
     /// - Parameters:
+    ///   - retryDelay: how long to wait before listening again after it failed (no network yet, network restarted).
     ///   - hostAddress: the address put into `WifiConfig.host_address` (see `HostAddress.current`).
     ///   - portChanged: called with the port each time the server starts (the app remembers it as the next fallback).
     public init(vault: LinkKeyVault, registry: DeviceRegistry, configuration: WifiServer.Configuration = .init(),
+                retryDelay: Duration = .seconds(15),
                 hostAddress: @escaping @Sendable () -> String? = HostAddress.current,
                 portChanged: @escaping @MainActor (UInt16) -> Void = { _ in }) {
         self.vault = vault
         self.registry = registry
         self.configuration = configuration
+        self.retryDelay = retryDelay
         self.hostAddress = hostAddress
         self.portChanged = portChanged
     }
@@ -65,6 +70,7 @@ public final class WifiService {
             let server = WifiServer(
                 configuration: configuration, hostId: registryIdentity.hostId,
                 keyLookup: { deviceId in await vault.key(for: deviceId) },
+                onFailure: { [weak self] in Task { @MainActor in self?.serverFailed() } },
                 onLink: { connection, events in
                     Task { @MainActor in
                         registry.adopt(connection, events: events, opening: .deckSendsHello)
@@ -77,6 +83,7 @@ public final class WifiService {
                 portChanged(port)
             } catch {
                 Log.wifi.error("cannot listen: \(String(describing: error), privacy: .public)")
+                scheduleRetry()
             }
         } else if !hasKeys, let server {
             server.stop()
@@ -88,12 +95,28 @@ public final class WifiService {
         }
     }
 
+    func serverFailed() {
+        server = nil
+        port = nil
+        scheduleRetry()
+    }
+
+    private func scheduleRetry() {
+        retry?.cancel()
+        retry = Task { [weak self, retryDelay] in
+            try? await Task.sleep(for: retryDelay)
+            guard !Task.isCancelled else { return }
+            await self?.refresh()
+        }
+    }
+
     /// Sends the deck the network, a new link key and how to find this computer, over its USB (or Bluetooth) link.
     /// The password is used for this one message and kept nowhere.
     public func setUp(deviceId: String, ssid: String, password: String) async throws(SetupError) {
         guard registry.devices.first(where: { $0.id == deviceId })?.links.contains(where: Self.setupLinks.contains) == true
         else { throw .notConnectedByCable }
         guard let identity = registry.identity else { throw .noListener }
+        let previousKey = await vault.key(for: deviceId)
         let key: Data
         do {
             key = try await vault.makeKey(for: deviceId)
@@ -102,7 +125,7 @@ public final class WifiService {
         }
         await refresh()
         guard let port else {
-            try? await vault.removeKey(for: deviceId)
+            await vault.restore(previousKey, for: deviceId)
             await refresh()
             throw .noListener
         }
@@ -117,8 +140,8 @@ public final class WifiService {
         do {
             try registry.send(.wifiConfig(config), to: deviceId, over: Self.setupLinks)
         } catch {
-            // The deck did not get the key, so it cannot use it; do not keep it.
-            try? await vault.removeKey(for: deviceId)
+            // The deck did not get the new key; if it was set up before, it still uses the old one.
+            await vault.restore(previousKey, for: deviceId)
             await refresh()
             throw .send(error)
         }
@@ -148,6 +171,7 @@ public final class WifiService {
 
     /// Stops the server (app quits).
     public func stop() {
+        retry?.cancel()
         server?.stop()
         server = nil
         port = nil

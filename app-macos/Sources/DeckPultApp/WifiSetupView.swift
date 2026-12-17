@@ -14,6 +14,7 @@ struct WifiSetupView: View {
     @State private var ssid = ""
     @State private var password = ""
     @State private var busy = false
+    @State private var errorKey: String?
 
     private static let log = Logger(subsystem: "org.deckpult.app", category: "wifi-setup")
     private var strings: Strings { model.strings }
@@ -26,6 +27,11 @@ struct WifiSetupView: View {
         device?.links.contains { WifiService.setupLinks.contains($0) } ?? false
     }
 
+    /// Wi-Fi allows no longer names and passwords, and the deck could not decode them.
+    private var inputFits: Bool {
+        !ssid.isEmpty && ssid.utf8.count <= 32 && password.utf8.count <= 64
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(strings["wifi.explain"])
@@ -34,7 +40,12 @@ struct WifiSetupView: View {
                 TextField(strings["wifi.network"], text: $ssid)
                 SecureField(strings["wifi.password"], text: $password)
             }
-            if let state = device?.wifiStatus.map(\.state), let key = Self.stateKey(state) {
+            if !hasCable {
+                Text(strings["wifi.needs_cable"]).foregroundStyle(.secondary)
+            }
+            if let errorKey {
+                Text(strings[errorKey]).foregroundStyle(.red)
+            } else if let state = device?.wifiStatus.map(\.state), let key = Self.stateKey(state) {
                 Text(strings[key])
                     .foregroundStyle(state == .connected ? .green : .secondary)
             }
@@ -50,7 +61,7 @@ struct WifiSetupView: View {
                     run { try await model.links.wifi.setUp(deviceId: deviceId, ssid: ssid, password: password) }
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(busy || !hasCable || ssid.isEmpty)
+                .disabled(busy || !hasCable || !inputFits)
             }
         }
         .padding(20)
@@ -59,11 +70,13 @@ struct WifiSetupView: View {
 
     private func run(_ action: @escaping @MainActor () async throws -> Void) {
         busy = true
+        errorKey = nil
         Task {
             do {
                 try await action()
             } catch {
                 Self.log.error("Wi-Fi set-up failed: \(String(describing: error), privacy: .public)")
+                errorKey = (error as? WifiService.SetupError) == .noListener ? "wifi.error.listen" : "wifi.error.send"
             }
             busy = false
         }
