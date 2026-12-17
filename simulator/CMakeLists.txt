@@ -52,19 +52,56 @@ if(DECKPULT_SIM_SDL)
     target_link_libraries(lvgl PUBLIC SDL2::SDL2)
 endif()
 
-# --- Simulator ----------------------------------------------------------------------------------------------------
-# Product name from i18n/en.json (golden rule 7: no hard-coded UI strings).
-file(READ "${REPO_DIR}/i18n/en.json" EN_JSON)
+# --- UI strings (golden rule 7: no hard-coded UI text) ---------------------------------------------------------------
+# DECKPULT_I18N_DIR (CMake option or environment variable) points at another catalog, e.g. one still under review.
+if(DEFINED ENV{DECKPULT_I18N_DIR})
+    set(DECKPULT_I18N_DEFAULT "$ENV{DECKPULT_I18N_DIR}")
+else()
+    set(DECKPULT_I18N_DEFAULT "${REPO_DIR}/i18n")
+endif()
+set(DECKPULT_I18N_DIR "${DECKPULT_I18N_DEFAULT}" CACHE PATH "Directory with en.json, de.json, uk.json")
+# Product name from en.json "app.name".
+file(READ "${DECKPULT_I18N_DIR}/en.json" EN_JSON)
 string(JSON DECKPULT_APP_NAME GET "${EN_JSON}" "app.name")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${REPO_DIR}/i18n/en.json")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${DECKPULT_I18N_DIR}/en.json")
+# deck_strings.h: the default layout's labels, same generator as the firmware build. Fails if a key is missing.
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set(GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+add_custom_command(OUTPUT "${GEN_DIR}/deck_strings.h"
+    COMMAND Python3::Interpreter "${REPO_DIR}/firmware/scripts/gen_strings.py" "${DECKPULT_I18N_DIR}"
+            "${GEN_DIR}/deck_strings.h"
+    DEPENDS "${DECKPULT_I18N_DIR}/en.json" "${REPO_DIR}/firmware/scripts/gen_strings.py"
+    COMMENT "Generating deck_strings.h from ${DECKPULT_I18N_DIR}/en.json")
 
-add_executable(deckpult-sim src/main.cpp src/png_write.c "${FIRMWARE_SRC}/ui/deck_ui.c" "${FIRMWARE_SRC}/ui/test_screen.c")
-target_include_directories(deckpult-sim PRIVATE "${FIRMWARE_SRC}" "${nlohmann_json_SOURCE_DIR}/single_include")
+# --- Deck core (firmware/src/deck) + nanopb: plain C, shared by the simulator and the unit tests --------------------
+set(NANOPB_SOURCES
+    "${FIRMWARE_SRC}/proto/deckpult.pb.c"
+    "${FIRMWARE_SRC}/proto/nanopb/pb_common.c"
+    "${FIRMWARE_SRC}/proto/nanopb/pb_decode.c"
+    "${FIRMWARE_SRC}/proto/nanopb/pb_encode.c")
+set(DECK_SOURCES ${NANOPB_SOURCES}
+    "${FIRMWARE_SRC}/deck/deck_core.c"
+    "${FIRMWARE_SRC}/deck/deck_store.c"
+    "${FIRMWARE_SRC}/deck/deck_fs_posix.c"
+    "${FIRMWARE_SRC}/deck/deck_default.c"
+    "${GEN_DIR}/deck_strings.h")
+set(DECK_INCLUDES "${FIRMWARE_SRC}" "${FIRMWARE_SRC}/proto" "${FIRMWARE_SRC}/proto/nanopb" "${GEN_DIR}")
+
+# --- Simulator ----------------------------------------------------------------------------------------------------
+
+file(GLOB DECK_FONTS CONFIGURE_DEPENDS "${FIRMWARE_SRC}/ui/fonts/*.c")
+add_executable(deckpult-sim src/main.cpp src/json_proto.cpp src/png_write.c ${DECK_SOURCES} ${DECK_FONTS}
+    "${FIRMWARE_SRC}/ui/deck_ui.c" "${FIRMWARE_SRC}/ui/test_screen.c")
+target_include_directories(deckpult-sim PRIVATE ${DECK_INCLUDES} "${nlohmann_json_SOURCE_DIR}/single_include")
 target_link_libraries(deckpult-sim PRIVATE lvgl)
-target_compile_definitions(deckpult-sim PRIVATE
+target_compile_definitions(deckpult-sim PRIVATE PB_ENABLE_MALLOC LV_LVGL_H_INCLUDE_SIMPLE
     DECKPULT_REPO_DIR="${REPO_DIR}" DECKPULT_APP_NAME="${DECKPULT_APP_NAME}")
 if(NOT MSVC)
     target_compile_options(deckpult-sim PRIVATE -Wall -Wextra)
+endif()
+if(DECKPULT_SANITIZE AND NOT MSVC)  # the screenshot and script tests run the simulator
+    target_compile_options(deckpult-sim PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(deckpult-sim PRIVATE -fsanitize=address,undefined)
 endif()
 
 # --- Tests ----------------------------------------------------------------------------------------------------------
@@ -94,6 +131,24 @@ if(DECKPULT_SANITIZE AND NOT MSVC)
 endif()
 add_test(NAME hw_logic COMMAND hw_logic_test)
 
+# Deck core and layout store (firmware/src/deck): the virtual deck's session cases, power loss at every flash step,
+# corrupt files, settings merge. ASan + UBSan.
+foreach(test deck_core_test deck_store_test)
+    add_executable(${test} tests/${test}.c ${DECK_SOURCES})
+    target_include_directories(${test} PRIVATE ${DECK_INCLUDES})
+    target_compile_definitions(${test} PRIVATE PB_ENABLE_MALLOC)
+    if(NOT MSVC)
+        target_compile_options(${test} PRIVATE -Wall -Wextra)
+    endif()
+    if(DECKPULT_SANITIZE AND NOT MSVC)
+        target_compile_options(${test} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer
+                                                -fno-sanitize-recover=undefined)
+        target_link_options(${test} PRIVATE -fsanitize=address,undefined)
+    endif()
+endforeach()
+add_test(NAME deck_core COMMAND deck_core_test "${REPO_DIR}/tests/protocol-fixtures/pb")
+add_test(NAME deck_store COMMAND deck_store_test "${REPO_DIR}/tests/protocol-fixtures/pb")
+
 # Screenshot smoke test per board: render headless, then check size and that the image is not blank.
 add_executable(png_check tests/png_check.c)
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/screenshots")
@@ -117,4 +172,53 @@ foreach(profile ${BOARD_PROFILES})
     add_test(NAME test_screen_check_${board}
         COMMAND png_check "${test_png}" ${width} ${height} ${shape} test-screen)
     set_tests_properties(test_screen_check_${board} PROPERTIES DEPENDS test_screen_${board})
+    # A layout with Ukrainian and German labels, spans, toggles on, progress and light colours, plus its carousel,
+    # single-widget and ring pages (showcase-<board>-*.png).
+    set(show_png "${CMAKE_CURRENT_BINARY_DIR}/screenshots/showcase-${board}.png")
+    add_test(NAME showcase_${board}
+        COMMAND deckpult-sim --board ${board} --layout "${CMAKE_CURRENT_SOURCE_DIR}/tests/layouts/showcase.json"
+                --script "${CMAKE_CURRENT_SOURCE_DIR}/tests/scripts/showcase.json" --screenshot "${show_png}")
+    add_test(NAME showcase_check_${board} COMMAND png_check "${show_png}" ${width} ${height} ${shape})
+    set_tests_properties(showcase_check_${board} PROPERTIES DEPENDS showcase_${board})
 endforeach()
+
+# Scripted taps on the simulator (each script checks its own results; see README "Scripts").
+set(SCRIPTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/scripts")
+set(SHOWCASE "${CMAKE_CURRENT_SOURCE_DIR}/tests/layouts/showcase.json")
+set(SHOTS "${CMAKE_CURRENT_BINARY_DIR}/screenshots")
+foreach(board lcdwiki-es3c35p esp32-2424s012)
+    add_test(NAME script_default_presses_${board}
+        COMMAND deckpult-sim --board ${board} --script "${SCRIPTS}/default_presses.json"
+                --screenshot "${SHOTS}/default-presses-${board}.png")
+    add_test(NAME script_carousel_drag_${board}
+        COMMAND deckpult-sim --board ${board} --layout "${SHOWCASE}" --script "${SCRIPTS}/carousel_drag.json"
+                --screenshot "${SHOTS}/carousel-drag-${board}.png")
+    # The host changes the page while a finger is on the screen: the tile that appears under it must not fire.
+    add_test(NAME script_page_change_held_${board}
+        COMMAND deckpult-sim --board ${board} --script "${SCRIPTS}/page_change_held.json"
+                --screenshot "${SHOTS}/page-change-held-${board}.png")
+    add_test(NAME script_sleep_${board}
+        COMMAND deckpult-sim --board ${board} --script "${SCRIPTS}/sleep.json" --screenshot "${SHOTS}/sleep-${board}.png")
+endforeach()
+add_test(NAME script_ring_pages
+    COMMAND deckpult-sim --board esp32-2424s012 --layout "${SHOWCASE}" --script "${SCRIPTS}/ring_pages.json"
+            --screenshot "${SHOTS}/ring-pages.png")
+# The golden protocol fixtures as the host would send them (one Envelope per --host).
+set(FIXTURES_PB "${REPO_DIR}/tests/protocol-fixtures/pb")
+add_test(NAME script_fixture_layout
+    COMMAND deckpult-sim --board waveshare-esp32-s3-touch-lcd-7b --host "${FIXTURES_PB}/layout_begin.pb"
+            --host "${FIXTURES_PB}/layout_page_first.pb" --host "${FIXTURES_PB}/layout_page_toggles.pb"
+            --host "${FIXTURES_PB}/layout_commit.pb" --script "${SCRIPTS}/fixtures.json"
+            --screenshot "${SHOTS}/fixture-layout.png")
+# A layout written to the flash directory is there after a restart.
+set(FLASH_DIR "${CMAKE_CURRENT_BINARY_DIR}/flash-persist")
+add_test(NAME flash_persist_clean COMMAND ${CMAKE_COMMAND} -E rm -rf "${FLASH_DIR}")
+add_test(NAME flash_persist_write
+    COMMAND deckpult-sim --board lcdwiki-es3c35p --flash "${FLASH_DIR}" --layout "${SHOWCASE}"
+            --screenshot "${SHOTS}/flash-write.png")
+add_test(NAME flash_persist_read
+    COMMAND deckpult-sim --board lcdwiki-es3c35p --flash "${FLASH_DIR}" --script "${SCRIPTS}/persisted.json"
+            --screenshot "${SHOTS}/flash-read.png")
+set_tests_properties(flash_persist_clean PROPERTIES FIXTURES_SETUP flash_clean)
+set_tests_properties(flash_persist_write PROPERTIES FIXTURES_REQUIRED flash_clean FIXTURES_SETUP flash_written)
+set_tests_properties(flash_persist_read PROPERTIES FIXTURES_REQUIRED flash_written)

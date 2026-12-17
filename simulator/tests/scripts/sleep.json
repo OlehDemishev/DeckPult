@@ -1,0 +1,10 @@
+[
+  {"host": {"settingsUpdate": {"sleepAfterS": 1, "brightness": 60}}},
+  {"expect": {"backlight": 60, "sleeping": false}},
+  {"wait": 1500},
+  {"expect": {"sleeping": true, "backlight": 0}},
+  {"tap": "search"},
+  {"expect": {"sleeping": false, "backlight": 60, "hid": 0}},
+  {"tap": "search"},
+  {"expect": {"hid": 1}}
+]

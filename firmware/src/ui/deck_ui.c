@@ -1,160 +1,596 @@
 #include "deck_ui.h"
 
 #include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "fonts/deck_fonts.h"
+#include "hw/log.h"
 
 #define COLOR_BG lv_color_hex(0x0F1318)
-#define COLOR_TILE lv_color_hex(0x1C232B)
-#define COLOR_TILE_PRESSED lv_color_hex(0x2A3440)
+#define COLOR_TILE 0x1C232B
 #define COLOR_TILE_BORDER lv_color_hex(0x2B3540)
-#define COLOR_TEXT lv_color_hex(0xE6EBF0)
+#define COLOR_TEXT_LIGHT 0xE6EBF0
+#define COLOR_TEXT_DARK 0x14181D
 #define COLOR_MUTED lv_color_hex(0x7D8994)
+#define COLOR_ON lv_color_hex(0x4C9AFF)  // outline of a toggle that is on
 
-// Placeholder icons; a real layout replaces them.
-static const char *const k_symbols[] = {
-    LV_SYMBOL_HOME,  LV_SYMBOL_KEYBOARD,  LV_SYMBOL_AUDIO,     LV_SYMBOL_VOLUME_MAX, LV_SYMBOL_MUTE,
-    LV_SYMBOL_PREV,  LV_SYMBOL_PLAY,      LV_SYMBOL_NEXT,      LV_SYMBOL_IMAGE,      LV_SYMBOL_DIRECTORY,
-    LV_SYMBOL_EDIT,  LV_SYMBOL_COPY,      LV_SYMBOL_REFRESH,   LV_SYMBOL_SETTINGS,   LV_SYMBOL_POWER,
-    LV_SYMBOL_BELL,  LV_SYMBOL_ENVELOPE,  LV_SYMBOL_LIST,      LV_SYMBOL_CHARGE,     LV_SYMBOL_EYE_OPEN,
-};
-#define SYMBOL_COUNT (sizeof(k_symbols) / sizeof(k_symbols[0]))
-
+// Icon colours of tiles without their own background (the placeholder's look), by tile index.
 static const uint32_t k_accents[] = {0x4C9AFF, 0x2EC4B6, 0xFFB547, 0xFF6B6B, 0x9B7BFF};
 #define ACCENT_COUNT (sizeof(k_accents) / sizeof(k_accents[0]))
 
+// ---- Fonts and sizes per screen class --------------------------------------------------------------------------------
+// The firmware compiles one class (board_profile.py defines DECK_UI_ONLY_<CLASS>), so only its fonts are linked; the
+// simulator renders every class. Text fonts (deck_font_*) cover DE and UK letters; icon and status fonts are LVGL's
+// Montserrat, used for symbols only.
+#if defined(DECK_UI_ONLY_SMALL)
+#define UI_SMALL 1
+#elif defined(DECK_UI_ONLY_MEDIUM)
+#define UI_MEDIUM 1
+#elif defined(DECK_UI_ONLY_LARGE)
+#define UI_LARGE 1
+#else
+#define UI_SMALL 1
+#define UI_MEDIUM 1
+#define UI_LARGE 1
+#endif
+
 typedef struct {
-    const lv_font_t *icon;
-    const lv_font_t *title;
-    const lv_font_t *status;
-    int32_t pad;     // outer margin
-    int32_t gap;     // space between tiles
-    int32_t bar_h;   // status bar height
+    const lv_font_t *icon;    // tile symbols
+    const lv_font_t *text;    // tile labels
+    const lv_font_t *title;   // page name, value text
+    const lv_font_t *status;  // status bar symbols
+    int32_t pad;              // outer margin
+    int32_t gap;              // space between tiles
+    int32_t bar_h;            // status bar height
+    int32_t outline;          // toggle "on" outline width
 } metrics_t;
 
 static metrics_t metrics_for(deck_screen_class_t screen_class) {
-    switch (screen_class) {
-        case DECK_SCREEN_LARGE:
-            return (metrics_t){&lv_font_montserrat_48, &lv_font_montserrat_28, &lv_font_montserrat_20, 20, 16, 56};
-        case DECK_SCREEN_MEDIUM:
-            return (metrics_t){&lv_font_montserrat_28, &lv_font_montserrat_20, &lv_font_montserrat_14, 12, 10, 40};
-        default:
-            return (metrics_t){&lv_font_montserrat_20, &lv_font_montserrat_20, &lv_font_montserrat_14, 8, 6, 32};
-    }
+    (void)screen_class;
+#ifdef UI_LARGE
+    if (screen_class == DECK_SCREEN_LARGE)
+        return (metrics_t){&lv_font_montserrat_48, &deck_font_20, &deck_font_28, &lv_font_montserrat_20, 20, 16, 56, 4};
+#endif
+#ifdef UI_MEDIUM
+    if (screen_class == DECK_SCREEN_MEDIUM)
+        return (metrics_t){&lv_font_montserrat_28, &deck_font_14, &deck_font_20, &lv_font_montserrat_14, 12, 10, 40, 3};
+#endif
+#ifdef UI_SMALL
+    return (metrics_t){&lv_font_montserrat_20, &deck_font_16, &deck_font_16, &lv_font_montserrat_14, 8, 6, 32, 2};
+#elif defined(UI_MEDIUM)
+    return (metrics_t){&lv_font_montserrat_28, &deck_font_14, &deck_font_20, &lv_font_montserrat_14, 12, 10, 40, 3};
+#else
+    return (metrics_t){&lv_font_montserrat_48, &deck_font_20, &deck_font_28, &lv_font_montserrat_20, 20, 16, 56, 4};
+#endif
 }
 
+// ---- Built-in icons ---------------------------------------------------------------------------------------------------
+
+static const struct {
+    const char *id;
+    const char *symbol;
+} k_symbols[] = {
+    {"audio", LV_SYMBOL_AUDIO},       {"bell", LV_SYMBOL_BELL},           {"bluetooth", LV_SYMBOL_BLUETOOTH},
+    {"call", LV_SYMBOL_CALL},         {"charge", LV_SYMBOL_CHARGE},       {"close", LV_SYMBOL_CLOSE},
+    {"copy", LV_SYMBOL_COPY},         {"cut", LV_SYMBOL_CUT},             {"directory", LV_SYMBOL_DIRECTORY},
+    {"down", LV_SYMBOL_DOWN},         {"download", LV_SYMBOL_DOWNLOAD},   {"edit", LV_SYMBOL_EDIT},
+    {"eject", LV_SYMBOL_EJECT},       {"envelope", LV_SYMBOL_ENVELOPE},   {"eye_close", LV_SYMBOL_EYE_CLOSE},
+    {"eye_open", LV_SYMBOL_EYE_OPEN}, {"file", LV_SYMBOL_FILE},           {"gps", LV_SYMBOL_GPS},
+    {"home", LV_SYMBOL_HOME},         {"image", LV_SYMBOL_IMAGE},         {"keyboard", LV_SYMBOL_KEYBOARD},
+    {"left", LV_SYMBOL_LEFT},         {"list", LV_SYMBOL_LIST},           {"loop", LV_SYMBOL_LOOP},
+    {"minus", LV_SYMBOL_MINUS},       {"mute", LV_SYMBOL_MUTE},           {"next", LV_SYMBOL_NEXT},
+    {"ok", LV_SYMBOL_OK},             {"paste", LV_SYMBOL_PASTE},         {"pause", LV_SYMBOL_PAUSE},
+    {"play", LV_SYMBOL_PLAY},         {"plus", LV_SYMBOL_PLUS},           {"power", LV_SYMBOL_POWER},
+    {"prev", LV_SYMBOL_PREV},         {"refresh", LV_SYMBOL_REFRESH},     {"right", LV_SYMBOL_RIGHT},
+    {"save", LV_SYMBOL_SAVE},         {"settings", LV_SYMBOL_SETTINGS},   {"shuffle", LV_SYMBOL_SHUFFLE},
+    {"stop", LV_SYMBOL_STOP},         {"trash", LV_SYMBOL_TRASH},         {"up", LV_SYMBOL_UP},
+    {"upload", LV_SYMBOL_UPLOAD},     {"usb", LV_SYMBOL_USB},             {"video", LV_SYMBOL_VIDEO},
+    {"volume_max", LV_SYMBOL_VOLUME_MAX}, {"volume_mid", LV_SYMBOL_VOLUME_MID}, {"warning", LV_SYMBOL_WARNING},
+    {"wifi", LV_SYMBOL_WIFI},
+};
+
+const char *deck_ui_symbol(const char *icon_id) {
+    if (strncmp(icon_id, "sym:", 4) != 0) return NULL;
+    for (size_t i = 0; i < sizeof(k_symbols) / sizeof(k_symbols[0]); i++)
+        if (strcmp(icon_id + 4, k_symbols[i].id) == 0) return k_symbols[i].symbol;
+    return NULL;
+}
+
+// ---- State --------------------------------------------------------------------------------------------------------
+
+typedef enum { SHAPE_RECT, SHAPE_CIRCLE } tile_shape_t;
+
+static struct {
+    lv_obj_t *screen;
+    deck_ui_config_t cfg;
+    deck_t *deck;
+    deck_ui_backlight_cb backlight;
+    metrics_t m;
+    lv_obj_t *page_root;     // everything of the current page; deleted on rebuild
+    lv_obj_t *tiles[64];     // tile objects by tile index (NULL = not shown)
+    uint16_t ring_page;      // ring mode: which part of an overfull ring is shown
+    bool deferred;           // carousel: DOWN is sent only once a touch is known not to be a swipe
+    bool rebuild_pending;
+    bool sleeping;
+    lv_obj_t *blocker;                 // catches the waking touch while the screen is off
+    char built_page_id[DECK_ID_SIZE];  // page shown; another page starts at ring page 0
+} ui;
+
+#define MAX_TILES (sizeof(ui.tiles) / sizeof(ui.tiles[0]))
+
+// A bare container: no theme style, not scrollable, not clickable (touches go to what is under it).
 static lv_obj_t *plain_obj(lv_obj_t *parent) {
     lv_obj_t *obj = lv_obj_create(parent);
     lv_obj_remove_style_all(obj);
     lv_obj_set_scrollable(obj, false);
+    lv_obj_set_clickable(obj, false);
     return obj;
 }
 
 static lv_obj_t *label(lv_obj_t *parent, const char *text, const lv_font_t *font, lv_color_t color) {
     lv_obj_t *l = lv_label_create(parent);
-    lv_label_set_text_static(l, text);
+    lv_label_set_text(l, text);
     lv_obj_set_style_text_font(l, font, 0);
     lv_obj_set_style_text_color(l, color, 0);
     return l;
 }
 
-static lv_obj_t *tile(lv_obj_t *parent, int32_t x, int32_t y, int32_t size, int32_t radius, unsigned index,
-                      const lv_font_t *icon_font) {
-    lv_obj_t *t = plain_obj(parent);
-    lv_obj_set_pos(t, x, y);
-    lv_obj_set_size(t, size, size);
-    lv_obj_set_style_radius(t, radius, 0);
-    lv_obj_set_style_bg_opa(t, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(t, COLOR_TILE, 0);
-    lv_obj_set_style_bg_color(t, COLOR_TILE_PRESSED, LV_STATE_PRESSED);
-    lv_obj_set_style_border_width(t, 1, 0);
-    lv_obj_set_style_border_color(t, COLOR_TILE_BORDER, 0);
-    lv_obj_set_clickable(t, true);
+// Text that stays readable on any tile colour (perceived brightness, ITU-R BT.601 weights).
+static bool is_light(uint32_t rgb) {
+    uint32_t r = (rgb >> 16) & 0xFF, g = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
+    return r * 299 + g * 587 + b * 114 > 150 * 1000;
+}
 
-    lv_obj_t *icon = label(t, k_symbols[index % SYMBOL_COUNT], icon_font, lv_color_hex(k_accents[index % ACCENT_COUNT]));
-    lv_obj_center(icon);
+// ---- Tiles --------------------------------------------------------------------------------------------------------
+// A tile object has these children, created once and updated in place by tile_refresh() (so a TileUpdate never
+// deletes a tile under the finger): icon, value text, label, progress (a bar along the bottom of rectangular tiles
+// with the fill as its child, an arc around circular ones).
+enum { PART_ICON, PART_VALUE, PART_LABEL, PART_PROGRESS };
+
+static const deckpult_v0_Tile *tile_of(lv_obj_t *obj) {
+    uintptr_t index = (uintptr_t)lv_obj_get_user_data(obj);
+    const deckpult_v0_Page *page = deck_current_page(ui.deck);
+    return index < page->tiles_count ? &page->tiles[index] : NULL;
+}
+
+static void set_visible(lv_obj_t *obj, bool visible) { lv_obj_set_hidden(obj, !visible); }
+
+static void tile_refresh(lv_obj_t *obj) {
+    const deckpult_v0_Tile *t = tile_of(obj);
+    if (!t) return;
+    deck_tile_view_t v = deck_tile_view(ui.deck, t);
+    uintptr_t index = (uintptr_t)lv_obj_get_user_data(obj);
+    bool own_bg = v.bg_color != 0;
+    uint32_t bg = own_bg ? v.bg_color : COLOR_TILE;
+    lv_color_t text = lv_color_hex(is_light(bg) ? COLOR_TEXT_DARK : COLOR_TEXT_LIGHT);
+    lv_color_t accent = own_bg ? text : lv_color_hex(k_accents[index % ACCENT_COUNT]);
+    bool circle = lv_obj_get_style_radius(obj, 0) == LV_RADIUS_CIRCLE;
+
+    lv_obj_set_style_bg_color(obj, lv_color_hex(bg), 0);
+    lv_obj_set_style_bg_color(obj, is_light(bg) ? lv_color_darken(lv_color_hex(bg), LV_OPA_20)
+                                                : lv_color_lighten(lv_color_hex(bg), LV_OPA_20),
+                              LV_STATE_PRESSED);
+    lv_obj_set_style_border_width(obj, own_bg ? 0 : 1, 0);
+    lv_obj_set_style_outline_width(obj, v.on ? ui.m.outline : 0, 0);
+
+    lv_obj_t *icon = lv_obj_get_child(obj, PART_ICON);
+    lv_obj_t *value = lv_obj_get_child(obj, PART_VALUE);
+    lv_obj_t *name = lv_obj_get_child(obj, PART_LABEL);
+    lv_obj_t *progress = lv_obj_get_child(obj, PART_PROGRESS);
+
+    const char *symbol = deck_ui_symbol(v.icon_id);
+    bool has_value = v.value_text[0] != 0;
+    bool has_label = v.label[0] != 0;
+    bool has_progress = v.progress >= 0;
+    bool show_icon, show_value, show_label;
+    int32_t line_h = lv_font_get_line_height(ui.m.text), label_lines = 1;
+    int32_t w = lv_obj_get_style_width(obj, 0), h = lv_obj_get_style_height(obj, 0);
+    if (circle && w < ui.cfg.width / 2) {  // a ring button has room for one thing: value, else icon, else the label
+        show_value = has_value;
+        show_icon = !has_value && symbol;
+        show_label = !has_value && !symbol && has_label;
+    } else {
+        // What fits, in this order of priority: value, label, icon; then a second label line if there is room.
+        int32_t gap = lv_obj_get_style_pad_row(obj, 0);
+        // A big circle (single widget on a round screen) uses its inscribed square; its progress is the rim.
+        int32_t room = circle ? h * 7 / 10 : h - 2 * lv_obj_get_style_pad_top(obj, 0);
+        int32_t text_w = circle ? w * 7 / 10 : w - 2 * lv_obj_get_style_pad_left(obj, 0);
+        if (has_progress && !circle) room -= lv_obj_get_style_height(progress, 0);
+        int32_t icon_h = lv_font_get_line_height(ui.m.icon) + gap, value_h = lv_font_get_line_height(ui.m.title) + gap;
+        show_value = has_value && value_h - gap <= room;
+        if (show_value) room -= value_h;
+        show_label = has_label && line_h <= room;
+        if (show_label) room -= line_h + gap;
+        show_icon = symbol && icon_h - gap <= room;
+        if (show_icon) room -= icon_h;
+        lv_point_t size;
+        lv_text_get_size(&size, v.label, ui.m.text, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        if (show_label && size.x > text_w && room >= line_h)
+            label_lines = 2;
+    }
+    set_visible(icon, show_icon);
+    set_visible(value, show_value);
+    set_visible(name, show_label);
+    if (symbol) lv_label_set_text(icon, symbol);
+    lv_obj_set_style_text_color(icon, accent, 0);
+    lv_label_set_text(value, v.value_text);
+    lv_obj_set_style_text_color(value, text, 0);
+    lv_label_set_text(name, v.label);
+    lv_obj_set_style_text_color(name, text, 0);
+    lv_obj_set_height(name, label_lines * line_h);
+
+    int32_t percent = has_progress ? (int32_t)lroundf((v.progress > 1 ? 1 : v.progress) * 100) : 0;
+    set_visible(progress, has_progress);
+    if (circle) {
+        lv_arc_set_value(progress, percent);
+        lv_obj_set_style_arc_color(progress, accent, LV_PART_INDICATOR);
+    } else {
+        lv_obj_set_style_bg_color(progress, text, 0);
+        lv_obj_t *fill = lv_obj_get_child(progress, 0);
+        lv_obj_set_width(fill, lv_pct(percent));
+        lv_obj_set_style_bg_color(fill, own_bg ? text : lv_color_hex(k_accents[0]), 0);
+    }
+}
+
+static void tile_event(lv_event_t *e) {
+    const deckpult_v0_Tile *t = tile_of(lv_event_get_target_obj(e));
+    if (!t) return;
+    const char *key = t->key_id;
+    switch (lv_event_get_code(e)) {
+        case LV_EVENT_PRESSED:
+            if (!ui.deferred) deck_press(ui.deck, key, deckpult_v0_PressType_PRESS_TYPE_DOWN);
+            break;
+        case LV_EVENT_LONG_PRESSED:
+            if (!deck_pressing(ui.deck)) deck_press(ui.deck, key, deckpult_v0_PressType_PRESS_TYPE_DOWN);
+            deck_press(ui.deck, key, deckpult_v0_PressType_PRESS_TYPE_LONG);
+            break;
+        case LV_EVENT_SHORT_CLICKED:  // not sent after a swipe
+            if (ui.deferred) {
+                deck_press(ui.deck, key, deckpult_v0_PressType_PRESS_TYPE_DOWN);
+                deck_press(ui.deck, key, deckpult_v0_PressType_PRESS_TYPE_UP);
+            }
+            break;
+        case LV_EVENT_RELEASED:
+        case LV_EVENT_PRESS_LOST:
+            deck_press(ui.deck, key, deckpult_v0_PressType_PRESS_TYPE_UP);  // no-op if no press is active
+            break;
+        default: break;
+    }
+}
+
+static lv_obj_t *tile_create(lv_obj_t *parent, uint16_t index, int32_t w, int32_t h, tile_shape_t shape,
+                             const lv_font_t *icon_font) {
+    lv_obj_t *t = plain_obj(parent);
+    lv_obj_set_size(t, w, h);
+    lv_obj_set_user_data(t, (void *)(uintptr_t)index);
+    int32_t side = LV_MIN(w, h);
+    lv_obj_set_style_radius(t, shape == SHAPE_CIRCLE ? LV_RADIUS_CIRCLE : side / 8, 0);
+    lv_obj_set_style_bg_opa(t, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(t, COLOR_TILE_BORDER, 0);
+    lv_obj_set_style_outline_color(t, COLOR_ON, 0);
+    lv_obj_set_style_outline_pad(t, 1, 0);
+    int32_t pad = shape == SHAPE_CIRCLE ? side * 3 / 20 : side / 12;  // circle: content stays in the inscribed square
+    lv_obj_set_style_pad_all(t, pad, 0);
+    lv_obj_set_flex_flow(t, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(t, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(t, pad / 2, 0);
+    lv_obj_set_clickable(t, true);
+    lv_obj_add_event_cb(t, tile_event, LV_EVENT_ALL, NULL);
+
+    label(t, "", icon_font, lv_color_white());
+    label(t, "", ui.m.title, lv_color_white());
+    lv_obj_t *name = label(t, "", ui.m.text, lv_color_white());
+    lv_label_set_long_mode(name, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_width(name, lv_pct(100));
+    lv_obj_set_style_text_align(name, LV_TEXT_ALIGN_CENTER, 0);
+
+    if (shape == SHAPE_CIRCLE) {  // progress ring just inside the edge
+        lv_obj_t *arc = lv_arc_create(t);
+        lv_obj_set_ignore_layout(arc, true);
+        lv_obj_set_clickable(arc, false);
+        lv_obj_set_size(arc, w, h);
+        lv_obj_set_pos(arc, -pad, -pad);
+        lv_obj_set_style_arc_width(arc, LV_MAX(3, side / 14), LV_PART_INDICATOR);
+        lv_obj_set_style_arc_opa(arc, LV_OPA_TRANSP, LV_PART_MAIN);
+        lv_obj_set_style_opa(arc, LV_OPA_TRANSP, LV_PART_KNOB);
+        lv_obj_set_style_pad_all(arc, 0, LV_PART_KNOB);
+        lv_arc_set_bg_angles(arc, 0, 360);
+        lv_arc_set_rotation(arc, 270);
+    } else {  // progress bar along the bottom edge, outside the flex flow
+        lv_obj_t *track = plain_obj(t);
+        lv_obj_set_ignore_layout(track, true);
+        int32_t bar_h = LV_MAX(4, side / 24);
+        lv_obj_set_size(track, lv_pct(100), bar_h);
+        lv_obj_align(track, LV_ALIGN_BOTTOM_MID, 0, pad / 2);
+        lv_obj_set_style_radius(track, bar_h / 2, 0);
+        lv_obj_set_style_bg_opa(track, LV_OPA_30, 0);
+        lv_obj_t *fill = plain_obj(track);
+        lv_obj_set_size(fill, 0, lv_pct(100));
+        lv_obj_set_style_radius(fill, bar_h / 2, 0);
+        lv_obj_set_style_bg_opa(fill, LV_OPA_COVER, 0);
+    }
+
+    if (index < MAX_TILES) ui.tiles[index] = t;
+    tile_refresh(t);
     return t;
 }
 
-// Capability indicators (dimmed: nothing is connected in Phase 0). USB only on boards with USB HID.
-static void status_icons(lv_obj_t *parent, const deck_ui_config_t *cfg, const lv_font_t *font) {
+// ---- Status bar (title and capability icons, dimmed until transports exist) ------------------------------------
+
+static lv_obj_t *status_icons(lv_obj_t *parent) {
     lv_obj_t *row = plain_obj(parent);
     lv_obj_set_size(row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_style_pad_column(row, lv_font_get_line_height(font) / 2, 0);
-    if (cfg->usb_hid) label(row, LV_SYMBOL_USB, font, COLOR_MUTED);
-    label(row, LV_SYMBOL_BLUETOOTH, font, COLOR_MUTED);
-    label(row, LV_SYMBOL_WIFI, font, COLOR_MUTED);
+    lv_obj_set_style_pad_column(row, lv_font_get_line_height(ui.m.status) / 2, 0);
+    if (ui.cfg.usb_hid) label(row, LV_SYMBOL_USB, ui.m.status, COLOR_MUTED);
+    label(row, LV_SYMBOL_BLUETOOTH, ui.m.status, COLOR_MUTED);
+    label(row, LV_SYMBOL_WIFI, ui.m.status, COLOR_MUTED);
+    return row;
 }
 
-static void build_grid(lv_obj_t *screen, const deck_ui_config_t *cfg, const metrics_t *m) {
-    // Default grid per docs/BOARDS.md; the longer screen axis gets the larger count.
-    int32_t major = 5, minor = 3;
-    if (cfg->screen_class != DECK_SCREEN_LARGE) {
-        int32_t short_side = LV_MIN(cfg->width, cfg->height);
-        major = short_side >= 320 ? 4 : 3;
-        minor = short_side >= 320 ? 3 : 2;
-    }
-    int32_t cols = cfg->width >= cfg->height ? major : minor;
-    int32_t rows = cfg->width >= cfg->height ? minor : major;
+// Bar across the top: page name left, icons right; both line up with the tiles' outer edges at `inset`.
+static void status_bar(const char *title, int32_t inset) {
+    lv_obj_t *bar = plain_obj(ui.page_root);
+    lv_obj_set_size(bar, ui.cfg.width, ui.m.bar_h);
+    lv_obj_set_style_pad_hor(bar, inset, 0);
+    lv_obj_t *icons = status_icons(bar);
+    lv_obj_align(icons, LV_ALIGN_RIGHT_MID, 0, 0);
+    lv_obj_update_layout(icons);
+    lv_obj_t *name = label(bar, title, ui.m.title, lv_color_hex(COLOR_TEXT_LIGHT));
+    lv_label_set_long_mode(name, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_size(name, ui.cfg.width - 2 * inset - lv_obj_get_width(icons) - ui.m.gap,
+                    lv_font_get_line_height(ui.m.title));
+    lv_obj_align(name, LV_ALIGN_LEFT_MID, 0, 0);
+}
 
-    int32_t area_w = cfg->width - 2 * m->pad;
-    int32_t area_h = cfg->height - m->bar_h - m->pad;
-    int32_t size = LV_MIN((area_w - (cols - 1) * m->gap) / cols, (area_h - (rows - 1) * m->gap) / rows);
-    int32_t grid_w = cols * size + (cols - 1) * m->gap;
-    int32_t grid_h = rows * size + (rows - 1) * m->gap;
-    int32_t x0 = (cfg->width - grid_w) / 2;
-    int32_t y0 = m->bar_h + (area_h - grid_h) / 2;
+// ---- Page modes -------------------------------------------------------------------------------------------------
 
-    // Status bar: title and capability icons line up with the grid's outer edges.
-    lv_obj_t *bar = plain_obj(screen);
-    lv_obj_set_size(bar, cfg->width, m->bar_h);
-    lv_obj_set_style_pad_hor(bar, x0, 0);
-    lv_obj_t *title = label(bar, cfg->app_name, m->title, COLOR_TEXT);
-    lv_obj_align(title, LV_ALIGN_LEFT_MID, 0, 0);
-    status_icons(bar, cfg, m->status);
-    lv_obj_align(lv_obj_get_child(bar, -1), LV_ALIGN_RIGHT_MID, 0, 0);
+static void build_grid(const deckpult_v0_Page *page) {
+    uint32_t cols, rows;
+    deck_page_grid(ui.deck, page, &cols, &rows);
+    const metrics_t *m = &ui.m;
+    // Round screens: the grid sits in the inscribed square, without a status bar.
+    int32_t d = LV_MIN(ui.cfg.width, ui.cfg.height);
+    int32_t top = ui.cfg.round ? (ui.cfg.height - d * 7 / 10) / 2 : m->bar_h;
+    int32_t area_w = ui.cfg.round ? d * 7 / 10 : ui.cfg.width - 2 * m->pad;
+    int32_t area_h = ui.cfg.round ? d * 7 / 10 : ui.cfg.height - m->bar_h - m->pad;
+    int32_t gap = m->gap;
+    int32_t size = LV_MIN((area_w - ((int32_t)cols - 1) * gap) / (int32_t)cols,
+                          (area_h - ((int32_t)rows - 1) * gap) / (int32_t)rows);
+    int32_t grid_w = (int32_t)cols * size + ((int32_t)cols - 1) * gap;
+    int32_t grid_h = (int32_t)rows * size + ((int32_t)rows - 1) * gap;
+    int32_t x0 = (ui.cfg.width - grid_w) / 2;
+    int32_t y0 = top + (area_h - grid_h) / 2;
+    if (!ui.cfg.round) status_bar(page->name, x0);
 
-    for (int32_t r = 0; r < rows; r++) {
-        for (int32_t c = 0; c < cols; c++) {
-            tile(screen, x0 + c * (size + m->gap), y0 + r * (size + m->gap), size, size / 8,
-                 (unsigned)(r * cols + c), m->icon);
+    for (pb_size_t i = 0; i < page->tiles_count && i < MAX_TILES; i++) {
+        const deckpult_v0_Tile *t = &page->tiles[i];
+        if (t->col >= cols || t->row >= rows) {
+            deck_log("ui: tile %s at %lu,%lu is outside the %lux%lu grid; not shown", t->key_id,
+                     (unsigned long)t->col, (unsigned long)t->row, (unsigned long)cols, (unsigned long)rows);
+            continue;
         }
+        uint32_t cs = t->col_span >= 2 ? 2 : 1, rs = t->row_span >= 2 ? 2 : 1;
+        if (t->col + cs > cols || t->row + rs > rows) {
+            deck_log("ui: tile %s does not fit at %lu,%lu; shown 1x1", t->key_id, (unsigned long)t->col,
+                     (unsigned long)t->row);
+            if (t->col + cs > cols) cs = 1;
+            if (t->row + rs > rows) rs = 1;
+        }
+        lv_obj_t *obj = tile_create(ui.page_root, (uint16_t)i, (int32_t)cs * size + ((int32_t)cs - 1) * gap,
+                                    (int32_t)rs * size + ((int32_t)rs - 1) * gap, SHAPE_RECT, m->icon);
+        lv_obj_set_pos(obj, x0 + (int32_t)t->col * (size + gap), y0 + (int32_t)t->row * (size + gap));
     }
 }
 
-static void build_ring(lv_obj_t *screen, const deck_ui_config_t *cfg, const metrics_t *m) {
-    enum { RING_TILES = 8 };
-    int32_t d = LV_MIN(cfg->width, cfg->height);
-    int32_t cx = cfg->width / 2, cy = cfg->height / 2;
-    int32_t size = d * 11 / 60;                         // 44 px on a 240 px screen
-    int32_t ring_r = d / 2 - m->pad - size / 2;         // tile centres sit on this circle
+static void ring_next(lv_event_t *e) {
+    (void)e;
+    ui.ring_page++;
+    deck_ui_changed(DECK_CHANGED_PAGE, NULL);  // rebuilds on the next timer run; wraps around there
+}
 
-    for (int i = 0; i < RING_TILES; i++) {
-        float a = (float)i * 6.2831853f / RING_TILES - 1.5707963f;  // first tile at 12 o'clock
-        int32_t x = cx + (int32_t)lroundf(ring_r * cosf(a)) - size / 2;
-        int32_t y = cy + (int32_t)lroundf(ring_r * sinf(a)) - size / 2;
-        tile(screen, x, y, size, LV_RADIUS_CIRCLE, (unsigned)i, m->icon);
+static void build_ring(const deckpult_v0_Page *page) {
+    const metrics_t *m = &ui.m;
+    int32_t d = LV_MIN(ui.cfg.width, ui.cfg.height);
+    int32_t cx = ui.cfg.width / 2, cy = ui.cfg.height / 2;
+    int32_t size = d * 11 / 60;                  // 44 px on a 240 px screen
+    int32_t ring_r = d / 2 - m->pad - size / 2;  // tile centres sit on this circle
+    // As many tiles as fit around the circle with some air between them; more tiles -> several ring pages.
+    int32_t fit = (int32_t)(6.2831853f * ring_r / (size * 1.2f));
+    uint16_t per_ring = (uint16_t)LV_CLAMP(1, fit, 12);
+    uint16_t count = page->tiles_count < MAX_TILES ? page->tiles_count : MAX_TILES;
+    uint16_t rings = count ? (uint16_t)((count + per_ring - 1) / per_ring) : 1;
+    ui.ring_page %= rings;
+    uint16_t first = (uint16_t)(ui.ring_page * per_ring);
+    uint16_t n = (uint16_t)LV_MIN(per_ring, count - first);
+
+    for (uint16_t k = 0; k < n; k++) {
+        float a = (float)k * 6.2831853f / n - 1.5707963f;  // first tile at 12 o'clock
+        lv_obj_t *obj = tile_create(ui.page_root, (uint16_t)(first + k), size, size, SHAPE_CIRCLE, m->icon);
+        lv_obj_set_pos(obj, cx + (int32_t)lroundf(ring_r * cosf(a)) - size / 2,
+                       cy + (int32_t)lroundf(ring_r * sinf(a)) - size / 2);
     }
 
-    lv_obj_t *centre = plain_obj(screen);
-    lv_obj_set_size(centre, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    // Centre: page name, status icons, and dots for the ring pages (tap the centre for the next one).
+    int32_t inner = 2 * (ring_r - size / 2 - m->gap);
+    lv_obj_t *centre = plain_obj(ui.page_root);
+    lv_obj_set_size(centre, inner, inner);
+    lv_obj_set_style_radius(centre, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_flex_flow(centre, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(centre, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_row(centre, m->gap, 0);
-    label(centre, cfg->app_name, m->title, COLOR_TEXT);
-    status_icons(centre, cfg, m->status);
     lv_obj_center(centre);
+    lv_obj_t *name = label(centre, page->name, m->title, lv_color_hex(COLOR_TEXT_LIGHT));
+    lv_label_set_long_mode(name, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_size(name, inner * 8 / 10, lv_font_get_line_height(m->title));
+    lv_obj_set_style_text_align(name, LV_TEXT_ALIGN_CENTER, 0);
+    status_icons(centre);
+    if (rings > 1) {
+        lv_obj_t *dots = plain_obj(centre);
+        lv_obj_set_size(dots, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(dots, LV_FLEX_FLOW_ROW);
+        lv_obj_set_style_pad_column(dots, m->gap, 0);
+        for (uint16_t r = 0; r < rings && r < 8; r++) {
+            lv_obj_t *dot = plain_obj(dots);
+            lv_obj_set_size(dot, m->gap, m->gap);
+            lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+            lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+            lv_obj_set_style_bg_color(dot, r == ui.ring_page ? lv_color_hex(COLOR_TEXT_LIGHT) : COLOR_MUTED, 0);
+        }
+        lv_obj_set_clickable(centre, true);
+        lv_obj_add_event_cb(centre, ring_next, LV_EVENT_SHORT_CLICKED, NULL);
+    }
 }
 
-void deck_ui_build(lv_obj_t *screen, const deck_ui_config_t *cfg) {
-    metrics_t m = metrics_for(cfg->screen_class);
+static void build_carousel(const deckpult_v0_Page *page) {
+    const metrics_t *m = &ui.m;
+    int32_t top = ui.cfg.round ? 0 : m->bar_h;
+    if (!ui.cfg.round) status_bar(page->name, m->pad);
+    int32_t h = ui.cfg.height - top - m->pad;
+    int32_t card_h = ui.cfg.round ? h * 6 / 10 : h;
+    int32_t card_w = LV_MIN(ui.cfg.width * 7 / 10, card_h * 3 / 2);  // neighbours peek in at the sides
+    card_h = LV_MIN(card_h, card_w * 5 / 4);                         // portrait: no tall slabs
+
+    lv_obj_t *strip = lv_obj_create(ui.page_root);
+    lv_obj_remove_style_all(strip);
+    lv_obj_set_pos(strip, 0, top);
+    lv_obj_set_size(strip, ui.cfg.width, h);
+    lv_obj_set_flex_flow(strip, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(strip, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(strip, m->gap, 0);
+    lv_obj_set_style_pad_hor(strip, (ui.cfg.width - card_w) / 2, 0);
+    lv_obj_set_scroll_dir(strip, LV_DIR_HOR);
+    lv_obj_set_scroll_snap_x(strip, LV_SCROLL_SNAP_CENTER);
+    lv_obj_set_scrollbar_mode(strip, LV_SCROLLBAR_MODE_OFF);
+    lv_obj_set_scroll_one(strip, true);
+    for (pb_size_t i = 0; i < page->tiles_count && i < MAX_TILES; i++) {
+        tile_create(strip, (uint16_t)i, card_w, card_h, SHAPE_RECT, m->icon);
+    }
+    ui.deferred = true;
+}
+
+static void build_single(const deckpult_v0_Page *page) {
+    const metrics_t *m = &ui.m;
+    if (page->tiles_count == 0) return;
+    lv_obj_t *obj;
+    if (ui.cfg.round) {
+        int32_t d = LV_MIN(ui.cfg.width, ui.cfg.height) - 2 * m->pad;
+        obj = tile_create(ui.page_root, 0, d, d, SHAPE_CIRCLE, m->icon);
+        lv_obj_center(obj);
+    } else {
+        status_bar(page->name, m->pad);
+        obj = tile_create(ui.page_root, 0, ui.cfg.width - 2 * m->pad, ui.cfg.height - m->bar_h - m->pad, SHAPE_RECT,
+                          m->icon);
+        lv_obj_set_pos(obj, m->pad, m->bar_h);
+    }
+}
+
+static void build_page(void) {
+    if (ui.page_root) lv_obj_delete(ui.page_root);
+    memset(ui.tiles, 0, sizeof(ui.tiles));
+    ui.deferred = false;
+    ui.page_root = plain_obj(ui.screen);
+    lv_obj_set_size(ui.page_root, ui.cfg.width, ui.cfg.height);
+    const deckpult_v0_Page *page = deck_current_page(ui.deck);
+    if (strcmp(ui.built_page_id, page->page_id) != 0) ui.ring_page = 0;
+    snprintf(ui.built_page_id, sizeof(ui.built_page_id), "%s", page->page_id);
+    switch (deck_page_mode(ui.deck, page)) {
+        case deckpult_v0_PageMode_PAGE_MODE_RING: build_ring(page); break;
+        case deckpult_v0_PageMode_PAGE_MODE_CAROUSEL: build_carousel(page); break;
+        case deckpult_v0_PageMode_PAGE_MODE_SINGLE_WIDGET: build_single(page); break;
+        default: build_grid(page); break;
+    }
+}
+
+static void rebuild(void *arg) {
+    (void)arg;
+    ui.rebuild_pending = false;
+    deck_press_cancel(ui.deck);  // the pressed tile is about to disappear
+    build_page();
+}
+
+// ---- Sleep --------------------------------------------------------------------------------------------------------
+
+static void set_backlight(uint8_t percent) {
+    if (ui.backlight) ui.backlight(percent);
+}
+
+static void blocker_event(lv_event_t *e) {
+    lv_event_code_t code = lv_event_get_code(e);
+    if (code == LV_EVENT_PRESSED) {
+        set_backlight((uint8_t)deck_settings(ui.deck)->brightness);
+    } else if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
+        ui.sleeping = false;
+        lv_obj_delete_async(ui.blocker);  // the touch ends here: it is not passed on to a tile
+        ui.blocker = NULL;
+    }
+}
+
+static void sleep_timer(lv_timer_t *timer) {
+    (void)timer;
+    uint32_t after_s = deck_settings(ui.deck)->sleep_after_s;
+    if (ui.sleeping || after_s == 0 || lv_display_get_inactive_time(NULL) < after_s * 1000u) return;
+    ui.sleeping = true;
+    deck_press_cancel(ui.deck);
+    set_backlight(0);
+    ui.blocker = plain_obj(lv_layer_top());
+    lv_obj_set_size(ui.blocker, lv_pct(100), lv_pct(100));
+    lv_obj_set_clickable(ui.blocker, true);
+    lv_obj_add_event_cb(ui.blocker, blocker_event, LV_EVENT_ALL, NULL);
+}
+
+bool deck_ui_sleeping(void) { return ui.sleeping; }
+
+// ---- Public -------------------------------------------------------------------------------------------------------
+
+void deck_ui_build(lv_obj_t *screen, const deck_ui_config_t *cfg, deck_t *deck, deck_ui_backlight_cb backlight) {
+    memset(&ui, 0, sizeof(ui));
+    ui.screen = screen;
+    ui.cfg = *cfg;
+    ui.deck = deck;
+    ui.backlight = backlight;
+    ui.m = metrics_for(cfg->screen_class);
     lv_obj_clean(screen);
     lv_obj_set_scrollable(screen, false);
     lv_obj_set_style_bg_color(screen, COLOR_BG, 0);
     lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
+    build_page();
+    lv_timer_create(sleep_timer, 250, NULL);
+}
 
-    if (cfg->round) {
-        build_ring(screen, cfg, &m);
-    } else {
-        build_grid(screen, cfg, &m);
+void deck_ui_changed(deck_change_t what, const char *key_id) {
+    if (!ui.deck) return;
+    switch (what) {
+        case DECK_CHANGED_PAGE:
+            // Possibly called from a tile's own event handler: rebuild once the event is over.
+            if (!ui.rebuild_pending) {
+                ui.rebuild_pending = true;
+                lv_async_call(rebuild, NULL);
+            }
+            break;
+        case DECK_CHANGED_TILE:
+            for (size_t i = 0; i < MAX_TILES; i++) {
+                const deckpult_v0_Tile *t = ui.tiles[i] ? tile_of(ui.tiles[i]) : NULL;
+                if (t && strcmp(t->key_id, key_id) == 0) tile_refresh(ui.tiles[i]);
+            }
+            break;
+        case DECK_CHANGED_SETTINGS:
+            if (!ui.sleeping) set_backlight((uint8_t)deck_settings(ui.deck)->brightness);
+            break;
     }
+}
+
+bool deck_ui_tile_center(const char *key_id, int32_t *x, int32_t *y) {
+    lv_obj_update_layout(ui.screen);
+    for (size_t i = 0; i < MAX_TILES; i++) {
+        const deckpult_v0_Tile *t = ui.tiles[i] ? tile_of(ui.tiles[i]) : NULL;
+        if (!t || strcmp(t->key_id, key_id) != 0) continue;
+        lv_area_t a;
+        lv_obj_get_coords(ui.tiles[i], &a);
+        *x = (a.x1 + a.x2) / 2;
+        *y = (a.y1 + a.y2) / 2;
+        return true;
+    }
+    return false;
 }

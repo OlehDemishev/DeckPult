@@ -6,5 +6,15 @@
   "security.allow_command": "Дозволити виконання цієї команди з DeckPult?",
   "menu.no_device": "Пристрій не підключено",
   "menu.quit": "Вийти з DeckPult",
-  "editor.placeholder": "Редактор макетів з’явиться у фазі 3."
+  "editor.placeholder": "Редактор макетів з’явиться у фазі 3.",
+  "deck.page.home": "Головна",
+  "deck.tile.search": "Пошук",
+  "deck.tile.previous": "Попередній",
+  "deck.tile.play_pause": "Пуск/пауза",
+  "deck.tile.next": "Наступний",
+  "deck.tile.volume": "Гучність",
+  "deck.tile.volume_down": "Тихіше",
+  "deck.tile.volume_up": "Гучніше",
+  "deck.tile.mute": "Без звуку",
+  "deck.tile.back": "Назад"
 }

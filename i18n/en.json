@@ -6,5 +6,15 @@
   "security.allow_command": "Allow this command to run from DeckPult?",
   "menu.no_device": "No device connected",
   "menu.quit": "Quit DeckPult",
-  "editor.placeholder": "The layout editor arrives in Phase 3."
+  "editor.placeholder": "The layout editor arrives in Phase 3.",
+  "deck.page.home": "Home",
+  "deck.tile.search": "Search",
+  "deck.tile.previous": "Previous",
+  "deck.tile.play_pause": "Play/Pause",
+  "deck.tile.next": "Next",
+  "deck.tile.volume": "Volume",
+  "deck.tile.volume_down": "Volume down",
+  "deck.tile.volume_up": "Volume up",
+  "deck.tile.mute": "Mute",
+  "deck.tile.back": "Back"
 }

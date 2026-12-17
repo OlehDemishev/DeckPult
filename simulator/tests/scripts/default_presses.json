@@ -1,0 +1,14 @@
+[
+  {"expect": {"layout": "default", "page": "home"}},
+  {"tap": "search"},
+  {"expect": {"hid": 1, "lastHid": "hotkey(mods=0x08 keys=0x2c)"}},
+  {"long": "play"},
+  {"expect": {"hid": 2, "keyEvents": 0, "lastHid": "media(1)"}},
+  {"tap": "volume"},
+  {"expect": {"page": "volume", "hid": 2}},
+  {"screenshot": "volume"},
+  {"tap": "mute"},
+  {"expect": {"hid": 3, "lastHid": "media(6)"}},
+  {"tap": "back"},
+  {"expect": {"page": "home"}}
+]
