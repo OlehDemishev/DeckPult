@@ -1,0 +1,32 @@
+{
+  "name": "@deckpult/virtual-deck",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Virtual DeckPult: the device side of the DeckPult protocol over WebSocket, with scripted presses.",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "gen": "buf generate --template buf.gen.yaml",
+    "gen:check": "node scripts/gen-check.mjs",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.core.json --noEmit",
+    "test": "vitest run",
+    "deck": "npm run --silent build && node dist/bin/deck.js",
+    "mock-host": "npm run --silent build && node dist/bin/mock-host.js"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "2.17.0",
+    "ws": "8.23.3"
+  },
+  "devDependencies": {
+    "@bufbuild/buf": "1.76.0",
+    "@bufbuild/protoc-gen-es": "2.17.0",
+    "@types/node": "22.20.8",
+    "@types/ws": "8.18.2",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

@@ -1,0 +1,9 @@
+# Generates src/gen/deckpult_pb.ts from ../../proto/deckpult.proto (run: npm run gen).
+version: v2
+inputs:
+  - directory: ../../proto
+plugins:
+  - local: protoc-gen-es
+    out: src/gen
+    opt: target=ts
+clean: true

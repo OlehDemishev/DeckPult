@@ -1,0 +1,144 @@
+{
+  "layoutId": "desk",
+  "revision": 1,
+  "startPageId": "main",
+  "pages": [
+    {
+      "pageId": "main",
+      "name": "Головна",
+      "mode": "PAGE_MODE_GRID",
+      "cols": 5,
+      "rows": 3,
+      "tiles": [
+        {
+          "keyId": "k1",
+          "colSpan": 1,
+          "rowSpan": 1,
+          "kind": "TILE_KIND_HID",
+          "label": "Spotlight",
+          "iconId": "ic-search",
+          "bgColor": 2500144,
+          "hidActions": [
+            {
+              "hotkey": {
+                "modifiers": 8,
+                "keycodes": [
+                  44
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "keyId": "k2",
+          "col": 1,
+          "colSpan": 2,
+          "rowSpan": 1,
+          "kind": "TILE_KIND_HID",
+          "label": "Grüße",
+          "bgColor": 16711680,
+          "hidActions": [
+            {
+              "text": "Viele Grüße 👋\n"
+            },
+            {
+              "media": "MEDIA_KEY_PLAY_PAUSE"
+            },
+            {
+              "hotkey": {
+                "modifiers": 3,
+                "keycodes": [
+                  4,
+                  5,
+                  300
+                ]
+              }
+            }
+          ],
+          "delaysMs": [
+            50,
+            0,
+            1000
+          ]
+        },
+        {
+          "keyId": "k3",
+          "col": 3,
+          "row": 1,
+          "colSpan": 2,
+          "rowSpan": 2,
+          "kind": "TILE_KIND_WIDGET",
+          "label": "CPU"
+        },
+        {
+          "keyId": "k4",
+          "row": 2,
+          "colSpan": 1,
+          "rowSpan": 1,
+          "kind": "TILE_KIND_FOLDER",
+          "label": "Claude",
+          "targetPageId": "claude"
+        }
+      ]
+    },
+    {
+      "pageId": "claude",
+      "name": "Claude",
+      "mode": "PAGE_MODE_RING",
+      "tiles": [
+        {
+          "keyId": "stop",
+          "colSpan": 1,
+          "rowSpan": 1,
+          "kind": "TILE_KIND_HOST",
+          "label": "Stop"
+        },
+        {
+          "keyId": "mic",
+          "colSpan": 1,
+          "rowSpan": 1,
+          "kind": "TILE_KIND_TOGGLE",
+          "label": "Mic off",
+          "toggleOn": {
+            "label": "Mic on",
+            "iconId": "ic-mic",
+            "bgColor": 65280
+          }
+        },
+        {
+          "keyId": "vol",
+          "colSpan": 1,
+          "rowSpan": 1,
+          "kind": "TILE_KIND_ENCODER"
+        },
+        {
+          "keyId": "mute",
+          "colSpan": 1,
+          "rowSpan": 1,
+          "kind": "TILE_KIND_TOGGLE",
+          "label": "Mute",
+          "hidActions": [
+            {
+              "media": "MEDIA_KEY_MUTE"
+            }
+          ],
+          "toggleOn": {
+            "label": "Muted",
+            "bgColor": 16711680,
+            "hidActions": [
+              {
+                "media": "MEDIA_KEY_MUTE"
+              },
+              {
+                "text": "x"
+              }
+            ],
+            "delaysMs": [
+              20
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
