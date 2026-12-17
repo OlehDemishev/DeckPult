@@ -1,8 +1,8 @@
-# DeckPult — link layer (USB and Wi-Fi)
+# DeckPult — link layer (USB, Bluetooth and Wi-Fi)
 
 How one `Envelope` (`proto/deckpult.proto`) travels between a deck and a host app. Golden examples that every
 implementation must reproduce: `tests/link-vectors.json` (written by `scripts/gen-link-vectors.mjs`).
-Bluetooth data (GATT) is defined after risk test R1; only its place in the priority order is fixed here.
+The Bluetooth part is provisional until risk test R1 has been passed on a board.
 
 ## Session (the same on every transport)
 1. The link opens. The deck sends `Hello`, the host answers `HelloAck`. Both start `seq` at 1.
@@ -13,12 +13,18 @@ Bluetooth data (GATT) is defined after risk test R1; only its place in the prior
 5. An encoded `Envelope` is at most 33 024 bytes. A longer one is dropped; the receiver must not allocate for it first.
 6. `Hello` with a malformed `device_id` gets `Error` and no `HelloAck`. `WifiStatus` goes out on the best link, after its
    `HelloAck` and on every change.
+7. One large message at a time: after an `Envelope` of more than 1 KB (a `LayoutPage`) the host sends `Ping` and waits until
+   an `Envelope` with `ack` >= the large one's `seq` arrives before it sends another large one. The deck handles messages in
+   order, so the `Pong` says that the page is stored (or follows its `Error`). Without this rule the deck's receive
+   buffers overflow while it writes flash. After `LayoutCommit` the same `Ping` confirms the new layout. No answer within
+   15 s is rule 3.
 
 A deck is identified by `Hello.device_id` (`dp-` + the chip's MAC in 12 lowercase hex digits), a host by
 `HelloAck.host_id` (random UUID, created once per installation). The same deck may have several links to one host at
 once. It is shown once, and both sides send on the best live link: USB, then Bluetooth, then Wi-Fi. When that link dies
 they continue on the next one. Messages are never sent twice. If links lead to different hosts, the deck talks to the
-host behind its best link (host slots, D-022, come later).
+host behind its best link (host slots, D-022, come later) and answers messages
+from the others, except those of rule 2, with `Error` `UNEXPECTED_MESSAGE`.
 
 ## USB
 The deck's native USB port carries a CDC serial port: next to USB HID on the S3 boards, the built-in USB Serial/JTAG on
@@ -42,7 +48,35 @@ The deck also writes `0x00` after every log line, so the app sees the line at on
 **Opening.** A serial port does not tell the deck reliably that an app is listening, so the host opens the session:
 it sends `Ping` with `seq` 1, once per second, until `Hello` arrives. The deck (re)starts its session on every `Envelope`
 with `seq` 1, answers with `Hello` (not `Pong`) and discards a half-sent layout. It never sends `Hello` unasked on USB
-and ignores an `Envelope` with another `seq` while no session is open.
+and ignores an `Envelope` with another `seq` while no session is open. The opening pings use up the host's `seq` 1, so
+`HelloAck` carries `seq` 2 on USB and Bluetooth (1 on Wi-Fi).
+
+## Bluetooth
+The deck is a GATT peripheral; the same connection carries its HID keyboard. The data service sits next to the HID service:
+
+| | UUID | Properties |
+|---|---|---|
+| Service | `321d0001-f23a-4a49-81aa-393886b936f1` | primary, not advertised |
+| RX (host -> deck) | `321d0002-f23a-4a49-81aa-393886b936f1` | write, write without response; encrypted and authenticated |
+| TX (deck -> host) | `321d0003-f23a-4a49-81aa-393886b936f1` | notify; its CCCD needs an encrypted and authenticated link to write |
+
+**Security** is the pairing (D-037): LE Secure Connections with the 6-digit code from the deck's screen. There is no second
+key. Only a computer that is paired with the deck reaches the service.
+
+**Bytes.** RX and TX are two byte streams that carry the frames of the USB section (`0x00 COBS(envelope | CRC-32) 0x00`),
+cut into pieces of any size up to ATT MTU - 3. Pieces have no header: the receiver feeds them to the same decoder, and a
+lost piece costs one frame, whose CRC then fails. No log text travels here; bytes that are not a frame are ignored.
+
+**Opening.** As on USB: after it subscribed to TX the host sends `Ping` with `seq` 1 once per second until `Hello`, and every
+`Envelope` with `seq` 1 restarts the session. The transport is gone when the connection ends or the host unsubscribes.
+No `Hello` within 5 s: the app unsubscribes and tries again when the deck reconnects, at most every 30 s.
+
+**Finding the deck.** The app never scans and never pairs: the user pairs the deck as a keyboard in the system's settings,
+and the system connects it. The app asks the system for connected (macOS) or paired (Windows) devices with the service.
+It must not disconnect the system's connection, only let go of its own use of it.
+
+**Sending.** Both sides wait for room in the Bluetooth stack instead of dropping pieces: the host uses write without response
+only while the system says it can take more; the deck queues whole frames and retries a notification that found no buffer.
 
 ## Wi-Fi
 The host app is a WebSocket server, the deck the client (D-024). One binary message is one packet below.
