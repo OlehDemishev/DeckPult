@@ -39,7 +39,6 @@ public sealed class LayoutSync : IAsyncDisposable
     private Task? _loop;
     private long _nextTransferId;
     private int _started;
-    private long _handled;
 
     public LayoutSync(IDeckLinks links, LayoutStore store, ILinkKeyStore? keys, TimeProvider time, ILinkLog log)
     {
@@ -248,16 +247,14 @@ public sealed class LayoutSync : IAsyncDisposable
     internal Task FlushAsync() => Call(() => true);
 
     /// <summary>
-    /// Completes once the loop has nothing left to do, including work that handled work queued (tests with links that
-    /// answer synchronously; time only moves when the test moves it).
+    /// Completes once the loop has nothing left to do (tests with links that answer synchronously; time only moves when
+    /// the test moves it). Work queued by the item running when the marker was posted lands behind the marker, so the
+    /// marker is posted again until it finds nothing queued behind it.
     /// </summary>
     internal async Task SettleAsync()
     {
-        while (true)
+        while (!await Call(() => !_work.Reader.TryPeek(out _)).ConfigureAwait(false))
         {
-            var before = Volatile.Read(ref _handled);
-            await FlushAsync().ConfigureAwait(false);
-            if (Volatile.Read(ref _handled) == before + 1) return;
         }
     }
 
@@ -267,7 +264,6 @@ public sealed class LayoutSync : IAsyncDisposable
     {
         await foreach (var work in _work.Reader.ReadAllAsync().ConfigureAwait(false))
         {
-            Interlocked.Increment(ref _handled);
             try
             {
                 work();
@@ -578,8 +574,17 @@ public sealed class LayoutSync : IAsyncDisposable
                 transfer.Offset += Math.Min(IconFile.ChunkBytes, transfer.IconData!.Length - transfer.Offset);
                 if (transfer.Offset >= transfer.IconData.Length)
                 {
-                    // The deck sent LayoutState (stored) before the Pong; continue from it.
-                    _log.Write(LogLevel.Info, $"layouts: {deck.Record.DeviceId} icon {transfer.IconId} uploaded");
+                    // The deck sent LayoutState (stored) before the Pong; continue from it. If that state still lists
+                    // the icon as missing, the deck did not keep it: not again on this link (no upload loop).
+                    if (deck.State?.MissingIcons.Contains(transfer.IconId!) == true)
+                    {
+                        _log.Write(LogLevel.Warning, $"layouts: {deck.Record.DeviceId} icon {transfer.IconId} still missing after its upload");
+                        deck.IconFailures(transfer.Token).Add(transfer.IconId!);
+                    }
+                    else
+                    {
+                        _log.Write(LogLevel.Info, $"layouts: {deck.Record.DeviceId} icon {transfer.IconId} uploaded");
+                    }
                     deck.IconsDone++;
                     EndTransfer(deck);
                     Evaluate(deck, user: false);

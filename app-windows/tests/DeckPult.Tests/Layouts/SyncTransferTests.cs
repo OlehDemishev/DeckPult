@@ -249,7 +249,10 @@ public class SyncTransferTests
         h.Deck.Drop = e => e.BodyCase == Kind.IconChunk && ++chunksSeen >= 2;
         await EditAndSendAsync(h, "Icons", bigId);
         Assert.False(h.Deck.Icons.ContainsKey(bigId));
-        Assert.Equal(SyncState.Sending, (await h.SyncAsync()).State);
+        // Every chunk was confirmed, yet the deck still lists the icon: not uploaded again on this link (no loop).
+        var chunks = h.Deck.Received.Count(e => e.BodyCase == Kind.IconChunk);
+        Assert.Equal((bigData.Length + IconFile.ChunkBytes - 1) / IconFile.ChunkBytes, chunks);
+        Assert.Equal(new SyncInfo(SyncState.Synced), await h.SyncAsync());
 
         await h.DisconnectAsync();
         h.Deck.Drop = null;
