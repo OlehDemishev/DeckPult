@@ -84,6 +84,34 @@ bool io_send(void *, link_id_t link, const uint8_t *data, size_t len) {
     }
 }
 
+bool io_send_owned(void *, link_id_t link, uint8_t *data, size_t len) {
+    switch (link) {
+        case LINK_USB: return usb_link_send_owned(data, len);
+#if DECKPULT_BLE
+        case LINK_BLE: return ble_link_send_owned(data, len);
+#endif
+#if DECKPULT_WIFI_LINK
+        case LINK_WIFI: return wifi_link_send_owned(data, len);
+#endif
+        default: free(data); return false;
+    }
+}
+
+bool io_deck_state(void *, bool due_only, deckpult_v0_LayoutState *out) {
+    if (due_only && !deck_take_state_due(the_deck)) return false;
+    return deck_layout_state(the_deck, out);
+}
+
+bool io_deck_read_page(void *, const deckpult_v0_LayoutPageRequest *req, size_t headroom, uint8_t **buf, size_t *len,
+                       deckpult_v0_Error *error) {
+    return deck_read_page(the_deck, req, headroom, buf, len, error);
+}
+
+bool io_deck_read_icon(void *, const deckpult_v0_IconRequest *req, uint8_t *out, size_t max, size_t *n,
+                       uint32_t *total, deckpult_v0_Error *error) {
+    return deck_read_icon(the_deck, req, out, max, n, total, error);
+}
+
 void io_drop(void *, link_id_t link) {
 #if DECKPULT_WIFI_LINK
     if (link == LINK_WIFI) wifi_link_drop();
@@ -125,7 +153,9 @@ void links_start() {
     info.capabilities.wifi = DECKPULT_WIFI_LINK != 0;
     info.capabilities.touch_points = DECKPULT_TOUCH_POINTS;
     info.capabilities.psram = DECKPULT_PSRAM != 0;
-    const link_manager_io_t io = {nullptr, io_send, io_drop, io_deck_message, io_deck_link_lost, io_wifi_config, io_changed};
+    const link_manager_io_t io = {nullptr,         io_send,          io_drop,       io_deck_message,
+                                  io_deck_link_lost, io_wifi_config, io_changed,    io_send_owned,
+                                  io_deck_state,   io_deck_read_page, io_deck_read_icon};
     link_manager_init(&link_mgr, &info, &io);
     link_manager_up(&link_mgr, LINK_USB, millis());  // listening: the app opens the session (Ping seq 1)
     deck_log("links: device id %s, firmware %s", info.device_id, DECKPULT_FIRMWARE_VERSION);

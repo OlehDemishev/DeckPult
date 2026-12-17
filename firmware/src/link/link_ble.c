@@ -1,5 +1,6 @@
 #include "link_ble.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "link_session.h"  // LINK_MAX_SEND
@@ -69,9 +70,18 @@ void link_ble_rx(link_ble_t *b, const uint8_t *piece, size_t len) {
 
 // ---- Loop side ------------------------------------------------------------------------------------------------------
 
+static void big_drop_all(link_ble_t *b) {
+    while (b->big_tail != b->big_head) {
+        free(b->big[b->big_tail % LINK_BLE_BIG_MAX].data);
+        b->big[b->big_tail++ % LINK_BLE_BIG_MAX].data = NULL;
+    }
+    b->big_sending = false;
+}
+
 static void tx_clear(link_ble_t *b) {
     b->tail = b->head;
     b->frame_left = 0;
+    big_drop_all(b);
 }
 
 static uint32_t gen_of(uint32_t state) { return state >> 1; }
@@ -135,12 +145,65 @@ bool link_ble_send(link_ble_t *b, const uint8_t *envelope, size_t len) {
     return true;
 }
 
+bool link_ble_send_owned(link_ble_t *b, uint8_t *envelope, size_t len) {
+    if (!link_ble_loop_up(b) || len > LINK_MAX_ENVELOPE || b->big_head - b->big_tail >= LINK_BLE_BIG_MAX ||
+        LINK_BLE_TX_HEADER > b->ring_size - ring_used(b)) {
+        b->tx_refused++;
+        free(envelope);
+        return false;
+    }
+    b->big[b->big_head % LINK_BLE_BIG_MAX].data = envelope;
+    b->big[b->big_head++ % LINK_BLE_BIG_MAX].len = len;
+    const uint8_t marker[LINK_BLE_TX_HEADER] = {0, 0};
+    ring_write(b, marker, sizeof(marker));
+    b->tx_frames++;
+    return true;
+}
+
+static void big_done(link_ble_t *b) {
+    free(b->big[b->big_tail % LINK_BLE_BIG_MAX].data);
+    b->big[b->big_tail++ % LINK_BLE_BIG_MAX].data = NULL;
+    b->big_sending = false;
+}
+
+// The large envelope at the front: pieces come from the streaming frame writer. A piece the stack cannot take now is
+// made again from a copy of the writer's state.
+static size_t pump_big(link_ble_t *b, size_t limit, size_t max_pieces, link_ble_piece_fn fn, void *ctx) {
+    uint8_t piece[LINK_BLE_MAX_PIECE];
+    size_t sent = 0;
+    while (sent < max_pieces && b->big_sending) {
+        if (LOAD(&b->state) != b->loop_state || !(b->loop_state & 1u)) break;
+        link_frame_writer_t before = b->writer;
+        size_t n = link_frame_writer_next(&b->writer, piece, limit);
+        link_ble_piece_result_t r = fn(ctx, piece, n);
+        if (r == LINK_BLE_PIECE_BUSY || r == LINK_BLE_PIECE_GONE) {
+            b->writer = before;
+            if (r == LINK_BLE_PIECE_BUSY) b->tx_busy++;
+            break;
+        }
+        if (r == LINK_BLE_PIECE_FAILED) {
+            b->tx_failed++;
+            big_done(b);
+            break;
+        }
+        b->tx_pieces++;
+        sent++;
+        if (link_frame_writer_done(&b->writer)) big_done(b);
+    }
+    return sent;
+}
+
 size_t link_ble_pump(link_ble_t *b, size_t mtu, size_t max_pieces, link_ble_piece_fn fn, void *ctx) {
     uint8_t piece[LINK_BLE_MAX_PIECE];
     size_t limit = (mtu < LINK_BLE_MIN_MTU ? LINK_BLE_MIN_MTU : mtu) - 3;
     if (limit > sizeof(piece)) limit = sizeof(piece);
     size_t sent = 0;
-    while (sent < max_pieces && ring_used(b) > 0) {
+    for (;;) {
+        if (b->big_sending) {
+            sent += pump_big(b, limit, max_pieces - sent, fn, ctx);
+            if (b->big_sending) break;  // busy, gone, or out of pieces for this pass
+        }
+        if (sent >= max_pieces || ring_used(b) == 0) break;
         // The connection changed under us: what is queued belongs to the old one (the next poll empties it).
         if (LOAD(&b->state) != b->loop_state || !(b->loop_state & 1u)) break;
         if (b->frame_left == 0) {
@@ -148,6 +211,12 @@ size_t link_ble_pump(link_ble_t *b, size_t mtu, size_t max_pieces, link_ble_piec
             ring_read(b, 0, header, sizeof(header));
             b->tail += sizeof(header);
             b->frame_left = (size_t)header[0] | (size_t)header[1] << 8;
+            if (b->frame_left == 0) {  // the marker of a large envelope: it goes now, framed on the way
+                const uint8_t *data = b->big[b->big_tail % LINK_BLE_BIG_MAX].data;
+                link_frame_writer_init(&b->writer, data, b->big[b->big_tail % LINK_BLE_BIG_MAX].len);
+                b->big_sending = true;
+                continue;
+            }
         }
         size_t n = b->frame_left < limit ? b->frame_left : limit;
         ring_read(b, 0, piece, n);
@@ -171,6 +240,7 @@ size_t link_ble_pump(link_ble_t *b, size_t mtu, size_t max_pieces, link_ble_piec
 }
 
 void link_ble_free(link_ble_t *b) {
+    big_drop_all(b);
     while (b->inbox_tail != b->inbox_head) {
         link_ble_envelope_t *e = &b->inbox[b->inbox_tail++ % LINK_BLE_INBOX];
         link_alloc_release(&b->decoder.alloc, e->data, e->cap);

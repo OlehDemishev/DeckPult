@@ -37,6 +37,7 @@
 #include <services/gap/ble_svc_gap.h>
 #include <services/gatt/ble_svc_gatt.h>
 #include <stdatomic.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "deckpult_board.h"
@@ -517,6 +518,12 @@ void ble_link_poll(size_t max, const link_ble_sink_t *sink) {
 }
 
 bool ble_link_send(const uint8_t *envelope, size_t len) { return s_data_enabled && link_ble_send(&s_data, envelope, len); }
+
+bool ble_link_send_owned(uint8_t *envelope, size_t len) {
+    if (s_data_enabled) return link_ble_send_owned(&s_data, envelope, len);
+    free(envelope);
+    return false;
+}
 
 static link_ble_piece_result_t data_piece(void *ctx, const uint8_t *piece, size_t len) {
     uint16_t conn = *(const uint16_t *)ctx;

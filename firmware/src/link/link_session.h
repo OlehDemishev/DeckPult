@@ -15,7 +15,9 @@ extern "C" {
 #endif
 
 #define LINK_TIMEOUT_MS 15000  // nothing valid received for this long: the link is dropped
-#define LINK_MAX_SEND 512      // largest envelope the deck sends (Hello, Pong, KeyEvent, Error, WifiStatus)
+#define LINK_MAX_SEND 512      // largest envelope sent through link_send_fn (Hello, Pong, KeyEvent, Error, WifiStatus)
+// Larger envelopes (LayoutPage, IconChunk, a long LayoutState) go through link_send_owned_fn, up to LINK_MAX_ENVELOPE.
+#define LINK_PAGE_HEADROOM 40  // bytes in front of a page for its LayoutPage envelope's header (link_session_send_page)
 
 // Links in priority order: the best live link is the lowest id (USB, then Bluetooth, then Wi-Fi).
 typedef enum { LINK_USB = 0, LINK_BLE = 1, LINK_WIFI = 2, LINK_COUNT = 3 } link_id_t;
@@ -45,12 +47,17 @@ void link_device_id(const uint8_t mac[6], char *out, size_t size);
 // Sends encoded envelope bytes on `link` (frames them / encrypts them). False if it could not be queued: the message
 // is then lost (never sent twice, never sent elsewhere).
 typedef bool (*link_send_fn)(void *ctx, link_id_t link, const uint8_t *data, size_t len);
+// Sends a large envelope (malloc'd, at most LINK_MAX_ENVELOPE bytes) without copying it: the transport owns `data` from
+// the call on and frees it (free()) once it is sent or dropped, also when it returns false. Envelopes sent through
+// either function go out in the order of the calls. False: lost, as above.
+typedef bool (*link_send_owned_fn)(void *ctx, link_id_t link, uint8_t *data, size_t len);
 
 typedef struct {
     link_id_t id;
     link_session_state_t state;
     const link_device_info_t *info;
     link_send_fn send;
+    link_send_owned_fn send_owned;  // NULL: large envelopes cannot be sent
     void *send_ctx;
     uint32_t tx_seq;       // last seq sent
     uint32_t rx_seq;       // last seq received (sent back as ack)
@@ -61,7 +68,8 @@ typedef struct {
     bool logged_listening; // "no session" logged once per listening period
 } link_session_t;
 
-void link_session_init(link_session_t *s, link_id_t id, const link_device_info_t *info, link_send_fn send, void *ctx);
+void link_session_init(link_session_t *s, link_id_t id, const link_device_info_t *info, link_send_fn send,
+                       link_send_owned_fn send_owned, void *ctx);
 // The transport is there. USB waits for the host; Wi-Fi (the channel is open) sends Hello at once.
 void link_session_up(link_session_t *s, uint32_t now_ms);
 // The transport is gone (or the link was dropped).
@@ -78,6 +86,9 @@ uint32_t link_session_receive(link_session_t *s, const deckpult_v0_Envelope *msg
 // Fills seq and ack, encodes and sends one envelope. `msg` keeps its body; false if encoding or sending failed.
 bool link_session_send(link_session_t *s, deckpult_v0_Envelope *msg);
 bool link_session_send_error(link_session_t *s, deckpult_v0_ErrorCode code, const char *message, uint32_t in_reply_to);
+// Sends LayoutPage {revision, index, page} where the encoded page is already in `buf` at LINK_PAGE_HEADROOM
+// (deck_read_page). Takes `buf` (malloc'd): the envelope is built in it and handed to the transport, never copied.
+bool link_session_send_page(link_session_t *s, uint32_t revision, uint32_t index, uint8_t *buf, size_t page_len);
 
 bool link_session_active(const link_session_t *s);  // HELLO_SENT, READY or MISMATCH
 bool link_session_ready(const link_session_t *s);   // READY: may carry KeyEvents and layouts

@@ -1,6 +1,7 @@
 #include "link_manager.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "hw/log.h"
@@ -18,7 +19,8 @@ void link_manager_init(link_manager_t *m, const link_device_info_t *info, const 
     m->upload_link = -1;
     m->wifi_capable = info->capabilities.wifi;
     m->wifi_status.state = deckpult_v0_WifiState_WIFI_STATE_OFF;
-    for (int i = 0; i < LINK_COUNT; i++) link_session_init(&m->links[i], (link_id_t)i, &m->info, io->send, io->ctx);
+    for (int i = 0; i < LINK_COUNT; i++)
+        link_session_init(&m->links[i], (link_id_t)i, &m->info, io->send, io->send_owned, io->ctx);
 }
 
 int link_manager_best(const link_manager_t *m) {
@@ -105,6 +107,16 @@ bool link_manager_send_key_event(link_manager_t *m, const deckpult_v0_KeyEvent *
     return false;
 }
 
+// LayoutState on `s`; `due_only`: only if the deck owes one.
+static void send_layout_state(link_manager_t *m, link_session_t *s, bool due_only) {
+    if (!m->io.deck_state) return;
+    deckpult_v0_Envelope e = deckpult_v0_Envelope_init_zero;
+    e.which_body = deckpult_v0_Envelope_layout_state_tag;
+    if (!m->io.deck_state(m->io.ctx, due_only, &e.body.layout_state)) return;
+    if (!link_session_send(s, &e)) deck_log("link %s: LayoutState could not be sent", link_name(s->id));
+    pb_release(deckpult_v0_LayoutState_fields, &e.body.layout_state);
+}
+
 static void reply_error(link_session_t *s, const deckpult_v0_Error *error, uint32_t in_reply_to) {
     deck_log("link %s: error %d for message %lu: %s", link_name(s->id), (int)error->code, (unsigned long)in_reply_to,
              error->message);
@@ -116,6 +128,48 @@ static void refuse(link_session_t *s, const char *why, uint32_t in_reply_to) {
     error.code = deckpult_v0_ErrorCode_ERROR_CODE_UNEXPECTED_MESSAGE;
     snprintf(error.message, sizeof(error.message), "%s", why);
     reply_error(s, &error, in_reply_to);
+}
+
+static void answer_page(link_manager_t *m, link_session_t *s, const deckpult_v0_Envelope *msg) {
+    const deckpult_v0_LayoutPageRequest *req = &msg->body.layout_page_request;
+    deckpult_v0_Error error = deckpult_v0_Error_init_zero;
+    uint8_t *buf = NULL;
+    size_t len = 0;
+    if (!m->io.deck_read_page || !m->io.deck_read_page(m->io.ctx, req, LINK_PAGE_HEADROOM, &buf, &len, &error)) {
+        if (!m->io.deck_read_page) error.code = deckpult_v0_ErrorCode_ERROR_CODE_UNEXPECTED_MESSAGE;
+        reply_error(s, &error, msg->seq);
+        return;
+    }
+    if (!link_session_send_page(s, req->revision, req->index, buf, len))
+        deck_log("link %s: page %lu could not be sent", link_name(s->id), (unsigned long)req->index);
+}
+
+#define ICON_ANSWER_MAX 4096  // bytes per IconChunk answer, as the host sends them (docs/EDITOR.md)
+
+static void answer_icon(link_manager_t *m, link_session_t *s, const deckpult_v0_Envelope *msg) {
+    const deckpult_v0_IconRequest *req = &msg->body.icon_request;
+    deckpult_v0_Error error = deckpult_v0_Error_init_zero;
+    deckpult_v0_Envelope e = deckpult_v0_Envelope_init_zero;
+    e.which_body = deckpult_v0_Envelope_icon_chunk_tag;
+    deckpult_v0_IconChunk *chunk = &e.body.icon_chunk;
+    size_t n = 0;
+    chunk->data = m->io.deck_read_icon ? malloc(PB_BYTES_ARRAY_T_ALLOCSIZE(ICON_ANSWER_MAX)) : NULL;
+    if (!chunk->data) {
+        error.code = m->io.deck_read_icon ? deckpult_v0_ErrorCode_ERROR_CODE_UNSPECIFIED
+                                          : deckpult_v0_ErrorCode_ERROR_CODE_UNEXPECTED_MESSAGE;
+        snprintf(error.message, sizeof(error.message), "cannot read icons now");
+        reply_error(s, &error, msg->seq);
+        return;
+    }
+    if (!m->io.deck_read_icon(m->io.ctx, req, chunk->data->bytes, ICON_ANSWER_MAX, &n, &chunk->total_size, &error)) {
+        reply_error(s, &error, msg->seq);
+    } else {
+        snprintf(chunk->icon_id, sizeof(chunk->icon_id), "%s", req->icon_id);
+        chunk->offset = req->offset;
+        chunk->data->size = (pb_size_t)n;
+        if (!link_session_send(s, &e)) deck_log("link %s: icon %s could not be sent", link_name(s->id), req->icon_id);
+    }
+    free(chunk->data);
 }
 
 static void deliver(link_manager_t *m, link_session_t *s, const deckpult_v0_Envelope *msg) {
@@ -135,16 +189,26 @@ static void deliver(link_manager_t *m, link_session_t *s, const deckpult_v0_Enve
         }
         return;
     }
-    bool layout = msg->which_body == deckpult_v0_Envelope_layout_begin_tag ||
+    if (msg->which_body == deckpult_v0_Envelope_layout_page_request_tag) {
+        answer_page(m, s, msg);
+        return;
+    }
+    if (msg->which_body == deckpult_v0_Envelope_icon_request_tag) {
+        answer_icon(m, s, msg);
+        return;
+    }
+    bool upload = msg->which_body == deckpult_v0_Envelope_layout_begin_tag ||
                   msg->which_body == deckpult_v0_Envelope_layout_page_tag ||
-                  msg->which_body == deckpult_v0_Envelope_layout_commit_tag;
-    if (layout) m->upload_link = s->id;  // the upload now depends on this link
+                  msg->which_body == deckpult_v0_Envelope_layout_commit_tag ||
+                  msg->which_body == deckpult_v0_Envelope_icon_chunk_tag;
+    if (upload) m->upload_link = s->id;  // the upload now depends on this link
     bool ok = m->io.deck_message && m->io.deck_message(m->io.ctx, msg, &error);
     if (msg->which_body == deckpult_v0_Envelope_layout_commit_tag ||
         (msg->which_body == deckpult_v0_Envelope_layout_begin_tag && !ok)) {
         m->upload_link = -1;  // committed, refused or failed: nothing staged any more
     }
     if (!ok) reply_error(s, &error, msg->seq);
+    else send_layout_state(m, s, true);  // a commit that took effect, a stored icon: before the next Pong
 }
 
 void link_manager_receive(link_manager_t *m, link_id_t link, const uint8_t *data, size_t len, uint32_t now_ms) {
@@ -167,8 +231,9 @@ void link_manager_receive(link_manager_t *m, link_id_t link, const uint8_t *data
     uint32_t r = link_session_receive(s, &msg, now_ms);
     if (r & LINK_RX_RESTARTED) upload_lost_on(m, link);
     // WifiStatus goes out on the best link, after its HelloAck (docs/LINK.md rule 6).
-    if ((r & LINK_RX_READY) && link_session_ready(s) && m->wifi_capable && link_manager_best(m) == (int)link) {
-        send_wifi_status(s, &m->wifi_status);
+    if ((r & LINK_RX_READY) && link_session_ready(s) && link_manager_best(m) == (int)link) {
+        if (m->wifi_capable) send_wifi_status(s, &m->wifi_status);
+        send_layout_state(m, s, false);
     }
     if (s->state != before) changed(m);
     if (r & LINK_RX_DELIVER) deliver(m, s, &msg);

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <stdexcept>
@@ -43,6 +44,7 @@ struct State {
     uint32_t host_seq[LINK_COUNT] = {};
     uint32_t now = 0;
     std::vector<std::string> sent;
+    std::vector<std::vector<uint8_t>> received[LINK_COUNT];  // envelopes the host got, since the last clear
     int pty = -1, pty_slave = -1;
     std::string pty_out;  // not yet written to the pty
 } s;
@@ -60,11 +62,19 @@ void pty_write(const uint8_t *data, size_t len) {
     }
 }
 
-bool host_frame(void *, uint8_t *data, size_t len, size_t) {
+// What a host app received on `link`: a summary line for scripts, the bytes for read-back checks.
+void host_got(link_id_t link, const uint8_t *data, size_t len) {
     deckpult_v0_Envelope e = deckpult_v0_Envelope_init_zero;
     pb_istream_t is = pb_istream_from_buffer(data, len);
-    if (pb_decode(&is, deckpult_v0_Envelope_fields, &e)) s.sent.push_back("usb " + envelope_summary(e));
+    if (pb_decode(&is, deckpult_v0_Envelope_fields, &e)) {
+        s.sent.push_back(std::string(link_name(link)) + " " + envelope_summary(e));
+        s.received[link].emplace_back(data, data + len);
+    }
     pb_release(deckpult_v0_Envelope_fields, &e);
+}
+
+bool host_frame(void *, uint8_t *data, size_t len, size_t) {
+    host_got(LINK_USB, data, len);
     return false;
 }
 
@@ -75,10 +85,7 @@ void usb_port_write(const uint8_t *data, size_t len) {
 }
 
 bool ble_host_frame(void *, uint8_t *data, size_t len, size_t) {
-    deckpult_v0_Envelope e = deckpult_v0_Envelope_init_zero;
-    pb_istream_t is = pb_istream_from_buffer(data, len);
-    if (pb_decode(&is, deckpult_v0_Envelope_fields, &e)) s.sent.push_back("ble " + envelope_summary(e));
-    pb_release(deckpult_v0_Envelope_fields, &e);
+    host_got(LINK_BLE, data, len);
     return false;
 }
 
@@ -118,11 +125,43 @@ bool io_send(void *, link_id_t link, const uint8_t *data, size_t len) {
         std::printf("link usb out %zu bytes\n", len);
         return true;
     }
-    deckpult_v0_Envelope e = deckpult_v0_Envelope_init_zero;
-    pb_istream_t is = pb_istream_from_buffer(data, len);
-    if (pb_decode(&is, deckpult_v0_Envelope_fields, &e)) s.sent.push_back(std::string(link_name(link)) + " " + envelope_summary(e));
-    pb_release(deckpult_v0_Envelope_fields, &e);
+    host_got(link, data, len);
     return true;
+}
+
+// Large envelopes: USB through the streaming frame writer in small pieces, as the device's USB task sends them;
+// Bluetooth through link_ble.c; Wi-Fi as one packet.
+bool io_send_owned(void *, link_id_t link, uint8_t *data, size_t len) {
+    if (link == LINK_BLE) return link_ble_send_owned(&s.ble, data, len);
+    if (link == LINK_USB) {
+        link_frame_writer_t w;
+        link_frame_writer_init(&w, data, len);
+        std::vector<uint8_t> frame;
+        uint8_t piece[64];
+        while (size_t n = link_frame_writer_next(&w, piece, sizeof(piece))) frame.insert(frame.end(), piece, piece + n);
+        s.frames_written++;
+        usb_port_write(frame.data(), frame.size());  // one unit: never interleaved with a log line
+        std::printf("link usb out %zu bytes\n", len);
+    } else {
+        host_got(link, data, len);
+    }
+    std::free(data);
+    return true;
+}
+
+bool io_deck_state(void *, bool due_only, deckpult_v0_LayoutState *out) {
+    if (due_only && !deck_take_state_due(s.deck)) return false;
+    return deck_layout_state(s.deck, out);
+}
+
+bool io_deck_read_page(void *, const deckpult_v0_LayoutPageRequest *req, size_t headroom, uint8_t **buf, size_t *len,
+                       deckpult_v0_Error *error) {
+    return deck_read_page(s.deck, req, headroom, buf, len, error);
+}
+
+bool io_deck_read_icon(void *, const deckpult_v0_IconRequest *req, uint8_t *out, size_t max, size_t *n,
+                       uint32_t *total, deckpult_v0_Error *error) {
+    return deck_read_icon(s.deck, req, out, max, n, total, error);
 }
 
 void io_changed(void *) { link_ui_set_usb_data(link_manager_ready(&s.m, LINK_USB)); }
@@ -165,7 +204,9 @@ void sim_link_init(deck_t *deck, const char *board_id, uint32_t width, uint32_t 
     info.height = height;
     info.shape = round ? deckpult_v0_ScreenShape_SCREEN_SHAPE_ROUND : deckpult_v0_ScreenShape_SCREEN_SHAPE_RECT;
     info.capabilities = caps;
-    link_manager_io_t io = {nullptr, io_send, io_drop, io_deck_message, io_deck_link_lost, io_wifi_config, io_changed};
+    link_manager_io_t io = {nullptr,       io_send,          io_drop,          io_deck_message,
+                            io_deck_link_lost, io_wifi_config, io_changed,     io_send_owned,
+                            io_deck_state, io_deck_read_page, io_deck_read_icon};
     link_manager_init(&s.m, &info, &io);
     link_frame_decoder_init(&s.deck_rx, nullptr, LINK_MAX_ENVELOPE);
     link_frame_decoder_init(&s.host_rx, nullptr, LINK_MAX_ENVELOPE);
@@ -272,7 +313,12 @@ void sim_link_poll(uint32_t now_ms) {
 bool sim_link_key_event(const deckpult_v0_KeyEvent *event) { return s.ready && link_manager_send_key_event(&s.m, event); }
 
 const std::vector<std::string> &sim_link_sent() { return s.sent; }
-void sim_link_clear_sent() { s.sent.clear(); }
+void sim_link_clear_sent() {
+    s.sent.clear();
+    for (auto &r : s.received) r.clear();
+}
+
+const std::vector<std::vector<uint8_t>> &sim_link_received(link_id_t link) { return s.received[link]; }
 
 std::vector<std::string> sim_link_ready() {
     std::vector<std::string> out;

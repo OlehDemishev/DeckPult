@@ -59,6 +59,9 @@ void usb_link_log(const char *text, size_t len);
 bool usb_link_port_open(void);  // a program has the port open (S3: DTR; C3: the host reads)
 // Loop task. One envelope as one frame; false if it was not taken (port closed or send buffer full).
 bool usb_link_send(const uint8_t *envelope, size_t len);
+// Loop task. A large envelope (malloc'd, up to LINK_MAX_ENVELOPE): the USB task frames it while it sends it, after
+// what is queued before it; frees it once sent or dropped (also on false: port closed, too many waiting).
+bool usb_link_send_owned(uint8_t *envelope, size_t len);
 bool usb_link_next(link_rx_t *out);  // loop task: the next received envelope
 // Loop task: +1 the port was opened, -1 it was closed, 0 nothing new (S3 boards; the C3 reports no changes).
 int usb_link_port_event(void);
@@ -72,6 +75,8 @@ void ble_link_start(void);
 void ble_link_poll(size_t max, const link_ble_sink_t *sink);
 // Loop task: one envelope as one frame into the TX queue; false if the transport is down or the queue is full.
 bool ble_link_send(const uint8_t *envelope, size_t len);
+// Loop task: a large envelope, framed piece by piece while it is sent (link_ble_send_owned); frees it in any case.
+bool ble_link_send_owned(uint8_t *envelope, size_t len);
 // Loop task, after the HID engine: sends queued pieces as far as the stack takes them now, keeping buffers for HID.
 void ble_link_pump(void);
 
@@ -94,6 +99,9 @@ void wifi_link_start(void);
 // Loop task: a WifiConfig from the host (already on an allowed link). Checks, stores and applies it.
 bool wifi_link_config(const deckpult_v0_WifiConfig *config, deckpult_v0_Error *error);
 bool wifi_link_send(const uint8_t *envelope, size_t len);  // loop task; false if not connected or the queue is full
+// Loop task: a large envelope (malloc'd, up to LINK_MAX_ENVELOPE) handed to the Wi-Fi task without a copy; freed in
+// any case.
+bool wifi_link_send_owned(uint8_t *envelope, size_t len);
 void wifi_link_drop(void);                                 // loop task: end the current connection (it reconnects)
 bool wifi_link_next(wifi_link_event_t *out);               // loop task
 

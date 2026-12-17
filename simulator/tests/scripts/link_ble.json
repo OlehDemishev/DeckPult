@@ -7,7 +7,7 @@
   {"expect": {"sent": ["ble hello dp-02000000514d transport 2"], "ready": []}},
   {"clearSent": true},
   {"ble": {"helloAck": {"hostName": "Mac", "hostId": "host-a"}}},
-  {"expect": {"sent": ["ble wifi_status 1"], "ready": ["ble"]}},
+  {"expect": {"sent": ["ble wifi_status 1", "ble layout_state showcase 7 4"], "ready": ["ble"]}},
   {"clearSent": true},
   {"bleHex": "0012080210"},
   {"ble": {"ping": {"timestampMs": 42}}},
