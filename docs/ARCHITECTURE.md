@@ -30,7 +30,8 @@
 - **Press a host tile** (app/URL/script/plugin): device sends `KeyEvent{device_id, page, key_id}` → shell looks up the action
   for this slot+key → runs it (scripts only if allowlisted) or forwards to a plugin.
 - **Live tile** (widget/toggle state): plugin → shell → `TileUpdate{key_id, text, value, color, icon_id}` → device redraws.
-- **Edit layout:** editor → shell → `LayoutPush` (+ `IconChunk`s, uploaded over the fastest available link) → device stores it.
+- **Edit layout:** editor → shell → `LayoutBegin`, one `LayoutPage` per page, `LayoutCommit`
+  (+ `IconChunk`s, uploaded over the fastest available link) → device stores it and switches only on commit.
 
 ## Storage split (D-030)
 | On the device | On each computer |

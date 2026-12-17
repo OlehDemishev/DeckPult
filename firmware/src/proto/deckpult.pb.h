@@ -151,7 +151,23 @@ typedef struct _deckpult_v0_Tile {
     pb_size_t delays_ms_count;
     uint32_t *delays_ms; /* delay after each hid_action */
     char target_page_id[24]; /* FOLDER */
+    struct _deckpult_v0_ToggleOn *toggle_on; /* TOGGLE */
 } deckpult_v0_Tile;
+
+/* Second state of a TOGGLE tile. The fields of Tile itself describe the "off" state.
+ - HID toggle (hid_actions set in Tile or here): the device runs Tile.hid_actions when switching on and
+   ToggleOn.hid_actions when switching off, and flips the state itself.
+ - Host toggle (no hid_actions in either): the device sends KeyEvent; the state changes only when the host
+   answers with TileUpdate.toggle_state. */
+typedef struct _deckpult_v0_ToggleOn {
+    char label[48];
+    char icon_id[24];
+    uint32_t bg_color;
+    pb_size_t hid_actions_count;
+    struct _deckpult_v0_HidAction *hid_actions;
+    pb_size_t delays_ms_count;
+    uint32_t *delays_ms;
+} deckpult_v0_ToggleOn;
 
 typedef struct _deckpult_v0_Page {
     char page_id[24];
@@ -163,13 +179,27 @@ typedef struct _deckpult_v0_Page {
     struct _deckpult_v0_Tile *tiles;
 } deckpult_v0_Page;
 
-typedef struct _deckpult_v0_LayoutPush {
+/* A layout is sent page by page so that a board without PSRAM never decodes more than one page at a time:
+ LayoutBegin, then page_count x LayoutPage, then LayoutCommit. The device stages the pages and switches to the new
+ layout only on LayoutCommit with every page present; otherwise it answers Error and keeps the current layout.
+ A new LayoutBegin or a lost link discards whatever was staged. */
+typedef struct _deckpult_v0_LayoutBegin {
     char layout_id[40];
     uint32_t revision;
-    pb_size_t pages_count;
-    struct _deckpult_v0_Page *pages;
+    uint32_t page_count;
     char start_page_id[24];
-} deckpult_v0_LayoutPush;
+} deckpult_v0_LayoutBegin;
+
+typedef struct _deckpult_v0_LayoutPage {
+    uint32_t revision; /* same as in LayoutBegin */
+    uint32_t index; /* 0..page_count-1 */
+    bool has_page;
+    deckpult_v0_Page page;
+} deckpult_v0_LayoutPage;
+
+typedef struct _deckpult_v0_LayoutCommit {
+    uint32_t revision;
+} deckpult_v0_LayoutCommit;
 
 /* host -> device, live state for a tile; absent fields stay as they are on the device */
 typedef struct _deckpult_v0_TileUpdate {
@@ -232,11 +262,13 @@ typedef struct _deckpult_v0_Envelope {
         deckpult_v0_Pong pong;
         deckpult_v0_KeyEvent key_event;
         deckpult_v0_EncoderEvent encoder_event;
-        deckpult_v0_LayoutPush layout_push;
+        deckpult_v0_LayoutBegin layout_begin;
         deckpult_v0_TileUpdate tile_update;
         deckpult_v0_IconChunk icon_chunk;
         deckpult_v0_SettingsUpdate settings_update;
         deckpult_v0_ActivePage active_page;
+        deckpult_v0_LayoutPage layout_page;
+        deckpult_v0_LayoutCommit layout_commit;
         deckpult_v0_Error error;
     } body;
 } deckpult_v0_Envelope;
@@ -291,7 +323,10 @@ extern "C" {
 
 #define deckpult_v0_Tile_kind_ENUMTYPE deckpult_v0_TileKind
 
+
 #define deckpult_v0_Page_mode_ENUMTYPE deckpult_v0_PageMode
+
+
 
 
 
@@ -311,9 +346,12 @@ extern "C" {
 #define deckpult_v0_EncoderEvent_init_default    {"", "", 0, 0, 0}
 #define deckpult_v0_HidAction_init_default       {0, {deckpult_v0_Hotkey_init_default}}
 #define deckpult_v0_Hotkey_init_default          {0, 0, {0, 0, 0, 0, 0, 0}}
-#define deckpult_v0_Tile_init_default            {"", 0, 0, 0, 0, _deckpult_v0_TileKind_MIN, "", "", 0, 0, NULL, 0, NULL, ""}
+#define deckpult_v0_Tile_init_default            {"", 0, 0, 0, 0, _deckpult_v0_TileKind_MIN, "", "", 0, 0, NULL, 0, NULL, "", NULL}
+#define deckpult_v0_ToggleOn_init_default        {"", "", 0, 0, NULL, 0, NULL}
 #define deckpult_v0_Page_init_default            {"", "", _deckpult_v0_PageMode_MIN, 0, 0, 0, NULL}
-#define deckpult_v0_LayoutPush_init_default      {"", 0, 0, NULL, ""}
+#define deckpult_v0_LayoutBegin_init_default     {"", 0, 0, ""}
+#define deckpult_v0_LayoutPage_init_default      {0, 0, false, deckpult_v0_Page_init_default}
+#define deckpult_v0_LayoutCommit_init_default    {0}
 #define deckpult_v0_TileUpdate_init_default      {"", "", false, "", false, "", false, 0, false, 0, false, "", false, 0}
 #define deckpult_v0_IconChunk_init_default       {"", 0, 0, NULL}
 #define deckpult_v0_SettingsUpdate_init_default  {false, 0, false, 0, false, "", false, "", false, ""}
@@ -329,9 +367,12 @@ extern "C" {
 #define deckpult_v0_EncoderEvent_init_zero       {"", "", 0, 0, 0}
 #define deckpult_v0_HidAction_init_zero          {0, {deckpult_v0_Hotkey_init_zero}}
 #define deckpult_v0_Hotkey_init_zero             {0, 0, {0, 0, 0, 0, 0, 0}}
-#define deckpult_v0_Tile_init_zero               {"", 0, 0, 0, 0, _deckpult_v0_TileKind_MIN, "", "", 0, 0, NULL, 0, NULL, ""}
+#define deckpult_v0_Tile_init_zero               {"", 0, 0, 0, 0, _deckpult_v0_TileKind_MIN, "", "", 0, 0, NULL, 0, NULL, "", NULL}
+#define deckpult_v0_ToggleOn_init_zero           {"", "", 0, 0, NULL, 0, NULL}
 #define deckpult_v0_Page_init_zero               {"", "", _deckpult_v0_PageMode_MIN, 0, 0, 0, NULL}
-#define deckpult_v0_LayoutPush_init_zero         {"", 0, 0, NULL, ""}
+#define deckpult_v0_LayoutBegin_init_zero        {"", 0, 0, ""}
+#define deckpult_v0_LayoutPage_init_zero         {0, 0, false, deckpult_v0_Page_init_zero}
+#define deckpult_v0_LayoutCommit_init_zero       {0}
 #define deckpult_v0_TileUpdate_init_zero         {"", "", false, "", false, "", false, 0, false, 0, false, "", false, 0}
 #define deckpult_v0_IconChunk_init_zero          {"", 0, 0, NULL}
 #define deckpult_v0_SettingsUpdate_init_zero     {false, 0, false, 0, false, "", false, "", false, ""}
@@ -385,16 +426,26 @@ extern "C" {
 #define deckpult_v0_Tile_hid_actions_tag         10
 #define deckpult_v0_Tile_delays_ms_tag           11
 #define deckpult_v0_Tile_target_page_id_tag      12
+#define deckpult_v0_Tile_toggle_on_tag           13
+#define deckpult_v0_ToggleOn_label_tag           1
+#define deckpult_v0_ToggleOn_icon_id_tag         2
+#define deckpult_v0_ToggleOn_bg_color_tag        3
+#define deckpult_v0_ToggleOn_hid_actions_tag     4
+#define deckpult_v0_ToggleOn_delays_ms_tag       5
 #define deckpult_v0_Page_page_id_tag             1
 #define deckpult_v0_Page_name_tag                2
 #define deckpult_v0_Page_mode_tag                3
 #define deckpult_v0_Page_cols_tag                4
 #define deckpult_v0_Page_rows_tag                5
 #define deckpult_v0_Page_tiles_tag               6
-#define deckpult_v0_LayoutPush_layout_id_tag     1
-#define deckpult_v0_LayoutPush_revision_tag      2
-#define deckpult_v0_LayoutPush_pages_tag         3
-#define deckpult_v0_LayoutPush_start_page_id_tag 4
+#define deckpult_v0_LayoutBegin_layout_id_tag    1
+#define deckpult_v0_LayoutBegin_revision_tag     2
+#define deckpult_v0_LayoutBegin_page_count_tag   3
+#define deckpult_v0_LayoutBegin_start_page_id_tag 4
+#define deckpult_v0_LayoutPage_revision_tag      1
+#define deckpult_v0_LayoutPage_index_tag         2
+#define deckpult_v0_LayoutPage_page_tag          3
+#define deckpult_v0_LayoutCommit_revision_tag    1
 #define deckpult_v0_TileUpdate_page_id_tag       1
 #define deckpult_v0_TileUpdate_key_id_tag        2
 #define deckpult_v0_TileUpdate_label_tag         3
@@ -424,11 +475,13 @@ extern "C" {
 #define deckpult_v0_Envelope_pong_tag            13
 #define deckpult_v0_Envelope_key_event_tag       20
 #define deckpult_v0_Envelope_encoder_event_tag   21
-#define deckpult_v0_Envelope_layout_push_tag     30
+#define deckpult_v0_Envelope_layout_begin_tag    30
 #define deckpult_v0_Envelope_tile_update_tag     31
 #define deckpult_v0_Envelope_icon_chunk_tag      32
 #define deckpult_v0_Envelope_settings_update_tag 33
 #define deckpult_v0_Envelope_active_page_tag     34
+#define deckpult_v0_Envelope_layout_page_tag     35
+#define deckpult_v0_Envelope_layout_commit_tag   36
 #define deckpult_v0_Envelope_error_tag           90
 
 /* Struct field encoding specification for nanopb */
@@ -441,11 +494,13 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (body,ping,body.ping),  12) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,pong,body.pong),  13) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,key_event,body.key_event),  20) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,encoder_event,body.encoder_event),  21) \
-X(a, STATIC,   ONEOF,    MESSAGE,  (body,layout_push,body.layout_push),  30) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (body,layout_begin,body.layout_begin),  30) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,tile_update,body.tile_update),  31) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,icon_chunk,body.icon_chunk),  32) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,settings_update,body.settings_update),  33) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,active_page,body.active_page),  34) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (body,layout_page,body.layout_page),  35) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (body,layout_commit,body.layout_commit),  36) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,error,body.error),  90)
 #define deckpult_v0_Envelope_CALLBACK NULL
 #define deckpult_v0_Envelope_DEFAULT NULL
@@ -455,11 +510,13 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (body,error,body.error),  90)
 #define deckpult_v0_Envelope_body_pong_MSGTYPE deckpult_v0_Pong
 #define deckpult_v0_Envelope_body_key_event_MSGTYPE deckpult_v0_KeyEvent
 #define deckpult_v0_Envelope_body_encoder_event_MSGTYPE deckpult_v0_EncoderEvent
-#define deckpult_v0_Envelope_body_layout_push_MSGTYPE deckpult_v0_LayoutPush
+#define deckpult_v0_Envelope_body_layout_begin_MSGTYPE deckpult_v0_LayoutBegin
 #define deckpult_v0_Envelope_body_tile_update_MSGTYPE deckpult_v0_TileUpdate
 #define deckpult_v0_Envelope_body_icon_chunk_MSGTYPE deckpult_v0_IconChunk
 #define deckpult_v0_Envelope_body_settings_update_MSGTYPE deckpult_v0_SettingsUpdate
 #define deckpult_v0_Envelope_body_active_page_MSGTYPE deckpult_v0_ActivePage
+#define deckpult_v0_Envelope_body_layout_page_MSGTYPE deckpult_v0_LayoutPage
+#define deckpult_v0_Envelope_body_layout_commit_MSGTYPE deckpult_v0_LayoutCommit
 #define deckpult_v0_Envelope_body_error_MSGTYPE deckpult_v0_Error
 
 #define deckpult_v0_Capabilities_FIELDLIST(X, a) \
@@ -546,10 +603,22 @@ X(a, STATIC,   SINGULAR, STRING,   icon_id,           8) \
 X(a, STATIC,   SINGULAR, UINT32,   bg_color,          9) \
 X(a, POINTER,  REPEATED, MESSAGE,  hid_actions,      10) \
 X(a, POINTER,  REPEATED, UINT32,   delays_ms,        11) \
-X(a, STATIC,   SINGULAR, STRING,   target_page_id,   12)
+X(a, STATIC,   SINGULAR, STRING,   target_page_id,   12) \
+X(a, POINTER,  OPTIONAL, MESSAGE,  toggle_on,        13)
 #define deckpult_v0_Tile_CALLBACK NULL
 #define deckpult_v0_Tile_DEFAULT NULL
 #define deckpult_v0_Tile_hid_actions_MSGTYPE deckpult_v0_HidAction
+#define deckpult_v0_Tile_toggle_on_MSGTYPE deckpult_v0_ToggleOn
+
+#define deckpult_v0_ToggleOn_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, STRING,   label,             1) \
+X(a, STATIC,   SINGULAR, STRING,   icon_id,           2) \
+X(a, STATIC,   SINGULAR, UINT32,   bg_color,          3) \
+X(a, POINTER,  REPEATED, MESSAGE,  hid_actions,       4) \
+X(a, POINTER,  REPEATED, UINT32,   delays_ms,         5)
+#define deckpult_v0_ToggleOn_CALLBACK NULL
+#define deckpult_v0_ToggleOn_DEFAULT NULL
+#define deckpult_v0_ToggleOn_hid_actions_MSGTYPE deckpult_v0_HidAction
 
 #define deckpult_v0_Page_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, STRING,   page_id,           1) \
@@ -562,14 +631,26 @@ X(a, POINTER,  REPEATED, MESSAGE,  tiles,             6)
 #define deckpult_v0_Page_DEFAULT NULL
 #define deckpult_v0_Page_tiles_MSGTYPE deckpult_v0_Tile
 
-#define deckpult_v0_LayoutPush_FIELDLIST(X, a) \
+#define deckpult_v0_LayoutBegin_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, STRING,   layout_id,         1) \
 X(a, STATIC,   SINGULAR, UINT32,   revision,          2) \
-X(a, POINTER,  REPEATED, MESSAGE,  pages,             3) \
+X(a, STATIC,   SINGULAR, UINT32,   page_count,        3) \
 X(a, STATIC,   SINGULAR, STRING,   start_page_id,     4)
-#define deckpult_v0_LayoutPush_CALLBACK NULL
-#define deckpult_v0_LayoutPush_DEFAULT NULL
-#define deckpult_v0_LayoutPush_pages_MSGTYPE deckpult_v0_Page
+#define deckpult_v0_LayoutBegin_CALLBACK NULL
+#define deckpult_v0_LayoutBegin_DEFAULT NULL
+
+#define deckpult_v0_LayoutPage_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   revision,          1) \
+X(a, STATIC,   SINGULAR, UINT32,   index,             2) \
+X(a, STATIC,   OPTIONAL, MESSAGE,  page,              3)
+#define deckpult_v0_LayoutPage_CALLBACK NULL
+#define deckpult_v0_LayoutPage_DEFAULT NULL
+#define deckpult_v0_LayoutPage_page_MSGTYPE deckpult_v0_Page
+
+#define deckpult_v0_LayoutCommit_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   revision,          1)
+#define deckpult_v0_LayoutCommit_CALLBACK NULL
+#define deckpult_v0_LayoutCommit_DEFAULT NULL
 
 #define deckpult_v0_TileUpdate_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, STRING,   page_id,           1) \
@@ -623,8 +704,11 @@ extern const pb_msgdesc_t deckpult_v0_EncoderEvent_msg;
 extern const pb_msgdesc_t deckpult_v0_HidAction_msg;
 extern const pb_msgdesc_t deckpult_v0_Hotkey_msg;
 extern const pb_msgdesc_t deckpult_v0_Tile_msg;
+extern const pb_msgdesc_t deckpult_v0_ToggleOn_msg;
 extern const pb_msgdesc_t deckpult_v0_Page_msg;
-extern const pb_msgdesc_t deckpult_v0_LayoutPush_msg;
+extern const pb_msgdesc_t deckpult_v0_LayoutBegin_msg;
+extern const pb_msgdesc_t deckpult_v0_LayoutPage_msg;
+extern const pb_msgdesc_t deckpult_v0_LayoutCommit_msg;
 extern const pb_msgdesc_t deckpult_v0_TileUpdate_msg;
 extern const pb_msgdesc_t deckpult_v0_IconChunk_msg;
 extern const pb_msgdesc_t deckpult_v0_SettingsUpdate_msg;
@@ -643,8 +727,11 @@ extern const pb_msgdesc_t deckpult_v0_Error_msg;
 #define deckpult_v0_HidAction_fields &deckpult_v0_HidAction_msg
 #define deckpult_v0_Hotkey_fields &deckpult_v0_Hotkey_msg
 #define deckpult_v0_Tile_fields &deckpult_v0_Tile_msg
+#define deckpult_v0_ToggleOn_fields &deckpult_v0_ToggleOn_msg
 #define deckpult_v0_Page_fields &deckpult_v0_Page_msg
-#define deckpult_v0_LayoutPush_fields &deckpult_v0_LayoutPush_msg
+#define deckpult_v0_LayoutBegin_fields &deckpult_v0_LayoutBegin_msg
+#define deckpult_v0_LayoutPage_fields &deckpult_v0_LayoutPage_msg
+#define deckpult_v0_LayoutCommit_fields &deckpult_v0_LayoutCommit_msg
 #define deckpult_v0_TileUpdate_fields &deckpult_v0_TileUpdate_msg
 #define deckpult_v0_IconChunk_fields &deckpult_v0_IconChunk_msg
 #define deckpult_v0_SettingsUpdate_fields &deckpult_v0_SettingsUpdate_msg
@@ -655,8 +742,9 @@ extern const pb_msgdesc_t deckpult_v0_Error_msg;
 /* deckpult_v0_Envelope_size depends on runtime parameters */
 /* deckpult_v0_HidAction_size depends on runtime parameters */
 /* deckpult_v0_Tile_size depends on runtime parameters */
+/* deckpult_v0_ToggleOn_size depends on runtime parameters */
 /* deckpult_v0_Page_size depends on runtime parameters */
-/* deckpult_v0_LayoutPush_size depends on runtime parameters */
+/* deckpult_v0_LayoutPage_size depends on runtime parameters */
 /* deckpult_v0_IconChunk_size depends on runtime parameters */
 #define DECKPULT_V0_DECKPULT_PB_H_MAX_SIZE       deckpult_v0_TileUpdate_size
 #define deckpult_v0_ActivePage_size              25
@@ -667,6 +755,8 @@ extern const pb_msgdesc_t deckpult_v0_Error_msg;
 #define deckpult_v0_Hello_size                   159
 #define deckpult_v0_Hotkey_size                  42
 #define deckpult_v0_KeyEvent_size                52
+#define deckpult_v0_LayoutBegin_size             78
+#define deckpult_v0_LayoutCommit_size            6
 #define deckpult_v0_Ping_size                    11
 #define deckpult_v0_Pong_size                    11
 #define deckpult_v0_SettingsUpdate_size          47

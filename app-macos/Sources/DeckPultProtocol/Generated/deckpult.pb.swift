@@ -413,12 +413,12 @@ public nonisolated struct DPEnvelope: Sendable {
     set {body = .encoderEvent(newValue)}
   }
 
-  public var layoutPush: DPLayoutPush {
+  public var layoutBegin: DPLayoutBegin {
     get {
-      if case .layoutPush(let v)? = body {return v}
-      return DPLayoutPush()
+      if case .layoutBegin(let v)? = body {return v}
+      return DPLayoutBegin()
     }
-    set {body = .layoutPush(newValue)}
+    set {body = .layoutBegin(newValue)}
   }
 
   public var tileUpdate: DPTileUpdate {
@@ -453,6 +453,22 @@ public nonisolated struct DPEnvelope: Sendable {
     set {body = .activePage(newValue)}
   }
 
+  public var layoutPage: DPLayoutPage {
+    get {
+      if case .layoutPage(let v)? = body {return v}
+      return DPLayoutPage()
+    }
+    set {body = .layoutPage(newValue)}
+  }
+
+  public var layoutCommit: DPLayoutCommit {
+    get {
+      if case .layoutCommit(let v)? = body {return v}
+      return DPLayoutCommit()
+    }
+    set {body = .layoutCommit(newValue)}
+  }
+
   public var error: DPError {
     get {
       if case .error(let v)? = body {return v}
@@ -470,11 +486,13 @@ public nonisolated struct DPEnvelope: Sendable {
     case pong(DPPong)
     case keyEvent(DPKeyEvent)
     case encoderEvent(DPEncoderEvent)
-    case layoutPush(DPLayoutPush)
+    case layoutBegin(DPLayoutBegin)
     case tileUpdate(DPTileUpdate)
     case iconChunk(DPIconChunk)
     case settingsUpdate(DPSettingsUpdate)
     case activePage(DPActivePage)
+    case layoutPage(DPLayoutPage)
+    case layoutCommit(DPLayoutCommit)
     case error(DPError)
 
   }
@@ -686,40 +704,113 @@ public nonisolated struct DPHotkey: Sendable {
   public init() {}
 }
 
-public nonisolated struct DPTile: Sendable {
+public nonisolated struct DPTile: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var keyID: String = String()
+  public var keyID: String {
+    get {_storage._keyID}
+    set {_uniqueStorage()._keyID = newValue}
+  }
 
-  public var col: UInt32 = 0
+  public var col: UInt32 {
+    get {_storage._col}
+    set {_uniqueStorage()._col = newValue}
+  }
 
-  public var row: UInt32 = 0
+  public var row: UInt32 {
+    get {_storage._row}
+    set {_uniqueStorage()._row = newValue}
+  }
 
   /// 1 or 2
-  public var colSpan: UInt32 = 0
+  public var colSpan: UInt32 {
+    get {_storage._colSpan}
+    set {_uniqueStorage()._colSpan = newValue}
+  }
 
   /// 1 or 2
-  public var rowSpan: UInt32 = 0
+  public var rowSpan: UInt32 {
+    get {_storage._rowSpan}
+    set {_uniqueStorage()._rowSpan = newValue}
+  }
 
-  public var kind: DPTileKind = .unspecified
+  public var kind: DPTileKind {
+    get {_storage._kind}
+    set {_uniqueStorage()._kind = newValue}
+  }
+
+  public var label: String {
+    get {_storage._label}
+    set {_uniqueStorage()._label = newValue}
+  }
+
+  public var iconID: String {
+    get {_storage._iconID}
+    set {_uniqueStorage()._iconID = newValue}
+  }
+
+  /// 0xRRGGBB
+  public var bgColor: UInt32 {
+    get {_storage._bgColor}
+    set {_uniqueStorage()._bgColor = newValue}
+  }
+
+  /// HID tiles; multi-action = several entries
+  public var hidActions: [DPHidAction] {
+    get {_storage._hidActions}
+    set {_uniqueStorage()._hidActions = newValue}
+  }
+
+  /// delay after each hid_action
+  public var delaysMs: [UInt32] {
+    get {_storage._delaysMs}
+    set {_uniqueStorage()._delaysMs = newValue}
+  }
+
+  /// FOLDER
+  public var targetPageID: String {
+    get {_storage._targetPageID}
+    set {_uniqueStorage()._targetPageID = newValue}
+  }
+
+  /// TOGGLE
+  public var toggleOn: DPToggleOn {
+    get {_storage._toggleOn ?? DPToggleOn()}
+    set {_uniqueStorage()._toggleOn = newValue}
+  }
+  /// Returns true if `toggleOn` has been explicitly set.
+  public var hasToggleOn: Bool {_storage._toggleOn != nil}
+  /// Clears the value of `toggleOn`. Subsequent reads from it will return its default value.
+  public mutating func clearToggleOn() {_uniqueStorage()._toggleOn = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+/// Second state of a TOGGLE tile. The fields of Tile itself describe the "off" state.
+/// - HID toggle (hid_actions set in Tile or here): the device runs Tile.hid_actions when switching on and
+///   ToggleOn.hid_actions when switching off, and flips the state itself.
+/// - Host toggle (no hid_actions in either): the device sends KeyEvent; the state changes only when the host
+///   answers with TileUpdate.toggle_state.
+public nonisolated struct DPToggleOn: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
 
   public var label: String = String()
 
   public var iconID: String = String()
 
-  /// 0xRRGGBB
   public var bgColor: UInt32 = 0
 
-  /// HID tiles; multi-action = several entries
   public var hidActions: [DPHidAction] = []
 
-  /// delay after each hid_action
   public var delaysMs: [UInt32] = []
-
-  /// FOLDER
-  public var targetPageID: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -748,7 +839,11 @@ public nonisolated struct DPPage: Sendable {
   public init() {}
 }
 
-public nonisolated struct DPLayoutPush: Sendable {
+/// A layout is sent page by page so that a board without PSRAM never decodes more than one page at a time:
+/// LayoutBegin, then page_count x LayoutPage, then LayoutCommit. The device stages the pages and switches to the new
+/// layout only on LayoutCommit with every page present; otherwise it answers Error and keeps the current layout.
+/// A new LayoutBegin or a lost link discards whatever was staged.
+public nonisolated struct DPLayoutBegin: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
@@ -757,9 +852,48 @@ public nonisolated struct DPLayoutPush: Sendable {
 
   public var revision: UInt32 = 0
 
-  public var pages: [DPPage] = []
+  public var pageCount: UInt32 = 0
 
   public var startPageID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct DPLayoutPage: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// same as in LayoutBegin
+  public var revision: UInt32 = 0
+
+  /// 0..page_count-1
+  public var index: UInt32 = 0
+
+  public var page: DPPage {
+    get {_page ?? DPPage()}
+    set {_page = newValue}
+  }
+  /// Returns true if `page` has been explicitly set.
+  public var hasPage: Bool {self._page != nil}
+  /// Clears the value of `page`. Subsequent reads from it will return its default value.
+  public mutating func clearPage() {self._page = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _page: DPPage? = nil
+}
+
+public nonisolated struct DPLayoutCommit: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var revision: UInt32 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -994,7 +1128,7 @@ nonisolated extension DPPageMode: SwiftProtobuf._ProtoNameProviding {
 
 nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Envelope"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}seq\0\u{1}ack\0\u{2}\u{8}hello\0\u{3}hello_ack\0\u{1}ping\0\u{1}pong\0\u{4}\u{7}key_event\0\u{3}encoder_event\0\u{4}\u{9}layout_push\0\u{3}tile_update\0\u{3}icon_chunk\0\u{3}settings_update\0\u{3}active_page\0\u{2}8error\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}seq\0\u{1}ack\0\u{2}\u{8}hello\0\u{3}hello_ack\0\u{1}ping\0\u{1}pong\0\u{4}\u{7}key_event\0\u{3}encoder_event\0\u{4}\u{9}layout_begin\0\u{3}tile_update\0\u{3}icon_chunk\0\u{3}settings_update\0\u{3}active_page\0\u{3}layout_page\0\u{3}layout_commit\0\u{2}6error\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1083,16 +1217,16 @@ nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageI
         }
       }()
       case 30: try {
-        var v: DPLayoutPush?
+        var v: DPLayoutBegin?
         var hadOneofValue = false
         if let current = self.body {
           hadOneofValue = true
-          if case .layoutPush(let m) = current {v = m; self.body = nil}
+          if case .layoutBegin(let m) = current {v = m; self.body = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
           if hadOneofValue {try decoder.handleConflictingOneOf()}
-          self.body = .layoutPush(v)
+          self.body = .layoutBegin(v)
         }
       }()
       case 31: try {
@@ -1145,6 +1279,32 @@ nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageI
         if let v = v {
           if hadOneofValue {try decoder.handleConflictingOneOf()}
           self.body = .activePage(v)
+        }
+      }()
+      case 35: try {
+        var v: DPLayoutPage?
+        var hadOneofValue = false
+        if let current = self.body {
+          hadOneofValue = true
+          if case .layoutPage(let m) = current {v = m; self.body = nil}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.body = .layoutPage(v)
+        }
+      }()
+      case 36: try {
+        var v: DPLayoutCommit?
+        var hadOneofValue = false
+        if let current = self.body {
+          hadOneofValue = true
+          if case .layoutCommit(let m) = current {v = m; self.body = nil}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.body = .layoutCommit(v)
         }
       }()
       case 90: try {
@@ -1201,8 +1361,8 @@ nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageI
       guard case .encoderEvent(let v)? = self.body else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 21)
     }()
-    case .layoutPush?: try {
-      guard case .layoutPush(let v)? = self.body else { preconditionFailure() }
+    case .layoutBegin?: try {
+      guard case .layoutBegin(let v)? = self.body else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 30)
     }()
     case .tileUpdate?: try {
@@ -1220,6 +1380,14 @@ nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageI
     case .activePage?: try {
       guard case .activePage(let v)? = self.body else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 34)
+    }()
+    case .layoutPage?: try {
+      guard case .layoutPage(let v)? = self.body else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 35)
+    }()
+    case .layoutCommit?: try {
+      guard case .layoutCommit(let v)? = self.body else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 36)
     }()
     case .error?: try {
       guard case .error(let v)? = self.body else { preconditionFailure() }
@@ -1674,7 +1842,161 @@ nonisolated extension DPHotkey: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
 
 nonisolated extension DPTile: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Tile"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}key_id\0\u{1}col\0\u{1}row\0\u{3}col_span\0\u{3}row_span\0\u{1}kind\0\u{1}label\0\u{3}icon_id\0\u{3}bg_color\0\u{3}hid_actions\0\u{3}delays_ms\0\u{3}target_page_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}key_id\0\u{1}col\0\u{1}row\0\u{3}col_span\0\u{3}row_span\0\u{1}kind\0\u{1}label\0\u{3}icon_id\0\u{3}bg_color\0\u{3}hid_actions\0\u{3}delays_ms\0\u{3}target_page_id\0\u{3}toggle_on\0")
+
+  fileprivate class _StorageClass {
+    var _keyID: String = String()
+    var _col: UInt32 = 0
+    var _row: UInt32 = 0
+    var _colSpan: UInt32 = 0
+    var _rowSpan: UInt32 = 0
+    var _kind: DPTileKind = .unspecified
+    var _label: String = String()
+    var _iconID: String = String()
+    var _bgColor: UInt32 = 0
+    var _hidActions: [DPHidAction] = []
+    var _delaysMs: [UInt32] = []
+    var _targetPageID: String = String()
+    var _toggleOn: DPToggleOn? = nil
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _keyID = source._keyID
+      _col = source._col
+      _row = source._row
+      _colSpan = source._colSpan
+      _rowSpan = source._rowSpan
+      _kind = source._kind
+      _label = source._label
+      _iconID = source._iconID
+      _bgColor = source._bgColor
+      _hidActions = source._hidActions
+      _delaysMs = source._delaysMs
+      _targetPageID = source._targetPageID
+      _toggleOn = source._toggleOn
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularStringField(value: &_storage._keyID) }()
+        case 2: try { try decoder.decodeSingularUInt32Field(value: &_storage._col) }()
+        case 3: try { try decoder.decodeSingularUInt32Field(value: &_storage._row) }()
+        case 4: try { try decoder.decodeSingularUInt32Field(value: &_storage._colSpan) }()
+        case 5: try { try decoder.decodeSingularUInt32Field(value: &_storage._rowSpan) }()
+        case 6: try { try decoder.decodeSingularEnumField(value: &_storage._kind) }()
+        case 7: try { try decoder.decodeSingularStringField(value: &_storage._label) }()
+        case 8: try { try decoder.decodeSingularStringField(value: &_storage._iconID) }()
+        case 9: try { try decoder.decodeSingularUInt32Field(value: &_storage._bgColor) }()
+        case 10: try { try decoder.decodeRepeatedMessageField(value: &_storage._hidActions) }()
+        case 11: try { try decoder.decodeRepeatedUInt32Field(value: &_storage._delaysMs) }()
+        case 12: try { try decoder.decodeSingularStringField(value: &_storage._targetPageID) }()
+        case 13: try { try decoder.decodeSingularMessageField(value: &_storage._toggleOn) }()
+        default: break
+        }
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if !_storage._keyID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._keyID, fieldNumber: 1)
+      }
+      if _storage._col != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._col, fieldNumber: 2)
+      }
+      if _storage._row != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._row, fieldNumber: 3)
+      }
+      if _storage._colSpan != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._colSpan, fieldNumber: 4)
+      }
+      if _storage._rowSpan != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._rowSpan, fieldNumber: 5)
+      }
+      if _storage._kind != .unspecified {
+        try visitor.visitSingularEnumField(value: _storage._kind, fieldNumber: 6)
+      }
+      if !_storage._label.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._label, fieldNumber: 7)
+      }
+      if !_storage._iconID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._iconID, fieldNumber: 8)
+      }
+      if _storage._bgColor != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._bgColor, fieldNumber: 9)
+      }
+      if !_storage._hidActions.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._hidActions, fieldNumber: 10)
+      }
+      if !_storage._delaysMs.isEmpty {
+        try visitor.visitPackedUInt32Field(value: _storage._delaysMs, fieldNumber: 11)
+      }
+      if !_storage._targetPageID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._targetPageID, fieldNumber: 12)
+      }
+      try { if let v = _storage._toggleOn {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 13)
+      } }()
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: DPTile, rhs: DPTile) -> Bool {
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._keyID != rhs_storage._keyID {return false}
+        if _storage._col != rhs_storage._col {return false}
+        if _storage._row != rhs_storage._row {return false}
+        if _storage._colSpan != rhs_storage._colSpan {return false}
+        if _storage._rowSpan != rhs_storage._rowSpan {return false}
+        if _storage._kind != rhs_storage._kind {return false}
+        if _storage._label != rhs_storage._label {return false}
+        if _storage._iconID != rhs_storage._iconID {return false}
+        if _storage._bgColor != rhs_storage._bgColor {return false}
+        if _storage._hidActions != rhs_storage._hidActions {return false}
+        if _storage._delaysMs != rhs_storage._delaysMs {return false}
+        if _storage._targetPageID != rhs_storage._targetPageID {return false}
+        if _storage._toggleOn != rhs_storage._toggleOn {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension DPToggleOn: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ToggleOn"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}label\0\u{3}icon_id\0\u{3}bg_color\0\u{3}hid_actions\0\u{3}delays_ms\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1682,76 +2004,41 @@ nonisolated extension DPTile: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
       // allocates stack space for every case branch when no optimizations are
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
-      case 1: try { try decoder.decodeSingularStringField(value: &self.keyID) }()
-      case 2: try { try decoder.decodeSingularUInt32Field(value: &self.col) }()
-      case 3: try { try decoder.decodeSingularUInt32Field(value: &self.row) }()
-      case 4: try { try decoder.decodeSingularUInt32Field(value: &self.colSpan) }()
-      case 5: try { try decoder.decodeSingularUInt32Field(value: &self.rowSpan) }()
-      case 6: try { try decoder.decodeSingularEnumField(value: &self.kind) }()
-      case 7: try { try decoder.decodeSingularStringField(value: &self.label) }()
-      case 8: try { try decoder.decodeSingularStringField(value: &self.iconID) }()
-      case 9: try { try decoder.decodeSingularUInt32Field(value: &self.bgColor) }()
-      case 10: try { try decoder.decodeRepeatedMessageField(value: &self.hidActions) }()
-      case 11: try { try decoder.decodeRepeatedUInt32Field(value: &self.delaysMs) }()
-      case 12: try { try decoder.decodeSingularStringField(value: &self.targetPageID) }()
+      case 1: try { try decoder.decodeSingularStringField(value: &self.label) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.iconID) }()
+      case 3: try { try decoder.decodeSingularUInt32Field(value: &self.bgColor) }()
+      case 4: try { try decoder.decodeRepeatedMessageField(value: &self.hidActions) }()
+      case 5: try { try decoder.decodeRepeatedUInt32Field(value: &self.delaysMs) }()
       default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    if !self.keyID.isEmpty {
-      try visitor.visitSingularStringField(value: self.keyID, fieldNumber: 1)
-    }
-    if self.col != 0 {
-      try visitor.visitSingularUInt32Field(value: self.col, fieldNumber: 2)
-    }
-    if self.row != 0 {
-      try visitor.visitSingularUInt32Field(value: self.row, fieldNumber: 3)
-    }
-    if self.colSpan != 0 {
-      try visitor.visitSingularUInt32Field(value: self.colSpan, fieldNumber: 4)
-    }
-    if self.rowSpan != 0 {
-      try visitor.visitSingularUInt32Field(value: self.rowSpan, fieldNumber: 5)
-    }
-    if self.kind != .unspecified {
-      try visitor.visitSingularEnumField(value: self.kind, fieldNumber: 6)
-    }
     if !self.label.isEmpty {
-      try visitor.visitSingularStringField(value: self.label, fieldNumber: 7)
+      try visitor.visitSingularStringField(value: self.label, fieldNumber: 1)
     }
     if !self.iconID.isEmpty {
-      try visitor.visitSingularStringField(value: self.iconID, fieldNumber: 8)
+      try visitor.visitSingularStringField(value: self.iconID, fieldNumber: 2)
     }
     if self.bgColor != 0 {
-      try visitor.visitSingularUInt32Field(value: self.bgColor, fieldNumber: 9)
+      try visitor.visitSingularUInt32Field(value: self.bgColor, fieldNumber: 3)
     }
     if !self.hidActions.isEmpty {
-      try visitor.visitRepeatedMessageField(value: self.hidActions, fieldNumber: 10)
+      try visitor.visitRepeatedMessageField(value: self.hidActions, fieldNumber: 4)
     }
     if !self.delaysMs.isEmpty {
-      try visitor.visitPackedUInt32Field(value: self.delaysMs, fieldNumber: 11)
-    }
-    if !self.targetPageID.isEmpty {
-      try visitor.visitSingularStringField(value: self.targetPageID, fieldNumber: 12)
+      try visitor.visitPackedUInt32Field(value: self.delaysMs, fieldNumber: 5)
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: DPTile, rhs: DPTile) -> Bool {
-    if lhs.keyID != rhs.keyID {return false}
-    if lhs.col != rhs.col {return false}
-    if lhs.row != rhs.row {return false}
-    if lhs.colSpan != rhs.colSpan {return false}
-    if lhs.rowSpan != rhs.rowSpan {return false}
-    if lhs.kind != rhs.kind {return false}
+  public static func ==(lhs: DPToggleOn, rhs: DPToggleOn) -> Bool {
     if lhs.label != rhs.label {return false}
     if lhs.iconID != rhs.iconID {return false}
     if lhs.bgColor != rhs.bgColor {return false}
     if lhs.hidActions != rhs.hidActions {return false}
     if lhs.delaysMs != rhs.delaysMs {return false}
-    if lhs.targetPageID != rhs.targetPageID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -1812,9 +2099,9 @@ nonisolated extension DPPage: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
   }
 }
 
-nonisolated extension DPLayoutPush: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".LayoutPush"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}layout_id\0\u{1}revision\0\u{1}pages\0\u{3}start_page_id\0")
+nonisolated extension DPLayoutBegin: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".LayoutBegin"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}layout_id\0\u{1}revision\0\u{3}page_count\0\u{3}start_page_id\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1824,7 +2111,7 @@ nonisolated extension DPLayoutPush: SwiftProtobuf.Message, SwiftProtobuf._Messag
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularStringField(value: &self.layoutID) }()
       case 2: try { try decoder.decodeSingularUInt32Field(value: &self.revision) }()
-      case 3: try { try decoder.decodeRepeatedMessageField(value: &self.pages) }()
+      case 3: try { try decoder.decodeSingularUInt32Field(value: &self.pageCount) }()
       case 4: try { try decoder.decodeSingularStringField(value: &self.startPageID) }()
       default: break
       }
@@ -1838,8 +2125,8 @@ nonisolated extension DPLayoutPush: SwiftProtobuf.Message, SwiftProtobuf._Messag
     if self.revision != 0 {
       try visitor.visitSingularUInt32Field(value: self.revision, fieldNumber: 2)
     }
-    if !self.pages.isEmpty {
-      try visitor.visitRepeatedMessageField(value: self.pages, fieldNumber: 3)
+    if self.pageCount != 0 {
+      try visitor.visitSingularUInt32Field(value: self.pageCount, fieldNumber: 3)
     }
     if !self.startPageID.isEmpty {
       try visitor.visitSingularStringField(value: self.startPageID, fieldNumber: 4)
@@ -1847,11 +2134,85 @@ nonisolated extension DPLayoutPush: SwiftProtobuf.Message, SwiftProtobuf._Messag
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: DPLayoutPush, rhs: DPLayoutPush) -> Bool {
+  public static func ==(lhs: DPLayoutBegin, rhs: DPLayoutBegin) -> Bool {
     if lhs.layoutID != rhs.layoutID {return false}
     if lhs.revision != rhs.revision {return false}
-    if lhs.pages != rhs.pages {return false}
+    if lhs.pageCount != rhs.pageCount {return false}
     if lhs.startPageID != rhs.startPageID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension DPLayoutPage: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".LayoutPage"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}revision\0\u{1}index\0\u{1}page\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt32Field(value: &self.revision) }()
+      case 2: try { try decoder.decodeSingularUInt32Field(value: &self.index) }()
+      case 3: try { try decoder.decodeSingularMessageField(value: &self._page) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.revision != 0 {
+      try visitor.visitSingularUInt32Field(value: self.revision, fieldNumber: 1)
+    }
+    if self.index != 0 {
+      try visitor.visitSingularUInt32Field(value: self.index, fieldNumber: 2)
+    }
+    try { if let v = self._page {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: DPLayoutPage, rhs: DPLayoutPage) -> Bool {
+    if lhs.revision != rhs.revision {return false}
+    if lhs.index != rhs.index {return false}
+    if lhs._page != rhs._page {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension DPLayoutCommit: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".LayoutCommit"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}revision\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt32Field(value: &self.revision) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.revision != 0 {
+      try visitor.visitSingularUInt32Field(value: self.revision, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: DPLayoutCommit, rhs: DPLayoutCommit) -> Bool {
+    if lhs.revision != rhs.revision {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

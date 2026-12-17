@@ -1,5 +1,5 @@
 # nanopb limits for the device (firmware + simulator). Strings: max_size includes the trailing NUL.
-# Everything unbounded (pages, tiles, icon data) is heap-allocated by nanopb (PB_ENABLE_MALLOC) and
+# Everything unbounded (tiles, actions, icon data) is heap-allocated by nanopb (PB_ENABLE_MALLOC) and
 # released with pb_release(), so a small board only pays for the layout it really has.
 deckpult.v0.Hello.firmware_version       max_size:24
 deckpult.v0.Hello.device_id              max_size:40
@@ -19,9 +19,13 @@ deckpult.v0.Tile.target_page_id          max_size:24
 deckpult.v0.Page.page_id                 max_size:24
 deckpult.v0.Page.name                    max_size:48
 deckpult.v0.Page.tiles                   type:FT_POINTER
-deckpult.v0.LayoutPush.layout_id         max_size:40
-deckpult.v0.LayoutPush.pages             type:FT_POINTER
-deckpult.v0.LayoutPush.start_page_id     max_size:24
+deckpult.v0.ToggleOn.label               max_size:48
+deckpult.v0.ToggleOn.icon_id             max_size:24
+deckpult.v0.ToggleOn.hid_actions         type:FT_POINTER
+deckpult.v0.ToggleOn.delays_ms           type:FT_POINTER
+deckpult.v0.Tile.toggle_on               type:FT_POINTER
+deckpult.v0.LayoutBegin.layout_id        max_size:40
+deckpult.v0.LayoutBegin.start_page_id    max_size:24
 deckpult.v0.TileUpdate.page_id           max_size:24
 deckpult.v0.TileUpdate.key_id            max_size:24
 deckpult.v0.TileUpdate.label             max_size:48

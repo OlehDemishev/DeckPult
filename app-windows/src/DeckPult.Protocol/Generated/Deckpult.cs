@@ -24,90 +24,98 @@ namespace DeckPult.Protocol {
     static DeckpultReflection() {
       byte[] descriptorData = global::System.Convert.FromBase64String(
           string.Concat(
-            "Cg5kZWNrcHVsdC5wcm90bxILZGVja3B1bHQudjAivgQKCEVudmVsb3BlEgsK",
+            "Cg5kZWNrcHVsdC5wcm90bxILZGVja3B1bHQudjAipAUKCEVudmVsb3BlEgsK",
             "A3NlcRgBIAEoDRILCgNhY2sYAiABKA0SIwoFaGVsbG8YCiABKAsyEi5kZWNr",
             "cHVsdC52MC5IZWxsb0gAEioKCWhlbGxvX2FjaxgLIAEoCzIVLmRlY2twdWx0",
             "LnYwLkhlbGxvQWNrSAASIQoEcGluZxgMIAEoCzIRLmRlY2twdWx0LnYwLlBp",
             "bmdIABIhCgRwb25nGA0gASgLMhEuZGVja3B1bHQudjAuUG9uZ0gAEioKCWtl",
             "eV9ldmVudBgUIAEoCzIVLmRlY2twdWx0LnYwLktleUV2ZW50SAASMgoNZW5j",
             "b2Rlcl9ldmVudBgVIAEoCzIZLmRlY2twdWx0LnYwLkVuY29kZXJFdmVudEgA",
-            "Ei4KC2xheW91dF9wdXNoGB4gASgLMhcuZGVja3B1bHQudjAuTGF5b3V0UHVz",
-            "aEgAEi4KC3RpbGVfdXBkYXRlGB8gASgLMhcuZGVja3B1bHQudjAuVGlsZVVw",
-            "ZGF0ZUgAEiwKCmljb25fY2h1bmsYICABKAsyFi5kZWNrcHVsdC52MC5JY29u",
-            "Q2h1bmtIABI2Cg9zZXR0aW5nc191cGRhdGUYISABKAsyGy5kZWNrcHVsdC52",
-            "MC5TZXR0aW5nc1VwZGF0ZUgAEi4KC2FjdGl2ZV9wYWdlGCIgASgLMhcuZGVj",
-            "a3B1bHQudjAuQWN0aXZlUGFnZUgAEiMKBWVycm9yGFogASgLMhIuZGVja3B1",
-            "bHQudjAuRXJyb3JIAEIGCgRib2R5Il8KDENhcGFiaWxpdGllcxIPCgd1c2Jf",
-            "aGlkGAEgASgIEgsKA2JsZRgCIAEoCBIMCgR3aWZpGAMgASgIEhQKDHRvdWNo",
-            "X3BvaW50cxgEIAEoDRINCgVwc3JhbRgFIAEoCCKXAgoFSGVsbG8SGAoQcHJv",
-            "dG9jb2xfdmVyc2lvbhgBIAEoDRIYChBmaXJtd2FyZV92ZXJzaW9uGAIgASgJ",
-            "EhEKCWRldmljZV9pZBgDIAEoCRIQCghib2FyZF9pZBgEIAEoCRINCgV3aWR0",
-            "aBgFIAEoDRIOCgZoZWlnaHQYBiABKA0SJwoFc2hhcGUYByABKA4yGC5kZWNr",
-            "cHVsdC52MC5TY3JlZW5TaGFwZRIvCgxjYXBhYmlsaXRpZXMYCCABKAsyGS5k",
-            "ZWNrcHVsdC52MC5DYXBhYmlsaXRpZXMSKQoJdHJhbnNwb3J0GAkgASgOMhYu",
-            "ZGVja3B1bHQudjAuVHJhbnNwb3J0EhEKCWhvc3Rfc2xvdBgKIAEoDSJvCghI",
-            "ZWxsb0FjaxIYChBwcm90b2NvbF92ZXJzaW9uGAEgASgNEhEKCWhvc3RfbmFt",
-            "ZRgCIAEoCRITCgthcHBfdmVyc2lvbhgDIAEoCRIhChlmaXJtd2FyZV91cGRh",
-            "dGVfYXZhaWxhYmxlGAQgASgIIhwKBFBpbmcSFAoMdGltZXN0YW1wX21zGAEg",
-            "ASgEIhwKBFBvbmcSFAoMdGltZXN0YW1wX21zGAEgASgEIlIKCEtleUV2ZW50",
-            "Eg8KB3BhZ2VfaWQYASABKAkSDgoGa2V5X2lkGAIgASgJEiUKBXByZXNzGAMg",
-            "ASgOMhYuZGVja3B1bHQudjAuUHJlc3NUeXBlImIKDEVuY29kZXJFdmVudBIP",
-            "CgdwYWdlX2lkGAEgASgJEhIKCmVuY29kZXJfaWQYAiABKAkSDQoFZGVsdGEY",
-            "AyABKBESDQoFbGF5ZXIYBCABKA0SDwoHcHJlc3NlZBgFIAEoCCJyCglIaWRB",
-            "Y3Rpb24SJQoGaG90a2V5GAEgASgLMhMuZGVja3B1bHQudjAuSG90a2V5SAAS",
-            "DgoEdGV4dBgCIAEoCUgAEiYKBW1lZGlhGAMgASgOMhUuZGVja3B1bHQudjAu",
-            "TWVkaWFLZXlIAEIGCgRraW5kIi0KBkhvdGtleRIRCgltb2RpZmllcnMYASAB",
-            "KA0SEAoIa2V5Y29kZXMYAiADKA0igwIKBFRpbGUSDgoGa2V5X2lkGAEgASgJ",
-            "EgsKA2NvbBgCIAEoDRILCgNyb3cYAyABKA0SEAoIY29sX3NwYW4YBCABKA0S",
-            "EAoIcm93X3NwYW4YBSABKA0SIwoEa2luZBgGIAEoDjIVLmRlY2twdWx0LnYw",
-            "LlRpbGVLaW5kEg0KBWxhYmVsGAcgASgJEg8KB2ljb25faWQYCCABKAkSEAoI",
-            "YmdfY29sb3IYCSABKA0SKwoLaGlkX2FjdGlvbnMYCiADKAsyFi5kZWNrcHVs",
-            "dC52MC5IaWRBY3Rpb24SEQoJZGVsYXlzX21zGAsgAygNEhYKDnRhcmdldF9w",
-            "YWdlX2lkGAwgASgJIogBCgRQYWdlEg8KB3BhZ2VfaWQYASABKAkSDAoEbmFt",
+            "EjAKDGxheW91dF9iZWdpbhgeIAEoCzIYLmRlY2twdWx0LnYwLkxheW91dEJl",
+            "Z2luSAASLgoLdGlsZV91cGRhdGUYHyABKAsyFy5kZWNrcHVsdC52MC5UaWxl",
+            "VXBkYXRlSAASLAoKaWNvbl9jaHVuaxggIAEoCzIWLmRlY2twdWx0LnYwLklj",
+            "b25DaHVua0gAEjYKD3NldHRpbmdzX3VwZGF0ZRghIAEoCzIbLmRlY2twdWx0",
+            "LnYwLlNldHRpbmdzVXBkYXRlSAASLgoLYWN0aXZlX3BhZ2UYIiABKAsyFy5k",
+            "ZWNrcHVsdC52MC5BY3RpdmVQYWdlSAASLgoLbGF5b3V0X3BhZ2UYIyABKAsy",
+            "Fy5kZWNrcHVsdC52MC5MYXlvdXRQYWdlSAASMgoNbGF5b3V0X2NvbW1pdBgk",
+            "IAEoCzIZLmRlY2twdWx0LnYwLkxheW91dENvbW1pdEgAEiMKBWVycm9yGFog",
+            "ASgLMhIuZGVja3B1bHQudjAuRXJyb3JIAEIGCgRib2R5Il8KDENhcGFiaWxp",
+            "dGllcxIPCgd1c2JfaGlkGAEgASgIEgsKA2JsZRgCIAEoCBIMCgR3aWZpGAMg",
+            "ASgIEhQKDHRvdWNoX3BvaW50cxgEIAEoDRINCgVwc3JhbRgFIAEoCCKXAgoF",
+            "SGVsbG8SGAoQcHJvdG9jb2xfdmVyc2lvbhgBIAEoDRIYChBmaXJtd2FyZV92",
+            "ZXJzaW9uGAIgASgJEhEKCWRldmljZV9pZBgDIAEoCRIQCghib2FyZF9pZBgE",
+            "IAEoCRINCgV3aWR0aBgFIAEoDRIOCgZoZWlnaHQYBiABKA0SJwoFc2hhcGUY",
+            "ByABKA4yGC5kZWNrcHVsdC52MC5TY3JlZW5TaGFwZRIvCgxjYXBhYmlsaXRp",
+            "ZXMYCCABKAsyGS5kZWNrcHVsdC52MC5DYXBhYmlsaXRpZXMSKQoJdHJhbnNw",
+            "b3J0GAkgASgOMhYuZGVja3B1bHQudjAuVHJhbnNwb3J0EhEKCWhvc3Rfc2xv",
+            "dBgKIAEoDSJvCghIZWxsb0FjaxIYChBwcm90b2NvbF92ZXJzaW9uGAEgASgN",
+            "EhEKCWhvc3RfbmFtZRgCIAEoCRITCgthcHBfdmVyc2lvbhgDIAEoCRIhChlm",
+            "aXJtd2FyZV91cGRhdGVfYXZhaWxhYmxlGAQgASgIIhwKBFBpbmcSFAoMdGlt",
+            "ZXN0YW1wX21zGAEgASgEIhwKBFBvbmcSFAoMdGltZXN0YW1wX21zGAEgASgE",
+            "IlIKCEtleUV2ZW50Eg8KB3BhZ2VfaWQYASABKAkSDgoGa2V5X2lkGAIgASgJ",
+            "EiUKBXByZXNzGAMgASgOMhYuZGVja3B1bHQudjAuUHJlc3NUeXBlImIKDEVu",
+            "Y29kZXJFdmVudBIPCgdwYWdlX2lkGAEgASgJEhIKCmVuY29kZXJfaWQYAiAB",
+            "KAkSDQoFZGVsdGEYAyABKBESDQoFbGF5ZXIYBCABKA0SDwoHcHJlc3NlZBgF",
+            "IAEoCCJyCglIaWRBY3Rpb24SJQoGaG90a2V5GAEgASgLMhMuZGVja3B1bHQu",
+            "djAuSG90a2V5SAASDgoEdGV4dBgCIAEoCUgAEiYKBW1lZGlhGAMgASgOMhUu",
+            "ZGVja3B1bHQudjAuTWVkaWFLZXlIAEIGCgRraW5kIi0KBkhvdGtleRIRCglt",
+            "b2RpZmllcnMYASABKA0SEAoIa2V5Y29kZXMYAiADKA0irQIKBFRpbGUSDgoG",
+            "a2V5X2lkGAEgASgJEgsKA2NvbBgCIAEoDRILCgNyb3cYAyABKA0SEAoIY29s",
+            "X3NwYW4YBCABKA0SEAoIcm93X3NwYW4YBSABKA0SIwoEa2luZBgGIAEoDjIV",
+            "LmRlY2twdWx0LnYwLlRpbGVLaW5kEg0KBWxhYmVsGAcgASgJEg8KB2ljb25f",
+            "aWQYCCABKAkSEAoIYmdfY29sb3IYCSABKA0SKwoLaGlkX2FjdGlvbnMYCiAD",
+            "KAsyFi5kZWNrcHVsdC52MC5IaWRBY3Rpb24SEQoJZGVsYXlzX21zGAsgAygN",
+            "EhYKDnRhcmdldF9wYWdlX2lkGAwgASgJEigKCXRvZ2dsZV9vbhgNIAEoCzIV",
+            "LmRlY2twdWx0LnYwLlRvZ2dsZU9uInwKCFRvZ2dsZU9uEg0KBWxhYmVsGAEg",
+            "ASgJEg8KB2ljb25faWQYAiABKAkSEAoIYmdfY29sb3IYAyABKA0SKwoLaGlk",
+            "X2FjdGlvbnMYBCADKAsyFi5kZWNrcHVsdC52MC5IaWRBY3Rpb24SEQoJZGVs",
+            "YXlzX21zGAUgAygNIogBCgRQYWdlEg8KB3BhZ2VfaWQYASABKAkSDAoEbmFt",
             "ZRgCIAEoCRIjCgRtb2RlGAMgASgOMhUuZGVja3B1bHQudjAuUGFnZU1vZGUS",
             "DAoEY29scxgEIAEoDRIMCgRyb3dzGAUgASgNEiAKBXRpbGVzGAYgAygLMhEu",
-            "ZGVja3B1bHQudjAuVGlsZSJqCgpMYXlvdXRQdXNoEhEKCWxheW91dF9pZBgB",
-            "IAEoCRIQCghyZXZpc2lvbhgCIAEoDRIgCgVwYWdlcxgDIAMoCzIRLmRlY2tw",
-            "dWx0LnYwLlBhZ2USFQoNc3RhcnRfcGFnZV9pZBgEIAEoCSKJAgoKVGlsZVVw",
-            "ZGF0ZRIPCgdwYWdlX2lkGAEgASgJEg4KBmtleV9pZBgCIAEoCRISCgVsYWJl",
-            "bBgDIAEoCUgAiAEBEhcKCnZhbHVlX3RleHQYBCABKAlIAYgBARIVCghwcm9n",
-            "cmVzcxgFIAEoAkgCiAEBEhUKCGJnX2NvbG9yGAYgASgNSAOIAQESFAoHaWNv",
-            "bl9pZBgHIAEoCUgEiAEBEhkKDHRvZ2dsZV9zdGF0ZRgIIAEoCEgFiAEBQggK",
-            "Bl9sYWJlbEINCgtfdmFsdWVfdGV4dEILCglfcHJvZ3Jlc3NCCwoJX2JnX2Nv",
-            "bG9yQgoKCF9pY29uX2lkQg8KDV90b2dnbGVfc3RhdGUiTgoJSWNvbkNodW5r",
-            "Eg8KB2ljb25faWQYASABKAkSDgoGb2Zmc2V0GAIgASgNEhIKCnRvdGFsX3Np",
-            "emUYAyABKA0SDAoEZGF0YRgEIAEoDCLoAQoOU2V0dGluZ3NVcGRhdGUSFwoK",
-            "YnJpZ2h0bmVzcxgBIAEoDUgAiAEBEhoKDXNsZWVwX2FmdGVyX3MYAiABKA1I",
-            "AYgBARIYCgtzY3JlZW5zYXZlchgDIAEoCUgCiAEBEh0KEGhvc3Rfc3dpdGNo",
-            "X21vZGUYBCABKAlIA4gBARIVCghsYW5ndWFnZRgFIAEoCUgEiAEBQg0KC19i",
-            "cmlnaHRuZXNzQhAKDl9zbGVlcF9hZnRlcl9zQg4KDF9zY3JlZW5zYXZlckIT",
-            "ChFfaG9zdF9zd2l0Y2hfbW9kZUILCglfbGFuZ3VhZ2UiHQoKQWN0aXZlUGFn",
-            "ZRIPCgdwYWdlX2lkGAEgASgJIjsKBUVycm9yEgwKBGNvZGUYASABKA0SDwoH",
-            "bWVzc2FnZRgCIAEoCRITCgtpbl9yZXBseV90bxgDIAEoDSpRCg9Qcm90b2Nv",
-            "bFZlcnNpb24SIAocUFJPVE9DT0xfVkVSU0lPTl9VTlNQRUNJRklFRBAAEhwK",
-            "GFBST1RPQ09MX1ZFUlNJT05fQ1VSUkVOVBABKmAKCVRyYW5zcG9ydBIZChVU",
-            "UkFOU1BPUlRfVU5TUEVDSUZJRUQQABIRCg1UUkFOU1BPUlRfVVNCEAESEQoN",
-            "VFJBTlNQT1JUX0JMRRACEhIKDlRSQU5TUE9SVF9XSUZJEAMqWgoLU2NyZWVu",
-            "U2hhcGUSHAoYU0NSRUVOX1NIQVBFX1VOU1BFQ0lGSUVEEAASFQoRU0NSRUVO",
-            "X1NIQVBFX1JFQ1QQARIWChJTQ1JFRU5fU0hBUEVfUk9VTkQQAipkCglQcmVz",
-            "c1R5cGUSGgoWUFJFU1NfVFlQRV9VTlNQRUNJRklFRBAAEhMKD1BSRVNTX1RZ",
-            "UEVfRE9XThABEhEKDVBSRVNTX1RZUEVfVVAQAhITCg9QUkVTU19UWVBFX0xP",
-            "TkcQAyqvAQoITWVkaWFLZXkSGQoVTUVESUFfS0VZX1VOU1BFQ0lGSUVEEAAS",
-            "GAoUTUVESUFfS0VZX1BMQVlfUEFVU0UQARISCg5NRURJQV9LRVlfTkVYVBAC",
-            "EhIKDk1FRElBX0tFWV9QUkVWEAMSFwoTTUVESUFfS0VZX1ZPTFVNRV9VUBAE",
-            "EhkKFU1FRElBX0tFWV9WT0xVTUVfRE9XThAFEhIKDk1FRElBX0tFWV9NVVRF",
-            "EAYqpQEKCFRpbGVLaW5kEhkKFVRJTEVfS0lORF9VTlNQRUNJRklFRBAAEhEK",
-            "DVRJTEVfS0lORF9ISUQQARISCg5USUxFX0tJTkRfSE9TVBACEhQKEFRJTEVf",
-            "S0lORF9GT0xERVIQAxIUChBUSUxFX0tJTkRfVE9HR0xFEAQSFAoQVElMRV9L",
-            "SU5EX1dJREdFVBAFEhUKEVRJTEVfS0lORF9FTkNPREVSEAYqggEKCFBhZ2VN",
-            "b2RlEhkKFVBBR0VfTU9ERV9VTlNQRUNJRklFRBAAEhIKDlBBR0VfTU9ERV9H",
-            "UklEEAESEgoOUEFHRV9NT0RFX1JJTkcQAhIWChJQQUdFX01PREVfQ0FST1VT",
-            "RUwQAxIbChdQQUdFX01PREVfU0lOR0xFX1dJREdFVBAEQhmqAhFEZWNrUHVs",
-            "dC5Qcm90b2NvbLoCAkRQYgZwcm90bzM="));
+            "ZGVja3B1bHQudjAuVGlsZSJdCgtMYXlvdXRCZWdpbhIRCglsYXlvdXRfaWQY",
+            "ASABKAkSEAoIcmV2aXNpb24YAiABKA0SEgoKcGFnZV9jb3VudBgDIAEoDRIV",
+            "Cg1zdGFydF9wYWdlX2lkGAQgASgJIk4KCkxheW91dFBhZ2USEAoIcmV2aXNp",
+            "b24YASABKA0SDQoFaW5kZXgYAiABKA0SHwoEcGFnZRgDIAEoCzIRLmRlY2tw",
+            "dWx0LnYwLlBhZ2UiIAoMTGF5b3V0Q29tbWl0EhAKCHJldmlzaW9uGAEgASgN",
+            "IokCCgpUaWxlVXBkYXRlEg8KB3BhZ2VfaWQYASABKAkSDgoGa2V5X2lkGAIg",
+            "ASgJEhIKBWxhYmVsGAMgASgJSACIAQESFwoKdmFsdWVfdGV4dBgEIAEoCUgB",
+            "iAEBEhUKCHByb2dyZXNzGAUgASgCSAKIAQESFQoIYmdfY29sb3IYBiABKA1I",
+            "A4gBARIUCgdpY29uX2lkGAcgASgJSASIAQESGQoMdG9nZ2xlX3N0YXRlGAgg",
+            "ASgISAWIAQFCCAoGX2xhYmVsQg0KC192YWx1ZV90ZXh0QgsKCV9wcm9ncmVz",
+            "c0ILCglfYmdfY29sb3JCCgoIX2ljb25faWRCDwoNX3RvZ2dsZV9zdGF0ZSJO",
+            "CglJY29uQ2h1bmsSDwoHaWNvbl9pZBgBIAEoCRIOCgZvZmZzZXQYAiABKA0S",
+            "EgoKdG90YWxfc2l6ZRgDIAEoDRIMCgRkYXRhGAQgASgMIugBCg5TZXR0aW5n",
+            "c1VwZGF0ZRIXCgpicmlnaHRuZXNzGAEgASgNSACIAQESGgoNc2xlZXBfYWZ0",
+            "ZXJfcxgCIAEoDUgBiAEBEhgKC3NjcmVlbnNhdmVyGAMgASgJSAKIAQESHQoQ",
+            "aG9zdF9zd2l0Y2hfbW9kZRgEIAEoCUgDiAEBEhUKCGxhbmd1YWdlGAUgASgJ",
+            "SASIAQFCDQoLX2JyaWdodG5lc3NCEAoOX3NsZWVwX2FmdGVyX3NCDgoMX3Nj",
+            "cmVlbnNhdmVyQhMKEV9ob3N0X3N3aXRjaF9tb2RlQgsKCV9sYW5ndWFnZSId",
+            "CgpBY3RpdmVQYWdlEg8KB3BhZ2VfaWQYASABKAkiOwoFRXJyb3ISDAoEY29k",
+            "ZRgBIAEoDRIPCgdtZXNzYWdlGAIgASgJEhMKC2luX3JlcGx5X3RvGAMgASgN",
+            "KlEKD1Byb3RvY29sVmVyc2lvbhIgChxQUk9UT0NPTF9WRVJTSU9OX1VOU1BF",
+            "Q0lGSUVEEAASHAoYUFJPVE9DT0xfVkVSU0lPTl9DVVJSRU5UEAEqYAoJVHJh",
+            "bnNwb3J0EhkKFVRSQU5TUE9SVF9VTlNQRUNJRklFRBAAEhEKDVRSQU5TUE9S",
+            "VF9VU0IQARIRCg1UUkFOU1BPUlRfQkxFEAISEgoOVFJBTlNQT1JUX1dJRkkQ",
+            "AypaCgtTY3JlZW5TaGFwZRIcChhTQ1JFRU5fU0hBUEVfVU5TUEVDSUZJRUQQ",
+            "ABIVChFTQ1JFRU5fU0hBUEVfUkVDVBABEhYKElNDUkVFTl9TSEFQRV9ST1VO",
+            "RBACKmQKCVByZXNzVHlwZRIaChZQUkVTU19UWVBFX1VOU1BFQ0lGSUVEEAAS",
+            "EwoPUFJFU1NfVFlQRV9ET1dOEAESEQoNUFJFU1NfVFlQRV9VUBACEhMKD1BS",
+            "RVNTX1RZUEVfTE9ORxADKq8BCghNZWRpYUtleRIZChVNRURJQV9LRVlfVU5T",
+            "UEVDSUZJRUQQABIYChRNRURJQV9LRVlfUExBWV9QQVVTRRABEhIKDk1FRElB",
+            "X0tFWV9ORVhUEAISEgoOTUVESUFfS0VZX1BSRVYQAxIXChNNRURJQV9LRVlf",
+            "Vk9MVU1FX1VQEAQSGQoVTUVESUFfS0VZX1ZPTFVNRV9ET1dOEAUSEgoOTUVE",
+            "SUFfS0VZX01VVEUQBiqlAQoIVGlsZUtpbmQSGQoVVElMRV9LSU5EX1VOU1BF",
+            "Q0lGSUVEEAASEQoNVElMRV9LSU5EX0hJRBABEhIKDlRJTEVfS0lORF9IT1NU",
+            "EAISFAoQVElMRV9LSU5EX0ZPTERFUhADEhQKEFRJTEVfS0lORF9UT0dHTEUQ",
+            "BBIUChBUSUxFX0tJTkRfV0lER0VUEAUSFQoRVElMRV9LSU5EX0VOQ09ERVIQ",
+            "BiqCAQoIUGFnZU1vZGUSGQoVUEFHRV9NT0RFX1VOU1BFQ0lGSUVEEAASEgoO",
+            "UEFHRV9NT0RFX0dSSUQQARISCg5QQUdFX01PREVfUklORxACEhYKElBBR0Vf",
+            "TU9ERV9DQVJPVVNFTBADEhsKF1BBR0VfTU9ERV9TSU5HTEVfV0lER0VUEARC",
+            "GaoCEURlY2tQdWx0LlByb3RvY29sugICRFBiBnByb3RvMw=="));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { },
           new pbr::GeneratedClrTypeInfo(new[] {typeof(global::DeckPult.Protocol.ProtocolVersion), typeof(global::DeckPult.Protocol.Transport), typeof(global::DeckPult.Protocol.ScreenShape), typeof(global::DeckPult.Protocol.PressType), typeof(global::DeckPult.Protocol.MediaKey), typeof(global::DeckPult.Protocol.TileKind), typeof(global::DeckPult.Protocol.PageMode), }, null, new pbr::GeneratedClrTypeInfo[] {
-            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Envelope), global::DeckPult.Protocol.Envelope.Parser, new[]{ "Seq", "Ack", "Hello", "HelloAck", "Ping", "Pong", "KeyEvent", "EncoderEvent", "LayoutPush", "TileUpdate", "IconChunk", "SettingsUpdate", "ActivePage", "Error" }, new[]{ "Body" }, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Envelope), global::DeckPult.Protocol.Envelope.Parser, new[]{ "Seq", "Ack", "Hello", "HelloAck", "Ping", "Pong", "KeyEvent", "EncoderEvent", "LayoutBegin", "TileUpdate", "IconChunk", "SettingsUpdate", "ActivePage", "LayoutPage", "LayoutCommit", "Error" }, new[]{ "Body" }, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Capabilities), global::DeckPult.Protocol.Capabilities.Parser, new[]{ "UsbHid", "Ble", "Wifi", "TouchPoints", "Psram" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Hello), global::DeckPult.Protocol.Hello.Parser, new[]{ "ProtocolVersion", "FirmwareVersion", "DeviceId", "BoardId", "Width", "Height", "Shape", "Capabilities", "Transport", "HostSlot" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.HelloAck), global::DeckPult.Protocol.HelloAck.Parser, new[]{ "ProtocolVersion", "HostName", "AppVersion", "FirmwareUpdateAvailable" }, null, null, null, null),
@@ -117,9 +125,12 @@ namespace DeckPult.Protocol {
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.EncoderEvent), global::DeckPult.Protocol.EncoderEvent.Parser, new[]{ "PageId", "EncoderId", "Delta", "Layer", "Pressed" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.HidAction), global::DeckPult.Protocol.HidAction.Parser, new[]{ "Hotkey", "Text", "Media" }, new[]{ "Kind" }, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Hotkey), global::DeckPult.Protocol.Hotkey.Parser, new[]{ "Modifiers", "Keycodes" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Tile), global::DeckPult.Protocol.Tile.Parser, new[]{ "KeyId", "Col", "Row", "ColSpan", "RowSpan", "Kind", "Label", "IconId", "BgColor", "HidActions", "DelaysMs", "TargetPageId" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Tile), global::DeckPult.Protocol.Tile.Parser, new[]{ "KeyId", "Col", "Row", "ColSpan", "RowSpan", "Kind", "Label", "IconId", "BgColor", "HidActions", "DelaysMs", "TargetPageId", "ToggleOn" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.ToggleOn), global::DeckPult.Protocol.ToggleOn.Parser, new[]{ "Label", "IconId", "BgColor", "HidActions", "DelaysMs" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Page), global::DeckPult.Protocol.Page.Parser, new[]{ "PageId", "Name", "Mode", "Cols", "Rows", "Tiles" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.LayoutPush), global::DeckPult.Protocol.LayoutPush.Parser, new[]{ "LayoutId", "Revision", "Pages", "StartPageId" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.LayoutBegin), global::DeckPult.Protocol.LayoutBegin.Parser, new[]{ "LayoutId", "Revision", "PageCount", "StartPageId" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.LayoutPage), global::DeckPult.Protocol.LayoutPage.Parser, new[]{ "Revision", "Index", "Page" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.LayoutCommit), global::DeckPult.Protocol.LayoutCommit.Parser, new[]{ "Revision" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.TileUpdate), global::DeckPult.Protocol.TileUpdate.Parser, new[]{ "PageId", "KeyId", "Label", "ValueText", "Progress", "BgColor", "IconId", "ToggleState" }, new[]{ "Label", "ValueText", "Progress", "BgColor", "IconId", "ToggleState" }, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.IconChunk), global::DeckPult.Protocol.IconChunk.Parser, new[]{ "IconId", "Offset", "TotalSize", "Data" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.SettingsUpdate), global::DeckPult.Protocol.SettingsUpdate.Parser, new[]{ "Brightness", "SleepAfterS", "Screensaver", "HostSwitchMode", "Language" }, new[]{ "Brightness", "SleepAfterS", "Screensaver", "HostSwitchMode", "Language" }, null, null, null),
@@ -268,8 +279,8 @@ namespace DeckPult.Protocol {
         case BodyOneofCase.EncoderEvent:
           EncoderEvent = other.EncoderEvent.Clone();
           break;
-        case BodyOneofCase.LayoutPush:
-          LayoutPush = other.LayoutPush.Clone();
+        case BodyOneofCase.LayoutBegin:
+          LayoutBegin = other.LayoutBegin.Clone();
           break;
         case BodyOneofCase.TileUpdate:
           TileUpdate = other.TileUpdate.Clone();
@@ -282,6 +293,12 @@ namespace DeckPult.Protocol {
           break;
         case BodyOneofCase.ActivePage:
           ActivePage = other.ActivePage.Clone();
+          break;
+        case BodyOneofCase.LayoutPage:
+          LayoutPage = other.LayoutPage.Clone();
+          break;
+        case BodyOneofCase.LayoutCommit:
+          LayoutCommit = other.LayoutCommit.Clone();
           break;
         case BodyOneofCase.Error:
           Error = other.Error.Clone();
@@ -403,15 +420,15 @@ namespace DeckPult.Protocol {
       }
     }
 
-    /// <summary>Field number for the "layout_push" field.</summary>
-    public const int LayoutPushFieldNumber = 30;
+    /// <summary>Field number for the "layout_begin" field.</summary>
+    public const int LayoutBeginFieldNumber = 30;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public global::DeckPult.Protocol.LayoutPush LayoutPush {
-      get { return bodyCase_ == BodyOneofCase.LayoutPush ? (global::DeckPult.Protocol.LayoutPush) body_ : null; }
+    public global::DeckPult.Protocol.LayoutBegin LayoutBegin {
+      get { return bodyCase_ == BodyOneofCase.LayoutBegin ? (global::DeckPult.Protocol.LayoutBegin) body_ : null; }
       set {
         body_ = value;
-        bodyCase_ = value == null ? BodyOneofCase.None : BodyOneofCase.LayoutPush;
+        bodyCase_ = value == null ? BodyOneofCase.None : BodyOneofCase.LayoutBegin;
       }
     }
 
@@ -463,6 +480,30 @@ namespace DeckPult.Protocol {
       }
     }
 
+    /// <summary>Field number for the "layout_page" field.</summary>
+    public const int LayoutPageFieldNumber = 35;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::DeckPult.Protocol.LayoutPage LayoutPage {
+      get { return bodyCase_ == BodyOneofCase.LayoutPage ? (global::DeckPult.Protocol.LayoutPage) body_ : null; }
+      set {
+        body_ = value;
+        bodyCase_ = value == null ? BodyOneofCase.None : BodyOneofCase.LayoutPage;
+      }
+    }
+
+    /// <summary>Field number for the "layout_commit" field.</summary>
+    public const int LayoutCommitFieldNumber = 36;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::DeckPult.Protocol.LayoutCommit LayoutCommit {
+      get { return bodyCase_ == BodyOneofCase.LayoutCommit ? (global::DeckPult.Protocol.LayoutCommit) body_ : null; }
+      set {
+        body_ = value;
+        bodyCase_ = value == null ? BodyOneofCase.None : BodyOneofCase.LayoutCommit;
+      }
+    }
+
     /// <summary>Field number for the "error" field.</summary>
     public const int ErrorFieldNumber = 90;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -485,11 +526,13 @@ namespace DeckPult.Protocol {
       Pong = 13,
       KeyEvent = 20,
       EncoderEvent = 21,
-      LayoutPush = 30,
+      LayoutBegin = 30,
       TileUpdate = 31,
       IconChunk = 32,
       SettingsUpdate = 33,
       ActivePage = 34,
+      LayoutPage = 35,
+      LayoutCommit = 36,
       Error = 90,
     }
     private BodyOneofCase bodyCase_ = BodyOneofCase.None;
@@ -529,11 +572,13 @@ namespace DeckPult.Protocol {
       if (!object.Equals(Pong, other.Pong)) return false;
       if (!object.Equals(KeyEvent, other.KeyEvent)) return false;
       if (!object.Equals(EncoderEvent, other.EncoderEvent)) return false;
-      if (!object.Equals(LayoutPush, other.LayoutPush)) return false;
+      if (!object.Equals(LayoutBegin, other.LayoutBegin)) return false;
       if (!object.Equals(TileUpdate, other.TileUpdate)) return false;
       if (!object.Equals(IconChunk, other.IconChunk)) return false;
       if (!object.Equals(SettingsUpdate, other.SettingsUpdate)) return false;
       if (!object.Equals(ActivePage, other.ActivePage)) return false;
+      if (!object.Equals(LayoutPage, other.LayoutPage)) return false;
+      if (!object.Equals(LayoutCommit, other.LayoutCommit)) return false;
       if (!object.Equals(Error, other.Error)) return false;
       if (BodyCase != other.BodyCase) return false;
       return Equals(_unknownFields, other._unknownFields);
@@ -551,11 +596,13 @@ namespace DeckPult.Protocol {
       if (bodyCase_ == BodyOneofCase.Pong) hash ^= Pong.GetHashCode();
       if (bodyCase_ == BodyOneofCase.KeyEvent) hash ^= KeyEvent.GetHashCode();
       if (bodyCase_ == BodyOneofCase.EncoderEvent) hash ^= EncoderEvent.GetHashCode();
-      if (bodyCase_ == BodyOneofCase.LayoutPush) hash ^= LayoutPush.GetHashCode();
+      if (bodyCase_ == BodyOneofCase.LayoutBegin) hash ^= LayoutBegin.GetHashCode();
       if (bodyCase_ == BodyOneofCase.TileUpdate) hash ^= TileUpdate.GetHashCode();
       if (bodyCase_ == BodyOneofCase.IconChunk) hash ^= IconChunk.GetHashCode();
       if (bodyCase_ == BodyOneofCase.SettingsUpdate) hash ^= SettingsUpdate.GetHashCode();
       if (bodyCase_ == BodyOneofCase.ActivePage) hash ^= ActivePage.GetHashCode();
+      if (bodyCase_ == BodyOneofCase.LayoutPage) hash ^= LayoutPage.GetHashCode();
+      if (bodyCase_ == BodyOneofCase.LayoutCommit) hash ^= LayoutCommit.GetHashCode();
       if (bodyCase_ == BodyOneofCase.Error) hash ^= Error.GetHashCode();
       hash ^= (int) bodyCase_;
       if (_unknownFields != null) {
@@ -608,9 +655,9 @@ namespace DeckPult.Protocol {
         output.WriteRawTag(170, 1);
         output.WriteMessage(EncoderEvent);
       }
-      if (bodyCase_ == BodyOneofCase.LayoutPush) {
+      if (bodyCase_ == BodyOneofCase.LayoutBegin) {
         output.WriteRawTag(242, 1);
-        output.WriteMessage(LayoutPush);
+        output.WriteMessage(LayoutBegin);
       }
       if (bodyCase_ == BodyOneofCase.TileUpdate) {
         output.WriteRawTag(250, 1);
@@ -627,6 +674,14 @@ namespace DeckPult.Protocol {
       if (bodyCase_ == BodyOneofCase.ActivePage) {
         output.WriteRawTag(146, 2);
         output.WriteMessage(ActivePage);
+      }
+      if (bodyCase_ == BodyOneofCase.LayoutPage) {
+        output.WriteRawTag(154, 2);
+        output.WriteMessage(LayoutPage);
+      }
+      if (bodyCase_ == BodyOneofCase.LayoutCommit) {
+        output.WriteRawTag(162, 2);
+        output.WriteMessage(LayoutCommit);
       }
       if (bodyCase_ == BodyOneofCase.Error) {
         output.WriteRawTag(210, 5);
@@ -674,9 +729,9 @@ namespace DeckPult.Protocol {
         output.WriteRawTag(170, 1);
         output.WriteMessage(EncoderEvent);
       }
-      if (bodyCase_ == BodyOneofCase.LayoutPush) {
+      if (bodyCase_ == BodyOneofCase.LayoutBegin) {
         output.WriteRawTag(242, 1);
-        output.WriteMessage(LayoutPush);
+        output.WriteMessage(LayoutBegin);
       }
       if (bodyCase_ == BodyOneofCase.TileUpdate) {
         output.WriteRawTag(250, 1);
@@ -693,6 +748,14 @@ namespace DeckPult.Protocol {
       if (bodyCase_ == BodyOneofCase.ActivePage) {
         output.WriteRawTag(146, 2);
         output.WriteMessage(ActivePage);
+      }
+      if (bodyCase_ == BodyOneofCase.LayoutPage) {
+        output.WriteRawTag(154, 2);
+        output.WriteMessage(LayoutPage);
+      }
+      if (bodyCase_ == BodyOneofCase.LayoutCommit) {
+        output.WriteRawTag(162, 2);
+        output.WriteMessage(LayoutCommit);
       }
       if (bodyCase_ == BodyOneofCase.Error) {
         output.WriteRawTag(210, 5);
@@ -732,8 +795,8 @@ namespace DeckPult.Protocol {
       if (bodyCase_ == BodyOneofCase.EncoderEvent) {
         size += 2 + pb::CodedOutputStream.ComputeMessageSize(EncoderEvent);
       }
-      if (bodyCase_ == BodyOneofCase.LayoutPush) {
-        size += 2 + pb::CodedOutputStream.ComputeMessageSize(LayoutPush);
+      if (bodyCase_ == BodyOneofCase.LayoutBegin) {
+        size += 2 + pb::CodedOutputStream.ComputeMessageSize(LayoutBegin);
       }
       if (bodyCase_ == BodyOneofCase.TileUpdate) {
         size += 2 + pb::CodedOutputStream.ComputeMessageSize(TileUpdate);
@@ -746,6 +809,12 @@ namespace DeckPult.Protocol {
       }
       if (bodyCase_ == BodyOneofCase.ActivePage) {
         size += 2 + pb::CodedOutputStream.ComputeMessageSize(ActivePage);
+      }
+      if (bodyCase_ == BodyOneofCase.LayoutPage) {
+        size += 2 + pb::CodedOutputStream.ComputeMessageSize(LayoutPage);
+      }
+      if (bodyCase_ == BodyOneofCase.LayoutCommit) {
+        size += 2 + pb::CodedOutputStream.ComputeMessageSize(LayoutCommit);
       }
       if (bodyCase_ == BodyOneofCase.Error) {
         size += 2 + pb::CodedOutputStream.ComputeMessageSize(Error);
@@ -805,11 +874,11 @@ namespace DeckPult.Protocol {
           }
           EncoderEvent.MergeFrom(other.EncoderEvent);
           break;
-        case BodyOneofCase.LayoutPush:
-          if (LayoutPush == null) {
-            LayoutPush = new global::DeckPult.Protocol.LayoutPush();
+        case BodyOneofCase.LayoutBegin:
+          if (LayoutBegin == null) {
+            LayoutBegin = new global::DeckPult.Protocol.LayoutBegin();
           }
-          LayoutPush.MergeFrom(other.LayoutPush);
+          LayoutBegin.MergeFrom(other.LayoutBegin);
           break;
         case BodyOneofCase.TileUpdate:
           if (TileUpdate == null) {
@@ -834,6 +903,18 @@ namespace DeckPult.Protocol {
             ActivePage = new global::DeckPult.Protocol.ActivePage();
           }
           ActivePage.MergeFrom(other.ActivePage);
+          break;
+        case BodyOneofCase.LayoutPage:
+          if (LayoutPage == null) {
+            LayoutPage = new global::DeckPult.Protocol.LayoutPage();
+          }
+          LayoutPage.MergeFrom(other.LayoutPage);
+          break;
+        case BodyOneofCase.LayoutCommit:
+          if (LayoutCommit == null) {
+            LayoutCommit = new global::DeckPult.Protocol.LayoutCommit();
+          }
+          LayoutCommit.MergeFrom(other.LayoutCommit);
           break;
         case BodyOneofCase.Error:
           if (Error == null) {
@@ -925,12 +1006,12 @@ namespace DeckPult.Protocol {
             break;
           }
           case 242: {
-            global::DeckPult.Protocol.LayoutPush subBuilder = new global::DeckPult.Protocol.LayoutPush();
-            if (bodyCase_ == BodyOneofCase.LayoutPush) {
-              subBuilder.MergeFrom(LayoutPush);
+            global::DeckPult.Protocol.LayoutBegin subBuilder = new global::DeckPult.Protocol.LayoutBegin();
+            if (bodyCase_ == BodyOneofCase.LayoutBegin) {
+              subBuilder.MergeFrom(LayoutBegin);
             }
             input.ReadMessage(subBuilder);
-            LayoutPush = subBuilder;
+            LayoutBegin = subBuilder;
             break;
           }
           case 250: {
@@ -967,6 +1048,24 @@ namespace DeckPult.Protocol {
             }
             input.ReadMessage(subBuilder);
             ActivePage = subBuilder;
+            break;
+          }
+          case 282: {
+            global::DeckPult.Protocol.LayoutPage subBuilder = new global::DeckPult.Protocol.LayoutPage();
+            if (bodyCase_ == BodyOneofCase.LayoutPage) {
+              subBuilder.MergeFrom(LayoutPage);
+            }
+            input.ReadMessage(subBuilder);
+            LayoutPage = subBuilder;
+            break;
+          }
+          case 290: {
+            global::DeckPult.Protocol.LayoutCommit subBuilder = new global::DeckPult.Protocol.LayoutCommit();
+            if (bodyCase_ == BodyOneofCase.LayoutCommit) {
+              subBuilder.MergeFrom(LayoutCommit);
+            }
+            input.ReadMessage(subBuilder);
+            LayoutCommit = subBuilder;
             break;
           }
           case 722: {
@@ -1060,12 +1159,12 @@ namespace DeckPult.Protocol {
             break;
           }
           case 242: {
-            global::DeckPult.Protocol.LayoutPush subBuilder = new global::DeckPult.Protocol.LayoutPush();
-            if (bodyCase_ == BodyOneofCase.LayoutPush) {
-              subBuilder.MergeFrom(LayoutPush);
+            global::DeckPult.Protocol.LayoutBegin subBuilder = new global::DeckPult.Protocol.LayoutBegin();
+            if (bodyCase_ == BodyOneofCase.LayoutBegin) {
+              subBuilder.MergeFrom(LayoutBegin);
             }
             input.ReadMessage(subBuilder);
-            LayoutPush = subBuilder;
+            LayoutBegin = subBuilder;
             break;
           }
           case 250: {
@@ -1102,6 +1201,24 @@ namespace DeckPult.Protocol {
             }
             input.ReadMessage(subBuilder);
             ActivePage = subBuilder;
+            break;
+          }
+          case 282: {
+            global::DeckPult.Protocol.LayoutPage subBuilder = new global::DeckPult.Protocol.LayoutPage();
+            if (bodyCase_ == BodyOneofCase.LayoutPage) {
+              subBuilder.MergeFrom(LayoutPage);
+            }
+            input.ReadMessage(subBuilder);
+            LayoutPage = subBuilder;
+            break;
+          }
+          case 290: {
+            global::DeckPult.Protocol.LayoutCommit subBuilder = new global::DeckPult.Protocol.LayoutCommit();
+            if (bodyCase_ == BodyOneofCase.LayoutCommit) {
+              subBuilder.MergeFrom(LayoutCommit);
+            }
+            input.ReadMessage(subBuilder);
+            LayoutCommit = subBuilder;
             break;
           }
           case 722: {
@@ -4003,6 +4120,7 @@ namespace DeckPult.Protocol {
       hidActions_ = other.hidActions_.Clone();
       delaysMs_ = other.delaysMs_.Clone();
       targetPageId_ = other.targetPageId_;
+      toggleOn_ = other.toggleOn_ != null ? other.toggleOn_.Clone() : null;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -4184,6 +4302,23 @@ namespace DeckPult.Protocol {
       }
     }
 
+    /// <summary>Field number for the "toggle_on" field.</summary>
+    public const int ToggleOnFieldNumber = 13;
+    private global::DeckPult.Protocol.ToggleOn toggleOn_;
+    /**
+     * <summary>
+     *  TOGGLE
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::DeckPult.Protocol.ToggleOn ToggleOn {
+      get { return toggleOn_; }
+      set {
+        toggleOn_ = value;
+      }
+    }
+
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override bool Equals(object other) {
@@ -4211,6 +4346,7 @@ namespace DeckPult.Protocol {
       if(!hidActions_.Equals(other.hidActions_)) return false;
       if(!delaysMs_.Equals(other.delaysMs_)) return false;
       if (TargetPageId != other.TargetPageId) return false;
+      if (!object.Equals(ToggleOn, other.ToggleOn)) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -4230,6 +4366,7 @@ namespace DeckPult.Protocol {
       hash ^= hidActions_.GetHashCode();
       hash ^= delaysMs_.GetHashCode();
       if (TargetPageId.Length != 0) hash ^= TargetPageId.GetHashCode();
+      if (toggleOn_ != null) hash ^= ToggleOn.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -4290,6 +4427,10 @@ namespace DeckPult.Protocol {
         output.WriteRawTag(98);
         output.WriteString(TargetPageId);
       }
+      if (toggleOn_ != null) {
+        output.WriteRawTag(106);
+        output.WriteMessage(ToggleOn);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -4342,6 +4483,10 @@ namespace DeckPult.Protocol {
         output.WriteRawTag(98);
         output.WriteString(TargetPageId);
       }
+      if (toggleOn_ != null) {
+        output.WriteRawTag(106);
+        output.WriteMessage(ToggleOn);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -4383,6 +4528,9 @@ namespace DeckPult.Protocol {
       size += delaysMs_.CalculateSize(_repeated_delaysMs_codec);
       if (TargetPageId.Length != 0) {
         size += 1 + pb::CodedOutputStream.ComputeStringSize(TargetPageId);
+      }
+      if (toggleOn_ != null) {
+        size += 1 + pb::CodedOutputStream.ComputeMessageSize(ToggleOn);
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -4427,6 +4575,12 @@ namespace DeckPult.Protocol {
       delaysMs_.Add(other.delaysMs_);
       if (other.TargetPageId.Length != 0) {
         TargetPageId = other.TargetPageId;
+      }
+      if (other.toggleOn_ != null) {
+        if (toggleOn_ == null) {
+          ToggleOn = new global::DeckPult.Protocol.ToggleOn();
+        }
+        ToggleOn.MergeFrom(other.ToggleOn);
       }
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
@@ -4494,6 +4648,13 @@ namespace DeckPult.Protocol {
           }
           case 98: {
             TargetPageId = input.ReadString();
+            break;
+          }
+          case 106: {
+            if (toggleOn_ == null) {
+              ToggleOn = new global::DeckPult.Protocol.ToggleOn();
+            }
+            input.ReadMessage(ToggleOn);
             break;
           }
         }
@@ -4564,6 +4725,348 @@ namespace DeckPult.Protocol {
             TargetPageId = input.ReadString();
             break;
           }
+          case 106: {
+            if (toggleOn_ == null) {
+              ToggleOn = new global::DeckPult.Protocol.ToggleOn();
+            }
+            input.ReadMessage(ToggleOn);
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /**
+   * <summary>
+   *  Second state of a TOGGLE tile. The fields of Tile itself describe the "off" state.
+   *  - HID toggle (hid_actions set in Tile or here): the device runs Tile.hid_actions when switching on and
+   *    ToggleOn.hid_actions when switching off, and flips the state itself.
+   *  - Host toggle (no hid_actions in either): the device sends KeyEvent; the state changes only when the host
+   *    answers with TileUpdate.toggle_state.
+   * </summary>
+   */
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class ToggleOn : pb::IMessage<ToggleOn>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<ToggleOn> _parser = new pb::MessageParser<ToggleOn>(() => new ToggleOn());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<ToggleOn> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[11]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public ToggleOn() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public ToggleOn(ToggleOn other) : this() {
+      label_ = other.label_;
+      iconId_ = other.iconId_;
+      bgColor_ = other.bgColor_;
+      hidActions_ = other.hidActions_.Clone();
+      delaysMs_ = other.delaysMs_.Clone();
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public ToggleOn Clone() {
+      return new ToggleOn(this);
+    }
+
+    /// <summary>Field number for the "label" field.</summary>
+    public const int LabelFieldNumber = 1;
+    private string label_ = "";
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string Label {
+      get { return label_; }
+      set {
+        label_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "icon_id" field.</summary>
+    public const int IconIdFieldNumber = 2;
+    private string iconId_ = "";
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string IconId {
+      get { return iconId_; }
+      set {
+        iconId_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "bg_color" field.</summary>
+    public const int BgColorFieldNumber = 3;
+    private uint bgColor_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint BgColor {
+      get { return bgColor_; }
+      set {
+        bgColor_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "hid_actions" field.</summary>
+    public const int HidActionsFieldNumber = 4;
+    private static readonly pb::FieldCodec<global::DeckPult.Protocol.HidAction> _repeated_hidActions_codec
+        = pb::FieldCodec.ForMessage(34, global::DeckPult.Protocol.HidAction.Parser);
+    private readonly pbc::RepeatedField<global::DeckPult.Protocol.HidAction> hidActions_ = new pbc::RepeatedField<global::DeckPult.Protocol.HidAction>();
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public pbc::RepeatedField<global::DeckPult.Protocol.HidAction> HidActions {
+      get { return hidActions_; }
+    }
+
+    /// <summary>Field number for the "delays_ms" field.</summary>
+    public const int DelaysMsFieldNumber = 5;
+    private static readonly pb::FieldCodec<uint> _repeated_delaysMs_codec
+        = pb::FieldCodec.ForUInt32(42);
+    private readonly pbc::RepeatedField<uint> delaysMs_ = new pbc::RepeatedField<uint>();
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public pbc::RepeatedField<uint> DelaysMs {
+      get { return delaysMs_; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as ToggleOn);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(ToggleOn other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (Label != other.Label) return false;
+      if (IconId != other.IconId) return false;
+      if (BgColor != other.BgColor) return false;
+      if(!hidActions_.Equals(other.hidActions_)) return false;
+      if(!delaysMs_.Equals(other.delaysMs_)) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (Label.Length != 0) hash ^= Label.GetHashCode();
+      if (IconId.Length != 0) hash ^= IconId.GetHashCode();
+      if (BgColor != 0) hash ^= BgColor.GetHashCode();
+      hash ^= hidActions_.GetHashCode();
+      hash ^= delaysMs_.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (Label.Length != 0) {
+        output.WriteRawTag(10);
+        output.WriteString(Label);
+      }
+      if (IconId.Length != 0) {
+        output.WriteRawTag(18);
+        output.WriteString(IconId);
+      }
+      if (BgColor != 0) {
+        output.WriteRawTag(24);
+        output.WriteUInt32(BgColor);
+      }
+      hidActions_.WriteTo(output, _repeated_hidActions_codec);
+      delaysMs_.WriteTo(output, _repeated_delaysMs_codec);
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (Label.Length != 0) {
+        output.WriteRawTag(10);
+        output.WriteString(Label);
+      }
+      if (IconId.Length != 0) {
+        output.WriteRawTag(18);
+        output.WriteString(IconId);
+      }
+      if (BgColor != 0) {
+        output.WriteRawTag(24);
+        output.WriteUInt32(BgColor);
+      }
+      hidActions_.WriteTo(ref output, _repeated_hidActions_codec);
+      delaysMs_.WriteTo(ref output, _repeated_delaysMs_codec);
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (Label.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(Label);
+      }
+      if (IconId.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(IconId);
+      }
+      if (BgColor != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(BgColor);
+      }
+      size += hidActions_.CalculateSize(_repeated_hidActions_codec);
+      size += delaysMs_.CalculateSize(_repeated_delaysMs_codec);
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(ToggleOn other) {
+      if (other == null) {
+        return;
+      }
+      if (other.Label.Length != 0) {
+        Label = other.Label;
+      }
+      if (other.IconId.Length != 0) {
+        IconId = other.IconId;
+      }
+      if (other.BgColor != 0) {
+        BgColor = other.BgColor;
+      }
+      hidActions_.Add(other.hidActions_);
+      delaysMs_.Add(other.delaysMs_);
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 10: {
+            Label = input.ReadString();
+            break;
+          }
+          case 18: {
+            IconId = input.ReadString();
+            break;
+          }
+          case 24: {
+            BgColor = input.ReadUInt32();
+            break;
+          }
+          case 34: {
+            hidActions_.AddEntriesFrom(input, _repeated_hidActions_codec);
+            break;
+          }
+          case 42:
+          case 40: {
+            delaysMs_.AddEntriesFrom(input, _repeated_delaysMs_codec);
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 10: {
+            Label = input.ReadString();
+            break;
+          }
+          case 18: {
+            IconId = input.ReadString();
+            break;
+          }
+          case 24: {
+            BgColor = input.ReadUInt32();
+            break;
+          }
+          case 34: {
+            hidActions_.AddEntriesFrom(ref input, _repeated_hidActions_codec);
+            break;
+          }
+          case 42:
+          case 40: {
+            delaysMs_.AddEntriesFrom(ref input, _repeated_delaysMs_codec);
+            break;
+          }
         }
       }
     }
@@ -4586,7 +5089,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[11]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[12]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -4943,22 +5446,30 @@ namespace DeckPult.Protocol {
 
   }
 
+  /**
+   * <summary>
+   *  A layout is sent page by page so that a board without PSRAM never decodes more than one page at a time:
+   *  LayoutBegin, then page_count x LayoutPage, then LayoutCommit. The device stages the pages and switches to the new
+   *  layout only on LayoutCommit with every page present; otherwise it answers Error and keeps the current layout.
+   *  A new LayoutBegin or a lost link discards whatever was staged.
+   * </summary>
+   */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
-  public sealed partial class LayoutPush : pb::IMessage<LayoutPush>
+  public sealed partial class LayoutBegin : pb::IMessage<LayoutBegin>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
       , pb::IBufferMessage
   #endif
   {
-    private static readonly pb::MessageParser<LayoutPush> _parser = new pb::MessageParser<LayoutPush>(() => new LayoutPush());
+    private static readonly pb::MessageParser<LayoutBegin> _parser = new pb::MessageParser<LayoutBegin>(() => new LayoutBegin());
     private pb::UnknownFieldSet _unknownFields;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public static pb::MessageParser<LayoutPush> Parser { get { return _parser; } }
+    public static pb::MessageParser<LayoutBegin> Parser { get { return _parser; } }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[12]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[13]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -4969,7 +5480,7 @@ namespace DeckPult.Protocol {
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public LayoutPush() {
+    public LayoutBegin() {
       OnConstruction();
     }
 
@@ -4977,18 +5488,18 @@ namespace DeckPult.Protocol {
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public LayoutPush(LayoutPush other) : this() {
+    public LayoutBegin(LayoutBegin other) : this() {
       layoutId_ = other.layoutId_;
       revision_ = other.revision_;
-      pages_ = other.pages_.Clone();
+      pageCount_ = other.pageCount_;
       startPageId_ = other.startPageId_;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public LayoutPush Clone() {
-      return new LayoutPush(this);
+    public LayoutBegin Clone() {
+      return new LayoutBegin(this);
     }
 
     /// <summary>Field number for the "layout_id" field.</summary>
@@ -5015,15 +5526,16 @@ namespace DeckPult.Protocol {
       }
     }
 
-    /// <summary>Field number for the "pages" field.</summary>
-    public const int PagesFieldNumber = 3;
-    private static readonly pb::FieldCodec<global::DeckPult.Protocol.Page> _repeated_pages_codec
-        = pb::FieldCodec.ForMessage(26, global::DeckPult.Protocol.Page.Parser);
-    private readonly pbc::RepeatedField<global::DeckPult.Protocol.Page> pages_ = new pbc::RepeatedField<global::DeckPult.Protocol.Page>();
+    /// <summary>Field number for the "page_count" field.</summary>
+    public const int PageCountFieldNumber = 3;
+    private uint pageCount_;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public pbc::RepeatedField<global::DeckPult.Protocol.Page> Pages {
-      get { return pages_; }
+    public uint PageCount {
+      get { return pageCount_; }
+      set {
+        pageCount_ = value;
+      }
     }
 
     /// <summary>Field number for the "start_page_id" field.</summary>
@@ -5041,12 +5553,12 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override bool Equals(object other) {
-      return Equals(other as LayoutPush);
+      return Equals(other as LayoutBegin);
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public bool Equals(LayoutPush other) {
+    public bool Equals(LayoutBegin other) {
       if (ReferenceEquals(other, null)) {
         return false;
       }
@@ -5055,7 +5567,7 @@ namespace DeckPult.Protocol {
       }
       if (LayoutId != other.LayoutId) return false;
       if (Revision != other.Revision) return false;
-      if(!pages_.Equals(other.pages_)) return false;
+      if (PageCount != other.PageCount) return false;
       if (StartPageId != other.StartPageId) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
@@ -5066,7 +5578,7 @@ namespace DeckPult.Protocol {
       int hash = 1;
       if (LayoutId.Length != 0) hash ^= LayoutId.GetHashCode();
       if (Revision != 0) hash ^= Revision.GetHashCode();
-      hash ^= pages_.GetHashCode();
+      if (PageCount != 0) hash ^= PageCount.GetHashCode();
       if (StartPageId.Length != 0) hash ^= StartPageId.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
@@ -5094,7 +5606,10 @@ namespace DeckPult.Protocol {
         output.WriteRawTag(16);
         output.WriteUInt32(Revision);
       }
-      pages_.WriteTo(output, _repeated_pages_codec);
+      if (PageCount != 0) {
+        output.WriteRawTag(24);
+        output.WriteUInt32(PageCount);
+      }
       if (StartPageId.Length != 0) {
         output.WriteRawTag(34);
         output.WriteString(StartPageId);
@@ -5117,7 +5632,10 @@ namespace DeckPult.Protocol {
         output.WriteRawTag(16);
         output.WriteUInt32(Revision);
       }
-      pages_.WriteTo(ref output, _repeated_pages_codec);
+      if (PageCount != 0) {
+        output.WriteRawTag(24);
+        output.WriteUInt32(PageCount);
+      }
       if (StartPageId.Length != 0) {
         output.WriteRawTag(34);
         output.WriteString(StartPageId);
@@ -5138,7 +5656,9 @@ namespace DeckPult.Protocol {
       if (Revision != 0) {
         size += 1 + pb::CodedOutputStream.ComputeUInt32Size(Revision);
       }
-      size += pages_.CalculateSize(_repeated_pages_codec);
+      if (PageCount != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(PageCount);
+      }
       if (StartPageId.Length != 0) {
         size += 1 + pb::CodedOutputStream.ComputeStringSize(StartPageId);
       }
@@ -5150,7 +5670,7 @@ namespace DeckPult.Protocol {
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public void MergeFrom(LayoutPush other) {
+    public void MergeFrom(LayoutBegin other) {
       if (other == null) {
         return;
       }
@@ -5160,7 +5680,9 @@ namespace DeckPult.Protocol {
       if (other.Revision != 0) {
         Revision = other.Revision;
       }
-      pages_.Add(other.pages_);
+      if (other.PageCount != 0) {
+        PageCount = other.PageCount;
+      }
       if (other.StartPageId.Length != 0) {
         StartPageId = other.StartPageId;
       }
@@ -5191,8 +5713,8 @@ namespace DeckPult.Protocol {
             Revision = input.ReadUInt32();
             break;
           }
-          case 26: {
-            pages_.AddEntriesFrom(input, _repeated_pages_codec);
+          case 24: {
+            PageCount = input.ReadUInt32();
             break;
           }
           case 34: {
@@ -5226,12 +5748,501 @@ namespace DeckPult.Protocol {
             Revision = input.ReadUInt32();
             break;
           }
-          case 26: {
-            pages_.AddEntriesFrom(ref input, _repeated_pages_codec);
+          case 24: {
+            PageCount = input.ReadUInt32();
             break;
           }
           case 34: {
             StartPageId = input.ReadString();
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class LayoutPage : pb::IMessage<LayoutPage>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<LayoutPage> _parser = new pb::MessageParser<LayoutPage>(() => new LayoutPage());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<LayoutPage> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[14]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public LayoutPage() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public LayoutPage(LayoutPage other) : this() {
+      revision_ = other.revision_;
+      index_ = other.index_;
+      page_ = other.page_ != null ? other.page_.Clone() : null;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public LayoutPage Clone() {
+      return new LayoutPage(this);
+    }
+
+    /// <summary>Field number for the "revision" field.</summary>
+    public const int RevisionFieldNumber = 1;
+    private uint revision_;
+    /**
+     * <summary>
+     *  same as in LayoutBegin
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint Revision {
+      get { return revision_; }
+      set {
+        revision_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "index" field.</summary>
+    public const int IndexFieldNumber = 2;
+    private uint index_;
+    /**
+     * <summary>
+     *  0..page_count-1
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint Index {
+      get { return index_; }
+      set {
+        index_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "page" field.</summary>
+    public const int PageFieldNumber = 3;
+    private global::DeckPult.Protocol.Page page_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::DeckPult.Protocol.Page Page {
+      get { return page_; }
+      set {
+        page_ = value;
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as LayoutPage);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(LayoutPage other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (Revision != other.Revision) return false;
+      if (Index != other.Index) return false;
+      if (!object.Equals(Page, other.Page)) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (Revision != 0) hash ^= Revision.GetHashCode();
+      if (Index != 0) hash ^= Index.GetHashCode();
+      if (page_ != null) hash ^= Page.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (Revision != 0) {
+        output.WriteRawTag(8);
+        output.WriteUInt32(Revision);
+      }
+      if (Index != 0) {
+        output.WriteRawTag(16);
+        output.WriteUInt32(Index);
+      }
+      if (page_ != null) {
+        output.WriteRawTag(26);
+        output.WriteMessage(Page);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (Revision != 0) {
+        output.WriteRawTag(8);
+        output.WriteUInt32(Revision);
+      }
+      if (Index != 0) {
+        output.WriteRawTag(16);
+        output.WriteUInt32(Index);
+      }
+      if (page_ != null) {
+        output.WriteRawTag(26);
+        output.WriteMessage(Page);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (Revision != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(Revision);
+      }
+      if (Index != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(Index);
+      }
+      if (page_ != null) {
+        size += 1 + pb::CodedOutputStream.ComputeMessageSize(Page);
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(LayoutPage other) {
+      if (other == null) {
+        return;
+      }
+      if (other.Revision != 0) {
+        Revision = other.Revision;
+      }
+      if (other.Index != 0) {
+        Index = other.Index;
+      }
+      if (other.page_ != null) {
+        if (page_ == null) {
+          Page = new global::DeckPult.Protocol.Page();
+        }
+        Page.MergeFrom(other.Page);
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 8: {
+            Revision = input.ReadUInt32();
+            break;
+          }
+          case 16: {
+            Index = input.ReadUInt32();
+            break;
+          }
+          case 26: {
+            if (page_ == null) {
+              Page = new global::DeckPult.Protocol.Page();
+            }
+            input.ReadMessage(Page);
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 8: {
+            Revision = input.ReadUInt32();
+            break;
+          }
+          case 16: {
+            Index = input.ReadUInt32();
+            break;
+          }
+          case 26: {
+            if (page_ == null) {
+              Page = new global::DeckPult.Protocol.Page();
+            }
+            input.ReadMessage(Page);
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class LayoutCommit : pb::IMessage<LayoutCommit>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<LayoutCommit> _parser = new pb::MessageParser<LayoutCommit>(() => new LayoutCommit());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<LayoutCommit> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[15]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public LayoutCommit() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public LayoutCommit(LayoutCommit other) : this() {
+      revision_ = other.revision_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public LayoutCommit Clone() {
+      return new LayoutCommit(this);
+    }
+
+    /// <summary>Field number for the "revision" field.</summary>
+    public const int RevisionFieldNumber = 1;
+    private uint revision_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint Revision {
+      get { return revision_; }
+      set {
+        revision_ = value;
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as LayoutCommit);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(LayoutCommit other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (Revision != other.Revision) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (Revision != 0) hash ^= Revision.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (Revision != 0) {
+        output.WriteRawTag(8);
+        output.WriteUInt32(Revision);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (Revision != 0) {
+        output.WriteRawTag(8);
+        output.WriteUInt32(Revision);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (Revision != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(Revision);
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(LayoutCommit other) {
+      if (other == null) {
+        return;
+      }
+      if (other.Revision != 0) {
+        Revision = other.Revision;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 8: {
+            Revision = input.ReadUInt32();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 8: {
+            Revision = input.ReadUInt32();
             break;
           }
         }
@@ -5262,7 +6273,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[13]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[16]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -5817,7 +6828,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[14]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[17]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -6137,7 +7148,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[15]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[18]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -6581,7 +7592,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[16]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[19]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -6779,7 +7790,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[17]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[20]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]

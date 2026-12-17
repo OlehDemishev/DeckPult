@@ -28,11 +28,13 @@ message Envelope {
     Pong pong = 13;
     KeyEvent key_event = 20;
     EncoderEvent encoder_event = 21;
-    LayoutPush layout_push = 30;
+    LayoutBegin layout_begin = 30;
     TileUpdate tile_update = 31;
     IconChunk icon_chunk = 32;
     SettingsUpdate settings_update = 33;
     ActivePage active_page = 34;
+    LayoutPage layout_page = 35;
+    LayoutCommit layout_commit = 36;
     Error error = 90;
   }
 }
@@ -155,6 +157,20 @@ message Tile {
   repeated HidAction hid_actions = 10;   // HID tiles; multi-action = several entries
   repeated uint32 delays_ms = 11;        // delay after each hid_action
   string target_page_id = 12;            // FOLDER
+  ToggleOn toggle_on = 13;               // TOGGLE
+}
+
+// Second state of a TOGGLE tile. The fields of Tile itself describe the "off" state.
+// - HID toggle (hid_actions set in Tile or here): the device runs Tile.hid_actions when switching on and
+//   ToggleOn.hid_actions when switching off, and flips the state itself.
+// - Host toggle (no hid_actions in either): the device sends KeyEvent; the state changes only when the host
+//   answers with TileUpdate.toggle_state.
+message ToggleOn {
+  string label = 1;
+  string icon_id = 2;
+  uint32 bg_color = 3;
+  repeated HidAction hid_actions = 4;
+  repeated uint32 delays_ms = 5;
 }
 
 enum PageMode {
@@ -174,12 +190,24 @@ message Page {
   repeated Tile tiles = 6;
 }
 
-message LayoutPush {
+// A layout is sent page by page so that a board without PSRAM never decodes more than one page at a time:
+// LayoutBegin, then page_count x LayoutPage, then LayoutCommit. The device stages the pages and switches to the new
+// layout only on LayoutCommit with every page present; otherwise it answers Error and keeps the current layout.
+// A new LayoutBegin or a lost link discards whatever was staged.
+message LayoutBegin {
   string layout_id = 1;
   uint32 revision = 2;
-  repeated Page pages = 3;
+  uint32 page_count = 3;
   string start_page_id = 4;
 }
+
+message LayoutPage {
+  uint32 revision = 1;            // same as in LayoutBegin
+  uint32 index = 2;               // 0..page_count-1
+  Page page = 3;
+}
+
+message LayoutCommit { uint32 revision = 1; }
 
 // host -> device, live state for a tile; absent fields stay as they are on the device
 message TileUpdate {

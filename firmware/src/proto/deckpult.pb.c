@@ -39,10 +39,19 @@ PB_BIND(deckpult_v0_Hotkey, deckpult_v0_Hotkey, AUTO)
 PB_BIND(deckpult_v0_Tile, deckpult_v0_Tile, AUTO)
 
 
+PB_BIND(deckpult_v0_ToggleOn, deckpult_v0_ToggleOn, AUTO)
+
+
 PB_BIND(deckpult_v0_Page, deckpult_v0_Page, AUTO)
 
 
-PB_BIND(deckpult_v0_LayoutPush, deckpult_v0_LayoutPush, AUTO)
+PB_BIND(deckpult_v0_LayoutBegin, deckpult_v0_LayoutBegin, AUTO)
+
+
+PB_BIND(deckpult_v0_LayoutPage, deckpult_v0_LayoutPage, AUTO)
+
+
+PB_BIND(deckpult_v0_LayoutCommit, deckpult_v0_LayoutCommit, AUTO)
 
 
 PB_BIND(deckpult_v0_TileUpdate, deckpult_v0_TileUpdate, AUTO)
