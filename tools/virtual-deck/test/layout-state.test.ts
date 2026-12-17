@@ -10,6 +10,7 @@ import {
   LayoutPageRequestSchema,
   PageSchema,
   TileKind,
+  Transport,
   VirtualDeck,
 } from "../src/index.js";
 import { loadBoard } from "../src/node/cli.js";
@@ -83,6 +84,18 @@ describe("LayoutState", () => {
     await host.sendIcon(small.id, small.file);
     await host.sendLayout(layout(2, [small.id]));
     expect([...deck.icons.keys()]).toEqual([small.id]);
+  });
+
+  it("is sent again on the next best link when the best one is lost", async () => {
+    await start();
+    await state();
+    const usb = { push: (_: Uint8Array) => {} };
+    const attached = deck.attachUsb((bytes) => usb.push(bytes));
+    usb.push = host.attachUsb((bytes) => attached.push(bytes)).push;
+    await host.waitForLink(Transport.USB);
+    await state(); // after the HelloAck over USB
+    attached.detach();
+    await state(); // again over Wi-Fi
   });
 
   it("is not sent for a layout that was refused", async () => {
