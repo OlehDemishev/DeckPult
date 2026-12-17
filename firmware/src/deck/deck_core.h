@@ -22,6 +22,7 @@ typedef enum {
     DECK_CHANGED_PAGE,      // another page (or layout) is current: rebuild everything
     DECK_CHANGED_TILE,      // one tile of the current page shows something else (key_id given)
     DECK_CHANGED_SETTINGS,  // settings changed (brightness, sleep, ...)
+    DECK_CHANGED_ICON,      // an uploaded icon was stored (key_id = its icon id): tiles showing it can draw it now
 } deck_change_t;
 
 typedef struct {
@@ -61,10 +62,31 @@ bool deck_layout_commit(deck_t *deck, const deckpult_v0_LayoutCommit *msg, deckp
 bool deck_tile_update(deck_t *deck, const deckpult_v0_TileUpdate *msg, deckpult_v0_Error *error);
 bool deck_settings_update(deck_t *deck, const deckpult_v0_SettingsUpdate *msg, deckpult_v0_Error *error);
 bool deck_active_page(deck_t *deck, const deckpult_v0_ActivePage *msg, deckpult_v0_Error *error);
+// One chunk of an uploaded icon (docs/EDITOR.md "Icons"): checked byte by byte as it arrives and written straight to
+// flash, never collected in RAM. Offset 0 (re)starts an icon; the last chunk stores it if the content fits the id.
+// BAD_ICON_CHUNK for a bad id, size, gap or content (the upload is dropped), STORAGE_FULL when the flash is full.
+bool deck_icon_chunk(deck_t *deck, const deckpult_v0_IconChunk *msg, deckpult_v0_Error *error);
 // Dispatches the bodies above; any other body is ERROR_CODE_UNEXPECTED_MESSAGE (Hello, Ping, ... are the transport's).
 bool deck_handle_host_message(deck_t *deck, const deckpult_v0_Envelope *msg, deckpult_v0_Error *error);
-// The link to the host is gone: a half-sent layout is discarded.
+// The link to the host is gone: a half-sent layout and a half-sent icon are discarded.
 void deck_link_lost(deck_t *deck);
+
+// ---- Answers for the host (the link manager sends them, docs/EDITOR.md)
+// LayoutState of the active layout (missing_icons heap-allocated: release with pb_release). False if out of memory.
+bool deck_layout_state(const deck_t *deck, deckpult_v0_LayoutState *out);
+// True once after a LayoutCommit took effect or an icon was stored: a LayoutState is due on the link that sent it.
+bool deck_take_state_due(deck_t *deck);
+// LayoutPageRequest: the encoded page in a malloc'd buffer with `headroom` free bytes in front (for the envelope's
+// header) and 4 spare bytes at the end; *len = the page's bytes. BAD_LAYOUT for another revision, UNKNOWN_PAGE for an
+// index that does not exist.
+bool deck_read_page(const deck_t *deck, const deckpult_v0_LayoutPageRequest *req, size_t headroom, uint8_t **buf,
+                    size_t *len, deckpult_v0_Error *error);
+// IconRequest: up to `max` bytes of the icon from req->offset into `out`; *total = the icon file's size.
+// UNKNOWN_ICON if there is no such icon or the offset is at or past its end.
+bool deck_read_icon(const deck_t *deck, const deckpult_v0_IconRequest *req, uint8_t *out, size_t max, size_t *n,
+                    uint32_t *total, deckpult_v0_Error *error);
+// For the UI: the stored icon file (malloc'd, checked: header and length fit). False if not stored.
+bool deck_icon_file(const deck_t *deck, const char *icon_id, uint8_t **data, size_t *len);
 
 // ---- Presses on the current page. Every press is DOWN ... UP, with LONG in between for a long press.
 // HID tiles and HID toggles act on DOWN, folders on UP; host tiles (HOST, WIDGET, ENCODER, host toggles) send a

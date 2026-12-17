@@ -8,6 +8,7 @@
 //   --script <file.json>                            taps, host messages, waits, checks, screenshots (README)
 //   --test-screen                                   the hardware test screen instead of the deck UI
 //   --connect usb|ble                               a computer on that fake link from the start; repeatable
+//   --geometry out.json                             headless: write every page's tile rectangles (tests/ui-geometry)
 // Sink calls (HID actions, KeyEvents, backlight), HID reports on the fake USB / BLE links and errors for the host are
 // printed to stdout, the log to stderr. The HID engine (firmware/src/hid) runs as on the device; scripts connect and
 // disconnect the links, show a pairing code and check the reports sent.
@@ -21,6 +22,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <regex>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -284,6 +286,69 @@ void upload_layout(const json &layout) {
     send_host_json({{"layoutCommit", {{"revision", revision}}}});
 }
 
+// ---- Icons ------------------------------------------------------------------------------------------------------------
+
+deck_store_t *g_store;
+
+std::vector<uint8_t> read_bytes(const std::string &path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) throw std::runtime_error("cannot read " + path);
+    return std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+// Relative paths in scripts are relative to the repository (tests/icons/...).
+std::string repo_path(const std::string &path) {
+    return fs::path(path).is_absolute() ? path : std::string(DECKPULT_REPO_DIR) + "/" + path;
+}
+
+// The icon id is the file name up to the first dot (tests/icons: i-<hex>.dpi, i-<hex>.<reason>.dpi).
+std::string icon_id_of(const std::string &path) {
+    std::string name = fs::path(path).filename().string();
+    return name.substr(0, name.find('.'));
+}
+
+std::string base64(const uint8_t *data, size_t len) {
+    static const char k[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out;
+    for (size_t i = 0; i < len; i += 3) {
+        uint32_t v = (uint32_t)data[i] << 16 | (i + 1 < len ? (uint32_t)data[i + 1] << 8 : 0) |
+                     (i + 2 < len ? data[i + 2] : 0);
+        out += k[v >> 18 & 63];
+        out += k[v >> 12 & 63];
+        out += i + 1 < len ? k[v >> 6 & 63] : '=';
+        out += i + 2 < len ? k[v & 63] : '=';
+    }
+    return out;
+}
+
+// IconChunk bodies of `file` (docs/EDITOR.md: at most 4 096 bytes each), chunks [first, last).
+std::vector<json> icon_chunks(const std::string &id, const std::vector<uint8_t> &file, size_t chunk) {
+    std::vector<json> out;
+    for (size_t at = 0; at < file.size() || (at == 0 && file.empty()); at += chunk) {
+        size_t n = std::min(chunk, file.size() - at);
+        out.push_back({{"iconChunk",
+                        {{"iconId", id}, {"offset", at}, {"totalSize", file.size()}, {"data", base64(file.data() + at, n)}}}});
+        if (file.empty()) break;
+    }
+    return out;
+}
+
+// --icon: straight into the deck core, as --layout does.
+void upload_icon(const std::string &path) {
+    for (const json &c : icon_chunks(icon_id_of(path), read_bytes(path), 4096)) send_host_json(c);
+}
+
+struct IconNames {
+    static void add(void *arg, const char *id) { static_cast<std::vector<std::string> *>(arg)->push_back(id); }
+};
+
+std::vector<std::string> stored_icons() {
+    std::vector<std::string> ids;
+    if (g_store) deck_store_icons(g_store, IconNames::add, &ids);
+    std::sort(ids.begin(), ids.end());
+    return ids;
+}
+
 // ---- Screenshots ------------------------------------------------------------------------------------------------------
 
 uint8_t *g_fb;
@@ -307,6 +372,109 @@ int write_screenshot(const deck_ui_config_t &cfg, const std::string &out_path) {
         return 1;
     }
     std::printf("wrote %s (%dx%d)\n", out_path.c_str(), (int)cfg.width, (int)cfg.height);
+    return 0;
+}
+
+// ---- Geometry (tests/ui-geometry/README.md) ------------------------------------------------------------------------
+
+using ojson = nlohmann::ordered_json;
+
+ojson rect_json(const deck_ui_rect_t &r) { return ojson{{"x", r.x}, {"y", r.y}, {"w", r.w}, {"h", r.h}}; }
+
+const char *mode_name(deckpult_v0_PageMode mode) {
+    switch (mode) {
+        case deckpult_v0_PageMode_PAGE_MODE_GRID: return "PAGE_MODE_GRID";
+        case deckpult_v0_PageMode_PAGE_MODE_RING: return "PAGE_MODE_RING";
+        case deckpult_v0_PageMode_PAGE_MODE_CAROUSEL: return "PAGE_MODE_CAROUSEL";
+        case deckpult_v0_PageMode_PAGE_MODE_SINGLE_WIDGET: return "PAGE_MODE_SINGLE_WIDGET";
+        default: return "PAGE_MODE_UNSPECIFIED";
+    }
+}
+
+// What the UI shows now: one entry of "pages".
+ojson geometry_now() {
+    const deckpult_v0_Page *page = deck_current_page(g_deck);
+    deckpult_v0_PageMode mode = deck_page_mode(g_deck, page);
+    ojson out;
+    out["pageId"] = page->page_id;
+    out["mode"] = mode_name(mode);
+    if (mode == deckpult_v0_PageMode_PAGE_MODE_GRID) {
+        uint32_t cols, rows;
+        deck_page_grid(g_deck, page, &cols, &rows);
+        out["cols"] = cols;
+        out["rows"] = rows;
+    }
+    deck_ui_rect_t bar, title, icons, centre;
+    if (mode == deckpult_v0_PageMode_PAGE_MODE_RING) {
+        out["ringPages"] = deck_ui_ring_pages();
+        if (deck_ui_ring_centre(&centre)) out["ringCentre"] = rect_json(centre);
+    }
+    if (deck_ui_status_bar(&bar, &title, &icons))
+        out["statusBar"] = ojson{{"rect", rect_json(bar)}, {"title", rect_json(title)}, {"icons", rect_json(icons)}};
+    else
+        out["statusBar"] = nullptr;
+    ojson tiles = ojson::array(), hidden = ojson::array();
+    for (pb_size_t i = 0; i < page->tiles_count; i++) {
+        deck_ui_tile_geometry_t g;
+        if (!deck_ui_tile_geometry((uint16_t)i, &g)) {
+            hidden.push_back(page->tiles[i].key_id);
+            continue;
+        }
+        ojson t;
+        t["keyId"] = page->tiles[i].key_id;
+        t["rect"] = rect_json(g.rect);
+        t["shape"] = g.circle ? "circle" : "rect";
+        t["icon"] = g.icon ? rect_json(g.icon_rect) : ojson(nullptr);
+        t["label"] = g.label ? ojson{{"rect", rect_json(g.label_rect)}, {"lines", g.label_lines}} : ojson(nullptr);
+        tiles.push_back(t);
+    }
+    out["tiles"] = tiles;
+    out["hidden"] = hidden;
+    return out;
+}
+
+// Every page of the uploaded layout, every ring page of an overfull ring.
+int write_geometry(const deck_ui_config_t &cfg, const std::string &board, const std::string &layout_path,
+                   const std::string &out_path) {
+    if (deck_is_default_layout(g_deck)) {
+        std::fprintf(stderr, "deckpult-sim: --geometry needs a --layout that the deck accepted\n");
+        return 1;
+    }
+    std::ifstream in(layout_path);
+    ojson doc;
+    doc["format"] = 1;
+    doc["board"] = ojson{{"id", board},
+                         {"width", cfg.width},
+                         {"height", cfg.height},
+                         {"shape", cfg.round ? "round" : "rect"},
+                         {"screenClass", cfg.screen_class == DECK_SCREEN_LARGE    ? "large"
+                                         : cfg.screen_class == DECK_SCREEN_MEDIUM ? "medium"
+                                                                                  : "small"}};
+    doc["layout"] = ojson::parse(in);
+    ojson pages = ojson::array();
+    const deck_manifest_t *m = deck_manifest(g_deck);
+    for (uint16_t i = 0; i < m->page_count; i++) {
+        send_host_json({{"activePage", {{"pageId", m->page_ids[i]}}}});
+        advance(20);
+        uint16_t rings = deck_ui_ring_pages();
+        for (uint16_t r = 0; r < rings; r++) {
+            deck_ui_show_ring_page(r);
+            ojson entry = geometry_now();
+            if (rings > 1) entry["ringPage"] = r;
+            pages.push_back(entry);
+        }
+    }
+    doc["pages"] = pages;
+    // One rectangle per line keeps the files readable and their diffs small.
+    static const std::regex rect(R"(\{\s*"x": (-?\d+),\s*"y": (-?\d+),\s*"w": (-?\d+),\s*"h": (-?\d+)\s*\})");
+    std::string text = std::regex_replace(doc.dump(1), rect, R"({"x": $1, "y": $2, "w": $3, "h": $4})");
+    std::ofstream out(out_path, std::ios::binary);
+    out << text << "\n";
+    if (!out) {
+        std::fprintf(stderr, "deckpult-sim: cannot write %s\n", out_path.c_str());
+        return 1;
+    }
+    std::printf("wrote %s\n", out_path.c_str());
     return 0;
 }
 
@@ -357,6 +525,7 @@ int check(const json &want) {
     expect("sent", sim_link_sent());
     expect("ready", sim_link_ready());
     expect("usbClean", sim_link_usb_clean());
+    expect("icons", stored_icons());
     if (failures == 0) std::printf("ok   expect %s\n", want.dump().c_str());
     return failures;
 }
@@ -462,6 +631,20 @@ int run_script(const json &steps, const deck_ui_config_t &cfg, bool headless, co
         } else if (step.contains("bleReconnect")) {  // disconnect + reconnect + subscribe before loop() looks
             sim_link_ble_reconnect(g_ms);
             advance(20);
+        } else if (step.contains("iconUpload")) {
+            // {"iconUpload": {"file": "tests/icons/good/...", "link": "usb", "chunk": 4096, "first": 0, "count": n,
+            //  "id": "..."}}: IconChunks on a link, each followed by a Ping (docs/LINK.md rule 7), as the app sends them.
+            const json &u = step["iconUpload"];
+            std::string file = repo_path(u.at("file").get<std::string>());
+            std::vector<json> chunks = icon_chunks(u.value("id", icon_id_of(file)), read_bytes(file), u.value("chunk", 4096u));
+            link_id_t link = sim_link_id(u.value("link", "usb"));
+            size_t first = u.value("first", 0u), count = u.value("count", chunks.size());
+            for (size_t i = first; i < chunks.size() && i < first + count; i++) {
+                sim_link_host(link, chunks[i], g_ms);
+                advance(20);
+                sim_link_host(link, {{"ping", {{"timestampMs", i}}}}, g_ms);
+                advance(20);
+            }
         } else if (step.contains("clearSent")) {
             sim_link_clear_sent();
         } else if (step.contains("expect")) {
@@ -528,15 +711,15 @@ int usage() {
     std::fprintf(stderr,
                  "usage: deckpult-sim --board <id> [--screenshot out.png] [--flash <dir>] [--layout <file.json>]\n"
                  "                    [--host <file.pb>]... [--script <file.json>] [--test-screen] [--boards-dir <dir>]\n"
-                 "                    [--connect usb|ble]... [--pty]\n");
+                 "                    [--connect usb|ble]... [--pty] [--geometry out.json] [--icon <i-....dpi>]...\n");
     return 2;
 }
 
 }  // namespace
 
 int main(int argc, char **argv) {
-    std::string board, out, flash_dir, layout_path, script_path, boards_dir = std::string(DECKPULT_REPO_DIR) + "/boards";
-    std::vector<std::string> host_files, connect;
+    std::string board, out, geometry, flash_dir, layout_path, script_path, boards_dir = std::string(DECKPULT_REPO_DIR) + "/boards";
+    std::vector<std::string> host_files, connect, icon_files;
     bool test_screen = false, pty = false;
     for (int i = 1; i < argc; i++) {
         std::string arg = argv[i];
@@ -557,10 +740,12 @@ int main(int argc, char **argv) {
         else if (arg == "--host") host_files.push_back(argv[++i]);
         else if (arg == "--script") script_path = argv[++i];
         else if (arg == "--connect") connect.push_back(argv[++i]);
+        else if (arg == "--geometry") geometry = argv[++i];
+        else if (arg == "--icon") icon_files.push_back(argv[++i]);
         else return usage();
     }
     if (board.empty()) return usage();
-    bool headless = !out.empty();
+    bool headless = !out.empty() || !geometry.empty();
     if (pty && headless) {
         std::fprintf(stderr, "deckpult-sim: --pty runs in real time; it does not go with --screenshot\n");
         return 2;
@@ -656,6 +841,7 @@ int main(int argc, char **argv) {
     }
     deck_store_t store;
     deck_store_open(&store, &flash);
+    g_store = &store;
     const deck_screen_t screen = {cfg.width, cfg.height, cfg.round, cfg.screen_class};
     const deck_sinks_t sinks = {nullptr, run_hid, send_key_event, changed};
     g_deck = deck_create(&store, &screen, &sinks);
@@ -674,6 +860,7 @@ int main(int argc, char **argv) {
         try {
             connect_links();
             if (!layout_path.empty()) upload_layout(read_json(layout_path));
+            for (const auto &f : icon_files) upload_icon(f);  // after the layout: icons it does not use are not kept
             for (const auto &f : host_files) send_host_pb(f);
             advance(20);
             if (!script_path.empty()) failures += run_script(read_json(script_path), cfg, headless, out);
@@ -682,12 +869,14 @@ int main(int argc, char **argv) {
             failures++;
         }
         if (!headless) run_window();
-        if (!failures) failures += write_screenshot(cfg, out);
+        if (!failures && !geometry.empty()) failures += write_geometry(cfg, board, layout_path, geometry);
+        if (!failures && !out.empty()) failures += write_screenshot(cfg, out);
     }
 
     sim_link_free();
     deck_destroy(g_deck);
     deck_store_close(&store);
+    g_store = nullptr;
     if (temp_flash) fs::remove_all(flash_dir, ec);
     return failures ? 1 : 0;
 }

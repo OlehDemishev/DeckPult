@@ -105,17 +105,13 @@ public class DeckRegistryTests
     }
 
     [Fact]
-    public void DisplayNamesAreUniqueAmongConnectedDecks()
+    public void DefaultNamesEndInTheLastFourDigitsOfTheId()
     {
         DeckSnapshot Deck(string id, string board) =>
             new(id, new Hello { DeviceId = id, BoardId = board }, LinkKind.Usb, [LinkKind.Usb], false);
-        var a = Deck("dp-aaaaaaaa1111", "es3c35p");
-        var b = Deck("dp-bbbbbbbb2222", "es3c35p");
-        var c = Deck("dp-cccccccc3333", "waveshare-7b");
-        DeckSnapshot[] all = [a, b, c];
-        Assert.Equal("es3c35p (1111)", DeckNames.Display(a, all));
-        Assert.Equal("waveshare-7b", DeckNames.Display(c, all));
-        Assert.Equal("dp-x", DeckNames.Display(Deck("dp-x", ""), all));
+        Assert.Equal("DeckPult 3F2A", DeckNames.Display(Deck("dp-0c1d2e4f3f2a", "es3c35p")));
+        Assert.Equal("DeckPult DP-X", DeckNames.Display(Deck("dp-x", "")));
+        Assert.Equal("Deck 3F2A", DeckNames.Default("dp-0c1d2e4f3f2a", "Deck {suffix}"));
     }
 }
 

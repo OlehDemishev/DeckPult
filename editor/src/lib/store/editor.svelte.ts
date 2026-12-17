@@ -1,0 +1,709 @@
+// The editor's state: decks, the open document with undo, selection, saving and sync. Components read it and call
+// its methods; everything that changes the document goes through apply(), so undo and autosave never miss an edit.
+import { type ReflowResult, reflowLayout } from "../model/reflow";
+import { Bridge, nativeTransport } from "../bridge/client";
+import { MockApp } from "../bridge/mock";
+import { BridgeError, type AppInfo, type Device, type Sync } from "../bridge/types";
+import { type Screen, autoMode, pageGrid, screenOf } from "../geometry/screen";
+import { type Platform } from "../hid/keys";
+import { CATALOGS, type Locale, type MessageKey, type Params, createTranslator } from "../i18n";
+import { UPLOADED_ICON, decodeIcon, fromBase64, toBase64, toRgba } from "../icons/dpi";
+import {
+  type Grid,
+  addPage,
+  addTile,
+  deletePage,
+  deleteTile,
+  duplicatePage,
+  freeCell,
+  isOrdered,
+  moveTile,
+  movePage,
+  reorderTile,
+  resizeTile,
+} from "../model/commands";
+import { MAX_TEXT_BYTES, cloneJson, cutToBytes, emptyDocument, findPage, isEditable, pageMode, placeOf, startPageId, type Place } from "../model/doc";
+import type { LayoutDoc, Page, Tile } from "../model/types";
+import { type Issue, hasErrors, validate } from "../model/validate";
+import { Saver } from "./saver";
+
+export interface Toast {
+  id: number;
+  text: string;
+  kind: "info" | "error";
+  action?: { label: string; run: () => void };
+}
+
+interface HistoryEntry {
+  doc: LayoutDoc;
+  pageIndex: number;
+  key: string | null;
+}
+
+const COALESCE_MS = 1200;
+const MAX_HISTORY = 200;
+
+export class Editor {
+  // ---- App and decks ----
+  locale = $state<Locale>("en");
+  platform = $state<Platform>("macos");
+  appVersion = $state("");
+  mock: MockApp | null = null;
+  ready = $state(false);
+  startupError = $state<string | null>(null);
+  devices = $state<Device[]>([]);
+  deviceId = $state<string | null>(null);
+
+  // ---- Document ----
+  doc = $state<LayoutDoc | null>(null);
+  loading = $state(false);
+  /** The document has a format this editor does not know: shown, never changed. */
+  foreignFormat = $state(false);
+  sync = $state<Sync>({ state: "none", progress: null, error: null });
+  saveError = $state<string | null>(null);
+  saving = $state(false);
+
+  // ---- Selection and view ----
+  pageIndex = $state(0);
+  selectedKey = $state<string | null>(null);
+  ringPage = $state(0);
+  /** Pages opened through folders in the preview, to go back. */
+  trail = $state<number[]>([]);
+  clipboard = $state<Tile | null>(null);
+  /** The preview shows the selected toggle in its "on" look (while the inspector edits that state). */
+  showOnState = $state(false);
+  conflictOpen = $state(false);
+  /** What the user's keyboard layout prints on each key position, where the web view tells (labels only). */
+  layoutMap = $state<ReadonlyMap<string, string> | null>(null);
+  toasts = $state<Toast[]>([]);
+  iconUrls = $state<Record<string, string>>({});
+
+  private past = $state<HistoryEntry[]>([]);
+  private future = $state<HistoryEntry[]>([]);
+  private lastCoalesce: { key: string; at: number } | null = null;
+  private bridge!: Bridge;
+  private saver: Saver<LayoutDoc> | null = null;
+  private saverDevice: string | null = null;
+  private toastId = 0;
+  private iconRequests = new Set<string>();
+  private iconRetry: ReturnType<typeof setTimeout> | undefined;
+  private iconRetries = 0;
+
+  readonly t = (key: MessageKey, params?: Params) => createTranslator(this.locale)(key, params);
+
+  device = $derived(this.devices.find((d) => d.deviceId === this.deviceId) ?? null);
+  screen = $derived<Screen | null>(this.device ? screenOf(this.device) : null);
+  page = $derived<Page | null>(this.doc?.pages[this.pageIndex] ?? null);
+  canUndo = $derived(this.past.length > 0);
+  canRedo = $derived(this.future.length > 0);
+  issues = $derived<Issue[]>(this.doc ? validate(this.doc, this.screen) : []);
+  blocked = $derived(hasErrors(this.issues));
+  editable = $derived(!!this.doc && !this.foreignFormat);
+
+  /** The grid the deck uses for the current page. */
+  grid = $derived<Grid>(this.screen && this.page ? pageGrid(this.screen, this.page.cols ?? 0, this.page.rows ?? 0) : { cols: 1, rows: 1 });
+  mode = $derived(this.screen && this.page ? (pageMode(this.page) ?? autoMode(this.screen)) : "grid");
+  ordered = $derived(this.mode !== "grid");
+  selectedTile = $derived<Tile | null>(this.page?.tiles?.find((t) => t.keyId === this.selectedKey) ?? null);
+
+  // ---- Start ----------------------------------------------------------------------------------------------------
+
+  async init(env: { platform?: Platform; language?: string } = {}) {
+    const native = nativeTransport();
+    if (native) this.bridge = new Bridge(native);
+    else {
+      this.mock = new MockApp(env);
+      this.bridge = new Bridge(this.mock);
+    }
+    this.bridge.on("devices.changed", ({ devices }) => this.devicesChanged(devices));
+    this.bridge.on("device.select", ({ deviceId }) => void this.selectDevice(deviceId));
+    this.bridge.on("layout.changed", ({ deviceId, layout }) => this.layoutChanged(deviceId, layout));
+    this.bridge.on("sync.changed", ({ deviceId, sync }) => this.syncChanged(deviceId, sync));
+    const kb = (navigator as Navigator & { keyboard?: { getLayoutMap?: () => Promise<ReadonlyMap<string, string>> } }).keyboard;
+    kb?.getLayoutMap?.().then((m) => (this.layoutMap = m)).catch(() => {});
+    try {
+      const info: AppInfo = await this.bridge.request("app.info", {});
+      this.locale = (["en", "de", "uk"] as const).includes(info.language) ? info.language : "en";
+      this.platform = info.platform === "windows" ? "windows" : "macos";
+      this.appVersion = info.appVersion;
+      document.documentElement.lang = this.locale;
+      document.title = this.t("editor.window_title");
+      const list = await this.bridge.request("devices.list", {});
+      this.devices = list.devices;
+      this.ready = true;
+      const first = list.selected ?? list.devices[0]?.deviceId ?? null;
+      if (first) await this.selectDevice(first);
+    } catch (e) {
+      this.startupError = this.errorText(e);
+      this.ready = true;
+    }
+  }
+
+  get transportKind() {
+    return this.bridge?.transport.kind ?? "mock";
+  }
+
+  // ---- Decks -------------------------------------------------------------------------------------------------------
+
+  private devicesChanged(devices: Device[]) {
+    this.devices = devices;
+    const current = devices.find((d) => d.deviceId === this.deviceId);
+    if (current) this.sync = current.sync;
+    else if (this.deviceId) {
+      this.deviceId = null;
+      this.doc = null;
+      const next = devices[0]?.deviceId;
+      if (next) void this.selectDevice(next);
+    }
+  }
+
+  async selectDevice(deviceId: string) {
+    if (deviceId === this.deviceId && this.doc) return;
+    await this.flushSave();
+    this.deviceId = deviceId;
+    this.doc = null;
+    this.foreignFormat = false;
+    this.past = [];
+    this.future = [];
+    this.trail = [];
+    this.pageIndex = 0;
+    this.selectedKey = null;
+    this.ringPage = 0;
+    this.saveError = null;
+    this.loading = true;
+    this.saver = this.makeSaver(deviceId);
+    try {
+      const { layout, sync } = await this.bridge.request("layout.get", { deviceId });
+      if (this.deviceId !== deviceId) return;
+      this.sync = sync;
+      this.setDocument(layout);
+    } catch (e) {
+      if (this.deviceId === deviceId) this.toast(this.errorText(e), "error");
+    } finally {
+      if (this.deviceId === deviceId) this.loading = false;
+    }
+  }
+
+  private setDocument(layout: LayoutDoc | null) {
+    this.foreignFormat = !!layout && layout.format !== 1;
+    this.doc = layout;
+    if (!layout) return;
+    const start = findPage(layout, startPageId(layout));
+    this.pageIndex = Math.max(0, start);
+    this.selectedKey = null;
+    this.ringPage = 0;
+    this.trail = [];
+  }
+
+  async renameDevice(deviceId: string, name: string) {
+    try {
+      await this.bridge.request("device.rename", { deviceId, name });
+      const list = await this.bridge.request("devices.list", {});
+      this.devicesChanged(list.devices);
+    } catch (e) {
+      this.toast(this.errorText(e), "error");
+    }
+  }
+
+  async forgetDevice(deviceId: string) {
+    try {
+      if (deviceId === this.deviceId) this.saver?.drop();
+      await this.bridge.request("device.forget", { deviceId });
+      const list = await this.bridge.request("devices.list", {});
+      this.devicesChanged(list.devices);
+    } catch (e) {
+      this.toast(e instanceof BridgeError && e.code === "busy" ? this.t("editor.error.forget_connected") : this.errorText(e), "error");
+    }
+  }
+
+  // ---- Saving and sync ----------------------------------------------------------------------------------------------
+
+  private makeSaver(deviceId: string): Saver<LayoutDoc> {
+    this.saverDevice = deviceId;
+    return new Saver<LayoutDoc>({
+      save: async (doc) => {
+        this.saving = true;
+        try {
+          return (await this.bridge.request("layout.save", { deviceId, layout: doc })).layout;
+        } finally {
+          this.saving = false;
+        }
+      },
+      saved: (stored) => {
+        this.saveError = null;
+        // The app assigns layoutId and owns revision; edits made meanwhile stay.
+        if (this.deviceId === deviceId && this.doc) this.adoptIds(stored);
+      },
+      failed: (e) => {
+        if (this.deviceId === deviceId) this.saveError = this.errorText(e);
+      },
+    });
+  }
+
+  private adoptIds(from: LayoutDoc) {
+    if (!this.doc) return;
+    if (this.doc.layoutId === from.layoutId && this.doc.revision === from.revision) return;
+    const next = { ...this.doc };
+    if (from.layoutId !== undefined) next.layoutId = from.layoutId;
+    if (from.revision !== undefined) next.revision = from.revision;
+    this.doc = next;
+    // Keep undo entries consistent with the ids the app now uses.
+    const fix = (h: HistoryEntry) => ({ ...h, doc: { ...h.doc, layoutId: next.layoutId, revision: next.revision } });
+    this.past = this.past.map(fix);
+    this.future = this.future.map(fix);
+  }
+
+  async flushSave(): Promise<boolean> {
+    if (!this.saver) return true;
+    return this.saver.flush();
+  }
+
+  private layoutChanged(deviceId: string, layout: LayoutDoc) {
+    if (deviceId !== this.deviceId) return;
+    // A pull replaced the document: it wins, and undo starts over.
+    this.saver?.drop();
+    const keepPage = this.page?.pageId;
+    this.setDocument(layout);
+    this.retryMissingIcons(true);
+    this.past = [];
+    this.future = [];
+    const again = keepPage ? findPage(layout, keepPage) : -1;
+    if (again >= 0) this.pageIndex = again;
+    this.toast(this.t("editor.sync.replaced"));
+  }
+
+  private syncChanged(deviceId: string, sync: Sync) {
+    const d = this.devices.find((x) => x.deviceId === deviceId);
+    if (d) this.devices = this.devices.map((x) => (x.deviceId === deviceId ? { ...x, sync } : x));
+    if (deviceId !== this.deviceId) return;
+    const before = this.sync.state;
+    this.sync = sync;
+    this.retryMissingIcons(true);
+    // After a send the app has given the layout a new revision: take it over without touching the edits.
+    if (before === "sending" && sync.state !== "sending")
+      void this.bridge.request("layout.get", { deviceId }).then(({ layout }) => {
+        if (layout && this.deviceId === deviceId) this.adoptIds(layout);
+      });
+  }
+
+  async send() {
+    if (!this.deviceId || !this.doc) return;
+    // During a conflict the app answers busy: the user decides first.
+    if (this.sync.state === "conflict") {
+      this.conflictOpen = true;
+      return;
+    }
+    if (this.blocked) {
+      this.toast(this.t("editor.send.blocked"), "error");
+      return;
+    }
+    const deviceId = this.deviceId;
+    if (!(await this.flushSave())) {
+      this.toast(this.saveError ?? this.t("editor.error.generic"), "error");
+      return;
+    }
+    try {
+      await this.bridge.request("layout.send", { deviceId });
+    } catch (e) {
+      this.toast(this.errorText(e), "error");
+    }
+  }
+
+  async resolve(keep: "computer" | "deck") {
+    if (!this.deviceId) return;
+    if (keep === "computer" && !(await this.flushSave())) return;
+    try {
+      await this.bridge.request("layout.resolve", { deviceId: this.deviceId, keep });
+    } catch (e) {
+      this.toast(this.errorText(e), "error");
+    }
+  }
+
+  /** Loads another deck's layout, re-flowed for this deck's screen (not applied yet). */
+  async copyPreview(sourceId: string): Promise<ReflowResult | null> {
+    if (!this.screen || !this.deviceId) return null;
+    try {
+      const { layout } = await this.bridge.request("layout.get", { deviceId: sourceId });
+      if (!layout || layout.format !== 1) {
+        this.toast(this.t("editor.copy.nothing"), "error");
+        return null;
+      }
+      return reflowLayout(layout, this.screen, { layoutId: this.doc?.layoutId, revision: this.doc?.revision }, (name, n) =>
+        this.t("editor.copy.page_name", { name, n }),
+      );
+    } catch (e) {
+      this.toast(this.errorText(e), "error");
+      return null;
+    }
+  }
+
+  /** Replaces this deck's pages with a copy (one undo step); a deck without a layout gets one. */
+  applyCopy(result: ReflowResult) {
+    if (!this.doc) {
+      this.setDocument(result.doc);
+      this.saver?.changed(result.doc);
+      return;
+    }
+    this.apply(() => ({ ...result.doc, layoutId: this.doc?.layoutId, revision: this.doc?.revision }), { select: null, page: 0 });
+    this.trail = [];
+  }
+
+  /** Starts an empty layout for a deck that has none yet. */
+  createLayout() {
+    if (!this.deviceId) return;
+    const doc = emptyDocument(this.t("editor.page.default_name"));
+    this.setDocument(doc);
+    this.saver?.changed(doc);
+  }
+
+  // ---- Editing --------------------------------------------------------------------------------------------------
+
+  /**
+   * Applies an edit. `coalesce` merges quick edits of the same field (typing) into one undo step.
+   * Returns false when the edit was not possible.
+   */
+  apply(change: (doc: LayoutDoc) => LayoutDoc | null, opts: { coalesce?: string; select?: string | null; page?: number } = {}): boolean {
+    if (!this.doc || this.foreignFormat) return false;
+    const before = this.doc;
+    const after = change(before);
+    if (!after || after === before) return false;
+    const now = Date.now();
+    const merge = opts.coalesce && this.lastCoalesce?.key === opts.coalesce && now - this.lastCoalesce.at < COALESCE_MS;
+    if (!merge) {
+      this.past = [...this.past.slice(-MAX_HISTORY + 1), { doc: before, pageIndex: this.pageIndex, key: this.selectedKey }];
+    }
+    this.lastCoalesce = opts.coalesce ? { key: opts.coalesce, at: now } : null;
+    this.future = [];
+    this.doc = after;
+    if (opts.page !== undefined) this.pageIndex = opts.page;
+    if (opts.select !== undefined) this.selectedKey = opts.select;
+    this.pageIndex = Math.min(this.pageIndex, after.pages.length - 1);
+    this.saver?.changed(after);
+    return true;
+  }
+
+  undo() {
+    const entry = this.past.at(-1);
+    if (!entry || !this.doc) return;
+    this.past = this.past.slice(0, -1);
+    this.future = [...this.future, { doc: this.doc, pageIndex: this.pageIndex, key: this.selectedKey }];
+    this.restore(entry);
+  }
+
+  redo() {
+    const entry = this.future.at(-1);
+    if (!entry || !this.doc) return;
+    this.future = this.future.slice(0, -1);
+    this.past = [...this.past, { doc: this.doc, pageIndex: this.pageIndex, key: this.selectedKey }];
+    this.restore(entry);
+  }
+
+  private restore(entry: HistoryEntry) {
+    this.lastCoalesce = null;
+    this.doc = { ...entry.doc, layoutId: this.doc?.layoutId ?? entry.doc.layoutId, revision: this.doc?.revision ?? entry.doc.revision };
+    this.pageIndex = Math.min(entry.pageIndex, this.doc.pages.length - 1);
+    this.selectedKey = entry.key;
+    this.saver?.changed(this.doc);
+  }
+
+  selectPage(index: number, opts: { viaFolder?: boolean } = {}) {
+    if (!this.doc || index < 0 || index >= this.doc.pages.length) return;
+    if (opts.viaFolder) this.trail = [...this.trail, this.pageIndex];
+    else this.trail = [];
+    this.pageIndex = index;
+    this.selectedKey = null;
+    this.ringPage = 0;
+  }
+
+  /** Opens a folder tile's page in the preview, or goes back for a Back tile. */
+  openFolder(tile: Tile) {
+    if (!this.doc) return;
+    if (tile.targetPageId) {
+      const i = findPage(this.doc, tile.targetPageId);
+      if (i >= 0) this.selectPage(i, { viaFolder: true });
+    } else this.goBack();
+  }
+
+  goBack() {
+    const prev = this.trail.at(-1);
+    if (prev === undefined) return;
+    this.trail = this.trail.slice(0, -1);
+    this.pageIndex = prev;
+    this.selectedKey = null;
+    this.ringPage = 0;
+  }
+
+  select(key: string | null) {
+    if (key !== this.selectedKey) this.showOnState = false;
+    this.selectedKey = key;
+    if (key && this.mode === "ring" && this.screen && this.page) {
+      // Show the ring page that holds the tile.
+      const index = (this.page.tiles ?? []).findIndex((t) => t.keyId === key);
+      const per = this.ringPerPage();
+      if (per && index >= 0) this.ringPage = Math.floor(index / per);
+    }
+  }
+
+  ringPerPage(): number {
+    if (!this.screen) return 0;
+    const d = Math.min(this.screen.width, this.screen.height);
+    const pad = this.screen.screenClass === "large" ? 20 : this.screen.screenClass === "medium" ? 12 : 8;
+    const size = Math.trunc((d * 11) / 60);
+    const r = Math.trunc(d / 2) - pad - Math.trunc(size / 2);
+    return Math.min(12, Math.max(1, Math.trunc(Math.fround(Math.fround(Math.fround(6.2831853) * r) / Math.fround(size * Math.fround(1.2))))));
+  }
+
+  addTile(place?: Place): boolean {
+    const page = this.page;
+    if (!page) return false;
+    let result: ReturnType<typeof addTile> = null;
+    const ok = this.apply((doc) => {
+      result = addTile(doc, this.pageIndex, this.grid, this.ordered, place);
+      return result?.doc ?? null;
+    });
+    if (!ok || !result) {
+      this.toast(this.t((page.tiles ?? []).length >= 64 ? "editor.tile.page_limit" : "editor.tile.page_full"), "error");
+      return false;
+    }
+    this.select((result as { keyId: string }).keyId);
+    return true;
+  }
+
+  deleteSelected() {
+    const key = this.selectedKey;
+    const tile = this.selectedTile;
+    if (!key || !tile) return;
+    const index = (this.page?.tiles ?? []).findIndex((t) => t.keyId === key);
+    if (this.apply((doc) => deleteTile(doc, this.pageIndex, key, this.grid, this.ordered), { select: null })) {
+      const next = this.page?.tiles?.[Math.min(index, (this.page?.tiles?.length ?? 1) - 1)];
+      if (this.ordered && next?.keyId) this.selectedKey = next.keyId;
+      this.toast(this.t("editor.tile.deleted"), "info", { label: this.t("editor.undo"), run: () => this.undo() });
+    }
+  }
+
+  copySelected() {
+    if (this.selectedTile) {
+      this.clipboard = cloneJson(this.selectedTile);
+      this.toast(this.t("editor.tile.copied"));
+    }
+  }
+
+  cutSelected() {
+    if (!this.selectedTile) return;
+    this.clipboard = cloneJson(this.selectedTile);
+    this.deleteSelected();
+  }
+
+  paste(at?: Place) {
+    if (!this.clipboard || !this.page) return;
+    const tpl = this.clipboard;
+    let result: ReturnType<typeof addTile> = null;
+    const sel = this.selectedTile;
+    // Next to the selected tile if there is room, else the first free cell.
+    let spot = at;
+    if (!spot && sel && !this.ordered) {
+      const p = placeOf(sel);
+      const size = placeOf(tpl);
+      const candidates = [
+        { ...size, col: p.col + p.colSpan, row: p.row },
+        { ...size, col: p.col, row: p.row + p.rowSpan },
+      ];
+      spot = candidates.find((c) => c.col + c.colSpan <= this.grid.cols && c.row + c.rowSpan <= this.grid.rows && !(this.page?.tiles ?? []).some((t) => {
+        const q = placeOf(t);
+        return c.col < q.col + q.colSpan && q.col < c.col + c.colSpan && c.row < q.row + q.rowSpan && q.row < c.row + c.rowSpan;
+      }));
+    }
+    const ok = this.apply((doc) => {
+      result = addTile(doc, this.pageIndex, this.grid, this.ordered, spot, tpl);
+      return result?.doc ?? null;
+    });
+    if (ok && result) this.select((result as { keyId: string }).keyId);
+    else this.toast(this.t("editor.tile.page_full"), "error");
+  }
+
+  duplicateSelected() {
+    if (!this.selectedTile) return;
+    const saved = this.clipboard;
+    this.clipboard = cloneJson(this.selectedTile);
+    this.paste();
+    this.clipboard = saved;
+  }
+
+  /** Keyboard move: one cell on grids (swapping with a tile of the same size), one place in the list otherwise. */
+  moveSelected(dc: number, dr: number) {
+    const tile = this.selectedTile;
+    const key = this.selectedKey;
+    if (!tile || !key) return;
+    if (this.ordered) {
+      const index = (this.page?.tiles ?? []).findIndex((t) => t.keyId === key);
+      this.apply((doc) => reorderTile(doc, this.pageIndex, key, index + (dc || dr), this.grid));
+      this.select(key);
+      return;
+    }
+    const p = placeOf(tile);
+    this.apply((doc) => moveTile(doc, this.pageIndex, key, p.col + dc, p.row + dr, this.grid));
+  }
+
+  moveTo(key: string, col: number, row: number): boolean {
+    return this.apply((doc) => moveTile(doc, this.pageIndex, key, col, row, this.grid), { select: key });
+  }
+
+  reorder(key: string, index: number): boolean {
+    const ok = this.apply((doc) => reorderTile(doc, this.pageIndex, key, index, this.grid), { select: key });
+    if (ok) this.select(key);
+    return ok;
+  }
+
+  resize(key: string, colSpan: number, rowSpan: number): boolean {
+    return this.apply((doc) => resizeTile(doc, this.pageIndex, key, colSpan, rowSpan, this.grid), { select: key });
+  }
+
+  firstFree(): Place | null {
+    return this.page ? freeCell(this.page, this.grid) : null;
+  }
+
+  isEditable(tile: Tile): boolean {
+    return isEditable(tile);
+  }
+
+  // ---- Pages ----------------------------------------------------------------------------------------------------
+
+  addPage() {
+    let index = -1;
+    const name = this.t("editor.page.new_name", { n: (this.doc?.pages.length ?? 0) + 1 });
+    const ok = this.apply((doc) => {
+      const r = addPage(doc, name, this.pageIndex);
+      if (r) index = r.index;
+      return r?.doc ?? null;
+    });
+    if (ok) this.selectPage(index);
+    else this.toast(this.t("editor.page.limit", { max: 32 }), "error");
+  }
+
+  duplicatePage(index: number) {
+    const page = this.doc?.pages[index];
+    if (!page) return;
+    let at = -1;
+    const ok = this.apply((doc) => {
+      const r = duplicatePage(doc, index, cutToBytes(this.t("editor.page.copy_name", { name: page.name ?? "" }), MAX_TEXT_BYTES));
+      if (r) at = r.index;
+      return r?.doc ?? null;
+    });
+    if (ok) this.selectPage(at);
+    else this.toast(this.t("editor.page.limit", { max: 32 }), "error");
+  }
+
+  deletePage(index: number) {
+    if (this.apply((doc) => deletePage(doc, index), { select: null, page: Math.max(0, index - 1) })) {
+      this.trail = [];
+      this.toast(this.t("editor.page.deleted"), "info", { label: this.t("editor.undo"), run: () => this.undo() });
+    }
+  }
+
+  movePage(from: number, to: number) {
+    if (this.apply((doc) => movePage(doc, from, to))) {
+      if (this.pageIndex === from) this.pageIndex = to;
+      else if (from < this.pageIndex && to >= this.pageIndex) this.pageIndex--;
+      else if (from > this.pageIndex && to <= this.pageIndex) this.pageIndex++;
+    }
+  }
+
+  pageIsOrdered(page: Page): boolean {
+    return this.screen ? isOrdered(page, autoMode(this.screen)) : false;
+  }
+
+  // ---- Icons ----------------------------------------------------------------------------------------------------
+
+  /** Uploads an icon file and returns its id. */
+  async putIcon(file: Uint8Array): Promise<string | null> {
+    try {
+      const { iconId } = await this.bridge.request("icon.put", { data: toBase64(file) });
+      this.cacheIcon(iconId, file);
+      return iconId;
+    } catch (e) {
+      this.toast(this.errorText(e), "error");
+      return null;
+    }
+  }
+
+  /** A URL for an uploaded icon (fetched once through icon.get), or "" while it is not there. */
+  iconUrl(iconId: string | undefined): string {
+    if (!iconId || !UPLOADED_ICON.test(iconId)) return "";
+    const url = this.iconUrls[iconId];
+    if (url !== undefined) return url;
+    if (!this.iconRequests.has(iconId)) {
+      this.iconRequests.add(iconId);
+      void this.bridge
+        .request("icon.get", { iconId })
+        .then(({ data }) => this.cacheIcon(iconId, fromBase64(data)))
+        .catch(() => {
+          this.iconUrls = { ...this.iconUrls, [iconId]: "missing" };
+          this.retryMissingIcons();
+        });
+    }
+    return "";
+  }
+
+  /**
+   * Asks again for the icons the app did not have. A pull stores them one by one after `layout.changed`, and no event
+   * says so (docs/EDITOR.md): so after 1, 2, 4, 8 and 16 s, starting over with each new layout or sync state.
+   */
+  private retryMissingIcons(startOver = false) {
+    if (startOver) {
+      clearTimeout(this.iconRetry);
+      this.iconRetry = undefined;
+      this.iconRetries = 0;
+    }
+    if (this.iconRetry !== undefined || this.iconRetries >= 5) return;
+    if (!Object.values(this.iconUrls).includes("missing")) return;
+    this.iconRetry = setTimeout(() => {
+      this.iconRetry = undefined;
+      this.iconRetries++;
+      const missing = Object.keys(this.iconUrls).filter((id) => this.iconUrls[id] === "missing");
+      for (const id of missing) this.iconRequests.delete(id);
+      this.iconUrls = Object.fromEntries(Object.entries(this.iconUrls).filter(([, url]) => url !== "missing"));
+    }, 1000 * 2 ** this.iconRetries);
+  }
+
+  iconSize(iconId: string | undefined): { w: number; h: number } | null {
+    if (!iconId) return null;
+    const dims = this.iconDims[iconId];
+    return dims ?? null;
+  }
+
+  iconDims = $state<Record<string, { w: number; h: number }>>({});
+
+  private cacheIcon(iconId: string, file: Uint8Array) {
+    const img = decodeIcon(file);
+    if (typeof img === "string") {
+      this.iconUrls = { ...this.iconUrls, [iconId]: "missing" };
+      return;
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = img.width;
+    canvas.height = img.height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.putImageData(new ImageData(toRgba(img) as Uint8ClampedArray<ArrayBuffer>, img.width, img.height), 0, 0);
+    this.iconUrls = { ...this.iconUrls, [iconId]: canvas.toDataURL("image/png") };
+    this.iconDims = { ...this.iconDims, [iconId]: { w: img.width, h: img.height } };
+  }
+
+  // ---- Messages ----------------------------------------------------------------------------------------------
+
+  toast(text: string, kind: Toast["kind"] = "info", action?: Toast["action"]) {
+    const id = ++this.toastId;
+    this.toasts = [...this.toasts.slice(-2), { id, text, kind, action }];
+    setTimeout(() => this.dismiss(id), kind === "error" ? 7000 : 4500);
+  }
+
+  dismiss(id: number) {
+    this.toasts = this.toasts.filter((t) => t.id !== id);
+  }
+
+  errorText(e: unknown): string {
+    const code = e instanceof BridgeError ? e.code : "generic";
+    const key = `editor.error.${code}` as MessageKey;
+    return key in CATALOGS.en ? this.t(key) : this.t("editor.error.generic");
+  }
+}

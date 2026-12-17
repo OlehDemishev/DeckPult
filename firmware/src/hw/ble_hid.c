@@ -37,6 +37,7 @@
 #include <services/gap/ble_svc_gap.h>
 #include <services/gatt/ble_svc_gatt.h>
 #include <stdatomic.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "deckpult_board.h"
@@ -492,7 +493,8 @@ void ble_hid_poll(void) {
     }
     if (conn != NO_CONN) {
         uint32_t limit = s_code_shown || pairing_open() ? PAIRING_AUTH_TIMEOUT_MS : AUTH_TIMEOUT_MS;
-        if (!s_authenticated && millis() - (uint32_t)s_connected_at > limit) {
+        uint32_t since = (uint32_t)s_connected_at;  // read before the clock: the host task may set it in between
+        if (!s_authenticated && millis() - since > limit) {
             s_connected_at = millis();  // one terminate per timeout
             link_event_post(LINK_EVENT_BLE_NOTE, BLE_NOTE_AUTH_TIMEOUT);
             ble_gap_terminate(conn, BLE_ERR_REM_USER_CONN_TERM);
@@ -517,6 +519,12 @@ void ble_link_poll(size_t max, const link_ble_sink_t *sink) {
 }
 
 bool ble_link_send(const uint8_t *envelope, size_t len) { return s_data_enabled && link_ble_send(&s_data, envelope, len); }
+
+bool ble_link_send_owned(uint8_t *envelope, size_t len) {
+    if (s_data_enabled) return link_ble_send_owned(&s_data, envelope, len);
+    free(envelope);
+    return false;
+}
 
 static link_ble_piece_result_t data_piece(void *ctx, const uint8_t *piece, size_t len) {
     uint16_t conn = *(const uint16_t *)ctx;

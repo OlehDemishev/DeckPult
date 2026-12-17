@@ -10,6 +10,12 @@
 //   session), the staged pages are discarded; a link dying elsewhere does not touch the upload.
 // - WifiConfig is accepted over USB and Bluetooth only; WifiStatus goes to the best link after its HelloAck
 //   and on every change.
+// - LayoutState (docs/EDITOR.md) goes to the best link after its HelloAck (after WifiStatus), to the next best link when
+//   the best one is lost or times out, and to the link that sent
+//   a LayoutCommit that took effect or the last chunk of a stored icon, before anything else that link gets later (so
+//   before the Pong of the host's next Ping, docs/LINK.md rule 7).
+// - LayoutPageRequest and IconRequest are answered on the link they came from (LayoutPage of up to 33 KB, IconChunk of
+//   up to 4 KB, through link_send_owned_fn: the transports frame them while they send, nothing waits).
 #pragma once
 
 #include <stdbool.h>
@@ -35,13 +41,24 @@ typedef struct {
     bool (*wifi_config)(void *ctx, const deckpult_v0_WifiConfig *config, deckpult_v0_Error *error);
     // Link states changed (status icons); may be NULL.
     void (*changed)(void *ctx);
+    // Large envelopes (link_session.h). NULL: LayoutPage and IconChunk answers and long LayoutStates are lost.
+    link_send_owned_fn send_owned;
+    // The deck core's answers (deck_layout_state + deck_take_state_due, deck_read_page, deck_read_icon). May be NULL.
+    // deck_state: `due_only` = only if a commit took effect or an icon was stored since the last call; false = nothing
+    // to send. The state's missing_icons are released by the caller (pb_release).
+    bool (*deck_state)(void *ctx, bool due_only, deckpult_v0_LayoutState *out);
+    bool (*deck_read_page)(void *ctx, const deckpult_v0_LayoutPageRequest *req, size_t headroom, uint8_t **buf,
+                           size_t *len, deckpult_v0_Error *error);
+    bool (*deck_read_icon)(void *ctx, const deckpult_v0_IconRequest *req, uint8_t *out, size_t max, size_t *n,
+                           uint32_t *total, deckpult_v0_Error *error);
 } link_manager_io_t;
 
 typedef struct {
     link_manager_io_t io;
     link_device_info_t info;
     link_session_t links[LINK_COUNT];
-    int upload_link;  // link that carries the layout upload in progress, -1 = none
+    int upload_link;  // link that carries the layout or icon upload in progress, -1 = none
+    int state_link;   // best link that was last sent a LayoutState, -1 = none
     bool wifi_capable;
     deckpult_v0_WifiStatus wifi_status;
     uint32_t key_events_lost;  // no READY link, or the link refused it

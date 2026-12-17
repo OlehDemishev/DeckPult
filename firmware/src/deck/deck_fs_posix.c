@@ -7,6 +7,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "deck_alloc.h"
 #include "deck_fs.h"
 
 static int full_path(const deck_fs_posix_t *p, const char *path, char *out, size_t size) {
@@ -24,7 +25,7 @@ static int posix_read(void *ctx, const char *path, size_t max_len, uint8_t **dat
     int rc = -1;
     long size = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
     if (size >= 0 && (size_t)size <= max_len && fseek(f, 0, SEEK_SET) == 0) {
-        uint8_t *buf = malloc(size > 0 ? (size_t)size : 1);
+        uint8_t *buf = deck_big_alloc(size > 0 ? (size_t)size : 1);
         if (buf && fread(buf, 1, (size_t)size, f) == (size_t)size) {
             *data = buf;
             *len = (size_t)size;
@@ -49,6 +50,45 @@ static int posix_write(void *ctx, const char *path, const void *data, size_t len
 #endif
     ok = fclose(f) == 0 && ok;
     return ok ? 0 : -1;
+}
+
+static int posix_append(void *ctx, const char *path, const void *data, size_t len) {
+    char full[224];
+    if (full_path(ctx, path, full, sizeof(full))) return -1;
+    FILE *f = fopen(full, "ab");
+    if (!f) return -1;
+    bool ok = fwrite(data, 1, len, f) == len;
+    ok = fflush(f) == 0 && ok;
+#ifndef ESP_PLATFORM
+    ok = fsync(fileno(f)) == 0 && ok;
+#endif
+    ok = fclose(f) == 0 && ok;
+    return ok ? 0 : -1;
+}
+
+static int posix_read_at(void *ctx, const char *path, size_t offset, void *out, size_t len, size_t *got) {
+    char full[224];
+    *got = 0;
+    if (full_path(ctx, path, full, sizeof(full))) return -1;
+    FILE *f = fopen(full, "rb");
+    if (!f) return errno == ENOENT ? DECK_FS_NOT_FOUND : -1;
+    int rc = -1;
+    if (fseek(f, (long)offset, SEEK_SET) == 0) {
+        *got = fread(out, 1, len, f);
+        rc = ferror(f) ? -1 : 0;
+    }
+    fclose(f);
+    return rc;
+}
+
+static int posix_size(void *ctx, const char *path, size_t *size) {
+    char full[224];
+    struct stat st;
+    *size = 0;
+    if (full_path(ctx, path, full, sizeof(full))) return -1;
+    if (stat(full, &st) != 0) return errno == ENOENT ? DECK_FS_NOT_FOUND : -1;
+    *size = (size_t)st.st_size;
+    return 0;
 }
 
 static int posix_rename(void *ctx, const char *from, const char *to) {
@@ -98,6 +138,9 @@ int deck_fs_posix_init(deck_fs_t *fs, deck_fs_posix_t *state, const char *root) 
         .remove = posix_remove,
         .mkdir = posix_mkdir,
         .list = posix_list,
+        .append = posix_append,
+        .read_at = posix_read_at,
+        .size = posix_size,
     };
     return n > 0 && (size_t)n < sizeof(state->root) ? 0 : -1;
 }

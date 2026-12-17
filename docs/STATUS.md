@@ -1,21 +1,20 @@
 # Status
 
 <!-- summary:start -->
-**Stage:** Phase 3 (editor + layouts) in work with everything that needs no board; Phases 1 and 2 wait for the on-device check
+**Stage:** Phase 3 (editor + layouts) joined and tried on the first board; merging waits for the other two boards
 **Updated:** 2026-12-17
 
 **Now:**
-- Phase 3: protocol additions and `docs/EDITOR.md`, then the editor, both apps, the firmware and the virtual deck in parallel
-- Waiting for boards: pull/3 (display + touch), pull/4 (tile grid), pull/5 (HID); Phases 2 and 3 are stacked on these
+- Phase 3 joined in `feat/phase-3-integration` and running on the ES3C35P; Phases 1 to 3 are stacked pull requests
+- Waiting for boards: the 7B and the ESP32-2424S012 (display, touch, keys)
 
 **Next:**
-- On-device check of the three boards, fixes from it
-- Risk test R1 on a board (keys and app data on one Bluetooth connection; steps in `firmware/README.md`), then merge Phase 2
-  and freeze the protocol
+- Flash the Bluetooth fix on the ES3C35P; icons over Bluetooth
+- Check the other two boards, risk test R1 on Windows, then merge Phases 1 to 3 and freeze the protocol
 - Phase 3b (web deck) and Phase 4 (actions)
 
 **Needs Oleh:**
-- 🔧 Connect each board, flash its `-test` firmware from `feat/phase-1-hid` (it checks display, touch and keys at once) and confirm
+- 🔧 ES3C35P: look at the trial layout; then connect the 7B and the ESP32-2424S012 for the same checks and confirm
   "на экране ок" in pull/3, pull/4 and pull/5
 - Run the Windows tray app once on the Windows laptop
 - Decide on .NET 8 (D-040): its support ended in November 2026
@@ -23,6 +22,40 @@
   Bluetooth), or have the app call Windows without that library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-17 — Join Phase 3 and try it on the ES3C35P (branch `feat/phase-3-integration`)
+
+Done: firmware, macOS app, Windows app and editor of Phase 3 in one branch. With the real ES3C35P the Mac app read the deck's
+layout and icons back and the editor inside the app shows them. Fixed on the way: uploaded icons that arrive after the layout
+never appeared in the editor; large ones were hidden instead of scaled down; the label of the send button was hardly readable.
+The geometry references now cover uploaded icons (case `pictures`), and the editor matches the firmware on all three boards.
+Checked: 145 editor, 177 macOS, 343 Windows (1 skipped), 129 virtual-deck and 105 simulator tests; i18n, boards, generated code.
+On the ES3C35P the screen looks the same as the editor's preview (owner).
+Found and fixed: the deck dropped the Bluetooth data link after 1 to 10 minutes although pings arrived. It took the time before
+receiving, so an envelope one millisecond newer made the silence "negative", which read as a very long one. The computer
+noticed 15 s later and opened the link again; keys were not affected. Not yet flashed.
+The editor sent a changed layout and a new icon to the real deck over USB (0.6 s).
+Found by the owner and fixed: tile labels and page names could not be changed, the text field put the old text back while typing.
+Component tests now cover it (149 editor tests; new dev dependency happy-dom, MIT).
+Left: icons over Bluetooth and Wi-Fi, the Windows app on Windows, the other two boards.
+
+## 2026-12-17 — Icons and layouts on the ES3C35P (branch `feat/phase-3-firmware`)
+
+Done: the Phase 3 firmware runs on the real ES3C35P. Only the app partition was written, so the Bluetooth bond survived.
+Checked over USB with the mock host: a layout of 2 pages (103 ms) and 5 icons, 16 864 bytes in 593 ms for the largest
+(21 to 31 KB/s up); layout and icons read back identical, also after a restart; `LayoutState` listed the missing icons
+correctly. Icon images land in PSRAM (103 KB used); internal memory free at boot 32 332 bytes, largest block 23 540.
+99 simulator tests, six firmware environments.
+Left: 🔧 how the icons look on the screen (owner), large sends over Bluetooth and Wi-Fi, the 7B and the ESP32-2424S012.
+
+## 2026-12-17 — Risk test R1 on macOS (branch `feat/phase-3-macos`)
+
+Done: ES3C35P with the Phase 2 firmware and the Mac app on macOS 27.3. The app opened the deck's GATT data service while macOS
+held the same connection as a keyboard: Hello, HelloAck and pings went through for minutes without USB, MTU 527, keys kept working
+(confirmed by the owner). USB: the app found the deck and said Hello within 50 ms. So D-027 holds on macOS.
+Found: the first set-up attempt ran while the pairing code was being typed and the next came after 30 s; now after 5 s.
+A full-image flash erases the deck's pairing keys; then the computer must forget the deck before it can pair again (status 706).
+Left: reconnecting with the app after a power cycle, R1 on Windows, steps 10 and the C3 board.
 
 ## 2026-12-17 — Editor, layout and icon definition (branch `feat/phase-3-editor-protocol`)
 
