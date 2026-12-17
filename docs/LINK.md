@@ -13,12 +13,18 @@ Bluetooth data (GATT) is defined after risk test R1; only its place in the prior
 5. An encoded `Envelope` is at most 33 024 bytes. A longer one is dropped; the receiver must not allocate for it first.
 6. `Hello` with a malformed `device_id` gets `Error` and no `HelloAck`. `WifiStatus` goes out on the best link, after its
    `HelloAck` and on every change.
+7. One large message at a time: after an `Envelope` of more than 1 KB (a `LayoutPage`) the host sends `Ping` and waits until
+   an `Envelope` with `ack` >= the large one's `seq` arrives before it sends another large one. The deck handles messages in
+   order, so the `Pong` says that the page is stored (or follows its `Error`). Without this rule the deck's receive
+   buffers overflow while it writes flash. After `LayoutCommit` the same `Ping` confirms the new layout. No answer within
+   15 s is rule 3.
 
 A deck is identified by `Hello.device_id` (`dp-` + the chip's MAC in 12 lowercase hex digits), a host by
 `HelloAck.host_id` (random UUID, created once per installation). The same deck may have several links to one host at
 once. It is shown once, and both sides send on the best live link: USB, then Bluetooth, then Wi-Fi. When that link dies
 they continue on the next one. Messages are never sent twice. If links lead to different hosts, the deck talks to the
-host behind its best link (host slots, D-022, come later).
+host behind its best link (host slots, D-022, come later) and answers messages
+from the others, except those of rule 2, with `Error` `UNEXPECTED_MESSAGE`.
 
 ## USB
 The deck's native USB port carries a CDC serial port: next to USB HID on the S3 boards, the built-in USB Serial/JTAG on
