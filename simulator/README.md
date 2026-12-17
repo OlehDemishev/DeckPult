@@ -44,6 +44,9 @@ Deck options:
   `{"layoutId", "revision", "startPageId", "pages": [Page]}`, Page/Tile fields as in the proto in lowerCamelCase,
   enums by name (`"TILE_KIND_HID"`) or number; example `tests/layouts/showcase.json`.
 - `--host <file.pb>` — send one encoded `Envelope` (e.g. `tests/protocol-fixtures/pb/*.pb`); repeatable.
+- `--icon <i-….dpi>` — upload an icon file after `--layout` (IconChunks of 4 096 bytes; the id is the file name up to
+  the first dot, as in `tests/icons/`); repeatable. Icons the layout does not use are deleted at the next commit or
+  start, as on the device.
 - `--geometry <out.json>` — headless: after `--layout`, write every page's tile rectangles, visible parts and status
   bar as JSON (format: `tests/ui-geometry/README.md`). `cmake --build build --target ui-geometry` rewrites
   `tests/ui-geometry/` from the layouts in `tests/geometry/`.
@@ -65,9 +68,13 @@ Deck options:
   `{"usbText": "…"}` / `{"usbHex": "…"}` (raw bytes on the port: log text, garbage, half frames), `{"bleHex": "…"}`
   (one raw piece written to RX), `{"bleMtu": 23}` (ATT MTU, default 185), `{"bleBusy": true | false | n}` (TX
   notifications find no buffer, any, or n more pieces), `{"bleReconnect": true}` (disconnect, reconnect and subscribe
-  before the loop task looks), `{"clearSent": true}`.
+  before the loop task looks), `{"clearSent": true}`, `{"iconUpload": {"file": "tests/icons/good/….dpi", "link": "usb",
+  "chunk": 4096, "first": 0, "count": n, "id": "…"}}` (IconChunks on a link, each followed by a Ping, as the app sends
+  them; paths relative to the repository; `id` defaults to the file name). Envelopes can be `iconChunk` (`data` in
+  base64), `layoutPageRequest`, `iconRequest`.
   Expectations: `sent` (what the deck sent since the last clear, one line each: `usb hello dp-02000000514d transport 1`,
-  `wifi key_event main/k6 1`, `usb pong 42`, `usb wifi_status 1`, `usb error 1 re 2`), `ready` (READY links, e.g.
+  `wifi key_event main/k6 1`, `usb pong 42`, `usb wifi_status 1`, `usb error 1 re 2`, `usb layout_state icons 3 4 missing
+  i-…`, `ble layout_page 7/3 ring`, `usb icon_chunk i-… 0+4096/7436`), `icons` (ids stored on flash, sorted), `ready` (READY links, e.g.
   `["usb", "wifi"]`), `usbClean` (everything the deck wrote on the fake port decoded: frames and log lines never
   interleaved). The simulator's `device_id` is `dp-02000000514d`.
   A failed expectation prints `FAIL …` and the exit code is 1. Examples in `tests/scripts/`.
@@ -83,14 +90,19 @@ Host link (all ASan + UBSan; the crypto is mbedTLS 3.6.7, the version in the pin
 checked by SHA-256; Apache-2.0, GPL-3.0-compatible):
 - `link_frame` — golden frames from `tests/link-vectors.json`, the same stream cut into chunks of every size, garbage,
   log text and truncated frames between frames, bit flips, random noise, the size limit checked before allocating (a
-  watching allocator), out of memory, frames kept by the receiver.
+  watching allocator), out of memory, frames kept by the receiver; the streaming frame writer gives the bytes of
+  `link_frame_encode` for zero runs, runs around 254 bytes and random envelopes up to 33 024 bytes, in any piece size.
 - `link_channel` — golden keys and packets both ways from `tests/link-vectors.json`; bad host hello, tampering,
   reordering, replay, the size limit before authentication, bad device ids.
 - `link_manager` — sessions and the link manager with the real deck core: USB opening (no Hello unasked, seq ≠ 1
   ignored, Ping seq 1 → Hello), rule 2 with `in_reply_to`, protocol mismatch, the 15 s timeout (decodable envelopes
   count, undecodable bytes do not), sessions one after another, failover USB ↔ Wi-Fi, key events during failover sent
   once, an upload interrupted by link loss (and surviving loss of the other link), WifiConfig over Wi-Fi refused and a
-  bad key refused, two hosts, and that the password and the key never reach the log.
+  bad key refused, two hosts, that the password and the key never reach the log; docs/EDITOR.md answers: LayoutState
+  after HelloAck (best link only, after WifiStatus), after a commit and after the last icon chunk (before the next
+  Pong), on the next best link when the best one is lost or times out; a 30 KB LayoutPage and IconChunk read-back on
+  USB (framed by the streaming writer in pieces of 1 to 97 bytes) and Wi-Fi; errors with `in_reply_to`; an icon
+  upload dropped with its link and sent again on another.
 - `link_ble` — Bluetooth pieces (`firmware/src/link/link_ble.c`): random RX piece sizes across frames at MTU 23, 247
   and 256 (a maximum and an empty envelope included); TX pieces of exactly MTU - 3 at most, never across a frame, with
   a stack that is busy every third time (retried, nothing lost or doubled); one lost piece = exactly one lost frame
@@ -99,12 +111,14 @@ checked by SHA-256; Apache-2.0, GPL-3.0-compatible):
   both ways, fast reconnects (old envelopes dropped, down before up, TX emptied), a reconnect while loop() hands out
   envelopes; both sides on two threads; the link manager on top: Bluetooth opening (seq ≠ 1 ignored, Ping seq 1 →
   Hello with transport BLE, HelloAck → WifiStatus), WifiConfig over Bluetooth accepted (bad key refused), failover
-  USB → Bluetooth → Wi-Fi with key events once, an upload lost on a fast reconnect.
+  USB → Bluetooth → Wi-Fi with key events once, an upload lost on a fast reconnect; large envelopes
+  (`link_ble_send_owned`) in order among small ones at MTU 23, 185 and 247 with a busy stack, a failed piece costing
+  that envelope only, the limits (4 waiting, 33 024 bytes, not connected) and a disconnect while one is being sent.
 - `wifi_logic` — back-off, disconnect reasons, wrong password after two handshake failures, host search retries,
   WifiConfig checks.
 - `script_link_sessions` — the same link code inside the simulator, driven by a script; `script_link_ble` — Bluetooth
   in the simulator: opening at MTU 23, a broken piece, a busy stack, WifiConfig, failover USB → Bluetooth → Wi-Fi, a
-  fast reconnect, the 15 s timeout; `pty_session` — `--pty` with
+  fast reconnect, the 15 s timeout, a LayoutPage answer at MTU 23 and two errors; `pty_session` — `--pty` with
   `tests/pty_check.py` as the app (Ping seq 1 → Hello, HelloAck → WifiStatus, Ping → Pong, log lines ended by 0x00).
 
 - `protocol_fixtures` — decodes every `tests/protocol-fixtures/pb/*.pb` with nanopb (`PB_ENABLE_MALLOC`), re-encodes,
@@ -124,6 +138,16 @@ checked by SHA-256; Apache-2.0, GPL-3.0-compatible):
 - `deck_store` — flash storage with a fault-injecting file system: power loss at every write / rename / remove of an
   upload and of a settings save, then a restart must show the old or the new state and leave no stray files; write
   failures without restart; corrupt, truncated and missing files fall back to defaults. ASan + UBSan.
+- `deck_icons` — uploaded icons with every file in `tests/icons/` (good ones in chunks of 4 096, 1 000, 7 and 1 bytes,
+  stored and read back byte for byte; bad ones refused with `BAD_ICON_CHUNK` and nothing left on flash), chunk rules
+  (ids, sizes, a 4 GB total, gaps, another total, restarts, another icon in between, content that does not fit the
+  id), the upload dropped by link loss and by a restart, LayoutState (order, duplicates, toggle icons, built-in and
+  other ids, a corrupt icon file), deletion of unused icons at commit and boot, power loss at every flash step of an
+  upload and of a commit that deletes icons, a full flash (`STORAGE_FULL` for an icon and for a page), page read-back
+  (stored bytes, default layout, `BAD_LAYOUT` before `UNKNOWN_PAGE`). ASan + UBSan.
+- `script_icons_<board>` — on the three Tier 1 boards: `tests/layouts/icons.json` with three icons given by `--icon`,
+  a missing one shown as its label, two more uploaded over USB with a Ping after each chunk, a TileUpdate to an
+  uploaded icon; grid, ring, carousel and single-widget pages (screenshots `icons-<board>-*.png`).
 - `showcase_<board>` — `tests/layouts/showcase.json` (Ukrainian and German labels, 2×1 and 2×2 tiles, toggles on,
   progress, light colours) plus its carousel, single-widget and ring pages.
 - `hid_engine` — the HID engine against fake links: report sequences and timing (hotkeys, text, media keys, delays,
