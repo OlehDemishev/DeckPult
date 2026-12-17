@@ -1,6 +1,8 @@
 // The preview's geometry against the deck's own: tests/ui-geometry holds what the simulator measured with
 // firmware/src/ui/deck_ui.c for every case layout on the three Tier 1 boards.
 import { describe, expect, test } from "vitest";
+import { decodeIcon } from "../icons/dpi";
+import { repoDir, repoFile } from "../test-files";
 import { pageMode, placeOf } from "../model/doc";
 import type { Page, Tile } from "../model/types";
 import { SYMBOL_FONT, symbolWidth } from "../icons/symbols";
@@ -31,6 +33,15 @@ const MODE = { grid: "PAGE_MODE_GRID", ring: "PAGE_MODE_RING", carousel: "PAGE_M
 const ALL_LINKS: Link[] = ["usb", "bluetooth", "wifi"];
 const add = (a: Rect, x: number, y: number): Rect => ({ x: a.x + x, y: a.y + y, w: a.w, h: a.h });
 
+/** Own size of an uploaded icon the simulator had, or null. */
+function pictureOf(iconId: string | undefined) {
+  const name = `${iconId}.dpi`;
+  if (!repoDir("tests/icons/good").includes(name)) return null;
+  const image = decodeIcon(new Uint8Array(repoFile(`tests/icons/good/${name}`)));
+  if (typeof image === "string") throw new Error(image);
+  return { w: image.width, h: image.height, picture: true };
+}
+
 test("golden files are there", () => {
   expect(files.length).toBeGreaterThanOrEqual(21);
 });
@@ -58,7 +69,7 @@ describe.each(files)("%s", (file) => {
       const sw = symbolWidth(t.iconId, screen.screenClass);
       const c = tileContent(screen, box, {
         label: t.label ?? "",
-        icon: sw ? { w: sw, h: SYMBOL_FONT[screen.screenClass].line } : null,
+        icon: sw ? { w: sw, h: SYMBOL_FONT[screen.screenClass].line } : pictureOf(t.iconId),
         ownBg: !!t.bgColor,
       });
       return {

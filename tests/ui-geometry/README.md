@@ -11,6 +11,7 @@ One file per case and board: `<case>--<board id>.json`. The cases are the layout
 | `grid-3x2` | which parts show: icon and label, icon only, label only, a label on two lines, an unknown `sym:` id and a missing uploaded icon (both: label only) |
 | `grid-5x3` | 2x1, 1x2 and 2x2 tiles, a 2x1 tile that does not fit (shown 1x1), a tile outside the grid (not shown), a page name too long for the status bar; pages with a 2x2 and a 1x1 grid |
 | `grid-8x5` | the densest grids, 8x5 and 5x8 |
+| `pictures` | uploaded icons (`tests/icons/good`, 1x1 to 128x128) in every mode: at their own size or scaled down to the room |
 | `ring` | rings of 1, 4 and 8 tiles and one of 20 (more than fit: several ring pages) |
 | `carousel` | cards, a two-line label |
 | `single` | the single widget, with and without an icon |

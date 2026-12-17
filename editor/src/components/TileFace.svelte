@@ -22,17 +22,11 @@
   const image = $derived(imageUrl && imageUrl !== "missing" ? ed.iconSize(look.iconId) : null);
   const m = $derived(metricsFor(screen.screenClass));
 
-  // An uploaded icon is shown at its size, scaled down (never up) to the room the tile has.
-  const iconBox = $derived.by(() => {
-    if (glyph) return { w: symbolWidth(look.iconId, screen.screenClass), h: SYMBOL_FONT[screen.screenClass].line };
-    if (!image) return null;
-    const side = Math.min(box.w, box.h);
-    const pad = box.circle ? Math.trunc((side * 3) / 20) : Math.trunc(side / 12);
-    const roomW = box.circle ? Math.trunc((box.w * 7) / 10) : box.w - 2 * pad - 2;
-    const roomH = (box.circle ? Math.trunc((box.h * 7) / 10) : box.h - 2 * pad - 2) - (look.label ? 0 : 0);
-    const k = Math.min(1, roomW / image.w, roomH / image.h);
-    return { w: Math.max(1, Math.floor(image.w * k)), h: Math.max(1, Math.floor(image.h * k)) };
-  });
+  const iconBox = $derived(
+    glyph
+      ? { w: symbolWidth(look.iconId, screen.screenClass), h: SYMBOL_FONT[screen.screenClass].line }
+      : image && { ...image, picture: true },
+  );
   const content = $derived(tileContent(screen, box, { label: look.label, icon: iconBox, ownBg: colors.ownBg }));
 </script>
 

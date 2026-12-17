@@ -244,8 +244,11 @@ function lroundf(v: number): number {
 
 export interface TileView {
   label: string;
-  /** Size of the icon: a symbol's advance x the symbol font's line height, or an uploaded picture; null = none. */
-  icon: { w: number; h: number } | null;
+  /**
+   * Size of the icon: a symbol's advance x the symbol font's line height, or an uploaded picture's own size
+   * (`picture`: scaled down here to the room the tile has, never up); null = none.
+   */
+  icon: { w: number; h: number; picture?: boolean } | null;
   /** The tile has its own background colour (then it has no border). */
   ownBg: boolean;
   valueText?: string;
@@ -268,6 +271,13 @@ export interface TileContent {
   titleFont: DeckFont;
 }
 
+/** icon_image(): the size of a picture in at most maxW x maxH. */
+function pictureSize(w: number, h: number, maxW: number, maxH: number): { w: number; h: number } | null {
+  if (maxW < 1 || maxH < 1) return null;
+  if (w <= maxW && h <= maxH) return { w, h };
+  return maxW * h <= maxH * w ? { w: maxW, h: Math.max(1, div(h * maxW, w)) } : { w: Math.max(1, div(w * maxH, h)), h: maxH };
+}
+
 /** tile_create() + tile_refresh(): what a tile shows and where (relative to the tile). */
 export function tileContent(screen: Screen, box: Rect & { circle: boolean }, view: TileView): TileContent {
   const m = metricsFor(screen.screenClass);
@@ -281,7 +291,8 @@ export function tileContent(screen: Screen, box: Rect & { circle: boolean }, vie
   const hasValue = !!view.valueText;
   const hasLabel = view.label.length > 0;
   const hasIcon = !!view.icon;
-  const iconH = view.icon?.h ?? 0;
+  const picture = view.icon?.picture ? view.icon : null;
+  let icon: { w: number; h: number } | null = view.icon;
   const lineH = font.lineHeight;
   let showIcon: boolean;
   let showValue: boolean;
@@ -292,6 +303,7 @@ export function tileContent(screen: Screen, box: Rect & { circle: boolean }, vie
     showValue = hasValue;
     showIcon = !hasValue && hasIcon;
     showLabel = !hasValue && !hasIcon && hasLabel;
+    if (picture) icon = pictureSize(picture.w, picture.h, div(box.w * 7, 10), div(box.w * 7, 10));
   } else {
     // What fits, in this order of priority: value, label, icon; then a second label line if there is room.
     let room = box.circle ? div(box.h * 7, 10) : box.h - 2 * pad;
@@ -302,8 +314,14 @@ export function tileContent(screen: Screen, box: Rect & { circle: boolean }, vie
     if (showValue) room -= valueH;
     showLabel = hasLabel && lineH <= room;
     if (showLabel) room -= lineH + gap;
-    showIcon = hasIcon && iconH <= room;
-    if (showIcon) room -= iconH + gap;
+    // A picture needs the room a symbol needs, unless it is smaller itself; it then grows up to its size.
+    const need = picture ? Math.min(m.iconLine, picture.h) : (icon?.h ?? 0);
+    showIcon = hasIcon && need <= room;
+    if (showIcon) {
+      const iconRoom = picture ? Math.min(room, picture.h) : need;
+      if (picture) icon = pictureSize(picture.w, picture.h, textW, iconRoom);
+      room -= iconRoom + gap;
+    }
     if (showLabel && unwrappedWidth(view.label, font) > textW && room >= lineH) lines = 2;
   }
   // Flex column, centred, inside the content box (padding and border).
@@ -311,7 +329,7 @@ export function tileContent(screen: Screen, box: Rect & { circle: boolean }, vie
   const cw = box.w - 2 * inset;
   const ch = box.h - 2 * inset;
   const parts: Array<["icon" | "value" | "label", number, number]> = [];
-  if (showIcon) parts.push(["icon", view.icon!.w, iconH]);
+  if (showIcon && icon) parts.push(["icon", icon.w, icon.h]);
   if (showValue) parts.push(["value", cw, titleFont.lineHeight]);
   if (showLabel) parts.push(["label", cw, lines * lineH]);
   const total = parts.reduce((s, [, , h]) => s + h, 0) + Math.max(0, parts.length - 1) * gap;

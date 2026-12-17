@@ -293,6 +293,7 @@
   }
   .send .label {
     position: relative;
+    color: inherit; /* app.css gives .label the muted colour of field names */
   }
   .send.busy:disabled {
     opacity: 1;

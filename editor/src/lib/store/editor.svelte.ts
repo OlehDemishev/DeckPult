@@ -86,6 +86,8 @@ export class Editor {
   private saverDevice: string | null = null;
   private toastId = 0;
   private iconRequests = new Set<string>();
+  private iconRetry: ReturnType<typeof setTimeout> | undefined;
+  private iconRetries = 0;
 
   readonly t = (key: MessageKey, params?: Params) => createTranslator(this.locale)(key, params);
 
@@ -262,6 +264,7 @@ export class Editor {
     this.saver?.drop();
     const keepPage = this.page?.pageId;
     this.setDocument(layout);
+    this.retryMissingIcons(true);
     this.past = [];
     this.future = [];
     const again = keepPage ? findPage(layout, keepPage) : -1;
@@ -275,6 +278,7 @@ export class Editor {
     if (deviceId !== this.deviceId) return;
     const before = this.sync.state;
     this.sync = sync;
+    this.retryMissingIcons(true);
     // After a send the app has given the layout a new revision: take it over without touching the edits.
     if (before === "sending" && sync.state !== "sending")
       void this.bridge.request("layout.get", { deviceId }).then(({ layout }) => {
@@ -632,9 +636,33 @@ export class Editor {
       void this.bridge
         .request("icon.get", { iconId })
         .then(({ data }) => this.cacheIcon(iconId, fromBase64(data)))
-        .catch(() => (this.iconUrls = { ...this.iconUrls, [iconId]: "missing" }));
+        .catch(() => {
+          this.iconUrls = { ...this.iconUrls, [iconId]: "missing" };
+          this.retryMissingIcons();
+        });
     }
     return "";
+  }
+
+  /**
+   * Asks again for the icons the app did not have. A pull stores them one by one after `layout.changed`, and no event
+   * says so (docs/EDITOR.md): so after 1, 2, 4, 8 and 16 s, starting over with each new layout or sync state.
+   */
+  private retryMissingIcons(startOver = false) {
+    if (startOver) {
+      clearTimeout(this.iconRetry);
+      this.iconRetry = undefined;
+      this.iconRetries = 0;
+    }
+    if (this.iconRetry !== undefined || this.iconRetries >= 5) return;
+    if (!Object.values(this.iconUrls).includes("missing")) return;
+    this.iconRetry = setTimeout(() => {
+      this.iconRetry = undefined;
+      this.iconRetries++;
+      const missing = Object.keys(this.iconUrls).filter((id) => this.iconUrls[id] === "missing");
+      for (const id of missing) this.iconRequests.delete(id);
+      this.iconUrls = Object.fromEntries(Object.entries(this.iconUrls).filter(([, url]) => url !== "missing"));
+    }, 1000 * 2 ** this.iconRetries);
   }
 
   iconSize(iconId: string | undefined): { w: number; h: number } | null {
