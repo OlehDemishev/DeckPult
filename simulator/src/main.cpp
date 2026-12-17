@@ -1,6 +1,7 @@
 // DeckPult simulator: renders the firmware UI (firmware/src/ui) for a board profile.
 //   deckpult-sim --board <id>                      SDL window (if built with DECKPULT_SIM_SDL)
 //   deckpult-sim --board <id> --screenshot out.png render headless, write a PNG and exit
+//   --test-screen                                  the hardware test screen instead of the deck UI
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -17,6 +18,7 @@
 #include "lvgl.h"
 #include "png_write.h"
 #include "ui/deck_ui.h"
+#include "ui/test_screen.h"
 
 namespace {
 
@@ -71,8 +73,14 @@ void add_round_mask(lv_display_t *display, int32_t diameter) {
     lv_obj_center(mask);
 }
 
+bool g_test_screen = false;
+
 void build(lv_display_t *display, const deck_ui_config_t &cfg) {
-    deck_ui_build(lv_display_get_screen_active(display), &cfg);
+    if (g_test_screen) {
+        deck_test_screen_build(lv_display_get_screen_active(display), &cfg, true);
+    } else {
+        deck_ui_build(lv_display_get_screen_active(display), &cfg);
+    }
     if (cfg.round) add_round_mask(display, std::min(cfg.width, cfg.height));
 }
 
@@ -89,6 +97,8 @@ int screenshot(const deck_ui_config_t &cfg, const char *out_path) {
                                        LV_DISPLAY_RENDER_MODE_DIRECT);
     lv_display_set_flush_cb(display, flush_keep);
     build(display, cfg);
+    // Test screen: show the touch marker as if a finger were near the bottom of the screen.
+    if (g_test_screen) deck_test_screen_show_touch(cfg.width / 3, cfg.height * 7 / 8, true);
     lv_refr_now(display);
 
     std::vector<uint8_t> rgb((size_t)cfg.width * cfg.height * 3);
@@ -129,7 +139,8 @@ int window(const deck_ui_config_t &cfg) {
 void log_print(lv_log_level_t, const char *message) { std::fputs(message, stderr); }
 
 int usage() {
-    std::fprintf(stderr, "usage: deckpult-sim --board <id> [--screenshot out.png] [--boards-dir <dir>]\n");
+    std::fprintf(stderr,
+                 "usage: deckpult-sim --board <id> [--screenshot out.png] [--test-screen] [--boards-dir <dir>]\n");
     return 2;
 }
 
@@ -139,6 +150,10 @@ int main(int argc, char **argv) {
     std::string board, out, boards_dir = std::string(DECKPULT_REPO_DIR) + "/boards";
     for (int i = 1; i < argc; i++) {
         std::string arg = argv[i];
+        if (arg == "--test-screen") {
+            g_test_screen = true;
+            continue;
+        }
         if (i + 1 >= argc) return usage();
         if (arg == "--board") board = argv[++i];
         else if (arg == "--screenshot") out = argv[++i];

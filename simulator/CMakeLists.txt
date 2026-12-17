@@ -58,7 +58,7 @@ file(READ "${REPO_DIR}/i18n/en.json" EN_JSON)
 string(JSON DECKPULT_APP_NAME GET "${EN_JSON}" "app.name")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${REPO_DIR}/i18n/en.json")
 
-add_executable(deckpult-sim src/main.cpp src/png_write.c "${FIRMWARE_SRC}/ui/deck_ui.c")
+add_executable(deckpult-sim src/main.cpp src/png_write.c "${FIRMWARE_SRC}/ui/deck_ui.c" "${FIRMWARE_SRC}/ui/test_screen.c")
 target_include_directories(deckpult-sim PRIVATE "${FIRMWARE_SRC}" "${nlohmann_json_SOURCE_DIR}/single_include")
 target_link_libraries(deckpult-sim PRIVATE lvgl)
 target_compile_definitions(deckpult-sim PRIVATE
@@ -85,6 +85,15 @@ endif()
 add_test(NAME protocol_fixtures
     COMMAND protocol_fixtures_test "${REPO_DIR}/tests/protocol-fixtures/pb")
 
+# Pure logic of the firmware's hardware layer (touch records, coordinate mapping, backlight, expander guard).
+add_executable(hw_logic_test tests/hw_logic_test.c "${FIRMWARE_SRC}/hw/hw_logic.c")
+target_include_directories(hw_logic_test PRIVATE "${FIRMWARE_SRC}/hw")
+if(DECKPULT_SANITIZE AND NOT MSVC)
+    target_compile_options(hw_logic_test PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(hw_logic_test PRIVATE -fsanitize=address,undefined)
+endif()
+add_test(NAME hw_logic COMMAND hw_logic_test)
+
 # Screenshot smoke test per board: render headless, then check size and that the image is not blank.
 add_executable(png_check tests/png_check.c)
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/screenshots")
@@ -101,4 +110,11 @@ foreach(profile ${BOARD_PROFILES})
     add_test(NAME screenshot_check_${board}
         COMMAND png_check "${png}" ${width} ${height} ${shape})
     set_tests_properties(screenshot_check_${board} PROPERTIES DEPENDS screenshot_${board})
+    # Hardware test screen: also checks the R/G/B areas and the outline on the outermost pixels.
+    set(test_png "${CMAKE_CURRENT_BINARY_DIR}/screenshots/${board}-test-screen.png")
+    add_test(NAME test_screen_${board}
+        COMMAND deckpult-sim --board ${board} --test-screen --screenshot "${test_png}")
+    add_test(NAME test_screen_check_${board}
+        COMMAND png_check "${test_png}" ${width} ${height} ${shape} test-screen)
+    set_tests_properties(test_screen_check_${board} PROPERTIES DEPENDS test_screen_${board})
 endforeach()

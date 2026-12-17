@@ -19,6 +19,7 @@ ctest --test-dir build --output-on-failure
 
 ./build/deckpult-sim --board waveshare-esp32-s3-touch-lcd-7b          # SDL window, close it to quit
 ./build/deckpult-sim --board esp32-2424s012 --screenshot round.png    # headless PNG, then exit
+./build/deckpult-sim --board lcdwiki-es3c35p --test-screen             # hardware test screen; the mouse is the finger
 ```
 `--board` takes a profile id (`boards/<id>.json`); `--boards-dir <dir>` reads profiles from elsewhere.
 
@@ -26,6 +27,11 @@ ctest --test-dir build --output-on-failure
 - `protocol_fixtures` — decodes every `tests/protocol-fixtures/pb/*.pb` with nanopb (`PB_ENABLE_MALLOC`), re-encodes,
   requires identical bytes, then `pb_release`. Fails if no fixtures are found. Built with ASan + UBSan
   (`-DDECKPULT_SANITIZE=OFF` to disable); on Linux LeakSanitizer also checks that `pb_release` frees everything.
+- `hw_logic` — unit tests for `firmware/src/hw/hw_logic.c`: GT911, CST816 and ST77922 touch records, touch coordinate
+  mapping (swap/mirror/clamp), 4-pixel alignment of partial updates, backlight values (LEDC duty, inverted expander PWM
+  with the vendor's clamp at 97) and the IO expander guard that keeps the USB/CAN select bit low. ASan + UBSan.
+- `test_screen_<board>` + `test_screen_check_<board>` — renders the hardware test screen (`--test-screen`, touch marker
+  placed near the bottom) and checks pure red, green and blue areas and the white outline on the outermost pixels.
 - `screenshot_<board>` + `screenshot_check_<board>` — for every `boards/*.json`: render headless, then check the PNG
   size matches the profile, the image is not blank, and round screens have masked corners. PNGs land in
   `build/screenshots/`.

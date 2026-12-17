@@ -19,6 +19,7 @@ To change one, open a PR that adds a new entry superseding it; do not silently d
 - **D-015 No physical encoders in v1**; on-screen virtual encoders, protocol type "encoder" reserved for hardware later.
 - **D-016 USB-powered**; battery later.
 - **D-017 The 3D-printed case is a separate project.**
+- **D-018 Touch chips are read by small drivers of our own; displays stay on esp_lcd** (narrows D-012). The 7B touch reset sits behind an IO expander, the CST816 does not answer while asleep, and the ST77922 touch has no Espressif component. *(Phase 1)*
 
 ## Connectivity & protocol
 - **D-020 Transports: USB, BLE (ESP32 has BLE only, no Classic BT), Wi-Fi.** Auto-select: USB if connected, else BLE; Wi-Fi for OTA and remote link.
