@@ -35,7 +35,7 @@ const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").repl
 export function iconSvg(node: IconNode, color: string, strokeWidth = 2): string {
   const body = node
     .filter(([tag]) => ["path", "circle", "rect", "line", "polyline", "polygon", "ellipse"].includes(tag))
-    .map(([tag, attrs]) => `<${tag} ${Object.entries(attrs).filter(([k]) => ATTR.test(k) && k !== "key").map(([k, v]) => `${k}="${esc(String(v))}"`).join(" ")}/>`)
+    .map(([tag, attrs]) => `<${tag} ${Object.entries(attrs).filter(([k]) => ATTR.test(k) && k !== "key" && !/^on/i.test(k) && !/href/i.test(k)).map(([k, v]) => `${k}="${esc(String(v))}"`).join(" ")}/>`)
     .join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${esc(color)}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 }
