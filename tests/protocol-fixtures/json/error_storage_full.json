@@ -1,0 +1,9 @@
+{
+  "seq": 7,
+  "ack": 9,
+  "error": {
+    "code": "ERROR_CODE_STORAGE_FULL",
+    "message": "no room for i-0123456789abcdef0123",
+    "inReplyTo": 9
+  }
+}
