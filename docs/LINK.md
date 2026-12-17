@@ -1,8 +1,8 @@
-# DeckPult — link layer (USB and Wi-Fi)
+# DeckPult — link layer (USB, Bluetooth and Wi-Fi)
 
 How one `Envelope` (`proto/deckpult.proto`) travels between a deck and a host app. Golden examples that every
 implementation must reproduce: `tests/link-vectors.json` (written by `scripts/gen-link-vectors.mjs`).
-Bluetooth data (GATT) is defined after risk test R1; only its place in the priority order is fixed here.
+The Bluetooth part is provisional until risk test R1 has been passed on a board.
 
 ## Session (the same on every transport)
 1. The link opens. The deck sends `Hello`, the host answers `HelloAck`. Both start `seq` at 1.
@@ -49,7 +49,34 @@ The deck also writes `0x00` after every log line, so the app sees the line at on
 it sends `Ping` with `seq` 1, once per second, until `Hello` arrives. The deck (re)starts its session on every `Envelope`
 with `seq` 1, answers with `Hello` (not `Pong`) and discards a half-sent layout. It never sends `Hello` unasked on USB
 and ignores an `Envelope` with another `seq` while no session is open. The opening pings use up the host's `seq` 1, so
-`HelloAck` carries `seq` 2 on USB (1 on Wi-Fi).
+`HelloAck` carries `seq` 2 on USB and Bluetooth (1 on Wi-Fi).
+
+## Bluetooth
+The deck is a GATT peripheral; the same connection carries its HID keyboard. The data service sits next to the HID service:
+
+| | UUID | Properties |
+|---|---|---|
+| Service | `321d0001-f23a-4a49-81aa-393886b936f1` | primary, not advertised |
+| RX (host -> deck) | `321d0002-f23a-4a49-81aa-393886b936f1` | write, write without response; encrypted and authenticated |
+| TX (deck -> host) | `321d0003-f23a-4a49-81aa-393886b936f1` | notify; its CCCD needs an encrypted and authenticated link to write |
+
+**Security** is the pairing (D-037): LE Secure Connections with the 6-digit code from the deck's screen. There is no second
+key. Only a computer that is paired with the deck reaches the service.
+
+**Bytes.** RX and TX are two byte streams that carry the frames of the USB section (`0x00 COBS(envelope | CRC-32) 0x00`),
+cut into pieces of any size up to ATT MTU - 3. Pieces have no header: the receiver feeds them to the same decoder, and a
+lost piece costs one frame, whose CRC then fails. No log text travels here; bytes that are not a frame are ignored.
+
+**Opening.** As on USB: after it subscribed to TX the host sends `Ping` with `seq` 1 once per second until `Hello`, and every
+`Envelope` with `seq` 1 restarts the session. The transport is gone when the connection ends or the host unsubscribes.
+No `Hello` within 5 s: the app unsubscribes and tries again when the deck reconnects, at most every 30 s.
+
+**Finding the deck.** The app never scans and never pairs: the user pairs the deck as a keyboard in the system's settings,
+and the system connects it. The app asks the system for connected (macOS) or paired (Windows) devices with the service.
+It must not disconnect the system's connection, only let go of its own use of it.
+
+**Sending.** Both sides wait for room in the Bluetooth stack instead of dropping pieces: the host uses write without response
+only while the system says it can take more; the deck queues whole frames and retries a notification that found no buffer.
 
 ## Wi-Fi
 The host app is a WebSocket server, the deck the client (D-024). One binary message is one packet below.
