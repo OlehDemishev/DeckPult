@@ -3,7 +3,10 @@
   "name": "ESP32-2424S012 1.28\" round",
   "tier": 1,
   "chip": "esp32c3",
-  "memory": { "flash_mb": "TODO", "psram_mb": 0 },
+  "memory": {
+    "flash_mb": 4,
+    "psram_mb": 0
+  },
   "display": {
     "size_in": 1.28,
     "width": 240,
@@ -11,12 +14,63 @@
     "shape": "round",
     "bus": "spi",
     "driver": "gc9a01",
-    "pins": "TODO (from vendor schematic)",
-    "backlight": "TODO"
+    "driver_component": "espressif/esp_lcd_gc9a01",
+    "pins": {
+      "cs": 10,
+      "sck": 6,
+      "mosi": 7,
+      "dc": 2
+    },
+    "spi_hz": 80000000,
+    "spi_mode": 0,
+    "color_order": "bgr",
+    "swap_bytes": true,
+    "invert_color": true,
+    "mirror_x": true,
+    "mirror_y": false,
+    "backlight": {
+      "enable": 3,
+      "active_high": true,
+      "pwm": "ledc"
+    }
   },
-  "touch": { "driver": "cst816d", "points": 1, "bus": "i2c", "pins": "TODO" },
-  "capabilities": { "usb_hid": false, "ble": true, "wifi": true },
+  "touch": {
+    "driver": "cst816s",
+    "driver_component": "espressif/esp_lcd_touch_cst816s",
+    "points": 1,
+    "bus": "i2c",
+    "i2c_address": "0x15",
+    "i2c_hz": 100000,
+    "pins": {
+      "sda": 4,
+      "scl": 5,
+      "irq": 0,
+      "rst": 1
+    },
+    "swap_xy": false,
+    "mirror_x": false,
+    "mirror_y": false
+  },
+  "capabilities": {
+    "usb_hid": false,
+    "ble": true,
+    "wifi": true
+  },
   "screen_class": "small",
-  "notes": "No USB OTG on ESP32-C3: HID over BLE only. No PSRAM: keep LVGL buffers small (risk R2).",
-  "sources": ["TODO (vendor documentation link)"]
+  "notes": [
+    "No USB OTG on ESP32-C3: HID over BLE only. No PSRAM: keep LVGL buffers small (risk R2).",
+    "Pins are from the vendor schematic V1.0; SPI clock, colour order, inversion, mirroring and I2C speed are from community projects that agree with each other (swap_bytes: RGB565 is sent high byte first, as the SPI panel expects).",
+    "The touch chip is named CST816D in some sources and CST816S in others; the cst816s driver handles both. It sleeps when idle and does not answer I2C: do not read the chip id at start, treat a NACK as no touch.",
+    "The LCD reset line is the chip's EN line, so firmware can only send a software reset.",
+    "USB-C is the native USB Serial/JTAG (no serial bridge). It has no CC resistors: use a USB-A to USB-C cable.",
+    "Only the C variant (ESP32-2424S012C) has touch; the N variant does not."
+  ],
+  "sources": [
+    "https://www.guition.com/esp32-display-module/1-28-inch-esp32-display-module",
+    "https://github.com/mk0000001/ESP32-2424S012-MagSafe-Case/blob/59769a2b/hardware/ESP32-2424S012/vendor/5-Schematic/ESP32-2424S012-V1.0.png",
+    "https://github.com/rzeldent/platformio-espressif32-sunton",
+    "https://homeding.github.io/boards/esp32c3/jczn-esp32-2424s012.htm",
+    "https://components.espressif.com/components/espressif/esp_lcd_gc9a01",
+    "https://components.espressif.com/components/espressif/esp_lcd_touch_cst816s"
+  ]
 }

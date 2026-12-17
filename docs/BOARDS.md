@@ -9,15 +9,16 @@
 
 | Board | Chip | Display | Bus | Driver | Touch | Shape | USB HID | Notes |
 |---|---|---|---|---|---|---|---|---|
-| Waveshare ESP32-S3-Touch-LCD-7B | ESP32-S3 N16R8 | 7", 1024×600 | RGB | (see vendor wiki) | GT911, 5-point | rect | ✅ | Touch reset via IO expander (EXIO1) |
-| LCDWIKI ES3C35P | ESP32-S3 N16R8 | 3.5" IPS, 320×480 | QSPI | ST77922 | capacitive, I2C | rect | ✅ | Mic, speaker, TF, RGB LED, battery charger on board |
+| Waveshare ESP32-S3-Touch-LCD-7B | ESP32-S3 N16R8 | 7", 1024×600 | RGB | none (plain RGB panel) | GT911, 5-point | rect | ✅ | Touch reset, backlight and USB/CAN switch on an IO expander; its bit 5 must stay 0 or USB HID is cut off |
+| LCDWIKI ES3C35P | ESP32-S3 N16R8 | 3.5" IPS, 320×480 | QSPI | ST77922 | built into ST77922, I2C | rect | ✅ | Mic, speaker, TF, RGB LED, battery charger on board |
 | ESP32-2424S012 | ESP32-C3 | 1.28", 240×240 | SPI | GC9A01 | CST816D, **single-touch** | round | ❌ | HID over BLE only; no PSRAM — watch memory (risk R2) |
 
 Sources:
 - 7B: https://www.waveshare.com/wiki/ESP32-S3-Touch-LCD-7B , https://docs.waveshare.com/ESP32-S3-Touch-LCD-7B
 - ES3C35P: https://www.lcdwiki.com/3.5inch_ESP32-S3_Display
 - ST77922 driver: https://components.espressif.com/components/espressif/esp_lcd_st77922
-- ESP32-2424S012: vendor documentation (to be linked in Phase 1)
+- ESP32-2424S012: https://www.guition.com/esp32-display-module/1-28-inch-esp32-display-module
+- Every value's source and all known conflicts between sources: `sources` and `notes` in `boards/*.json`
 
 ## Capabilities by chip
 
@@ -34,8 +35,12 @@ Sources:
 - **Medium** (2–4"): grid, default 3×2 or 4×3 depending on resolution.
 - **Small / round** (< 2"): carousel / ring / widget mode (setting). Default: ring for round, carousel for rectangular.
 
-## Profile format (draft — finalized in Phase 1)
-`boards/<vendor>-<model>.json` — see the Tier 1 files. Rules:
-- Every value must have a source in `sources`. Unknown values stay `"TODO"` — never guess pins or init sequences.
+## Profile format
+`boards/<id>.json` — see the Tier 1 files; `scripts/check-boards.py` checks them in CI. Rules:
+- Pins are GPIO numbers, or `"io_expander:<bit>"` for a pin behind the board's IO expander.
+- `display.bus` is `rgb` (pins + `timing`), `qspi` or `spi` (pins + `spi_hz`). `display.init` names a panel init sequence
+  in the firmware when the driver's default does not fit the panel.
+- `notes` records what is uncertain and must be checked on the device.
+- Every value must have a source in `sources`. Unknown values stay `"TODO"` (not allowed in Tier 1) — never guess pins or init sequences.
 - `capabilities` drives graceful degradation (USB HID, BLE, Wi-Fi, PSRAM, multitouch points).
 - A profile may describe a **display family** (controller + bus + resolution) shared by several clones.
