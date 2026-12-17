@@ -1,0 +1,9 @@
+{
+  "seq": 7,
+  "ack": 3,
+  "keyEvent": {
+    "pageId": "main",
+    "keyId": "k3",
+    "press": "PRESS_TYPE_LONG"
+  }
+}

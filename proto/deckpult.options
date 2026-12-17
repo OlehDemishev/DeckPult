@@ -1,0 +1,36 @@
+# nanopb limits for the device (firmware + simulator). Strings: max_size includes the trailing NUL.
+# Everything unbounded (pages, tiles, icon data) is heap-allocated by nanopb (PB_ENABLE_MALLOC) and
+# released with pb_release(), so a small board only pays for the layout it really has.
+deckpult.v0.Hello.firmware_version       max_size:24
+deckpult.v0.Hello.device_id              max_size:40
+deckpult.v0.Hello.board_id               max_size:48
+deckpult.v0.HelloAck.host_name           max_size:64
+deckpult.v0.HelloAck.app_version         max_size:24
+deckpult.v0.KeyEvent.*                   max_size:24
+deckpult.v0.EncoderEvent.*               max_size:24
+deckpult.v0.Hotkey.keycodes              max_count:6
+deckpult.v0.HidAction.text               type:FT_POINTER
+deckpult.v0.Tile.key_id                  max_size:24
+deckpult.v0.Tile.label                   max_size:48
+deckpult.v0.Tile.icon_id                 max_size:24
+deckpult.v0.Tile.hid_actions             type:FT_POINTER
+deckpult.v0.Tile.delays_ms               type:FT_POINTER
+deckpult.v0.Tile.target_page_id          max_size:24
+deckpult.v0.Page.page_id                 max_size:24
+deckpult.v0.Page.name                    max_size:48
+deckpult.v0.Page.tiles                   type:FT_POINTER
+deckpult.v0.LayoutPush.layout_id         max_size:40
+deckpult.v0.LayoutPush.pages             type:FT_POINTER
+deckpult.v0.LayoutPush.start_page_id     max_size:24
+deckpult.v0.TileUpdate.page_id           max_size:24
+deckpult.v0.TileUpdate.key_id            max_size:24
+deckpult.v0.TileUpdate.label             max_size:48
+deckpult.v0.TileUpdate.value_text        max_size:32
+deckpult.v0.TileUpdate.icon_id           max_size:24
+deckpult.v0.IconChunk.icon_id            max_size:24
+deckpult.v0.IconChunk.data               type:FT_POINTER
+deckpult.v0.SettingsUpdate.screensaver       max_size:16
+deckpult.v0.SettingsUpdate.host_switch_mode  max_size:8
+deckpult.v0.SettingsUpdate.language          max_size:8
+deckpult.v0.ActivePage.page_id           max_size:24
+deckpult.v0.Error.message                max_size:96

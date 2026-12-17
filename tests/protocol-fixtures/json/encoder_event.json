@@ -1,0 +1,10 @@
+{
+  "seq": 8,
+  "encoderEvent": {
+    "pageId": "main",
+    "encoderId": "e1",
+    "delta": -3,
+    "layer": 1,
+    "pressed": true
+  }
+}
