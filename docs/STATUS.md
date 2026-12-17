@@ -19,6 +19,16 @@
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
 
+## 2026-12-17 — ES3C35P checked on the device (branch `fix/phase-1-es3c35p-gate`)
+
+Done: first run on a real board, test screen of `feat/phase-1-hid`. The owner confirmed: colours and inversion, the outline on
+the outermost pixels on all four sides, touch in all corners and while dragging, no flicker or tearing (risk R3 at 40 MHz),
+Cmd+Space over USB, pairing with the 6-digit code on macOS, Cmd+Space over Bluetooth, reconnecting after a power cycle.
+From the log: 5 touch points, 16 MB flash, 8 MB PSRAM usable. The boot log now shows internal memory and PSRAM separately
+(Arduino's getFreeHeap() counts internal memory only).
+Checked: on the device; `es3c35p-test` build.
+Left: the same check on the 7B and the ESP32-2424S012. The default layout, typing and long use are not checked yet.
+
 ## 2026-12-17 — HID over USB and Bluetooth (branch `feat/phase-1-hid`)
 
 Done: hotkeys, text (US layout) and media keys over USB (S3 boards) and Bluetooth (all boards); release of held keys
