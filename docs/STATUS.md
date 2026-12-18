@@ -1,15 +1,16 @@
 # Status
 
 <!-- summary:start -->
-**Stage:** Phase 4 (actions) complete on `feat/phase-4-actions` and flashed on ES3C35P; next: Phase 3b (Web Deck PWA) or Phase 5 (Plugins)
+**Stage:** Phase 5 (plugins) complete on `feat/phase-5-plugins`; next: Phase 3b (Web Deck PWA) or Phase 6 (Product Polish)
 **Updated:** 2026-12-18
 
 **Now:**
-- Phase 3 frozen on `feat/orientation` (`8bc77d0`)
-- Phase 4 complete on `feat/phase-4-actions`: all 9 action types (HID hotkeys/text/media, open app/URL + switch deck page, allowlisted shell commands, multi-actions with delays, pages/folders, HID + host two-state toggles, live widgets for clock/CPU/memory/volume/shell, virtual encoders with drag/tap), per-app auto-switching, Macro Recorder, and JSON preset export/import
+- Phase 3 polish on `feat/phase-3-polish` (`8bc77d0`); `feat/orientation` holds only the orientation work
+- Phase 4 complete on `feat/phase-4-actions` (`a8022ef`, `05a49da`) and flashed on ES3C35P: all 9 action types, per-app auto-switching, Macro Recorder, JSON preset export/import, live widgets, virtual encoders
+- Phase 5 complete on `feat/phase-5-plugins`: local WebSocket plugin protocol (`docs/PLUGINS.md`), zero-runtime-dep `plugin-host/` runtime with fault isolation, all 6 first-party plugins (`claude-code`, `gemini`, `system-media`, `window-management`, `mail`, `smart-home`), macOS `PluginHub` + `PluginProcessLauncher`, Windows plugin action & bridge support, and editor plugin action picker + Plugins settings modal
 
 **Next:**
-- Phase 3b (Web Deck PWA for iPad / tablets / phones) or Phase 5 (Plugin host + Claude Code, Gemini, System/Media, Mail, Window Management, Smart Home plugins)
+- Phase 3b (Web Deck PWA for iPad / tablets / phones) or Phase 6 (Product Polish: 3 host slots, OTA, flasher, first-run wizard, screen behavior settings)
 - Hardware gates on 7B and ESP32-2424S012 + risk test R1 on Windows before merging into `main`
 
 **Needs Oleh:**
@@ -18,8 +19,41 @@
 - Decide on .NET 8 (D-040): its support ended in November 2026
 - Before the first Windows release: decide on a GPL linking permission for Microsoft's Windows SDK library (needed for
   Bluetooth), or have the app call Windows without that library
-- Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
+- Before release: request an own USB product ID from Espress
+
+## 2026-12-18 — Push Phase 3 polish, Phase 4 and Phase 5 for review (branch `feat/phase-5-plugins`)
+
+Done: the polish commit moved off `feat/orientation` to `feat/phase-3-polish`; three stacked PRs opened: pull/23 (polish), pull/24
+(Phase 4), pull/25 (Phase 5).
+Checked: on each of the three commits: gen-proto --check, i18n, boards, virtual deck, editor, simulator (115 tests), firmware for all
+three boards, macOS and Windows tests (348): all green. Read for secrets, Russian text and new dependencies: none found.
+Left: no line-by-line review. Open points are in the PRs: light theme removed; shell approval is a button in the editor web view;
+plugin passwords and tokens are plain JSON; plugin setting labels are hard-coded English; nothing confirmed on a board.
+if (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-18 — Phase 5: Plugin host & 6 first-party plugins (branch `feat/phase-5-plugins`)
+
+Done:
+- Defined the local loopback WebSocket plugin protocol in `docs/PLUGINS.md` (zero changes to `proto/deckpult.proto`, strict `127.0.0.1` binding with random per-session token, local-only settings/credentials per `D-030`/`D-060`).
+- Implemented `@deckpult/plugin-host` (`plugin-host/`, zero runtime npm dependencies, Node >= 22.12) with per-plugin fault isolation and automatic reconnect.
+- Implemented all 6 first-party plugins in `plugins/`:
+  - `claude-code` (`D-062`): loopback HTTP hook server (`127.0.0.1:47832`) for `PreToolUse` Confirm/Cancel/Stop + AI Hub Bar limits reader.
+  - `gemini` (`D-063`): CLI status/limits widget + Quick AI Prompt launcher.
+  - `system-media`: CPU, RAM, Volume dial/meter, Now Playing + playback controls.
+  - `window-management` (`D-065`): halves, thirds, maximize, next display, minimize all, cycle windows (macOS & Windows).
+  - `mail` (`D-064`): zero-dep read-only IMAP4rev1 over `node:tls`, multi-account unread counts + last From/Subject.
+  - `smart-home` (`D-066`, `D-067`): Home Assistant REST toggle/dimmer/scene, Tuya Local LAN v3.3 (AES-128-ECB + CRC32 over TCP 6668, strictly local-only), Matter adapter.
+- Integrated `PluginHub` (loopback RFC 6455 WebSocket server on `NWListener`) + `PluginProcessLauncher` + `ActionEngine` routing + `EditorBridge` `plugins.*` RPCs in `app-macos/`, and matching `HostAction` (`kind: "plugin"`) + `EditorBridge` support in `app-windows/`.
+- Added plugin action picker in `HostActionEditor.svelte`, `PluginsDialog.svelte` settings modal (with copyable Claude Code `~/.claude/settings.json` hook snippet), toolbar `Plugins` button, and i18n strings in `en`/`de`/`uk`.
+Checked: `plugin-host` typecheck + 8 tests + build, `editor` svelte-check (0 errors/warnings) + 196 tests + build, `app-macos` full Swift test suite (all green) + `DeckPult` build, `app-windows` 347 xUnit tests (0 failed, 1 skipped), `check-i18n.py` (586 keys in 3 languages), `check-boards.py`. No firmware re-flash required.
+Left: Phase 3b (Web Deck PWA) or Phase 6 (Product Polish).
+
+## 2026-12-18 — Phase 4: Host actions, encoders, widgets, auto-switch, Macro Recorder (branch `feat/phase-4-actions`)
+
+Done:
+- Implemented all 9 action types across firmware (`TILE_KIND_ENCODER` + `EncoderEvent`), macOS/Windows apps (`ActionEngine`, SHA-256 shell allowlist, `NSWorkspace` auto-switching, live widgets, host two-state toggles), and editor (Macro Recorder, JSON preset export/import, `HostActionEditor`, `WidgetEncoderEditor`).
+Checked: all 3 firmware boards + flashed on ES3C35P, simulator, virtual-deck, editor, macOS Swift, Windows xUnit.
 
 ## 2026-12-18 — Phase 3 polish: UI redesign, presets, swipes, wallpapers, TE VSync (branch `feat/orientation`)
 

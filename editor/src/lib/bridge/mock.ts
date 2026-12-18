@@ -8,7 +8,7 @@ import { decodeIcon, encodeIcon, fromBase64, iconIdOf, toBase64 } from "../icons
 import { pickLocale } from "../i18n";
 import type { Transport } from "./client";
 import { deskLayout, deskOnDeck, roundLayout, studioLayout } from "./mock-data";
-import type { Device, Events, HostActionsConfig, InstalledAppInfo, LinkKind, Sync, SyncError } from "./types";
+import type { Device, Events, HostActionsConfig, InstalledAppInfo, LinkKind, PluginManifest, Sync, SyncError } from "./types";
 
 interface MockDeck {
   device: Device;
@@ -65,6 +65,50 @@ export class MockApp implements Transport {
     { name: "Safari", bundleId: "com.apple.Safari", path: "/Applications/Safari.app" },
     { name: "Terminal", bundleId: "com.apple.Terminal", path: "/System/Applications/Utilities/Terminal.app" },
     { name: "Slack", bundleId: "com.tinyspeck.slackmacgap", path: "/Applications/Slack.app" },
+  ];
+  readonly pluginSettings = new Map<string, Record<string, unknown>>();
+  readonly mockPlugins: PluginManifest[] = [
+    {
+      id: "claude-code",
+      name: "Claude Code",
+      version: "0.5.0",
+      description: "Session status, Confirm / Cancel / Stop via PreToolUse hooks, and usage limits.",
+      actions: [
+        { id: "status", name: "Session status", description: "Live status tile", isWidget: true, params: [] },
+        { id: "confirm", name: "Confirm tool", description: "Approve waiting tool", params: [] },
+        { id: "cancel", name: "Cancel / Deny tool", description: "Deny waiting tool", params: [] },
+        { id: "stop", name: "Stop session", description: "Stop session", params: [] },
+        { id: "limits", name: "Usage limits", description: "AI Hub Bar limits", isWidget: true, params: [] },
+      ],
+      settings: [{ key: "hookPort", label: "Local hook port", type: "number", defaultValue: 47832 }],
+    },
+    {
+      id: "window-management",
+      name: "Window Management",
+      version: "0.5.0",
+      description: "Halves, thirds, maximize, next display, minimize all, cycle windows.",
+      actions: [
+        { id: "left_half", name: "Left half", description: "Snap left half", params: [] },
+        { id: "right_half", name: "Right half", description: "Snap right half", params: [] },
+        { id: "maximize", name: "Maximize", description: "Fill screen", params: [] },
+        { id: "next_display", name: "Move to next display", description: "Next monitor", params: [] },
+      ],
+      settings: [],
+    },
+    {
+      id: "smart-home",
+      name: "Smart Home",
+      version: "0.5.0",
+      description: "Home Assistant, Tuya Local LAN (LSC), and Matter.",
+      actions: [
+        { id: "ha_toggle", name: "Home Assistant toggle", description: "Toggle entity", isWidget: true, supportsEncoder: true, params: [{ key: "entityId", label: "Entity ID", type: "text", required: true, placeholder: "light.desk_lamp" }] },
+        { id: "tuya_toggle", name: "Tuya Local LAN toggle", description: "Toggle LSC/Tuya light locally", params: [{ key: "deviceId", label: "Device ID", type: "text", required: true }, { key: "ip", label: "Local IP", type: "text", required: true }, { key: "localKey", label: "Local Key", type: "password", required: true }] },
+      ],
+      settings: [
+        { key: "haUrl", label: "Home Assistant URL", type: "text", placeholder: "http://homeassistant.local:8123" },
+        { key: "haToken", label: "Long-Lived Token", type: "password" },
+      ],
+    },
   ];
   private selected: string | null;
   /** Milliseconds a request takes; 0 in tests. */
@@ -263,6 +307,18 @@ export class MockApp implements Transport {
       }
       case "apps.list":
         return { apps: cloneJson(this.installedApps) };
+      case "plugins.list":
+        return { plugins: cloneJson(this.mockPlugins), connected: true };
+      case "plugins.getSettings": {
+        const id = String(p.pluginId ?? "");
+        return { settings: cloneJson(this.pluginSettings.get(id) ?? {}) };
+      }
+      case "plugins.saveSettings": {
+        const id = String(p.pluginId ?? "");
+        const settings = cloneJson((p.settings as Record<string, unknown>) ?? {});
+        this.pluginSettings.set(id, settings);
+        return { settings: cloneJson(settings) };
+      }
       default:
         throw new MockError("unknown_method");
     }

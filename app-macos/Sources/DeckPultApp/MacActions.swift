@@ -289,3 +289,67 @@ enum InstalledApps {
         return byKey.values.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 }
+
+/// Launches the shared `plugin-host` Node.js child process pointed at the app's loopback WebSocket `PluginHub`.
+@MainActor
+final class PluginProcessLauncher {
+    private var process: Process?
+    private static let log = Logger(subsystem: "org.deckpult.app", category: "plugins")
+
+    func start(port: UInt16, token: String) {
+        guard process == nil, port > 0 else { return }
+        guard let script = Self.findPluginHostEntry(), let node = Self.findNodeBinary() else {
+            Self.log.info("plugin-host not launched: node or dist/index.js not found")
+            return
+        }
+        let proc = Process()
+        proc.executableURL = node
+        proc.arguments = [script.path]
+        var env = ProcessInfo.processInfo.environment
+        env["DECKPULT_PLUGIN_PORT"] = String(port)
+        env["DECKPULT_PLUGIN_TOKEN"] = token
+        proc.environment = env
+        proc.standardInput = FileHandle.nullDevice
+        proc.standardOutput = FileHandle.nullDevice
+        proc.standardError = FileHandle.nullDevice
+        do {
+            try proc.run()
+            process = proc
+            Self.log.info("plugin-host started (pid \(proc.processIdentifier, privacy: .public)) on port \(port, privacy: .public)")
+        } catch {
+            Self.log.error("failed to launch plugin-host: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    func stop() {
+        if let proc = process, proc.isRunning {
+            proc.terminate()
+        }
+        process = nil
+    }
+
+    private static func findNodeBinary() -> URL? {
+        let candidates = ["/opt/homebrew/bin/node", "/usr/local/bin/node", "/usr/bin/node"]
+        let fm = FileManager.default
+        for p in candidates where fm.isExecutableFile(atPath: p) {
+            return URL(filePath: p)
+        }
+        return nil
+    }
+
+    private static func findPluginHostEntry() -> URL? {
+        let fm = FileManager.default
+        let rel = "plugin-host/dist/plugin-host/src/index.js"
+        // 1. Check relative to executable path (e.g. app-macos/.build/debug/DeckPult -> repo root)
+        var dir = URL(filePath: CommandLine.arguments[0]).deletingLastPathComponent()
+        for _ in 0..<6 {
+            let candidate = dir.appending(path: rel)
+            if fm.fileExists(atPath: candidate.path) { return candidate }
+            dir = dir.deletingLastPathComponent()
+        }
+        // 2. Check current working directory
+        let cwdCandidate = URL(filePath: fm.currentDirectoryPath).appending(path: rel)
+        if fm.fileExists(atPath: cwdCandidate.path) { return cwdCandidate }
+        return nil
+    }
+}

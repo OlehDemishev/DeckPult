@@ -3,6 +3,7 @@
   import CopyDialog from "./components/CopyDialog.svelte";
   import Inspector from "./components/Inspector.svelte";
   import MockPanel from "./components/MockPanel.svelte";
+  import PluginsDialog from "./components/PluginsDialog.svelte";
   import PresetDialog from "./components/PresetDialog.svelte";
   import Preview from "./components/Preview.svelte";
   import Sidebar from "./components/Sidebar.svelte";
@@ -17,6 +18,7 @@
 
   let copying = $state(false);
   let pickingPreset = $state(false);
+  let pluginsOpen = $state(false);
 
   const mac = $derived(ed.platform === "macos");
   const mod = $derived(mac ? "⌘" : "Ctrl+");
@@ -140,6 +142,9 @@
           </button>
           <button class="btn small" disabled={!ed.editable} onclick={() => (pickingPreset = true)}>
             {ed.t("editor.presets.button")}
+          </button>
+          <button class="btn small" onclick={() => (pluginsOpen = true)}>
+            {ed.t("editor.plugins.button")}
           </button>
         {/if}
       </div>
@@ -269,6 +274,9 @@
   {/if}
   {#if pickingPreset}
     <PresetDialog {ed} onclose={() => (pickingPreset = false)} />
+  {/if}
+  {#if pluginsOpen}
+    <PluginsDialog {ed} onclose={() => (pluginsOpen = false)} />
   {/if}
   <Toasts {ed} />
   <MockPanel {ed} />

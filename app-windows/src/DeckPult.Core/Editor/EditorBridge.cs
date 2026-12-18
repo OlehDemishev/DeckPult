@@ -276,6 +276,17 @@ public sealed class EditorBridge : IDisposable
                 var apps = _listApps();
                 return new JsonObject { ["apps"] = new JsonArray(apps.Select(a => (JsonNode)a.ToJson()).ToArray()) };
             }
+            case "plugins.list":
+                p.Only();
+                return new JsonObject { ["plugins"] = new JsonArray(), ["connected"] = false };
+            case "plugins.getSettings":
+                p.Only("pluginId");
+                _ = p.String("pluginId");
+                return new JsonObject { ["settings"] = new JsonObject() };
+            case "plugins.saveSettings":
+                p.Only("pluginId", "settings");
+                _ = p.String("pluginId");
+                return new JsonObject { ["settings"] = (JsonObject)p.Object("settings").DeepClone() };
             default:
                 throw new BridgeException(BridgeError.UnknownMethod, method);
         }

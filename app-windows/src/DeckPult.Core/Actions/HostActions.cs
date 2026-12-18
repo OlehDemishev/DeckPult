@@ -134,7 +134,10 @@ public sealed record HostAction(
     string Mode = "",
     string CwCommand = "",
     string CcwCommand = "",
-    string PressCommand = "")
+    string PressCommand = "",
+    string PluginId = "",
+    string ActionId = "",
+    JsonObject? PluginParams = null)
 {
     public const int MaxSteps = 20;
     private static readonly HashSet<string> WidgetSources = ["clock", "cpu", "memory", "volume", "shell"];
@@ -180,6 +183,11 @@ public sealed record HostAction(
                 if (CcwCommand.Length > 0) obj["ccwCommand"] = CcwCommand;
                 if (PressCommand.Length > 0) obj["pressCommand"] = PressCommand;
                 if (WorkingDir.Length > 0) obj["workingDir"] = WorkingDir;
+                break;
+            case "plugin":
+                obj["pluginId"] = PluginId;
+                obj["actionId"] = ActionId;
+                obj["params"] = PluginParams?.DeepClone() as JsonObject ?? new JsonObject();
                 break;
         }
         return obj;
@@ -273,6 +281,15 @@ public sealed record HostAction(
                     CcwCommand: HostStep.ReadOptionalString(obj, "ccwCommand"),
                     PressCommand: HostStep.ReadOptionalString(obj, "pressCommand"),
                     WorkingDir: HostStep.ReadOptionalString(obj, "workingDir"));
+            }
+            case "plugin":
+            {
+                var pluginId = HostStep.ReadString(obj, "pluginId");
+                var actionId = HostStep.ReadString(obj, "actionId");
+                if (string.IsNullOrWhiteSpace(pluginId) || string.IsNullOrWhiteSpace(actionId))
+                    throw new BridgeException(BridgeError.BadRequest, "bad plugin action");
+                var pObj = obj["params"] as JsonObject ?? new JsonObject();
+                return new HostAction("plugin", PluginId: pluginId, ActionId: actionId, PluginParams: (JsonObject)pObj.DeepClone());
             }
             default:
                 throw new BridgeException(BridgeError.BadRequest, "unknown host action kind");

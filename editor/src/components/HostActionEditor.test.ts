@@ -2,13 +2,14 @@
 import { createHash } from "node:crypto";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, test } from "vitest";
-import type { HostAction, InstalledAppInfo } from "../lib/bridge/types";
+import type { HostAction, InstalledAppInfo, PluginManifest } from "../lib/bridge/types";
 import { commandHash } from "../lib/host/sha256";
 import { actionKind, setActionKind } from "../lib/model/commands";
 import { isEditable } from "../lib/model/doc";
 import type { Tile } from "../lib/model/types";
 import type { Editor } from "../lib/store/editor.svelte";
 import HostActionEditor from "./HostActionEditor.svelte";
+import PluginsDialog from "./PluginsDialog.svelte";
 
 let app: Record<string, unknown> | undefined;
 afterEach(() => {
@@ -104,4 +105,128 @@ test("HostActionEditor configures openApp + switchPage and shell allowlist appro
   const testBtn = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("editor.host.test_button"));
   testBtn?.click();
   expect(testedKey).toBe("home/k1");
+});
+
+test("HostActionEditor selects plugin action and updates parameters", () => {
+  const bindings: Record<string, HostAction> = {};
+  const plugins: PluginManifest[] = [
+    {
+      id: "smart-home",
+      name: "Smart Home",
+      version: "0.1.0",
+      description: "HA + Tuya Local",
+      actions: [
+        {
+          id: "ha_toggle",
+          name: "HA Toggle",
+          description: "Toggle Home Assistant entity",
+          params: [
+            { key: "entityId", label: "Entity ID", type: "text", defaultValue: "light.desk" },
+          ],
+        },
+      ],
+      settings: [],
+    },
+  ];
+
+  const ed = {
+    t: (key: string) => key,
+    page: { pageId: "home", name: "Home", tiles: [] },
+    doc: { format: 1, pages: [{ pageId: "home", name: "Home", tiles: [] }] },
+    installedApps: [],
+    plugins,
+    pluginsConnected: true,
+    hostBinding(pageId: string, keyId: string) {
+      return bindings[`${pageId}/${keyId}`] ?? null;
+    },
+    setHostBinding(pageId: string, keyId: string, action: HostAction | null) {
+      if (action) bindings[`${pageId}/${keyId}`] = action;
+      else delete bindings[`${pageId}/${keyId}`];
+    },
+    isCommandApproved: () => false,
+    approveCommand: async () => true,
+    revokeCommand: async () => {},
+    testHostAction: async () => {},
+    refreshPlugins: async () => {},
+  } as unknown as Editor;
+
+  const tile: Tile = { keyId: "k2", kind: "TILE_KIND_HOST", label: "Lamp" };
+  app = mount(HostActionEditor, { target: document.body, props: { ed, tile } });
+
+  const kindSelect = document.querySelector("#host-kind") as HTMLSelectElement;
+  kindSelect.value = "plugin";
+  kindSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  flushSync();
+
+  expect(bindings["home/k2"]).toEqual({
+    kind: "plugin",
+    pluginId: "smart-home",
+    actionId: "ha_toggle",
+    params: { entityId: "light.desk" },
+  });
+
+  // Remount with the saved plugin binding (stub is non-reactive) and update parameter value
+  void unmount(app);
+  app = mount(HostActionEditor, { target: document.body, props: { ed, tile } });
+
+  const entityInput = document.querySelector("#plugin-param-entityId") as HTMLInputElement;
+  expect(entityInput).toBeTruthy();
+  expect(entityInput.value).toBe("light.desk");
+  entityInput.value = "switch.office";
+  entityInput.dispatchEvent(new Event("input", { bubbles: true }));
+  flushSync();
+
+  expect(bindings["home/k2"]).toEqual({
+    kind: "plugin",
+    pluginId: "smart-home",
+    actionId: "ha_toggle",
+    params: { entityId: "switch.office" },
+  });
+});
+
+test("PluginsDialog loads, displays Claude hook snippet, and saves plugin settings", async () => {
+  const saved: Record<string, Record<string, unknown>> = {};
+  const plugins: PluginManifest[] = [
+    {
+      id: "claude-code",
+      name: "Claude Code",
+      version: "0.1.0",
+      description: "Claude Code integration",
+      actions: [{ id: "confirm", name: "Confirm", description: "Confirm tool", params: [] }],
+      settings: [{ key: "hookPort", label: "Hook port", type: "number", defaultValue: 47832 }],
+    },
+  ];
+
+  const ed = {
+    t: (key: string) => key,
+    plugins,
+    pluginsConnected: true,
+    refreshPlugins: async () => {},
+    getPluginSettings: async () => ({ hookPort: 47999 }),
+    savePluginSettings: async (id: string, data: Record<string, unknown>) => {
+      saved[id] = data;
+      return true;
+    },
+  } as unknown as Editor;
+
+  app = mount(PluginsDialog, { target: document.body, props: { ed, onclose: () => {} } });
+  await Promise.resolve();
+  await Promise.resolve();
+  flushSync();
+
+  const snippet = document.querySelector(".snippet");
+  expect(snippet?.textContent).toContain("http://127.0.0.1:47999/hook/pre-tool");
+
+  const portInput = document.querySelector("#plugin-set-hookPort") as HTMLInputElement;
+  expect(portInput.value).toBe("47999");
+  portInput.value = "48001";
+  portInput.dispatchEvent(new Event("input", { bubbles: true }));
+  flushSync();
+
+  const saveBtn = [...document.querySelectorAll("button")].find((b) =>
+    b.textContent?.includes("editor.plugins.save_settings"),
+  );
+  saveBtn?.click();
+  await Promise.resolve();
+  expect(saved["claude-code"]).toEqual({ hookPort: 48001 });
 });

@@ -48,6 +48,7 @@ public final class EditorBridge {
 
     private let sync: LayoutSync
     private let actions: ActionEngine?
+    private let plugins: PluginHub?
     private let listApps: @MainActor () -> [InstalledAppInfo]
     private let info: AppInfo
     private let forgetKey: @MainActor (String) async throws -> Void
@@ -63,12 +64,13 @@ public final class EditorBridge {
     /// - Parameters:
     ///   - forgetKey: deletes the deck's Wi-Fi key (`device.forget`).
     ///   - post: sends one text message to the editor.
-    public init(sync: LayoutSync, actions: ActionEngine? = nil,
+    public init(sync: LayoutSync, actions: ActionEngine? = nil, plugins: PluginHub? = nil,
                 listApps: @escaping @MainActor () -> [InstalledAppInfo] = { [] },
                 info: AppInfo, forgetKey: @escaping @MainActor (String) async throws -> Void,
                 post: @escaping @MainActor (String) -> Void) {
         self.sync = sync
         self.actions = actions
+        self.plugins = plugins
         self.listApps = listApps
         self.info = info
         self.forgetKey = forgetKey
@@ -295,6 +297,35 @@ public final class EditorBridge {
         case "apps.list":
             try Self.check(params, required: [])
             return ["apps": .array(listApps().map { $0.json() })]
+
+        case "plugins.list":
+            try Self.check(params, required: [])
+            return [
+                "plugins": .array(plugins?.manifests ?? []),
+                "connected": .bool((plugins?.connectedClients ?? 0) > 0),
+            ]
+
+        case "plugins.getSettings":
+            try Self.check(params, required: ["pluginId"])
+            guard let pluginId = params["pluginId"]?.stringValue, PluginHub.isValidPluginId(pluginId) else {
+                throw Failure(.badRequest, "bad pluginId")
+            }
+            return ["settings": .object(plugins?.settings(for: pluginId) ?? [:])]
+
+        case "plugins.saveSettings":
+            try Self.check(params, required: ["pluginId", "settings"])
+            guard let pluginId = params["pluginId"]?.stringValue, PluginHub.isValidPluginId(pluginId) else {
+                throw Failure(.badRequest, "bad pluginId")
+            }
+            guard let settings = params["settings"]?.objectValue else {
+                throw Failure(.badRequest, "settings is not an object")
+            }
+            do {
+                try plugins?.saveSettings(settings, for: pluginId)
+            } catch {
+                throw Failure(.storage, String(describing: error))
+            }
+            return ["settings": .object(plugins?.settings(for: pluginId) ?? settings)]
 
         default:
             throw Failure(.unknownMethod)

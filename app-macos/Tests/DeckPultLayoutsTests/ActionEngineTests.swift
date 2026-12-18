@@ -308,4 +308,36 @@ struct ActionEngineTests {
         #expect(await eventually { tileUpdates(for: "t1").last?.toggleState == false })
         #expect(executor.recorded.contains("url:https://stopped.local"))
     }
+
+    @Test @MainActor func pluginHubHandlesRegisterSetTileSwitchPageAndSettings() async throws {
+        let root = scratchFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let registry = DeviceRegistry(identity: testIdentity, autoTick: false)
+        let deck = FakeDeck(deviceId: "dp-feedface0001")
+        _ = deck.connect(registry, kind: .usb)
+        #expect(await eventually { registry.devices.count == 1 })
+
+        let hub = PluginHub(storeRoot: root, registry: registry)
+        // Persist & reload plugin settings
+        try hub.saveSettings(["haUrl": .string("http://ha.local:8123")], for: "smart-home")
+        #expect(hub.settings(for: "smart-home")["haUrl"] == .string("http://ha.local:8123"))
+
+        // Bad token is ignored
+        hub.handlePluginMessage(#"{"event":"register","token":"wrong","plugins":[{"id":"x"}]}"#)
+        #expect(hub.manifests.isEmpty)
+
+        // Valid token registers manifests
+        let regMsg = #"{"event":"register","token":"\#(hub.token)","plugins":[{"id":"claude-code","name":"Claude Code","version":"0.5.0","description":"","actions":[],"settings":[]}]}"#
+        hub.handlePluginMessage(regMsg)
+        #expect(hub.manifests.count == 1)
+
+        // setTile -> TileUpdate on deck, switchPage -> ActivePage on deck
+        hub.handlePluginMessage(#"{"event":"setTile","deviceId":"dp-feedface0001","pageId":"home","keyId":"st","valueText":"Approve Bash","progress":0.5}"#)
+        hub.handlePluginMessage(#"{"event":"switchPage","deviceId":"dp-feedface0001","pageId":"claude"}"#)
+
+        #expect(await eventually {
+            deck.received.contains { if case .tileUpdate(let u) = $0.body { u.valueText == "Approve Bash" } else { false } }
+                && deck.received.contains { if case .activePage(let a) = $0.body { a.pageID == "claude" } else { false } }
+        })
+    }
 }
