@@ -6,6 +6,10 @@
 
 /* RGB565: what the Tier 1 panels take, and half the buffer size of 32-bit colour (matters on the ESP32-C3). */
 #define LV_COLOR_FORMAT_DEFAULT LV_COLOR_FORMAT_RGB565
+/* 60 Hz refresh cadence for smooth page transitions (LVGL default is 33 ms / 30 Hz). */
+#define LV_DEF_REFR_PERIOD 16
+/* Flat page snapshots in PSRAM let S3 boards run 60 FPS cross-slide/fade transitions with zero widget redraws. */
+#define LV_USE_SNAPSHOT 1
 
 /* Use the C library heap. On the S3 boards Arduino routes large malloc()s to PSRAM; the C3 has no PSRAM and uses the
  * internal heap (risk R2 in docs/SPEC.md). */

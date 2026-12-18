@@ -17,7 +17,18 @@ import {
   utf8Bytes,
 } from "./doc";
 import { MAX_ENVELOPE_BYTES, layoutPageEnvelopeSize } from "./protoSize";
-import { FORMAT, KIND, type HidAction, type LayoutDoc, type Page, type Tile } from "./types";
+import {
+  FORMAT,
+  KIND,
+  SWIPE_ACT,
+  SWIPE_ACTIONS,
+  SWIPE_DIRECTIONS,
+  type HidAction,
+  type LayoutDoc,
+  type Page,
+  type Tile,
+  enumNumber,
+} from "./types";
 
 export interface Issue {
   level: "error" | "warning";
@@ -98,6 +109,19 @@ function checkPage(doc: LayoutDoc, page: Page, pageIndex: number, screen: Screen
     }
     checkTile(tile, at, pageIds, err, warn);
   });
+
+  const swipeDirs = new Set<number>();
+  for (const sw of page.swipes ?? []) {
+    const dir = enumNumber(sw.direction, SWIPE_DIRECTIONS);
+    if (dir < 1 || dir > 4 || swipeDirs.has(dir)) err("editor.problem.swipe_dir", { pageIndex });
+    swipeDirs.add(dir);
+    const act = enumNumber(sw.action, SWIPE_ACTIONS);
+    if (act === SWIPE_ACT.open_page && (!sw.targetPageId || !pageIds.has(sw.targetPageId)))
+      err("editor.problem.swipe_target", { pageIndex, params: { id: sw.targetPageId ?? "" } });
+    if (act === SWIPE_ACT.hid) {
+      for (const a of sw.hidActions ?? []) checkAction(a, { pageIndex, keyId: "" }, err, warn);
+    }
+  }
 
   const size = layoutPageEnvelopeSize(page, pageIndex);
   if (size > MAX_ENVELOPE_BYTES) err("editor.problem.page_too_large", { pageIndex, params: { bytes: size, max: MAX_ENVELOPE_BYTES } });

@@ -6,11 +6,11 @@
 #include "fonts/deck_fonts.h"
 #include "proto/deckpult.pb.h"  // WifiState
 
-#define COLOR_BG lv_color_hex(0x0F1318)
+#define COLOR_BG lv_color_hex(0x0D0F12)
 #define COLOR_TEXT lv_color_hex(0xE6EBF0)
 #define COLOR_MUTED lv_color_hex(0x7D8994)
 #define COLOR_ACCENT lv_color_hex(0x4C9AFF)
-#define COLOR_HINT_BG lv_color_hex(0x2B3540)
+#define COLOR_HINT_BG lv_color_hex(0x242B36)
 #define COLOR_WARN lv_color_hex(0xFFB020)
 #define HINT_MS 2000
 
@@ -138,7 +138,7 @@ static lv_obj_t *icon(lv_obj_t *row, const char *symbol, const lv_font_t *font, 
     return l;
 }
 
-lv_obj_t *link_ui_status_icons(lv_obj_t *parent, const lv_font_t *font) {
+static lv_obj_t *build_status_icons(lv_obj_t *parent, const lv_font_t *font, bool track) {
     lv_obj_t *row = lv_obj_create(parent);
     lv_obj_remove_style_all(row);
     lv_obj_set_scrollable(row, false);
@@ -146,11 +146,21 @@ lv_obj_t *link_ui_status_icons(lv_obj_t *parent, const lv_font_t *font) {
     lv_obj_set_size(row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(row, lv_font_get_line_height(font) / 2, 0);
-    icon(row, LV_SYMBOL_USB, font, &s.usb_icon);  // every board: USB HID (S3) and/or the app's data link
-    icon(row, LV_SYMBOL_BLUETOOTH, font, &s.ble_icon);
-    icon(row, LV_SYMBOL_WIFI, font, &s.wifi_icon);
-    refresh_icons();
+    lv_obj_t *u = icon(row, LV_SYMBOL_USB, font, track ? &s.usb_icon : NULL);
+    lv_obj_t *b = icon(row, LV_SYMBOL_BLUETOOTH, font, track ? &s.ble_icon : NULL);
+    lv_obj_t *w = icon(row, LV_SYMBOL_WIFI, font, track ? &s.wifi_icon : NULL);
+    lv_obj_set_style_text_color(u, s.usb || s.usb_data ? COLOR_TEXT : COLOR_MUTED, 0);
+    lv_obj_set_style_text_color(b, s.ble ? COLOR_TEXT : COLOR_MUTED, 0);
+    lv_obj_set_style_text_color(w, wifi_color(), 0);
     return row;
+}
+
+lv_obj_t *link_ui_status_icons(lv_obj_t *parent, const lv_font_t *font) {
+    return build_status_icons(parent, font, true);
+}
+
+lv_obj_t *link_ui_status_icons_preview(lv_obj_t *parent, const lv_font_t *font) {
+    return build_status_icons(parent, font, false);
 }
 
 void link_ui_set_links(bool usb, bool ble) {

@@ -1,5 +1,6 @@
 // The editor's state: decks, the open document with undo, selection, saving and sync. Components read it and call
 // its methods; everything that changes the document goes through apply(), so undo and autosave never miss an edit.
+import { type PresetPack, appendPresetPages, preparePreset } from "../presets/presets";
 import { type ReflowResult, reflowLayout, turnLayout } from "../model/reflow";
 import { Bridge, nativeTransport } from "../bridge/client";
 import { MockApp } from "../bridge/mock";
@@ -21,9 +22,12 @@ import {
   movePage,
   reorderTile,
   resizeTile,
+  setTransition,
+  setWallpaper,
+  transitionName,
 } from "../model/commands";
 import { MAX_TEXT_BYTES, cloneJson, cutToBytes, emptyDocument, findPage, isEditable, pageMode, placeOf, rotationOf, startPageId, type Place } from "../model/doc";
-import type { LayoutDoc, Page, Tile } from "../model/types";
+import type { LayoutDoc, Page, Tile, TransitionName } from "../model/types";
 import { type Issue, hasErrors, validate } from "../model/validate";
 import { Saver } from "./saver";
 
@@ -67,6 +71,9 @@ export class Editor {
   pageIndex = $state(0);
   selectedKey = $state<string | null>(null);
   ringPage = $state(0);
+  /** Incremented on page switches so the live preview plays the configured transition animation. */
+  navSeq = $state(0);
+  navDir = $state<"left" | "right" | "up" | "down" | "none">("none");
   /** Pages opened through folders in the preview, to go back. */
   trail = $state<number[]>([]);
   clipboard = $state<Tile | null>(null);
@@ -94,6 +101,8 @@ export class Editor {
   device = $derived(this.devices.find((d) => d.deviceId === this.deviceId) ?? null);
   private nativeScreen = $derived<Screen | null>(this.device ? screenOf(this.device) : null);
   rotation = $derived<Rotation>(rotationOf(this.doc));
+  wallpaper = $derived<string>(this.doc?.wallpaper ?? "");
+  transition = $derived<TransitionName>(transitionName(this.doc));
   /** The deck's screen as the layout turns it. */
   screen = $derived<Screen | null>(this.nativeScreen ? turned(this.nativeScreen, this.rotation) : null);
   page = $derived<Page | null>(this.doc?.pages[this.pageIndex] ?? null);
@@ -195,6 +204,7 @@ export class Editor {
     this.pageIndex = Math.max(0, start);
     this.selectedKey = null;
     this.ringPage = 0;
+    this.navDir = "none";
     this.trail = [];
   }
 
@@ -347,7 +357,17 @@ export class Editor {
       this.saver?.changed(result.doc);
       return;
     }
-    this.apply(() => ({ ...result.doc, rotation: this.doc?.rotation, layoutId: this.doc?.layoutId, revision: this.doc?.revision }), { select: null, page: 0 });
+    this.apply(
+      () => ({
+        ...result.doc,
+        rotation: this.doc?.rotation,
+        wallpaper: result.doc.wallpaper ?? this.doc?.wallpaper,
+        transition: result.doc.transition ?? this.doc?.transition,
+        layoutId: this.doc?.layoutId,
+        revision: this.doc?.revision,
+      }),
+      { select: null, page: 0 },
+    );
     this.trail = [];
   }
 
@@ -356,6 +376,68 @@ export class Editor {
     const native = this.nativeScreen;
     if (native && rotation !== this.rotation) this.apply((doc) => turnLayout(doc, native, rotation));
     this.ringPage = 0;
+  }
+
+  /** Turns the whole deck 90 degrees clockwise (one undo step). */
+  turnClockwise() {
+    this.turn((((this.rotation + 90) % 360) as Rotation));
+  }
+
+  /** Sets the deck background wallpaper (empty string = solid dark). */
+  setWallpaper(wallpaper: string) {
+    this.apply((doc) => setWallpaper(doc, wallpaper));
+  }
+
+  /** Sets the page transition animation style and previews it immediately. */
+  setTransition(name: TransitionName) {
+    this.apply((doc) => setTransition(doc, name));
+    this.replayTransition();
+  }
+
+  /** Replays the current page transition in the live preview. */
+  replayTransition(dir: "left" | "right" | "up" | "down" = "left") {
+    this.navDir = dir;
+    this.navSeq += 1;
+  }
+
+  /** Applies a bundled starter pack by replacing the layout or appending its pages (one undo step). */
+  applyPreset(preset: PresetPack, mode: "append" | "replace"): boolean {
+    if (!this.screen || !this.deviceId) return false;
+    const result = preparePreset(
+      preset,
+      this.platform,
+      this.screen,
+      { layoutId: this.doc?.layoutId, revision: this.doc?.revision },
+      (name, n) => this.t("editor.copy.page_name", { name, n }),
+    );
+    if (!this.doc || mode === "replace") {
+      this.applyCopy(result);
+      this.toast(this.t("editor.presets.applied", { name: this.t(`preset.${preset.id}.title` as MessageKey) }), "info", {
+        label: this.t("editor.undo"),
+        run: () => this.undo(),
+      });
+      return true;
+    }
+    let addedAt = -1;
+    const ok = this.apply(
+      (doc) => {
+        const merged = appendPresetPages(doc, result.doc);
+        if (!merged) return null;
+        addedAt = merged.firstAddedIndex;
+        return merged.doc;
+      },
+      { select: null },
+    );
+    if (!ok) {
+      this.toast(this.t("editor.page.limit", { max: 32 }), "error");
+      return false;
+    }
+    if (addedAt >= 0) this.selectPage(addedAt);
+    this.toast(this.t("editor.presets.added", { name: this.t(`preset.${preset.id}.title` as MessageKey) }), "info", {
+      label: this.t("editor.undo"),
+      run: () => this.undo(),
+    });
+    return true;
   }
 
   /** Starts an empty layout for a deck that has none yet. */
@@ -416,8 +498,12 @@ export class Editor {
     this.saver?.changed(this.doc);
   }
 
-  selectPage(index: number, opts: { viaFolder?: boolean } = {}) {
+  selectPage(index: number, opts: { viaFolder?: boolean; dir?: "left" | "right" | "up" | "down" } = {}) {
     if (!this.doc || index < 0 || index >= this.doc.pages.length) return;
+    if (index !== this.pageIndex) {
+      this.navDir = opts.dir ?? (opts.viaFolder ? "left" : index > this.pageIndex ? "left" : "right");
+      this.navSeq += 1;
+    }
     if (opts.viaFolder) this.trail = [...this.trail, this.pageIndex];
     else this.trail = [];
     this.pageIndex = index;
@@ -437,6 +523,8 @@ export class Editor {
   goBack() {
     const prev = this.trail.at(-1);
     if (prev === undefined) return;
+    this.navDir = "right";
+    this.navSeq += 1;
     this.trail = this.trail.slice(0, -1);
     this.pageIndex = prev;
     this.selectedKey = null;

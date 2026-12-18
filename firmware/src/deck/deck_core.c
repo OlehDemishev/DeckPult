@@ -51,6 +51,7 @@ struct deck {
     deckpult_v0_Page page;  // the current page, the only one decoded
     uint16_t back[BACK_DEPTH];
     uint8_t back_count;
+    deck_trans_dir_t trans_dir;  // direction of the last page switch (consumed by UI)
 
     live_t *live;
     uint16_t live_count, live_cap;
@@ -346,6 +347,9 @@ bool deck_layout_begin(deck_t *d, const deckpult_v0_LayoutBegin *msg, deckpult_v
     if (msg->rotation % 90 || msg->rotation > 270) {
         return fail(error, deckpult_v0_ErrorCode_ERROR_CODE_BAD_LAYOUT, "rotation %lu", (unsigned long)msg->rotation);
     }
+    if (msg->transition > deckpult_v0_PageTransition_PAGE_TRANSITION_NONE) {
+        return fail(error, deckpult_v0_ErrorCode_ERROR_CODE_BAD_LAYOUT, "transition %d", (int)msg->transition);
+    }
     size_t n = msg->page_count ? msg->page_count : 1;
     d->staged.received = calloc(n, sizeof(bool));
     d->staged.ids = calloc(n, sizeof(deck_page_id_t));
@@ -387,9 +391,13 @@ bool deck_layout_commit(deck_t *d, const deckpult_v0_LayoutCommit *msg, deckpult
     const deckpult_v0_ErrorCode bad = deckpult_v0_ErrorCode_ERROR_CODE_BAD_LAYOUT;
     if (!d->staged.active) return fail(error, bad, "LayoutCommit without LayoutBegin");
     const deckpult_v0_LayoutBegin *b = &d->staged.begin;
-    deck_manifest_t m = {.revision = b->revision, .rotation = (uint16_t)b->rotation,
-                         .page_count = (uint16_t)b->page_count, .page_ids = d->staged.ids};
+    deck_manifest_t m = {.revision = b->revision,
+                         .rotation = (uint16_t)b->rotation,
+                         .transition = (uint8_t)b->transition,
+                         .page_count = (uint16_t)b->page_count,
+                         .page_ids = d->staged.ids};
     COPY(m.layout_id, b->layout_id);
+    COPY(m.wallpaper, b->wallpaper);
     bool ok = false;
     char missing[64] = "";
     for (uint16_t i = 0; i < m.page_count; i++) {
@@ -428,6 +436,7 @@ bool deck_layout_commit(deck_t *d, const deckpult_v0_LayoutCommit *msg, deckpult
              m.page_count);
     d->press.folder = false;  // a folder pressed in the old layout does nothing on release
     d->use_default = false;
+    d->trans_dir = DECK_TRANS_NONE;
     clear_live(d);
     open_start_page(d);
     collect_used_icons(d);
@@ -543,6 +552,8 @@ bool deck_layout_state(const deck_t *d, deckpult_v0_LayoutState *out) {
     out->revision = m->revision;
     out->page_count = m->page_count;
     out->rotation = m->rotation;
+    COPY(out->wallpaper, m->wallpaper);
+    out->transition = (deckpult_v0_PageTransition)m->transition;
     COPY(out->start_page_id, m->start_page_id);
     pb_size_t missing = 0;
     for (uint16_t i = 0; i < d->used_count; i++) missing += !d->used[i].present;
@@ -687,6 +698,7 @@ bool deck_active_page(deck_t *d, const deckpult_v0_ActivePage *msg, deckpult_v0_
     d->back_count = 0;
     if (page != d->current) {
         d->press.folder = false;
+        d->trans_dir = (uint16_t)page > d->current ? DECK_TRANS_LEFT : DECK_TRANS_RIGHT;
         open_page(d, (uint16_t)page);
         notify(d, DECK_CHANGED_PAGE, NULL);
     }
@@ -731,6 +743,7 @@ static void send_key_event(deck_t *d, deckpult_v0_PressType press) {
 static void open_folder(deck_t *d, const char *target) {
     if (!target[0]) {  // back to the page this one was opened from; nowhere to go = stay
         if (d->back_count == 0) return;
+        d->trans_dir = DECK_TRANS_DOWN;
         open_page(d, d->back[--d->back_count]);
         notify(d, DECK_CHANGED_PAGE, NULL);
         return;
@@ -742,6 +755,7 @@ static void open_folder(deck_t *d, const char *target) {
     }
     if (d->back_count == BACK_DEPTH) memmove(d->back, d->back + 1, sizeof(d->back[0]) * --d->back_count);
     d->back[d->back_count++] = d->current;
+    d->trans_dir = DECK_TRANS_UP;
     open_page(d, (uint16_t)page);
     notify(d, DECK_CHANGED_PAGE, NULL);
 }
@@ -802,18 +816,175 @@ void deck_press_cancel(deck_t *d) {
 
 bool deck_pressing(const deck_t *d) { return d->press.active; }
 
+static const char *swipe_key_name(deckpult_v0_SwipeDirection dir) {
+    switch (dir) {
+        case deckpult_v0_SwipeDirection_SWIPE_DIRECTION_LEFT: return "swipe_left";
+        case deckpult_v0_SwipeDirection_SWIPE_DIRECTION_RIGHT: return "swipe_right";
+        case deckpult_v0_SwipeDirection_SWIPE_DIRECTION_UP: return "swipe_up";
+        case deckpult_v0_SwipeDirection_SWIPE_DIRECTION_DOWN: return "swipe_down";
+        default: return "swipe";
+    }
+}
+
+static deckpult_v0_SwipeAction default_swipe_action(deckpult_v0_SwipeDirection dir) {
+    switch (dir) {
+        case deckpult_v0_SwipeDirection_SWIPE_DIRECTION_LEFT: return deckpult_v0_SwipeAction_SWIPE_ACTION_NEXT_PAGE;
+        case deckpult_v0_SwipeDirection_SWIPE_DIRECTION_RIGHT: return deckpult_v0_SwipeAction_SWIPE_ACTION_PREV_PAGE;
+        default: return deckpult_v0_SwipeAction_SWIPE_ACTION_NONE;
+    }
+}
+
+bool deck_swipe(deck_t *d, deckpult_v0_SwipeDirection dir) {
+    if (dir < deckpult_v0_SwipeDirection_SWIPE_DIRECTION_LEFT || dir > deckpult_v0_SwipeDirection_SWIPE_DIRECTION_DOWN)
+        return false;
+    const deckpult_v0_SwipeBinding *b = NULL;
+    for (pb_size_t i = 0; i < d->page.swipes_count; i++) {
+        if (d->page.swipes[i].direction == dir) {
+            b = &d->page.swipes[i];
+            break;
+        }
+    }
+    deckpult_v0_SwipeAction action =
+        (b && b->action != deckpult_v0_SwipeAction_SWIPE_ACTION_UNSPECIFIED) ? b->action : default_swipe_action(dir);
+    uint16_t count = manifest(d)->page_count;
+    switch (action) {
+        case deckpult_v0_SwipeAction_SWIPE_ACTION_NEXT_PAGE:
+            if (count <= 1) return false;
+            deck_press_cancel(d);
+            d->back_count = 0;
+            d->trans_dir = DECK_TRANS_LEFT;
+            open_page(d, (uint16_t)((d->current + 1) % count));
+            notify(d, DECK_CHANGED_PAGE, NULL);
+            return true;
+        case deckpult_v0_SwipeAction_SWIPE_ACTION_PREV_PAGE:
+            if (count <= 1) return false;
+            deck_press_cancel(d);
+            d->back_count = 0;
+            d->trans_dir = DECK_TRANS_RIGHT;
+            open_page(d, (uint16_t)((d->current + count - 1) % count));
+            notify(d, DECK_CHANGED_PAGE, NULL);
+            return true;
+        case deckpult_v0_SwipeAction_SWIPE_ACTION_BACK:
+            if (d->back_count > 0) {
+                deck_press_cancel(d);
+                open_folder(d, "");
+                return true;
+            }
+            if (count > 1) {
+                int start = find_page(d, manifest(d)->start_page_id);
+                if (start >= 0 && (uint16_t)start != d->current) {
+                    deck_press_cancel(d);
+                    d->trans_dir = DECK_TRANS_DOWN;
+                    open_page(d, (uint16_t)start);
+                    notify(d, DECK_CHANGED_PAGE, NULL);
+                    return true;
+                }
+            }
+            return false;
+        case deckpult_v0_SwipeAction_SWIPE_ACTION_OPEN_PAGE: {
+            if (!b || !b->target_page_id[0]) return false;
+            int target = find_page(d, b->target_page_id);
+            if (target < 0 || (uint16_t)target == d->current) return false;
+            deck_press_cancel(d);
+            open_folder(d, b->target_page_id);
+            if (dir == deckpult_v0_SwipeDirection_SWIPE_DIRECTION_LEFT) d->trans_dir = DECK_TRANS_LEFT;
+            else if (dir == deckpult_v0_SwipeDirection_SWIPE_DIRECTION_RIGHT) d->trans_dir = DECK_TRANS_RIGHT;
+            else if (dir == deckpult_v0_SwipeDirection_SWIPE_DIRECTION_DOWN) d->trans_dir = DECK_TRANS_DOWN;
+            else d->trans_dir = DECK_TRANS_UP;
+            return true;
+        }
+        case deckpult_v0_SwipeAction_SWIPE_ACTION_HID:
+            if (!b || b->hid_actions_count == 0) return false;
+            deck_press_cancel(d);
+            if (d->sinks.run_hid) {
+                d->sinks.run_hid(d->sinks.ctx, d->page.page_id, swipe_key_name(dir), b->hid_actions,
+                                 b->hid_actions_count, b->delays_ms, b->delays_ms_count);
+            }
+            return true;
+        default: return false;
+    }
+}
+
+deckpult_v0_SwipeAction deck_swipe_preview(const deck_t *d, deckpult_v0_SwipeDirection dir, int32_t *target_page) {
+    if (target_page) *target_page = -1;
+    if (dir < deckpult_v0_SwipeDirection_SWIPE_DIRECTION_LEFT || dir > deckpult_v0_SwipeDirection_SWIPE_DIRECTION_DOWN)
+        return deckpult_v0_SwipeAction_SWIPE_ACTION_NONE;
+    const deckpult_v0_SwipeBinding *b = NULL;
+    for (pb_size_t i = 0; i < d->page.swipes_count; i++) {
+        if (d->page.swipes[i].direction == dir) {
+            b = &d->page.swipes[i];
+            break;
+        }
+    }
+    deckpult_v0_SwipeAction action =
+        (b && b->action != deckpult_v0_SwipeAction_SWIPE_ACTION_UNSPECIFIED) ? b->action : default_swipe_action(dir);
+    uint16_t count = manifest(d)->page_count;
+    switch (action) {
+        case deckpult_v0_SwipeAction_SWIPE_ACTION_NEXT_PAGE:
+            if (count <= 1) return deckpult_v0_SwipeAction_SWIPE_ACTION_NONE;
+            if (target_page) *target_page = (int32_t)((d->current + 1) % count);
+            return action;
+        case deckpult_v0_SwipeAction_SWIPE_ACTION_PREV_PAGE:
+            if (count <= 1) return deckpult_v0_SwipeAction_SWIPE_ACTION_NONE;
+            if (target_page) *target_page = (int32_t)((d->current + count - 1) % count);
+            return action;
+        case deckpult_v0_SwipeAction_SWIPE_ACTION_BACK:
+            if (d->back_count > 0) {
+                if (target_page) *target_page = (int32_t)d->back[d->back_count - 1];
+                return action;
+            }
+            if (count > 1) {
+                int start = find_page(d, manifest(d)->start_page_id);
+                if (start >= 0 && (uint16_t)start != d->current) {
+                    if (target_page) *target_page = start;
+                    return action;
+                }
+            }
+            return deckpult_v0_SwipeAction_SWIPE_ACTION_NONE;
+        case deckpult_v0_SwipeAction_SWIPE_ACTION_OPEN_PAGE: {
+            if (!b || !b->target_page_id[0]) return deckpult_v0_SwipeAction_SWIPE_ACTION_NONE;
+            int target = find_page(d, b->target_page_id);
+            if (target < 0 || (uint16_t)target == d->current) return deckpult_v0_SwipeAction_SWIPE_ACTION_NONE;
+            if (target_page) *target_page = target;
+            return action;
+        }
+        case deckpult_v0_SwipeAction_SWIPE_ACTION_HID:
+            return (b && b->hid_actions_count > 0) ? action : deckpult_v0_SwipeAction_SWIPE_ACTION_NONE;
+        default: return deckpult_v0_SwipeAction_SWIPE_ACTION_NONE;
+    }
+}
+
+bool deck_load_page_preview(const deck_t *d, uint16_t index, deckpult_v0_Page *out) {
+    memset(out, 0, sizeof(*out));
+    if (index >= manifest(d)->page_count) return false;
+    if (d->use_default) {
+        return deck_default_page(index, &d->screen, out);
+    }
+    return deck_store_load_page(d->store, index, out);
+}
+
 // ---- State ---------------------------------------------------------------------------------------------------------
 
 const deckpult_v0_Page *deck_current_page(const deck_t *d) { return &d->page; }
+uint16_t deck_current_page_index(const deck_t *d) { return d->current; }
 const deck_manifest_t *deck_manifest(const deck_t *d) { return manifest(d); }
 const deckpult_v0_SettingsUpdate *deck_settings(const deck_t *d) { return &d->settings; }
 const deck_screen_t *deck_screen(const deck_t *d) { return &d->screen; }
 
 uint16_t deck_rotation(const deck_t *d) { return manifest(d)->rotation; }
+const char *deck_wallpaper(const deck_t *d) { return manifest(d)->wallpaper; }
+deckpult_v0_PageTransition deck_transition(const deck_t *d) {
+    return (deckpult_v0_PageTransition)manifest(d)->transition;
+}
+deck_trans_dir_t deck_take_trans_dir(deck_t *d) {
+    deck_trans_dir_t dir = d->trans_dir;
+    d->trans_dir = DECK_TRANS_NONE;
+    return dir;
+}
 bool deck_is_default_layout(const deck_t *d) { return d->use_default; }
 
-deck_tile_view_t deck_tile_view(const deck_t *d, const deckpult_v0_Tile *t) {
-    const live_t *live = find_live(d, d->current, t->key_id);
+deck_tile_view_t deck_tile_view_for_page(const deck_t *d, uint16_t page_index, const deckpult_v0_Tile *t) {
+    const live_t *live = find_live(d, page_index, t->key_id);
     bool on = live && live->on;
     const deckpult_v0_ToggleOn *alt = on ? t->toggle_on : NULL;
     deck_tile_view_t v = {
@@ -826,6 +997,10 @@ deck_tile_view_t deck_tile_view(const deck_t *d, const deckpult_v0_Tile *t) {
         .on = on,
     };
     return v;
+}
+
+deck_tile_view_t deck_tile_view(const deck_t *d, const deckpult_v0_Tile *t) {
+    return deck_tile_view_for_page(d, d->current, t);
 }
 
 deckpult_v0_PageMode deck_page_mode(const deck_t *d, const deckpult_v0_Page *page) {

@@ -37,6 +37,8 @@ typedef struct {
     char layout_id[40];
     uint32_t revision;
     uint16_t rotation;                 // 0, 90, 180 or 270: how far the deck is turned clockwise
+    uint8_t transition;                // deckpult_v0_PageTransition (0 = default slide)
+    char wallpaper[DECK_ID_SIZE];      // "" = solid dark, or "wp:<name>"
     char start_page_id[DECK_ID_SIZE];  // never empty in a stored manifest
     uint16_t page_count;
     deck_page_id_t *page_ids;          // malloc'd, page_count entries

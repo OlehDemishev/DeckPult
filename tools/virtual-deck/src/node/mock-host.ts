@@ -172,8 +172,11 @@ export class MockHost {
    * Resolves when the deck has handled the commit (an Error from it is in `received`).
    */
   async sendLayout(layout: Layout, link: HostLink | undefined = this.bestLink): Promise<void> {
-    const { layoutId, revision, startPageId, rotation, pages } = layout;
-    this.send({ case: "layoutBegin", value: create(LayoutBeginSchema, { layoutId, revision, startPageId, rotation, pageCount: pages.length }) }, link);
+    const { layoutId, revision, startPageId, rotation, wallpaper, transition, pages } = layout;
+    this.send({
+      case: "layoutBegin",
+      value: create(LayoutBeginSchema, { layoutId, revision, startPageId, rotation, wallpaper, transition, pageCount: pages.length }),
+    }, link);
     for (const [index, page] of pages.entries()) {
       await this.sendConfirmed({ case: "layoutPage", value: create(LayoutPageSchema, { revision, index, page }) }, link!);
     }
@@ -190,13 +193,21 @@ export class MockHost {
 
   /** Reads the deck's active layout back (docs/EDITOR.md, "Pull"). `state` is the deck's latest LayoutState. */
   async readLayout(state: LayoutState): Promise<Layout> {
-    const { layoutId, revision, startPageId, rotation, pageCount } = state;
+    const { layoutId, revision, startPageId, rotation, wallpaper, transition, pageCount } = state;
     const pages: Page[] = [];
     for (let index = 0; index < pageCount; index++) {
       this.send({ case: "layoutPageRequest", value: create(LayoutPageRequestSchema, { revision, index }) });
       pages.push((await this.take("layoutPage")).body.value.page!);
     }
-    return { layoutId, revision, startPageId, rotation, pages };
+    return {
+      layoutId,
+      revision,
+      startPageId,
+      rotation,
+      ...(wallpaper ? { wallpaper } : {}),
+      ...(transition ? { transition } : {}),
+      pages,
+    };
   }
 
   /** Reads a stored icon back, chunk by chunk. */

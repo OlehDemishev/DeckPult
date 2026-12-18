@@ -21,14 +21,17 @@ public sealed class LayoutDocument
 
     private static readonly JsonParser Parser = new(JsonParser.Settings.Default.WithIgnoreUnknownFields(false));
     private static readonly JsonFormatter Formatter = new(JsonFormatter.Settings.Default);
-    private static readonly HashSet<string> Keys = ["format", "layoutId", "revision", "startPageId", "rotation", "pages"];
+    private static readonly HashSet<string> Keys = ["format", "layoutId", "revision", "startPageId", "rotation", "wallpaper", "transition", "pages"];
 
-    public LayoutDocument(string layoutId, uint revision, string startPageId, IReadOnlyList<Page> pages, uint rotation = 0)
+    public LayoutDocument(string layoutId, uint revision, string startPageId, IReadOnlyList<Page> pages, uint rotation = 0,
+                          string wallpaper = "", PageTransition transition = PageTransition.Unspecified)
     {
         LayoutId = layoutId;
         Revision = revision;
         StartPageId = startPageId;
         Rotation = rotation;
+        Wallpaper = wallpaper;
+        Transition = transition;
         Pages = pages.Select(p => p.Clone()).ToList();
         ContentKey = ComputeContentKey();
     }
@@ -38,13 +41,17 @@ public sealed class LayoutDocument
     public string StartPageId { get; }
     /// <summary>How far the deck is turned clockwise from its native position: 0, 90, 180 or 270.</summary>
     public uint Rotation { get; }
+    /// <summary>Abstract background wallpaper id (e.g. <c>wp:aurora</c>), or empty for solid dark.</summary>
+    public string Wallpaper { get; }
+    /// <summary>Page-switch animation style.</summary>
+    public PageTransition Transition { get; }
     public IReadOnlyList<Page> Pages { get; }
 
     /// <summary>The content without id and revision, in one canonical text: equal text = equal layout.</summary>
     public string ContentKey { get; }
 
     public LayoutDocument With(string? layoutId = null, uint? revision = null) =>
-        new(layoutId ?? LayoutId, revision ?? Revision, StartPageId, Pages, Rotation);
+        new(layoutId ?? LayoutId, revision ?? Revision, StartPageId, Pages, Rotation, Wallpaper, Transition);
 
     /// <summary>Ids of uploaded icons the layout uses, in the order of first use, without duplicates.</summary>
     public IReadOnlyList<string> UploadedIcons() => Pages
@@ -69,6 +76,8 @@ public sealed class LayoutDocument
         if (obj["revision"] is { } rev && !TryUInt(rev, out revision)) throw new LayoutException("revision is not a number");
         uint rotation = 0;
         if (obj["rotation"] is { } turn && !TryUInt(turn, out rotation)) throw new LayoutException("rotation is not a number");
+        var wallpaper = OptionalString(obj, "wallpaper");
+        var transition = ParseTransition(obj["transition"]);
         if (obj["pages"] is not JsonArray array) throw new LayoutException("pages is not a list");
         var pages = new List<Page>(array.Count);
         foreach (var item in array)
@@ -84,7 +93,7 @@ public sealed class LayoutDocument
                 throw new LayoutException($"page {pages.Count} is not a Page ({ex.GetType().Name})");
             }
         }
-        return new LayoutDocument(layoutId, revision, startPageId, pages, rotation);
+        return new LayoutDocument(layoutId, revision, startPageId, pages, rotation, wallpaper, transition);
     }
 
     public static LayoutDocument FromJson(string text)
@@ -112,6 +121,8 @@ public sealed class LayoutDocument
             ["revision"] = Revision,
             ["startPageId"] = StartPageId,
             ["rotation"] = Rotation,
+            ["wallpaper"] = Wallpaper,
+            ["transition"] = FormatTransition(Transition),
             ["pages"] = pages,
         };
     }
@@ -119,10 +130,41 @@ public sealed class LayoutDocument
     private string ComputeContentKey()
     {
         var text = new StringBuilder();
-        text.Append(JsonSerializer.Serialize(StartPageId)).Append('\n').Append(Rotation).Append('\n');
+        text.Append(JsonSerializer.Serialize(StartPageId)).Append('\n')
+            .Append(Rotation).Append('\n')
+            .Append(JsonSerializer.Serialize(Wallpaper)).Append('\n')
+            .Append((int)Transition).Append('\n');
         foreach (var page in Pages) text.Append(Formatter.Format(page)).Append('\n');
         return text.ToString();
     }
+
+    private static PageTransition ParseTransition(JsonNode? node)
+    {
+        if (node is null) return PageTransition.Unspecified;
+        if (node is JsonValue value && value.TryGetValue<string>(out var name))
+        {
+            return name switch
+            {
+                "" or "PAGE_TRANSITION_UNSPECIFIED" => PageTransition.Unspecified,
+                "PAGE_TRANSITION_SLIDE" => PageTransition.Slide,
+                "PAGE_TRANSITION_FADE" => PageTransition.Fade,
+                "PAGE_TRANSITION_ZOOM" => PageTransition.Zoom,
+                "PAGE_TRANSITION_NONE" => PageTransition.None,
+                _ => throw new LayoutException($"unknown transition {name}"),
+            };
+        }
+        if (TryUInt(node, out var raw) && raw <= (uint)PageTransition.None) return (PageTransition)raw;
+        throw new LayoutException("transition is invalid");
+    }
+
+    private static string FormatTransition(PageTransition value) => value switch
+    {
+        PageTransition.Slide => "PAGE_TRANSITION_SLIDE",
+        PageTransition.Fade => "PAGE_TRANSITION_FADE",
+        PageTransition.Zoom => "PAGE_TRANSITION_ZOOM",
+        PageTransition.None => "PAGE_TRANSITION_NONE",
+        _ => "PAGE_TRANSITION_UNSPECIFIED",
+    };
 
     private static string OptionalString(JsonObject obj, string key)
     {
@@ -164,6 +206,8 @@ public static class LayoutRules
         if (Encoding.UTF8.GetByteCount(layout.LayoutId) > MaxLayoutIdBytes) return "layoutId too long";
         if (layout.Pages.Count is < 1 or > MaxPages) return $"{layout.Pages.Count} pages";
         if (layout.Rotation is not (0 or 90 or 180 or 270)) return $"rotation {layout.Rotation}";
+        if (Encoding.UTF8.GetByteCount(layout.Wallpaper) > MaxIdBytes) return "wallpaper id too long";
+        if (!Enum.IsDefined(layout.Transition)) return $"transition {layout.Transition}";
         var pageIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var page in layout.Pages)
         {
@@ -204,6 +248,16 @@ public static class LayoutRules
                 return $"tile {tile.KeyId}: too many keys";
             if (tile.Kind == TileKind.Folder && tile.TargetPageId.Length > 0 && !pageIds.Contains(tile.TargetPageId))
                 return $"tile {tile.KeyId}: folder target does not exist";
+        }
+        var swipeDirs = new HashSet<SwipeDirection>();
+        foreach (var swipe in page.Swipes)
+        {
+            if (swipe.Direction == SwipeDirection.Unspecified || !swipeDirs.Add(swipe.Direction))
+                return "bad or duplicate swipe direction";
+            if (swipe.Action == SwipeAction.OpenPage && (swipe.TargetPageId.Length == 0 || !pageIds.Contains(swipe.TargetPageId)))
+                return "swipe target does not exist";
+            if (swipe.HidActions.Any(a => a.Hotkey is { } h && h.Keycodes.Count > MaxHotkeyKeys))
+                return "swipe has too many keys";
         }
         // LINK.md rule 5, with the largest seq, ack and revision a LayoutPage can carry.
         var envelope = new Envelope

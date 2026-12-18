@@ -24,6 +24,8 @@ void link_ui_resized(int32_t width, int32_t height);
 // network or looking for the computer, bright = connected to the app, amber = wrong password or network not found.
 // The row follows the setters below until it is deleted.
 lv_obj_t *link_ui_status_icons(lv_obj_t *parent, const lv_font_t *font);
+// Non-tracking copy for temporary offscreen preview snapshots (does not replace the live status bar handles).
+lv_obj_t *link_ui_status_icons_preview(lv_obj_t *parent, const lv_font_t *font);
 void link_ui_set_links(bool usb, bool ble);  // HID links (hid_link.c)
 void link_ui_set_usb_data(bool connected);   // a session with the app over USB (link manager)
 void link_ui_set_wifi(int wifi_state);       // deckpult_v0_WifiState

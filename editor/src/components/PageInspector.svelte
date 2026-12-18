@@ -5,6 +5,8 @@
   import { renamePage, setPageGrid, setPageMode, setStartPage } from "../lib/model/commands";
   import { MAX_TEXT_BYTES, pageMode, startPageId } from "../lib/model/doc";
   import type { Editor } from "../lib/store/editor.svelte";
+  import AppearanceEditor from "./AppearanceEditor.svelte";
+  import SwipeEditor from "./SwipeEditor.svelte";
   import TextField from "./TextField.svelte";
 
   let { ed }: { ed: Editor } = $props();
@@ -99,20 +101,34 @@
 
 <p class="hint">{ed.t("editor.page.select_tile_hint")}</p>
 
-<div class="section-head"><h2>{ed.t("editor.rotation.deck")}</h2></div>
+<div class="section-head">
+  <h2>{ed.t("editor.rotation.deck")}</h2>
+  <span class="meta">{rotationName(ed.rotation)}</span>
+</div>
 
 <div class="field">
-  <label class="label" for="deck-rotation">{ed.t("editor.rotation.title")}</label>
-  <select
-    id="deck-rotation"
-    class="select"
-    value={ed.rotation}
-    onchange={(e) => ed.turn(Number((e.currentTarget as HTMLSelectElement).value) as Rotation)}
-  >
-    {#each ROTATIONS as r (r)}<option value={r}>{rotationName(r)}</option>{/each}
-  </select>
+  <span class="label" id="deck-rotation-label">{ed.t("editor.rotation.title")}</span>
+  <div class="segmented rotation-picker" role="radiogroup" aria-labelledby="deck-rotation-label">
+    {#each ROTATIONS as r (r)}
+      <button
+        role="radio"
+        aria-checked={ed.rotation === r}
+        aria-label="{r}° — {rotationName(r)}"
+        title={rotationName(r)}
+        onclick={() => ed.turn(r)}
+      >
+        {r}°
+      </button>
+    {/each}
+  </div>
   <p class="hint">{ed.t("editor.rotation.hint")}</p>
 </div>
+
+<AppearanceEditor {ed} />
+
+<hr />
+
+<SwipeEditor {ed} />
 
 <style>
   .grid-size {
@@ -137,5 +153,9 @@
     display: flex;
     align-items: center;
     gap: 8px;
+  }
+  .rotation-picker button {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
   }
 </style>

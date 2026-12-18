@@ -55,7 +55,7 @@
   .none {
     background:
       linear-gradient(135deg, transparent calc(50% - 1px), var(--danger) calc(50% - 1px), var(--danger) calc(50% + 1px), transparent calc(50% + 1px)),
-      #1c232b;
+      #181c23;
   }
   .pick {
     background: conic-gradient(#ff5b5b, #ffd65b, #5bff8a, #5bd6ff, #8a5bff, #ff5bd6, #ff5b5b);

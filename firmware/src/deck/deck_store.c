@@ -172,7 +172,16 @@ static bool parse_manifest(const uint8_t *buf, size_t len, uint32_t *gen, deck_m
             return false;
         }
     }
-    if (p + 1 == end && *p < 4) m->rotation = (uint16_t)(*p++ * 90);  // absent = not turned (older files)
+    if (p + 1 == end && *p < 4) {
+        m->rotation = (uint16_t)(*p++ * 90);  // older files: rotation byte only
+    } else if (p + 2 <= end && p[0] < 4 && p[1] <= deckpult_v0_PageTransition_PAGE_TRANSITION_NONE) {
+        m->rotation = (uint16_t)(*p++ * 90);
+        m->transition = *p++;
+        if (!get_str(&p, end, m->wallpaper, sizeof(m->wallpaper))) {
+            deck_manifest_free(m);
+            return false;
+        }
+    }
     if (p == end) return true;
     deck_manifest_free(m);
     return false;
@@ -191,7 +200,13 @@ static bool write_manifest(deck_store_t *s, uint32_t gen, const deck_manifest_t 
     p += put_str(p, m->layout_id);
     p += put_str(p, m->start_page_id);
     for (uint16_t i = 0; i < m->page_count; i++) p += put_str(p, m->page_ids[i]);
-    if (m->rotation) *p++ = (uint8_t)(m->rotation / 90);
+    if (m->wallpaper[0] || m->transition) {
+        *p++ = (uint8_t)(m->rotation / 90);
+        *p++ = m->transition;
+        p += put_str(p, m->wallpaper);
+    } else if (m->rotation) {
+        *p++ = (uint8_t)(m->rotation / 90);
+    }
     bool ok = write_with_crc(s, MANIFEST_TMP, buf, (size_t)(p - buf));
     free(buf);
     // The atomic step: until this rename the old layout is the active one.

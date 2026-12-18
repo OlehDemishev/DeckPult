@@ -13,8 +13,9 @@
         <button
           class="btn small ghost"
           onclick={() => {
+            const action = a;
             ed.dismiss(t.id);
-            a.run();
+            action.run();
           }}>{a.label}</button
         >
       {/if}

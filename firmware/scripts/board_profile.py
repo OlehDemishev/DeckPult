@@ -175,6 +175,8 @@ else:
         const("int", "kLcdDc", gpio("display.pins.dc"))
     rst = get("display.pins.rst", None)
     const("int", "kLcdRst", gpio("display.pins.rst") if rst is not None else -1)  # absent: software reset only
+    te = get("display.pins.te", None)
+    const("int", "kLcdTe", gpio("display.pins.te") if te is not None else -1)  # absent: no hardware VSync/TE
     const("uint32_t", "kLcdSpiHz", need("display.spi_hz", is_pos_int, "a positive integer"))
     const("int", "kLcdSpiMode", need("display.spi_mode", lambda v: v in (0, 1, 2, 3), "0..3"))
     const("bool", "kLcdBgr", choice("display.color_order", {"rgb", "bgr"}) == "bgr")
