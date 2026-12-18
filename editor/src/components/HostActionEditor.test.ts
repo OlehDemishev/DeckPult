@@ -1,13 +1,14 @@
 // @vitest-environment happy-dom
 import { createHash } from "node:crypto";
 import { flushSync, mount, unmount } from "svelte";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import type { HostAction, InstalledAppInfo, PluginManifest } from "../lib/bridge/types";
 import { commandHash } from "../lib/host/sha256";
 import { actionKind, setActionKind } from "../lib/model/commands";
 import { isEditable } from "../lib/model/doc";
 import type { Tile } from "../lib/model/types";
 import type { Editor } from "../lib/store/editor.svelte";
+import AppApproval from "./AppApproval.svelte";
 import HostActionEditor from "./HostActionEditor.svelte";
 import PluginsDialog from "./PluginsDialog.svelte";
 
@@ -229,4 +230,36 @@ test("PluginsDialog loads, displays Claude hook snippet, and saves plugin settin
   saveBtn?.click();
   await Promise.resolve();
   expect(saved["claude-code"]).toEqual({ hookPort: 48001 });
+});
+
+test("an app outside the usual folders shows the approval box; an installed one does not", async () => {
+  vi.useFakeTimers();
+  const calls: string[] = [];
+  let approved = false;
+  const ed = {
+    t: (key: string) => key,
+    appApproval: async (method: string, name: string) => {
+      calls.push(`${method} ${name}`);
+      if (method === "apps.approve") approved = true;
+      return { needed: name.startsWith("/tmp/"), approved };
+    },
+  } as unknown as Editor;
+
+  app = mount(AppApproval, { target: document.body, props: { ed, app: "Claude" } });
+  await vi.advanceTimersByTimeAsync(300);
+  flushSync();
+  expect(document.querySelector(".allow-box")).toBeNull();
+  void unmount(app);
+
+  app = mount(AppApproval, { target: document.body, props: { ed, app: "/tmp/Other.app" } });
+  await vi.advanceTimersByTimeAsync(300);
+  flushSync();
+  const button = document.querySelector(".allow-box button") as HTMLButtonElement;
+  expect(button.textContent).toBe("editor.host.approve");
+  button.click();
+  await vi.advanceTimersByTimeAsync(0);
+  flushSync();
+  expect(document.querySelector(".allow-box.approved")).toBeTruthy();
+  expect(calls).toEqual(["apps.approval Claude", "apps.approval /tmp/Other.app", "apps.approve /tmp/Other.app"]);
+  vi.useRealTimers();
 });

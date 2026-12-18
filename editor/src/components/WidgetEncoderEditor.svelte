@@ -4,6 +4,7 @@
   import type { MessageKey } from "../lib/i18n";
   import type { Tile } from "../lib/model/types";
   import type { Editor } from "../lib/store/editor.svelte";
+  import AppApproval from "./AppApproval.svelte";
 
   let {
     ed,
@@ -217,6 +218,7 @@
             placeholder={ed.t("editor.host.app_placeholder")}
             oninput={(e) => setToggleSteps(activeSteps.map((s, j) => (j === i ? { type: "openApp", app: (e.currentTarget as HTMLInputElement).value } : s)))}
           />
+          <AppApproval {ed} app={step.app} />
         {:else if step.type === "openUrl"}
           <input
             class="input"

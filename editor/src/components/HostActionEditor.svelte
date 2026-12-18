@@ -4,6 +4,7 @@
   import type { MessageKey } from "../lib/i18n";
   import type { Tile } from "../lib/model/types";
   import type { Editor } from "../lib/store/editor.svelte";
+  import AppApproval from "./AppApproval.svelte";
 
   let { ed, tile }: { ed: Editor; tile: Tile } = $props();
 
@@ -238,6 +239,7 @@
         oninput={(e) => setBinding({ ...binding, app: (e.currentTarget as HTMLInputElement).value })}
       />
     </div>
+    <AppApproval {ed} app={binding.app} />
 
     <div class="field">
       <label class="label" for="host-switch-page">{ed.t("editor.host.also_switch_page")}</label>
@@ -385,6 +387,7 @@
               placeholder={ed.t("editor.host.app_placeholder")}
               oninput={(e) => updateStep(i, { type: "openApp", app: (e.currentTarget as HTMLInputElement).value })}
             />
+            <AppApproval {ed} app={step.app} />
           {:else if step.type === "openUrl"}
             <input
               class="input"
@@ -455,7 +458,7 @@
   {:else if binding.kind === "plugin"}
     {#if plugins.length === 0}
       <div class="plugin-empty">
-        <p class="hint">{ed.t("editor.plugins.empty_hint")}</p>
+        <p class="hint">{ed.pluginHint}</p>
         <button class="btn small" onclick={() => void ed.refreshPlugins()}>
           {ed.t("editor.plugins.refresh")}
         </button>

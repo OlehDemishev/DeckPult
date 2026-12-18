@@ -1,6 +1,7 @@
 <script lang="ts">
   // Manage installed DeckPult plugins and edit their local computer-only settings (D-060).
   import type { PluginField, PluginManifest } from "../lib/bridge/types";
+  import { claudeHookSettings } from "../lib/host/claude-hook";
   import type { Editor } from "../lib/store/editor.svelte";
   import Dialog from "./Dialog.svelte";
 
@@ -56,38 +57,7 @@
     }
   }
 
-  const claudeHookSnippet = $derived.by(() => {
-    const port = Number(draft.hookPort) || 47832;
-    return JSON.stringify(
-      {
-        hooks: {
-          PreToolUse: [
-            {
-              matcher: ".*",
-              hooks: [
-                {
-                  type: "command",
-                  command: `curl -sf -X POST -H "Content-Type: application/json" -d @- http://127.0.0.1:${port}/hook/pre-tool`,
-                },
-              ],
-            },
-          ],
-          Stop: [
-            {
-              hooks: [
-                {
-                  type: "command",
-                  command: `curl -sf -X POST -H "Content-Type: application/json" -d @- http://127.0.0.1:${port}/hook/stop`,
-                },
-              ],
-            },
-          ],
-        },
-      },
-      null,
-      2,
-    );
-  });
+  const claudeHookSnippet = $derived(claudeHookSettings(Number(draft.hookPort) || 47832));
 
   async function copySnippet() {
     try {
@@ -115,7 +85,7 @@
   </div>
 
   {#if plugins.length === 0}
-    <p class="empty">{ed.t("editor.plugins.empty_hint")}</p>
+    <p class="empty">{ed.pluginHint}</p>
   {:else}
     <div class="layout">
       <div class="list" role="listbox" aria-label={ed.t("editor.plugins.title")}>

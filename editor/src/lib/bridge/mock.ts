@@ -58,6 +58,7 @@ export class MockApp implements Transport {
   readonly icons = new Map<string, Uint8Array>();
   readonly hostActions = new Map<string, HostActionsConfig>();
   readonly approvedHashes = new Set<string>();
+  readonly approvedApps = new Set<string>();
   readonly installedApps: InstalledAppInfo[] = [
     { name: "Claude", bundleId: "com.anthropic.claudefordesktop", path: "/Applications/Claude.app" },
     { name: "Visual Studio Code", bundleId: "com.microsoft.VSCode", path: "/Applications/Visual Studio Code.app" },
@@ -307,6 +308,14 @@ export class MockApp implements Transport {
       }
       case "apps.list":
         return { apps: cloneJson(this.installedApps) };
+      case "apps.approval":
+      case "apps.approve":
+      case "apps.revoke": {
+        const app = String(p.app ?? "").trim();
+        if (method === "apps.approve") this.approvedApps.add(app);
+        if (method === "apps.revoke") this.approvedApps.delete(app);
+        return { needed: /^[/~]/.test(app) && !app.startsWith("/Applications/"), approved: this.approvedApps.has(app) };
+      }
       case "plugins.list":
         return { plugins: cloneJson(this.mockPlugins), connected: true };
       case "plugins.getSettings": {

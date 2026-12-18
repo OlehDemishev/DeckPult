@@ -1,18 +1,20 @@
 # Status
 
 <!-- summary:start -->
-**Stage:** Phases 3 and 4 work on the ES3C35P; Phase 5 (plugins) is written but does not run yet
+**Stage:** Phases 3 and 4 work on the ES3C35P; Phase 5 (plugins) starts on macOS in tests, not yet tried in the running app
 **Updated:** 2026-12-18
 
 **Now:**
 - Smooth page swipes on the ES3C35P (`fix/smooth-swipes`), waiting for Oleh's look at the screen
+- Plugins run on macOS, review findings closed (`fix/phase-5-plugins-run`, on top of `fix/smooth-swipes`; local, not pushed)
 
 **Next:**
-- Make the plugin host start, then close the security findings of the 2026-12-18 review (entry below)
+- Try the plugins in the running Mac app on a deck, with a live Claude Code session
 - Windows app: host actions and plugins are only a data model, nothing executes them
 - Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- Allow the push of `fix/phase-5-plugins-run`
 - 🔧 Swipe with a finger on the ES3C35P and confirm "на экране ок"; watch for coloured dots or stripes when the board is
   warm (the panel bus now runs at the vendor's 80 MHz, above the preliminary datasheet's 62.5 MHz)
 - Reconnect DeckPult in the Mac's Bluetooth settings and tell whether it stays connected
@@ -24,6 +26,29 @@
   Bluetooth), or have the app call Windows without that library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-18 — Make the Phase 5 plugins run on macOS and close security gaps (branch `fix/phase-5-plugins-run`)
+
+Cause: `plugins/` had no `package.json`, so the plugins were built as
+CommonJS and the host stopped with a missing export. The old tests ran the sources, not the build. Matter was a stand-in without a device behind it.
+
+Done:
+- The built host starts. Its output goes to the system log; an early exit is logged, shown in the editor and followed by up to three restarts.
+  The host ends with the app, and a second copy of the app on the same data folder ends at once.
+- Claude Code hooks: secret per start in a 0600 file, Origin and Host checks, 1 MiB limit, a queue for several sessions, current answer format,
+  a port that cannot be used is shown. Without a Confirm tile on a connected deck Claude asks as usual. **Hooks copied earlier must be copied again.**
+- Plugin settings are in the Keychain; old plain files are moved there and deleted. A connection gets only its own plugins' settings and events.
+  Tuya local keys moved from tile parameters into the settings. The stand-in for Matter is gone, so no Matter action is offered.
+- Widget commands: output is read while they run, 64 KB kept, ended after 10 s; widgets no longer wait for each other.
+- Opening an application outside the usual folders needs approval on this computer. Preset files carry no host actions today, so an imported
+  preset could not reach this yet. Approval of shell commands is unchanged.
+- CI: new plugin-host job; the macOS job builds the host, otherwise its end-to-end test is skipped. Dev dependencies `ws`, `@types/ws` (MIT).
+Checked: plugin-host typecheck and 22 tests, among them the built host as its own process and the copied `curl` command; all macOS tests (201),
+among them a key press from a simulated deck through the real hub into the built plugin host; editor check, 197 tests and build; i18n
+(590 keys); board profiles; 130 virtual-deck, 116 simulator and 348 Windows tests (on the Mac). By hand: Keychain store with a test service, second copy of the app, CPU/RAM/volume widgets.
+Left: not tried: the whole app with plugins, a live Claude Code session, real mail, Home Assistant, Tuya, window moves, playback, a real deck.
+CI has not run. The app does not send `keyUp`/`keyLong` to plugins. Node must be
+installed. Plugin setting labels are still hard-coded English. Nothing writes the file the Gemini widget reads.
 
 ## 2026-12-18 — Smooth swipes and a review of the Phase 3 to 5 work (branch `fix/smooth-swipes`)
 

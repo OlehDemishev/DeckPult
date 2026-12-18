@@ -11,6 +11,11 @@ send, icon upload, pull, conflicts and retries. The menu opens the layout editor
 deck ("Edit Layout…") or for all ("Open Layout Editor…"). Decks are shown by name everywhere (the user's, or
 "DeckPult 4E5F" from the device id) and stay known while they are away.
 
+Phase 5 state: the app runs the shared plugin host (`plugin-host/`, build it first) and gives plugins their settings from the
+Keychain ([docs/PLUGINS.md](../docs/PLUGINS.md)). In `DeckPultLayouts`: `PluginHub` (WebSocket server), `PluginHostProcess` (the Node
+process), `PluginSettingsStore` (Keychain), `ProcessRunner` (commands with limits), `AppLocator` (which applications open without
+approval), `InstanceLock` (one copy per data folder). With `DECKPULT_DATA_DIR` plugin settings go to a separate Keychain service.
+
 ## Layout
 
 | Path | What |

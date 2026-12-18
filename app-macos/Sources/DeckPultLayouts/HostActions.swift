@@ -407,6 +407,23 @@ public struct CommandAllowlist: Sendable, Equatable {
         return digest.map { String(format: "%02x", $0) }.joined()
     }
 
+    /// The hash that approves opening an application outside the usual folders (`AppLocator`). Never equal to a command's:
+    /// what a command's hash covers always has a zero byte, this never does.
+    static func hash(app: String) -> String? {
+        let app = app.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !app.isEmpty, !app.contains("\0") else { return nil }
+        return SHA256.hash(data: Data("deckpult-open-app\n\(app)".utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    public func isApproved(app: String) -> Bool {
+        Self.hash(app: app).map(hashes.contains) ?? false
+    }
+
+    public mutating func setApproved(_ approved: Bool, app: String) {
+        guard let hash = Self.hash(app: app) else { return }
+        if approved { hashes.insert(hash) } else { hashes.remove(hash) }
+    }
+
     public static func isValidHash(_ hash: String) -> Bool {
         hash.utf8.count == 64 && hash.utf8.allSatisfy {
             (0x30...0x39).contains($0) || (0x61...0x66).contains($0)

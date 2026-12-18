@@ -4,13 +4,27 @@ import DeckPultEditorHost
 import DeckPultLayouts
 import DeckPultLink
 import SwiftUI
+import os
 
 /// Entry point. A bare executable started from a shell (`swift run`) is first made responsible for itself, so that
 /// macOS judges its Bluetooth use by its own Info.plist and not by the terminal's (see `ProcessResponsibility`).
 @main
 enum Launcher {
-    static func main() {
+    /// Held until the process ends.
+    @MainActor private static var instance: InstanceLock?
+
+    @MainActor static func main() {
         ProcessResponsibility.becomeOwnResponsibleProcessIfNeeded()
+        // After the relaunch above, which would give the lock up.
+        switch InstanceLock.acquire(in: AppModel.dataFolder) {
+        case .acquired(let lock):
+            instance = lock
+        case .heldByOther:
+            FileHandle.standardError.write(Data("DeckPult is already running (see the menu bar).\n".utf8))
+            exit(0)
+        case .unavailable(let code):
+            Logger(subsystem: "org.deckpult.app", category: "app").error("no instance lock (errno \(code))")
+        }
         DeckPultApp.main()
     }
 }
@@ -80,7 +94,7 @@ final class AppModel {
     let layouts: LayoutSync
     let actions: ActionEngine
     let plugins: PluginHub
-    let pluginLauncher = PluginProcessLauncher()
+    let pluginLauncher = PluginHostProcess()
     let appWatcher: ActiveAppWatcher
     private var editor: EditorWindowController?
     private var wifiWindows: [String: NSWindow] = [:]
@@ -90,18 +104,25 @@ final class AppModel {
     /// `~/Library/Application Support/DeckPult`.
     static let dataFolderVariable = "DECKPULT_DATA_DIR"
 
+    /// Set only when the developer setting moves the data folder.
+    private static var customDataFolder: URL? {
+        #if DEBUG
+            if let path = ProcessInfo.processInfo.environment[dataFolderVariable], !path.isEmpty {
+                return URL(filePath: path, directoryHint: .isDirectory)
+            }
+        #endif
+        return nil
+    }
+
+    static var dataFolder: URL { customDataFolder ?? DocumentStore.defaultRoot() }
+
     static var appVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0-dev"
     }
 
     init(strings: Strings) {
         self.strings = strings
-        var root = DocumentStore.defaultRoot()
-        #if DEBUG
-            if let path = ProcessInfo.processInfo.environment[Self.dataFolderVariable], !path.isEmpty {
-                root = URL(filePath: path, directoryHint: .isDirectory)
-            }
-        #endif
+        let root = Self.dataFolder
         layouts = LayoutSync(store: DocumentStore(root: root), registry: links.registry, defaultName: { deviceId in
             // "dp-0a1b2c3d4e5f" -> "DeckPult 4E5F"
             strings["shell.deck.default_name", ["suffix": String(deviceId.suffix(4)).uppercased()]]
@@ -111,9 +132,13 @@ final class AppModel {
             registry: links.registry,
             executor: MacOSActionExecutor()
         )
-        let hub = PluginHub(storeRoot: root, registry: links.registry) { [weak engine] in
+        // A copy with its own data folder must not touch the settings of the real one.
+        let service = KeychainPluginSettingsStore.defaultService + (Self.customDataFolder == nil ? "" : ".dev")
+        let hub = PluginHub(storeRoot: root, registry: links.registry,
+                            settingsStore: KeychainPluginSettingsStore(service: service)) { [weak engine] in
             engine?.notifyAllPluginTilesAppear()
         }
+        hub.hostProblem = { [pluginLauncher] in pluginLauncher.problem?.rawValue }
         engine.plugins = hub
         actions = engine
         plugins = hub
@@ -132,6 +157,8 @@ final class AppModel {
             }
         } catch {
             // Non-fatal: decks still work without plugins.
+            Logger(subsystem: "org.deckpult.app", category: "plugins")
+                .error("plugin server cannot start: \(error.localizedDescription, privacy: .public)")
         }
     }
 

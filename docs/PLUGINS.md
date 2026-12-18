@@ -2,12 +2,35 @@
 
 How plugins (`plugin-host/` + `plugins/`, and third-party executables) talk to the DeckPult host app (`app-macos`, `app-windows`). Implements **D-060** through **D-067**.
 
-## Transport & Security
+State: the macOS app runs the plugins. The Windows app stores plugin actions but runs no host actions yet, so none of this
+applies there.
 
-- The host app starts a local WebSocket server bound strictly to **`127.0.0.1`** on an ephemeral port (`0`).
-- On launch, the host generates a random 256-bit hex session token and passes `DECKPULT_PLUGIN_PORT` and `DECKPULT_PLUGIN_TOKEN` to the `plugin-host` child process.
-- The first message from any client MUST be `register` carrying the exact `token`. Connections without a valid token are closed immediately.
-- Plugin settings (tokens, IMAP passwords, Tuya local keys, Home Assistant tokens) live strictly on this computer (`<dataDir>/plugins/<pluginId>.json`) and are **never** sent to any ESP32 device (`D-030`, `D-034`).
+## Processes
+
+- The host app starts a local WebSocket server bound strictly to **`127.0.0.1`** on an ephemeral port, then
+  `node plugin-host/dist/plugin-host/src/index.js` with `DECKPULT_PLUGIN_PORT`, `DECKPULT_PLUGIN_TOKEN` (random, 256 bit, new
+  for each run of the app) and `DECKPULT_PLUGIN_LIFELINE=stdin`.
+- What the plugin host prints goes to the system log (subsystem `org.deckpult.app`, category `plugins`). Plugins must not print
+  account names, passwords or what a server answered.
+- If the host ends by itself, the app says so in the log and starts it again after 1, 5 and 30 seconds, then leaves it off. The
+  count starts over once a host ran for a minute. `plugins.list` gives the editor the reason: `node_missing`, `host_missing` or
+  `crashed`.
+- The host ends with the app. With `DECKPULT_PLUGIN_LIFELINE=stdin` it ends when its stdin closes, which the system does even
+  after a crash of the app. Without it, it gives up after 10 failed connections in a row.
+- One copy of the app per data folder (`app.lock`); a second one ends at once.
+- `plugins/package.json` must say `"type": "module"`. Without it TypeScript builds the plugins as CommonJS and the host cannot
+  start; `plugin-host/test/built-host.test.ts` starts the built host to catch this.
+
+## Security
+
+- The first message of a connection must be `register` with the right `token`; otherwise the connection is closed.
+- A connection gets the settings and events of the plugins it registered and no others, and can save only their settings. A plugin
+  id belongs to the connection that registered it first. All first-party plugins share one connection and one process (D-061):
+  between them the separation is made by the plugin host, not by the system.
+- Settings (tokens, IMAP passwords, Tuya local keys) are in the macOS Keychain, one item per plugin
+  (`org.deckpult.plugin-settings`), and are **never** sent to a deck (D-030, D-034). Files of older builds
+  (`<dataDir>/plugins/<pluginId>.json`) are moved there and deleted. Action `params` are *not* secret: they are in
+  `<dataDir>/actions/`. A secret belongs in the settings, and a tile refers to it by id.
 
 ## Messages (JSON text frames)
 
@@ -15,26 +38,63 @@ How plugins (`plugin-host/` + `plugins/`, and third-party executables) talk to t
 
 | `event` | Payload | Purpose |
 |---|---|---|
-| `register` | `{ token, plugins: PluginManifest[] }` | Authenticates and announces installed plugins & their action/settings schemas |
-| `setTile` | `{ deviceId, pageId, keyId, label?, iconId?, bgColor?, valueText?, progress?, toggleState? }` | Sends `TileUpdate` to the connected deck |
+| `register` | `{ token, plugins: PluginManifest[] }` | Authenticates and announces plugins with their action and settings schemas |
+| `setTile` | `{ deviceId, pageId, keyId, label?, iconId?, bgColor?, valueText?, progress?, toggleState? }` | Sends `TileUpdate` to the connected deck. A field left out stays as it was; `bgColor` 0 is the deck's own colour |
 | `switchPage` | `{ deviceId, pageId }` | Sends `ActivePage` to the connected deck |
-| `saveSettings` | `{ pluginId, settings }` | Persists plugin settings on the host |
+| `saveSettings` | `{ pluginId, settings }` | Stores the plugin's settings |
 
 ### Host → Plugin
 
 | `event` | Payload | Purpose |
 |---|---|---|
-| `registered` | `{ devices: DeviceSummary[], settings: Record<pluginId, object> }` | Confirms registration and sends current devices + saved settings |
-| `keyDown` / `keyUp` / `keyLong` | `{ deviceId, pageId, keyId, pluginId, actionId, params }` | Dispatches a tile press bound to a plugin action |
-| `encoder` | `{ deviceId, pageId, keyId, pluginId, actionId, delta, layer, pressed, params }` | Dispatches a virtual encoder turn/tap bound to a plugin action |
-| `willAppear` / `willDisappear` | `{ deviceId, pageId, keyId, pluginId, actionId, params }` | Notifies when a bound tile becomes active or inactive |
-| `settingsChanged` | `{ pluginId, settings }` | Pushes updated plugin settings edited in the UI |
+| `registered` | `{ devices: DeviceSummary[], settings: Record<pluginId, object> }` | Confirms registration; current devices and this connection's settings |
+| `keyDown` | `{ deviceId, pageId, keyId, pluginId, actionId, params }` | A tile bound to a plugin action was pressed |
+| `encoder` | `{ deviceId, pageId, keyId, pluginId, actionId, delta, layer, pressed, params }` | A virtual encoder bound to a plugin action was turned or tapped |
+| `willAppear` | as `keyDown` | A tile is bound to the action on a connected deck. Sent after `registered`, a saved change and a new layout, possibly again for the same tile |
+| `willDisappear` | as `keyDown` | The tile is bound to something else now, or its deck disconnected |
+| `settingsChanged` | `{ pluginId, settings }` | The settings were saved |
+
+`keyUp` and `keyLong` are reserved: the SDK knows them, the macOS app does not send them yet.
 
 ## First-Party Plugins (`plugins/`)
 
-1. **`claude-code`** — Claude Code session status via local hook file/server, PreToolUse Confirm/Cancel/Stop controls, optional AI Hub Bar limits (`D-062`).
-2. **`gemini`** — Gemini CLI session status, limits, and generic quick AI prompt action (`D-063`).
-3. **`system-media`** — System CPU, RAM, volume, now playing, and playback controls.
-4. **`window-management`** — Halves, thirds, maximize, move to next display, minimize all, cycle app windows on macOS and Windows (`D-065`).
-5. **`mail`** — Read-only multi-account IMAP over TLS (`node:tls`), unread count, last sender/subject, open mail client (`D-064`).
-6. **`smart-home`** — Home Assistant REST API, Tuya Local LAN v3.3 (`node:crypto` + `node:net`, local-only `D-067`), and Matter adapter (`D-066`).
+1. **`claude-code`** — session status, Confirm / Cancel / Stop for Claude Code's tool requests, optional AI Hub Bar limits (`D-062`); see below.
+2. **`gemini`** — Gemini CLI status from a JSON file, and the generic quick AI prompt action (`D-063`).
+3. **`system-media`** — CPU, RAM, volume, now playing, and playback controls.
+4. **`window-management`** — halves, thirds, maximize, next display, minimize all, cycle app windows (`D-065`).
+5. **`mail`** — read-only multi-account IMAP over TLS (`node:tls`): unread count, last sender/subject, open mail client (`D-064`).
+6. **`smart-home`** — Home Assistant REST API and Tuya local LAN v3.3 (`D-066`, `D-067`). Tuya devices and their local keys are in the
+   plugin settings (`tuyaDevicesJson`); a tile names the device id only. **Matter is not implemented:** there is no controller yet, so
+   the plugin offers no Matter action.
+
+### Claude Code hooks
+
+The plugin listens on `127.0.0.1:47832` (setting `hookPort`). The editor's Plugins dialog shows the hooks to put into
+`~/.claude/settings.json`; they post each hook's input with `curl`.
+
+- **Secret.** On every start the plugin writes a new random token to `~/.deckpult/claude-hook.header` (folder 0700, file 0600). `curl`
+  reads the header from that file, so it is neither in Claude's settings nor in a process list. Requests without it, with an
+  `Origin` header or for another `Host` get 403; a body over 1 MiB gets 413.
+- **Several sessions.** Tool requests wait side by side. The status tile shows the oldest (`Approve Bash · project (1/2)`), and a key
+  answers that one only. Confirm is ignored in the first 400 ms after a request came up, so that a double tap does not approve
+  the next one unseen. A request goes away when its hook does, and is denied after 2 minutes.
+- **Stop** denies the waiting request and ends that session's turn (`"continue": false`). Without a waiting request it does nothing.
+- **No decision** (Claude asks in its own way) while no connected deck has a Confirm tile, when DeckPult is not running, and when a
+  request is refused.
+- A port that cannot be used is logged and shown on the status tile (`Hook port error`). Changing the port takes effect at once.
+
+## Opening applications
+
+Not part of the plugins, but the same question: what may a layout from somebody else start? `openApp` opens applications in
+`/Applications`, `~/Applications` and the system's own folders. One anywhere else, whether named by path or by bundle id, needs approval on
+this computer first, like a shell command (D-034). Preset files carry no host actions today; the check is for the day they do.
+
+## What is tested, and what is not
+
+Automatic (`npm test` in `plugin-host`, `swift test --package-path app-macos`): the built plugin host started by the app's launcher
+against the real hub over loopback, with a key press from a simulated deck that answers a Claude Code hook; hook access rules,
+parallel sessions and the copied `curl` command; settings separation and migration; restarts, output and end of the host; limits of
+widget commands; application approval. The plugins' own logic runs against mocks.
+
+Not tested: a live Claude Code session, real mail, Home Assistant or Tuya devices, moving windows, playback control, and anything on a
+real deck.
