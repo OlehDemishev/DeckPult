@@ -7,6 +7,8 @@
 #include <lvgl.h>
 #include <stdint.h>
 
+#include "ui/deck_presenter.h"
+
 namespace hw {
 
 // I2C bus and IO expander (if the board has one), backlight off. Call first.
@@ -16,6 +18,9 @@ esp_err_t board_init();
 esp_err_t display_init(lv_display_t **out);
 // True once LVGL's first complete frame has reached the panel.
 bool display_frame_shown();
+
+// The page presenter (ui/deck_presenter.h), or nullptr on boards that cannot have one (no PSRAM frame buffer or no TE).
+const deck_presenter_ops_t *display_presenter();
 
 // Touch controller + LVGL pointer device on `display`. On failure the display keeps working without touch.
 esp_err_t touch_init(lv_display_t *display);

@@ -26,7 +26,7 @@
       "d3": 9,
       "te": 42
     },
-    "spi_hz": 60000000,
+    "spi_hz": 80000000,
     "spi_mode": 0,
     "color_order": "rgb",
     "swap_bytes": true,
@@ -76,7 +76,7 @@
   "screen_class": "medium",
   "notes": [
     "The default init sequence of esp_lcd_st77922 is for a 532x300 panel: this board needs the vendor's own sequence (init).",
-    "spi_hz: the vendor runs 80 MHz, above the 62.5 MHz limit of the preliminary ST77922 datasheet; 60 MHz stays within the datasheet limit while hitting ~60 FPS full-frame QSPI transfers.",
+    "spi_hz: 80 MHz, as the vendor runs it. This is ABOVE the 62.5 MHz limit of the preliminary ST77922 datasheet and waits for the owner to look at the screen for glitches. 60 MHz cannot be produced: the S3 SPI divides its 80 MHz source by an integer >= 2 (or uses it as is above 60 MHz), so a request of 60 MHz runs at 40 MHz, and a full frame (614 400 QSPI clocks) then needs 15.4 ms and does not fit one 16.2 ms TE period with any margin. To go back to 40 MHz set spi_hz to 40000000 (the only value below 80 MHz that is exact).",
     "Partial updates: x start and width must be multiples of 4. No hardware 90 degree rotation is documented.",
     "The LCD reset line is the chip's EN line, so firmware can only send a software reset.",
     "invert_color: on in the vendor code, off in one community port. Check on the device.",

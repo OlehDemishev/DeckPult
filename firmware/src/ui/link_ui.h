@@ -16,6 +16,9 @@ extern "C" {
 // Call once after the screen is built. `wake` (may be NULL) turns a sleeping screen on; it is called before the
 // pairing code is shown.
 void link_ui_init(const deck_ui_config_t *cfg, void (*wake)(void));
+// `changed` runs whenever something drawn by this file looks different (an icon's colour, a hint or the pairing code came
+// or went), so that stored pictures of the screen can be dropped. NULL = nobody listens.
+void link_ui_on_change(void (*changed)(void));
 // The deck was turned: the code is laid out again, a hint goes. Nothing happens if the size is the same.
 void link_ui_resized(int32_t width, int32_t height);
 

@@ -20,7 +20,8 @@ static hid_record_t g_hid[32];
 static int g_hid_count;
 static deckpult_v0_KeyEvent g_keys[32];
 static int g_key_count;
-static int g_page_changes, g_tile_changes, g_settings_changes;
+static int g_page_changes, g_tile_changes, g_settings_changes, g_other_page_changes;
+static char g_other_page_id[24];
 
 static void run_hid(void *ctx, const char *page_id, const char *key_id, const deckpult_v0_HidAction *actions,
                     pb_size_t count, const uint32_t *delays, pb_size_t delays_count) {
@@ -55,6 +56,10 @@ static void changed(void *ctx, deck_change_t what, const char *key_id) {
     if (what == DECK_CHANGED_PAGE) g_page_changes++;
     if (what == DECK_CHANGED_TILE) g_tile_changes++;
     if (what == DECK_CHANGED_SETTINGS) g_settings_changes++;
+    if (what == DECK_CHANGED_OTHER_PAGE) {
+        g_other_page_changes++;
+        snprintf(g_other_page_id, sizeof(g_other_page_id), "%s", key_id ? key_id : "");
+    }
 }
 
 static const deck_sinks_t k_sinks = {NULL, run_hid, send_key_event, changed, send_encoder_event};
@@ -108,7 +113,7 @@ static bool error_is(env_t *e, deckpult_v0_ErrorCode code) {
 }
 
 static void reset_records(void) {
-    g_hid_count = g_key_count = g_page_changes = g_tile_changes = g_settings_changes = 0;
+    g_hid_count = g_key_count = g_page_changes = g_tile_changes = g_settings_changes = g_other_page_changes = 0;
 }
 
 // A deck with an empty flash, then (if `upload`) the fixture layout uploaded and committed.
@@ -471,6 +476,9 @@ static void test_tile_update_absent_and_cleared(void) {
     strcpy(u.value_text, "busy");
     CHECK(deck_tile_update(e.deck, &u, &e.error));
     CHECK(g_tile_changes == 3);
+    // ... but the picture of that page is stale: the UI is told which page.
+    CHECK(g_other_page_changes == 1);
+    CHECK_STR(g_other_page_id, "claude");
     CHECK(active_page(&e, "claude"));
     CHECK_STR(view(&e, "stop").value_text, "busy");
     teardown(&e);

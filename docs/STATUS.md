@@ -1,19 +1,22 @@
 # Status
 
 <!-- summary:start -->
-**Stage:** Phase 5 (plugins) complete on `feat/phase-5-plugins`; next: Phase 3b (Web Deck PWA) or Phase 6 (Product Polish)
+**Stage:** Phases 3 and 4 work on the ES3C35P; Phase 5 (plugins) is written but does not run yet
 **Updated:** 2026-12-18
 
 **Now:**
-- Phase 3 frozen on `feat/orientation` (`8bc77d0`)
-- Phase 4 complete on `feat/phase-4-actions` (`a8022ef`, `05a49da`) and flashed on ES3C35P: all 9 action types, per-app auto-switching, Macro Recorder, JSON preset export/import, live widgets, virtual encoders
-- Phase 5 complete on `feat/phase-5-plugins`: local WebSocket plugin protocol (`docs/PLUGINS.md`), zero-runtime-dep `plugin-host/` runtime with fault isolation, all 6 first-party plugins (`claude-code`, `gemini`, `system-media`, `window-management`, `mail`, `smart-home`), macOS `PluginHub` + `PluginProcessLauncher`, Windows plugin action & bridge support, and editor plugin action picker + Plugins settings modal
+- Smooth page swipes on the ES3C35P (`fix/smooth-swipes`), waiting for Oleh's look at the screen
 
 **Next:**
-- Phase 3b (Web Deck PWA for iPad / tablets / phones) or Phase 6 (Product Polish: 3 host slots, OTA, flasher, first-run wizard, screen behavior settings)
-- Hardware gates on 7B and ESP32-2424S012 + risk test R1 on Windows before merging into `main`
+- Make the plugin host start, then close the security findings of the 2026-12-18 review (entry below)
+- Windows app: host actions and plugins are only a data model, nothing executes them
+- Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- 🔧 Swipe with a finger on the ES3C35P and confirm "на экране ок"; watch for coloured dots or stripes when the board is
+  warm (the panel bus now runs at the vendor's 80 MHz, above the preliminary datasheet's 62.5 MHz)
+- Reconnect DeckPult in the Mac's Bluetooth settings and tell whether it stays connected
+- Decide when a key fires: since Phase 3 polish it fires when the finger is lifted, so holding a key works only as a long press
 - 🔧 Connect the 7B and ESP32-2424S012 for hardware gates and confirm "на экране ок" in pull/3, pull/4 and pull/5
 - Run the Windows tray app once on the Windows laptop
 - Decide on .NET 8 (D-040): its support ended in November 2026
@@ -21,6 +24,31 @@
   Bluetooth), or have the app call Windows without that library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-18 — Smooth swipes and a review of the Phase 3 to 5 work (branch `fix/smooth-swipes`)
+
+Done: page swipes and transitions on the ES3C35P no longer go through LVGL. Pictures of the pages a swipe can reach are prepared while
+nobody touches the screen; a task on the other core moves them, one frame per panel refresh. The settle starts with the finger's speed.
+The page switch waits until the animation is over. Panel bus 80 MHz (the 60 MHz in the profile really ran at 40). Also fixed: a
+neighbour page showed old live values while swiping. New env `es3c35p-perf` measures swipes with synthetic touches and sends no keys.
+LVGL's widgets now live in PSRAM on the S3 boards: 55 KB of internal RAM stay free instead of 12 KB. An earlier state of this branch
+left too little for Bluetooth ("BLE_INIT: Malloc failed" when the Mac connected).
+Checked: on the ES3C35P, turned by 90 degrees, 2 pages: 16 to 17 ms per frame (before: 69 to 146), longest gap in the last run 29 ms
+(before: 211), first frame 14 to 29 ms after the swipe is recognised (before: about 80). 116 simulator tests, all three boards build,
+board and i18n checks. Oleh saw no coloured artefacts on an intermediate build.
+Left: Bluetooth with the final firmware has not been seen connecting: after the flashes the Mac stays "not connected" although both sides
+still have the bond; the firmware from before this branch behaved the same when put back. The final firmware has not been confirmed by finger; other rotations, zoom and fade were not seen on the board; the 7B and the
+ESP32-2424S012 still use the old animation path. Some flicks have one 26 to 29 ms frame, cause unknown.
+
+Review of `8bc77d0` to `d4b3b8c`, open findings:
+- Plugins do not run at all: the built plugin host stops at start ("does not provide an export named 'createClaudeCodePlugin'"), and
+  the Mac app does not report it. The entry below that calls Phase 5 complete is wrong in this point.
+- Windows: no code executes host actions; the plugin list is always empty. The Matter adapter is an in-memory fake, and nothing writes
+  the file the Gemini widget reads.
+- Security, from reading the code: the Claude Code hook server on 127.0.0.1:47832 takes requests from any local process or web page;
+  mail and smart-home passwords are stored in plain files and sent to every plugin; an imported preset can open any app unasked.
+- A shell widget that prints more than 64 KB or never ends blocks all widgets. Two copies of the Mac app can run at once.
+- Shell commands themselves are properly gated: no way around the approval was found.
 
 ## 2026-12-18 — Phase 5: Plugin host & 6 first-party plugins (branch `feat/phase-5-plugins`)
 
