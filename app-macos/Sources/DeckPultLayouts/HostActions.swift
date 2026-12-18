@@ -85,16 +85,24 @@ public enum HostStep: Sendable, Equatable {
     }
 }
 
-/// What a `TILE_KIND_HOST` tile runs on this computer when pressed (D-030, D-034, D-050).
-/// Every action can optionally switch the deck to `switchPageId` (e.g. open Claude and show the Claude commands page).
+/// What a `TILE_KIND_HOST`, `TILE_KIND_ENCODER`, `TILE_KIND_WIDGET`, or host `TILE_KIND_TOGGLE` tile runs on this
+/// computer (D-030, D-034, D-050).
 public enum HostAction: Sendable, Equatable {
     case openApp(app: String, switchPageId: String)
     case openUrl(url: String, switchPageId: String)
     case shell(command: String, workingDir: String, switchPageId: String)
     case multi(steps: [HostStep])
     case switchPage(pageId: String)
+    /// Host two-state toggle: runs `onSteps` when turning on, `offSteps` when turning off, replies with `TileUpdate.toggle_state`.
+    case toggle(onSteps: [HostStep], offSteps: [HostStep])
+    /// Live widget tile: pushes `TileUpdate(value_text, progress)` periodically (`clock`, `cpu`, `memory`, `volume`, or allowlisted `shell`).
+    case widget(source: String, intervalSec: UInt32, command: String, workingDir: String)
+    /// Virtual encoder tile: handles `EncoderEvent(delta, layer, pressed)` (`volume` built-in or allowlisted `shell` commands).
+    case encoder(mode: String, cwCommand: String, ccwCommand: String, pressCommand: String, workingDir: String)
 
     public static let maxSteps = 20
+    public static let widgetSources: Set<String> = ["clock", "cpu", "memory", "volume", "shell"]
+    public static let encoderModes: Set<String> = ["volume", "shell"]
 
     public func json() -> JSONValue {
         switch self {
@@ -115,6 +123,28 @@ public enum HostAction: Sendable, Equatable {
             return ["kind": .string("multi"), "steps": .array(steps.map { $0.json() })]
         case .switchPage(let pageId):
             return ["kind": .string("switchPage"), "pageId": .string(pageId)]
+        case .toggle(let onSteps, let offSteps):
+            return [
+                "kind": .string("toggle"),
+                "onSteps": .array(onSteps.map { $0.json() }),
+                "offSteps": .array(offSteps.map { $0.json() }),
+            ]
+        case .widget(let source, let intervalSec, let command, let workingDir):
+            var obj: [String: JSONValue] = [
+                "kind": .string("widget"),
+                "source": .string(source),
+                "intervalSec": .number(Double(intervalSec)),
+            ]
+            if !command.isEmpty { obj["command"] = .string(command) }
+            if !workingDir.isEmpty { obj["workingDir"] = .string(workingDir) }
+            return .object(obj)
+        case .encoder(let mode, let cwCommand, let ccwCommand, let pressCommand, let workingDir):
+            var obj: [String: JSONValue] = ["kind": .string("encoder"), "mode": .string(mode)]
+            if !cwCommand.isEmpty { obj["cwCommand"] = .string(cwCommand) }
+            if !ccwCommand.isEmpty { obj["ccwCommand"] = .string(ccwCommand) }
+            if !pressCommand.isEmpty { obj["pressCommand"] = .string(pressCommand) }
+            if !workingDir.isEmpty { obj["workingDir"] = .string(workingDir) }
+            return .object(obj)
         }
     }
 
@@ -132,6 +162,26 @@ public enum HostAction: Sendable, Equatable {
             }
         }
 
+        func optionalString(_ key: String, max: Int) throws(LayoutError) -> String {
+            switch obj[key] {
+            case nil, .null: return ""
+            case .string(let s):
+                guard s.utf8.count <= max else { throw LayoutError("\(key) too long") }
+                return s
+            default: throw LayoutError("\(key) is not a string")
+            }
+        }
+
+        func parseStepArray(_ key: String) throws(LayoutError) -> [HostStep] {
+            guard case .array(let raw)? = obj[key], raw.count <= Self.maxSteps else {
+                throw LayoutError("bad \(key)")
+            }
+            var out: [HostStep] = []
+            out.reserveCapacity(raw.count)
+            for item in raw { out.append(try HostStep(json: item)) }
+            return out
+        }
+
         switch kind {
         case "openApp":
             guard let app = obj["app"]?.stringValue, !app.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -147,28 +197,38 @@ public enum HostAction: Sendable, Equatable {
             guard let cmd = obj["command"]?.stringValue, !cmd.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   cmd.utf8.count <= HostStep.maxCommandBytes
             else { throw LayoutError("shell: bad command") }
-            let wd: String
-            switch obj["workingDir"] {
-            case nil, .null: wd = ""
-            case .string(let s):
-                guard s.utf8.count <= HostStep.maxFieldBytes else { throw LayoutError("shell: workingDir too long") }
-                wd = s
-            default: throw LayoutError("shell: workingDir is not a string")
-            }
-            self = .shell(command: cmd, workingDir: wd, switchPageId: try optionalPageId())
+            self = .shell(command: cmd, workingDir: try optionalString("workingDir", max: HostStep.maxFieldBytes),
+                          switchPageId: try optionalPageId())
         case "multi":
-            guard case .array(let rawSteps)? = obj["steps"], rawSteps.count <= Self.maxSteps
-            else { throw LayoutError("multi: bad steps") }
-            var parsed: [HostStep] = []
-            parsed.reserveCapacity(rawSteps.count)
-            for item in rawSteps {
-                parsed.append(try HostStep(json: item))
-            }
-            self = .multi(steps: parsed)
+            self = .multi(steps: try parseStepArray("steps"))
         case "switchPage":
             guard let pid = obj["pageId"]?.stringValue, LayoutDocument.isValidId(pid)
             else { throw LayoutError("switchPage: bad pageId") }
             self = .switchPage(pageId: pid)
+        case "toggle":
+            let onSteps = obj["onSteps"] != nil ? try parseStepArray("onSteps") : []
+            let offSteps = obj["offSteps"] != nil ? try parseStepArray("offSteps") : []
+            self = .toggle(onSteps: onSteps, offSteps: offSteps)
+        case "widget":
+            guard let source = obj["source"]?.stringValue, Self.widgetSources.contains(source) else {
+                throw LayoutError("widget: bad source")
+            }
+            let interval = obj["intervalSec"]?.integer(UInt32.self) ?? 5
+            let clamped = min(max(interval, 1), 3600)
+            let cmd = try optionalString("command", max: HostStep.maxCommandBytes)
+            let wd = try optionalString("workingDir", max: HostStep.maxFieldBytes)
+            self = .widget(source: source, intervalSec: clamped, command: cmd, workingDir: wd)
+        case "encoder":
+            guard let mode = obj["mode"]?.stringValue, Self.encoderModes.contains(mode) else {
+                throw LayoutError("encoder: bad mode")
+            }
+            self = .encoder(
+                mode: mode,
+                cwCommand: try optionalString("cwCommand", max: HostStep.maxCommandBytes),
+                ccwCommand: try optionalString("ccwCommand", max: HostStep.maxCommandBytes),
+                pressCommand: try optionalString("pressCommand", max: HostStep.maxCommandBytes),
+                workingDir: try optionalString("workingDir", max: HostStep.maxFieldBytes)
+            )
         default:
             throw LayoutError("unknown host action kind \(kind.prefix(32))")
         }

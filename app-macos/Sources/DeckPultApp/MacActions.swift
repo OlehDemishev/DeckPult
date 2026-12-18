@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import DeckPultLayouts
 import Foundation
 import os
@@ -52,8 +53,13 @@ struct MacOSActionExecutor: HostActionExecutor {
     }
 
     func runShell(_ command: String, workingDir: String?) async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+        _ = try await runShellOutput(command, workingDir: workingDir)
+    }
+
+    func runShellOutput(_ command: String, workingDir: String?) async throws -> String {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<String, any Error>) in
             let process = Process()
+            let pipe = Pipe()
             process.executableURL = URL(filePath: "/bin/zsh")
             process.arguments = ["-lc", command]
             if let workingDir, !workingDir.isEmpty {
@@ -61,13 +67,110 @@ struct MacOSActionExecutor: HostActionExecutor {
                 process.currentDirectoryURL = URL(filePath: expanded, directoryHint: .isDirectory)
             }
             process.standardInput = FileHandle.nullDevice
-            process.standardOutput = FileHandle.nullDevice
+            process.standardOutput = pipe
             process.standardError = FileHandle.nullDevice
             process.terminationHandler = { proc in
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
                 if proc.terminationStatus == 0 {
-                    continuation.resume()
+                    continuation.resume(returning: String(decoding: data, as: UTF8.self))
                 } else {
                     continuation.resume(throwing: HostActionError.executionFailed("exit code \(proc.terminationStatus)"))
+                }
+            }
+            do {
+                try process.run()
+            } catch {
+                continuation.resume(throwing: HostActionError.executionFailed(error.localizedDescription))
+            }
+        }
+    }
+
+    func adjustVolume(deltaSteps: Int) async throws -> (percent: Int, muted: Bool) {
+        let cur = await readMacVolume() ?? (50, false)
+        let next = max(0, min(100, cur.percent + deltaSteps * 5))
+        _ = try await runAppleScript("set volume output volume \(next) output muted false")
+        return (next, false)
+    }
+
+    func toggleMute() async throws -> (percent: Int, muted: Bool) {
+        let cur = await readMacVolume() ?? (50, false)
+        let nextMuted = !cur.muted
+        _ = try await runAppleScript("set volume output muted \(nextMuted ? "true" : "false")")
+        return (cur.percent, nextMuted)
+    }
+
+    func readSystemMetric(_ source: String) async -> (text: String, progress: Float?)? {
+        switch source {
+        case "clock":
+            let fmt = DateFormatter()
+            fmt.dateFormat = "HH:mm"
+            return (fmt.string(from: Date()), nil)
+
+        case "cpu":
+            var avg = [Double](repeating: 0, count: 3)
+            guard getloadavg(&avg, 3) > 0 else { return nil }
+            let cores = max(1, ProcessInfo.processInfo.activeProcessorCount)
+            let ratio = min(1.0, max(0.0, avg[0] / Double(cores)))
+            let pct = Int((ratio * 100.0).rounded())
+            return ("\(pct)%", Float(ratio))
+
+        case "memory":
+            var stats = vm_statistics64()
+            var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.size / MemoryLayout<integer_t>.size)
+            let kr = withUnsafeMutablePointer(to: &stats) { ptr in
+                ptr.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { intPtr in
+                    host_statistics64(mach_host_self(), HOST_VM_INFO64, intPtr, &count)
+                }
+            }
+            guard kr == KERN_SUCCESS else { return nil }
+            var pageSize: vm_size_t = 0
+            host_page_size(mach_host_self(), &pageSize)
+            let used = UInt64(stats.active_count + stats.wire_count + stats.compressor_page_count) * UInt64(pageSize)
+            let total = max(1, ProcessInfo.processInfo.physicalMemory)
+            let ratio = min(1.0, max(0.0, Double(used) / Double(total)))
+            let pct = Int((ratio * 100.0).rounded())
+            return ("\(pct)%", Float(ratio))
+
+        case "volume":
+            guard let v = await readMacVolume() else { return nil }
+            return (v.muted ? "Muted" : "\(v.percent)%", v.muted ? 0.0 : Float(v.percent) / 100.0)
+
+        default:
+            return nil
+        }
+    }
+
+    private func readMacVolume() async -> (percent: Int, muted: Bool)? {
+        guard let out = try? await runAppleScript("get volume settings") else { return nil }
+        // Format: "output volume:56, input volume:50, alert volume:100, output muted:false"
+        var pct = 50
+        var muted = false
+        for part in out.split(separator: ",") {
+            let kv = part.split(separator: ":", maxSplits: 1)
+            guard kv.count == 2 else { continue }
+            let k = kv[0].trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let v = kv[1].trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if k == "output volume", let n = Int(v) { pct = max(0, min(100, n)) }
+            if k == "output muted" { muted = (v == "true") }
+        }
+        return (pct, muted)
+    }
+
+    private func runAppleScript(_ script: String) async throws -> String {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<String, any Error>) in
+            let process = Process()
+            let pipe = Pipe()
+            process.executableURL = URL(filePath: "/usr/bin/osascript")
+            process.arguments = ["-e", script]
+            process.standardInput = FileHandle.nullDevice
+            process.standardOutput = pipe
+            process.standardError = FileHandle.nullDevice
+            process.terminationHandler = { proc in
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                if proc.terminationStatus == 0 {
+                    continuation.resume(returning: String(decoding: data, as: UTF8.self))
+                } else {
+                    continuation.resume(throwing: HostActionError.executionFailed("osascript exit \(proc.terminationStatus)"))
                 }
             }
             do {

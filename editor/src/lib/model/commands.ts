@@ -250,7 +250,7 @@ export function reorderTile(doc: LayoutDoc, pageIndex: number, keyId: string, to
 
 // ---- Tile contents ----------------------------------------------------------------------------------------------
 
-export type ActionKind = "none" | "keys" | "host" | "folder" | "back" | "toggle";
+export type ActionKind = "none" | "keys" | "host" | "folder" | "back" | "toggle" | "widget" | "encoder";
 
 export function actionKind(tile: Tile): ActionKind {
   switch (tileKind(tile)) {
@@ -262,6 +262,10 @@ export function actionKind(tile: Tile): ActionKind {
       return tile.targetPageId ? "folder" : "back";
     case KIND.toggle:
       return "toggle";
+    case KIND.widget:
+      return "widget";
+    case KIND.encoder:
+      return "encoder";
     default:
       return "none";
   }
@@ -274,7 +278,7 @@ export function setActionKind(tile: Tile, kind: ActionKind, firstOtherPage = "")
   let t: Tile = { ...tile };
   delete t.targetPageId;
   if (kind !== "toggle") delete t.toggleOn;
-  if (kind === "host" || kind === "folder" || kind === "back" || kind === "none") {
+  if (kind === "host" || kind === "folder" || kind === "back" || kind === "none" || kind === "widget" || kind === "encoder") {
     delete t.hidActions;
     delete t.delaysMs;
   }
@@ -295,6 +299,10 @@ export function setActionKind(tile: Tile, kind: ActionKind, firstOtherPage = "")
       t = setField(t, "kind", kindValue(KIND.toggle));
       if (!t.toggleOn) t = { ...t, toggleOn: { label: t.label ?? "" } };
       return { ...t, toggleOn: cleanToggle(t.toggleOn ?? {}) };
+    case "widget":
+      return setField(t, "kind", kindValue(KIND.widget));
+    case "encoder":
+      return setField(t, "kind", kindValue(KIND.encoder));
   }
 }
 

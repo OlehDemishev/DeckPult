@@ -34,6 +34,20 @@ public protocol HostActionExecutor: Sendable {
     func openApp(_ app: String) async throws
     func openURL(_ url: URL) async throws
     func runShell(_ command: String, workingDir: String?) async throws
+    func runShellOutput(_ command: String, workingDir: String?) async throws -> String
+    func adjustVolume(deltaSteps: Int) async throws -> (percent: Int, muted: Bool)
+    func toggleMute() async throws -> (percent: Int, muted: Bool)
+    func readSystemMetric(_ source: String) async -> (text: String, progress: Float?)?
+}
+
+public extension HostActionExecutor {
+    func runShellOutput(_ command: String, workingDir: String?) async throws -> String {
+        try await runShell(command, workingDir: workingDir)
+        return ""
+    }
+    func adjustVolume(deltaSteps: Int) async throws -> (percent: Int, muted: Bool) { (50, false) }
+    func toggleMute() async throws -> (percent: Int, muted: Bool) { (0, true) }
+    func readSystemMetric(_ source: String) async -> (text: String, progress: Float?)? { nil }
 }
 
 /// No-op executor for headless or test contexts where only storage/bridge are used.
@@ -55,7 +69,11 @@ public final class ActionEngine {
     private var configs: [String: HostActionsConfig] = [:]
     private var allowlist = CommandAllowlist()
     private var lastAutoSwitchedPage: [String: String] = [:]
+    private var toggleStates: [String: Bool] = [:]
+    private var lastWidgetValues: [String: (text: String, progress: Float?)] = [:]
+    private var lastWidgetPollAt: [String: Date] = [:]
     private var messageTask: Task<Void, Never>?
+    private var widgetTask: Task<Void, Never>?
     private var started = false
     private let delaySleep: @Sendable (UInt32) async -> Void
 
@@ -89,11 +107,20 @@ public final class ActionEngine {
                 self.handle(msg)
             }
         }
+        widgetTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                await self.pollWidgets()
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
     }
 
     public func stop() {
         messageTask?.cancel()
         messageTask = nil
+        widgetTask?.cancel()
+        widgetTask = nil
         started = false
     }
 
@@ -107,6 +134,11 @@ public final class ActionEngine {
         try store.saveConfig(config, for: deviceId)
         configs[deviceId] = config
         lastAutoSwitchedPage.removeValue(forKey: deviceId)
+        lastWidgetValues = lastWidgetValues.filter { !$0.key.hasPrefix("\(deviceId)/") }
+        lastWidgetPollAt = lastWidgetPollAt.filter { !$0.key.hasPrefix("\(deviceId)/") }
+        if started {
+            Task { [weak self] in await self?.pollWidgets(force: true) }
+        }
         return config
     }
 
@@ -135,23 +167,82 @@ public final class ActionEngine {
         allowlist = next
     }
 
-    // MARK: - KeyEvent & Active-App Dispatch
+    // MARK: - KeyEvent, EncoderEvent & Active-App Dispatch
 
     private func handle(_ msg: ReceivedMessage) {
-        guard case .keyEvent(let event) = msg.envelope.body else { return }
-        // Fire once on DOWN (the firmware sends DOWN+UP on tap release and DOWN+LONG+UP on long press).
-        guard event.press == .down else { return }
-        let deviceId = msg.deviceId
-        let pageId = event.pageID
-        let keyId = event.keyID
-        Task { [weak self] in
-            guard let self else { return }
+        switch msg.envelope.body {
+        case .keyEvent(let event):
+            // Fire once on DOWN (the firmware sends DOWN+UP on tap release and DOWN+LONG+UP on long press).
+            guard event.press == .down else { return }
+            let deviceId = msg.deviceId
+            let pageId = event.pageID
+            let keyId = event.keyID
+            Task { [weak self] in
+                guard let self else { return }
+                do {
+                    try await self.runBinding(deviceId: deviceId, pageId: pageId, keyId: keyId)
+                } catch HostActionError.notConfigured {
+                    Self.log.debug("no host action for \(deviceId, privacy: .public) \(pageId, privacy: .public)/\(keyId, privacy: .public)")
+                } catch {
+                    Self.log.error("host action failed for \(pageId, privacy: .public)/\(keyId, privacy: .public): \(String(describing: error), privacy: .public)")
+                }
+            }
+
+        case .encoderEvent(let event):
+            let deviceId = msg.deviceId
+            let pageId = event.pageID
+            let keyId = event.encoderID
+            let delta = Int(event.delta)
+            let pressed = event.pressed
+            Task { [weak self] in
+                guard let self else { return }
+                do {
+                    try await self.handleEncoder(deviceId: deviceId, pageId: pageId, keyId: keyId, delta: delta, pressed: pressed)
+                } catch HostActionError.notConfigured {
+                    Self.log.debug("no encoder action for \(deviceId, privacy: .public) \(pageId, privacy: .public)/\(keyId, privacy: .public)")
+                } catch {
+                    Self.log.error("encoder action failed for \(pageId, privacy: .public)/\(keyId, privacy: .public): \(String(describing: error), privacy: .public)")
+                }
+            }
+
+        case .layoutState:
+            // Fresh layout active on deck: push current widget values right away.
+            let deviceId = msg.deviceId
+            lastWidgetValues = lastWidgetValues.filter { !$0.key.hasPrefix("\(deviceId)/") }
+            Task { [weak self] in await self?.pollWidgets(force: true) }
+
+        default:
+            break
+        }
+    }
+
+    /// Handles a virtual encoder turn or tap for `(deviceId, pageId, keyId)`.
+    public func handleEncoder(deviceId: String, pageId: String, keyId: String, delta: Int, pressed: Bool) async throws(HostActionError) {
+        let key = HostActionsConfig.bindingKey(pageId: pageId, keyId: keyId)
+        guard case .encoder(let mode, let cwCmd, let ccwCmd, let pressCmd, let wd)? = configs[deviceId]?.bindings[key] else {
+            throw .notConfigured
+        }
+        if mode == "volume" {
+            let state: (percent: Int, muted: Bool)
             do {
-                try await self.runBinding(deviceId: deviceId, pageId: pageId, keyId: keyId)
-            } catch HostActionError.notConfigured {
-                Self.log.debug("no host action for \(deviceId, privacy: .public) \(pageId, privacy: .public)/\(keyId, privacy: .public)")
+                state = pressed ? try await executor.toggleMute() : try await executor.adjustVolume(deltaSteps: delta)
             } catch {
-                Self.log.error("host action failed for \(pageId, privacy: .public)/\(keyId, privacy: .public): \(String(describing: error), privacy: .public)")
+                throw .executionFailed(String(describing: error))
+            }
+            let text = state.muted ? "Muted" : "\(state.percent)%"
+            let prog = state.muted ? Float(0) : Float(max(0, min(100, state.percent))) / 100.0
+            sendTileUpdate(deviceId: deviceId, pageId: pageId, keyId: keyId, valueText: text, progress: prog)
+        } else if mode == "shell" {
+            let cmd = pressed ? pressCmd : (delta > 0 ? cwCmd : (delta < 0 ? ccwCmd : ""))
+            guard !cmd.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+            guard allowlist.isApproved(command: cmd, workingDir: wd) else { throw .notApproved }
+            let repeats = pressed ? 1 : min(abs(delta), 8)
+            for _ in 0..<repeats {
+                do {
+                    try await executor.runShell(cmd, workingDir: wd.isEmpty ? nil : wd)
+                } catch {
+                    throw .executionFailed(String(describing: error))
+                }
             }
         }
     }
@@ -162,7 +253,31 @@ public final class ActionEngine {
         guard let action = configs[deviceId]?.bindings[key] else {
             throw .notConfigured
         }
-        try await execute(action, for: deviceId)
+        switch action {
+        case .toggle(let onSteps, let offSteps):
+            let stateKey = "\(deviceId)/\(key)"
+            let nextOn = !(toggleStates[stateKey] ?? false)
+            try await runSteps(nextOn ? onSteps : offSteps, for: deviceId)
+            toggleStates[stateKey] = nextOn
+            sendTileUpdate(deviceId: deviceId, pageId: pageId, keyId: keyId, toggleState: nextOn)
+        case .widget(let source, _, let cmd, let wd):
+            if source == "volume" {
+                do {
+                    let state = try await executor.toggleMute()
+                    let text = state.muted ? "Muted" : "\(state.percent)%"
+                    let prog = state.muted ? Float(0) : Float(max(0, min(100, state.percent))) / 100.0
+                    sendTileUpdate(deviceId: deviceId, pageId: pageId, keyId: keyId, valueText: text, progress: prog)
+                } catch {
+                    throw .executionFailed(String(describing: error))
+                }
+            } else {
+                await refreshWidget(deviceId: deviceId, pageId: pageId, keyId: keyId, source: source, command: cmd, workingDir: wd, force: true)
+            }
+        case .encoder:
+            try await handleEncoder(deviceId: deviceId, pageId: pageId, keyId: keyId, delta: 0, pressed: true)
+        default:
+            try await execute(action, for: deviceId)
+        }
     }
 
     public func execute(_ action: HostAction, for deviceId: String) async throws(HostActionError) {
@@ -208,31 +323,101 @@ public final class ActionEngine {
             switchDeckPage(deviceId: deviceId, pageId: pageId)
 
         case .multi(let steps):
-            for step in steps {
-                switch step {
-                case .openApp(let app):
-                    do { try await executor.openApp(app) } catch { throw .executionFailed(String(describing: error)) }
-                case .openUrl(let rawURL):
-                    guard HostStep.isSafeURLString(rawURL),
-                          let url = URL(string: rawURL.trimmingCharacters(in: .whitespacesAndNewlines))
-                    else { throw .invalidURL }
-                    do { try await executor.openURL(url) } catch { throw .executionFailed(String(describing: error)) }
-                case .shell(let command, let workingDir):
-                    guard allowlist.isApproved(command: command, workingDir: workingDir) else {
-                        Self.log.warning("refused unapproved shell step in multi-action on \(deviceId, privacy: .public)")
-                        throw .notApproved
-                    }
-                    do {
-                        try await executor.runShell(command, workingDir: workingDir.isEmpty ? nil : workingDir)
-                    } catch {
-                        throw .executionFailed(String(describing: error))
-                    }
-                case .switchPage(let pageId):
-                    switchDeckPage(deviceId: deviceId, pageId: pageId)
-                case .delay(let ms):
-                    await delaySleep(ms)
+            try await runSteps(steps, for: deviceId)
+
+        case .toggle(let onSteps, _):
+            try await runSteps(onSteps, for: deviceId)
+
+        case .widget, .encoder:
+            break
+        }
+    }
+
+    private func runSteps(_ steps: [HostStep], for deviceId: String) async throws(HostActionError) {
+        for step in steps {
+            switch step {
+            case .openApp(let app):
+                do { try await executor.openApp(app) } catch { throw .executionFailed(String(describing: error)) }
+            case .openUrl(let rawURL):
+                guard HostStep.isSafeURLString(rawURL),
+                      let url = URL(string: rawURL.trimmingCharacters(in: .whitespacesAndNewlines))
+                else { throw .invalidURL }
+                do { try await executor.openURL(url) } catch { throw .executionFailed(String(describing: error)) }
+            case .shell(let command, let workingDir):
+                guard allowlist.isApproved(command: command, workingDir: workingDir) else {
+                    Self.log.warning("refused unapproved shell step on \(deviceId, privacy: .public)")
+                    throw .notApproved
                 }
+                do {
+                    try await executor.runShell(command, workingDir: workingDir.isEmpty ? nil : workingDir)
+                } catch {
+                    throw .executionFailed(String(describing: error))
+                }
+            case .switchPage(let pageId):
+                switchDeckPage(deviceId: deviceId, pageId: pageId)
+            case .delay(let ms):
+                await delaySleep(ms)
             }
+        }
+    }
+
+    /// Polls configured live widget tiles on connected decks and sends `TileUpdate` whenever their value changes.
+    public func pollWidgets(force: Bool = false) async {
+        let now = Date()
+        for device in registry.devices where !device.firmwareMismatch {
+            let deviceId = device.id
+            guard let cfg = configs[deviceId] else { continue }
+            for (bindingKey, action) in cfg.bindings {
+                guard case .widget(let source, let intervalSec, let cmd, let wd) = action else { continue }
+                let parts = bindingKey.split(separator: "/", maxSplits: 1)
+                guard parts.count == 2 else { continue }
+                let cacheKey = "\(deviceId)/\(bindingKey)"
+                if !force, let last = lastWidgetPollAt[cacheKey], now.timeIntervalSince(last) < Double(intervalSec) {
+                    continue
+                }
+                lastWidgetPollAt[cacheKey] = now
+                await refreshWidget(deviceId: deviceId, pageId: String(parts[0]), keyId: String(parts[1]),
+                                    source: source, command: cmd, workingDir: wd, force: force)
+            }
+        }
+    }
+
+    private func refreshWidget(deviceId: String, pageId: String, keyId: String, source: String,
+                               command: String, workingDir: String, force: Bool) async {
+        var reading: (text: String, progress: Float?)?
+        if source == "shell" {
+            if !command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+               allowlist.isApproved(command: command, workingDir: workingDir),
+               let output = try? await executor.runShellOutput(command, workingDir: workingDir.isEmpty ? nil : workingDir) {
+                let firstLine = output.split(whereSeparator: \.isNewline).first.map(String.init)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                reading = (String(firstLine.prefix(31)), nil)
+            }
+        } else {
+            reading = await executor.readSystemMetric(source)
+        }
+        guard let reading else { return }
+        let cacheKey = "\(deviceId)/\(pageId)/\(keyId)"
+        if !force, let prev = lastWidgetValues[cacheKey], prev.text == reading.text && prev.progress == reading.progress {
+            return
+        }
+        lastWidgetValues[cacheKey] = reading
+        sendTileUpdate(deviceId: deviceId, pageId: pageId, keyId: keyId, valueText: reading.text, progress: reading.progress)
+    }
+
+    private func sendTileUpdate(deviceId: String, pageId: String, keyId: String,
+                                valueText: String? = nil, progress: Float? = nil, toggleState: Bool? = nil) {
+        let msg = DPTileUpdate.with {
+            $0.pageID = pageId
+            $0.keyID = keyId
+            if let valueText { $0.valueText = String(valueText.prefix(31)) }
+            if let progress { $0.progress = max(0, min(1, progress)) }
+            if let toggleState { $0.toggleState = toggleState }
+        }
+        do {
+            try registry.send(.tileUpdate(msg), to: deviceId)
+        } catch {
+            Self.log.debug("cannot send TileUpdate to \(deviceId, privacy: .public): \(String(describing: error), privacy: .public)")
         }
     }
 

@@ -11,6 +11,7 @@
   import IconPicker from "./IconPicker.svelte";
   import StepsEditor from "./StepsEditor.svelte";
   import TextField from "./TextField.svelte";
+  import WidgetEncoderEditor from "./WidgetEncoderEditor.svelte";
 
   let { ed, tile }: { ed: Editor; tile: Tile } = $props();
 
@@ -35,7 +36,29 @@
     if (k !== "toggle") ed.showOnState = false;
   }
 
-  const kinds: ActionKind[] = ["keys", "host", "folder", "back", "toggle", "none"];
+  const kinds: ActionKind[] = ["keys", "host", "folder", "back", "toggle", "widget", "encoder", "none"];
+  const pageId = $derived(ed.page?.pageId ?? "");
+  const isHostToggle = $derived(
+    kind === "toggle" &&
+      (tile.hidActions?.length ?? 0) === 0 &&
+      (tile.toggleOn?.hidActions?.length ?? 0) === 0 &&
+      ed.hostBinding(pageId, key)?.kind === "toggle",
+  );
+
+  function setToggleTarget(target: "hid" | "host") {
+    if (target === "host") {
+      // Clear HID actions on both states so the firmware sends KeyEvent and lets the host drive toggle_state.
+      change((t) => setSteps(setSteps(t, "off", []), "on", []));
+      if (ed.hostBinding(pageId, key)?.kind !== "toggle") {
+        ed.setHostBinding(pageId, key, { kind: "toggle", onSteps: [], offSteps: [] });
+      }
+    } else {
+      if (ed.hostBinding(pageId, key)?.kind === "toggle") ed.setHostBinding(pageId, key, null);
+      if ((tile.hidActions?.length ?? 0) === 0) {
+        change((t) => setSteps(t, "off", [{ action: { hotkey: {} }, delayMs: 0 }]));
+      }
+    }
+  }
   const iconId = $derived(source.iconId);
   const glyph = $derived(symbolGlyph(iconId));
 
@@ -140,13 +163,29 @@
   {:else if kind === "host"}
     <HostActionEditor {ed} {tile} />
   {:else if kind === "toggle"}
-    <p class="hint">{ed.t(look === "on" ? "editor.toggle.sends_on" : "editor.toggle.sends_off")}</p>
-    <StepsEditor
-      {ed}
-      steps={stepsOf(source)}
-      coalesce="{key}:steps-{look}"
-      onchange={(s, c) => ed.apply((doc) => updateTile(doc, ed.pageIndex, key, (t) => setSteps(t, look, s)), c ? { coalesce: c } : {})}
-    />
+    <div class="segmented small" role="radiogroup" aria-label={ed.t("editor.toggle.mode")}>
+      <button role="radio" aria-checked={!isHostToggle} onclick={() => setToggleTarget("hid")}>
+        {ed.t("editor.toggle.mode_keys")}
+      </button>
+      <button role="radio" aria-checked={isHostToggle} onclick={() => setToggleTarget("host")}>
+        {ed.t("editor.toggle.mode_host")}
+      </button>
+    </div>
+    {#if isHostToggle}
+      <WidgetEncoderEditor {ed} {tile} mode="hostToggle" toggleSide={look} />
+    {:else}
+      <p class="hint">{ed.t(look === "on" ? "editor.toggle.sends_on" : "editor.toggle.sends_off")}</p>
+      <StepsEditor
+        {ed}
+        steps={stepsOf(source)}
+        coalesce="{key}:steps-{look}"
+        onchange={(s, c) => ed.apply((doc) => updateTile(doc, ed.pageIndex, key, (t) => setSteps(t, look, s)), c ? { coalesce: c } : {})}
+      />
+    {/if}
+  {:else if kind === "widget"}
+    <WidgetEncoderEditor {ed} {tile} mode="widget" />
+  {:else if kind === "encoder"}
+    <WidgetEncoderEditor {ed} {tile} mode="encoder" />
   {:else if kind === "folder"}
     <div class="field">
       <label class="label" for="target">{ed.t("editor.action.target")}</label>

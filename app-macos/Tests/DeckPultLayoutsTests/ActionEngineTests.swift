@@ -8,6 +8,7 @@ import Testing
 
 private final class RecordingExecutor: HostActionExecutor, @unchecked Sendable {
     let calls = OSAllocatedUnfairLock(initialState: [String]())
+    let vol = OSAllocatedUnfairLock(initialState: (percent: 50, muted: false))
 
     func openApp(_ app: String) async throws {
         calls.withLock { $0.append("app:\(app)") }
@@ -20,6 +21,34 @@ private final class RecordingExecutor: HostActionExecutor, @unchecked Sendable {
     func runShell(_ command: String, workingDir: String?) async throws {
         let wd = workingDir ?? ""
         calls.withLock { $0.append("shell:\(command)|\(wd)") }
+    }
+
+    func runShellOutput(_ command: String, workingDir: String?) async throws -> String {
+        try await runShell(command, workingDir: workingDir)
+        return "42 ok\nsecond line"
+    }
+
+    func adjustVolume(deltaSteps: Int) async throws -> (percent: Int, muted: Bool) {
+        vol.withLock { state in
+            state.percent = max(0, min(100, state.percent + deltaSteps * 5))
+            state.muted = false
+            return state
+        }
+    }
+
+    func toggleMute() async throws -> (percent: Int, muted: Bool) {
+        vol.withLock { state in
+            state.muted.toggle()
+            return state
+        }
+    }
+
+    func readSystemMetric(_ source: String) async -> (text: String, progress: Float?)? {
+        switch source {
+        case "cpu": return ("24%", 0.24)
+        case "clock": return ("09:30", nil)
+        default: return nil
+        }
     }
 
     var recorded: [String] { calls.withLock { $0 } }
@@ -220,5 +249,63 @@ struct ActionEngineTests {
         let testReply = replies.first { $0["id"] == .number(4) }
         #expect(testReply?["result"]?["ok"] == .bool(true))
         #expect(executor.recorded == ["url:https://example.com"])
+    }
+
+    @Test @MainActor func encoderWidgetAndHostToggleSendTileUpdates() async throws {
+        let root = scratchFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let registry = DeviceRegistry(identity: testIdentity, autoTick: false)
+        let deck = FakeDeck(deviceId: "dp-123456789abc")
+        let channel = deck.connect(registry, kind: .usb)
+        #expect(await eventually { registry.devices.count == 1 })
+
+        let executor = RecordingExecutor()
+        let engine = ActionEngine(store: HostActionStore(root: root), registry: registry, executor: executor)
+        engine.start()
+        defer { engine.stop() }
+
+        let cfg = HostActionsConfig(bindings: [
+            "home/enc1": .encoder(mode: "volume", cwCommand: "", ccwCommand: "", pressCommand: "", workingDir: ""),
+            "home/w1": .widget(source: "cpu", intervalSec: 5, command: "", workingDir: ""),
+            "home/t1": .toggle(onSteps: [.openApp(app: "Docker")], offSteps: [.openUrl(url: "https://stopped.local")]),
+        ])
+        _ = try engine.saveConfig(cfg, for: deck.deviceId)
+
+        func tileUpdates(for keyId: String) -> [DPTileUpdate] {
+            deck.received.compactMap {
+                if case .tileUpdate(let u) = $0.body, u.keyID == keyId { u } else { nil }
+            }
+        }
+
+        // 1. Virtual encoder drag (+2 steps -> 60%) via live EncoderEvent
+        let encMsg = DPEnvelope.with {
+            $0.seq = 20
+            $0.encoderEvent = .with {
+                $0.pageID = "home"
+                $0.encoderID = "enc1"
+                $0.delta = 2
+                $0.layer = 0
+                $0.pressed = false
+            }
+        }
+        channel.deliver(encMsg)
+        #expect(await eventually { tileUpdates(for: "enc1").last?.valueText == "60%" })
+
+        // 2. Virtual encoder tap toggles mute -> "Muted"
+        try await engine.handleEncoder(deviceId: deck.deviceId, pageId: "home", keyId: "enc1", delta: 0, pressed: true)
+        #expect(await eventually { tileUpdates(for: "enc1").last?.valueText == "Muted" })
+
+        // 3. Live widget polls CPU metric -> sends TileUpdate("24%", progress: 0.24)
+        await engine.pollWidgets(force: true)
+        #expect(await eventually { tileUpdates(for: "w1").last?.valueText == "24%" })
+
+        // 4. Host two-state toggle alternates onSteps / offSteps and sends toggleState true -> false
+        try await engine.runBinding(deviceId: deck.deviceId, pageId: "home", keyId: "t1")
+        #expect(await eventually { tileUpdates(for: "t1").last?.toggleState == true })
+        #expect(executor.recorded.contains("app:Docker"))
+
+        try await engine.runBinding(deviceId: deck.deviceId, pageId: "home", keyId: "t1")
+        #expect(await eventually { tileUpdates(for: "t1").last?.toggleState == false })
+        #expect(executor.recorded.contains("url:https://stopped.local"))
     }
 }

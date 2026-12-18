@@ -1,5 +1,6 @@
 // The editor's state: decks, the open document with undo, selection, saving and sync. Components read it and call
 // its methods; everything that changes the document goes through apply(), so undo and autosave never miss an edit.
+import { exportLayoutJson, parseImportedPreset, presetFileName } from "../presets/io";
 import { type PresetPack, appendPresetPages, preparePreset } from "../presets/presets";
 import { type ReflowResult, reflowLayout, turnLayout } from "../model/reflow";
 import { Bridge, nativeTransport } from "../bridge/client";
@@ -470,6 +471,68 @@ export class Editor {
     return true;
   }
 
+  /** Exports the open layout as a portable `.deckpult.json` file download. */
+  exportCurrentLayout(): boolean {
+    if (!this.doc) return false;
+    const name = this.device?.name ?? "deckpult";
+    const json = exportLayoutJson(this.doc, name);
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = presetFileName(name);
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    this.toast(this.t("editor.presets.exported"));
+    return true;
+  }
+
+  /** Imports a `.deckpult.json` file, reflowing its pages to the active deck's grid. */
+  importLayoutJson(rawText: string, mode: "append" | "replace"): boolean {
+    if (!this.screen || !this.deviceId) return false;
+    const parsed = parseImportedPreset(rawText);
+    if (!parsed.ok) {
+      this.toast(this.t("editor.presets.import_invalid"), "error");
+      return false;
+    }
+    const result = reflowLayout(
+      parsed.doc,
+      this.screen,
+      { layoutId: this.doc?.layoutId, revision: this.doc?.revision },
+      (name, n) => this.t("editor.copy.page_name", { name, n }),
+    );
+    if (!this.doc || mode === "replace") {
+      this.applyCopy(result);
+      this.toast(this.t("editor.presets.imported"), "info", {
+        label: this.t("editor.undo"),
+        run: () => this.undo(),
+      });
+      return true;
+    }
+    let addedAt = -1;
+    const ok = this.apply(
+      (doc) => {
+        const merged = appendPresetPages(doc, result.doc);
+        if (!merged) return null;
+        addedAt = merged.firstAddedIndex;
+        return merged.doc;
+      },
+      { select: null },
+    );
+    if (!ok) {
+      this.toast(this.t("editor.page.limit", { max: 32 }), "error");
+      return false;
+    }
+    if (addedAt >= 0) this.selectPage(addedAt);
+    this.toast(this.t("editor.presets.imported"), "info", {
+      label: this.t("editor.undo"),
+      run: () => this.undo(),
+    });
+    return true;
+  }
+
   /** Starts an empty layout for a deck that has none yet. */
   createLayout() {
     if (!this.deviceId) return;
@@ -927,6 +990,22 @@ export class Editor {
     }
   }
 
+  private isStepValid(s: import("../bridge/types").HostStep): boolean {
+    if (s.type === "openApp") return s.app.trim().length > 0;
+    if (s.type === "openUrl") {
+      try {
+        const u = new URL(s.url.trim());
+        return !["file:", "javascript:", "data:", "vbscript:"].includes(u.protocol);
+      } catch {
+        return false;
+      }
+    }
+    if (s.type === "shell") return s.command.trim().length > 0;
+    if (s.type === "switchPage") return s.pageId.trim().length > 0;
+    if (s.type === "delay") return s.ms >= 10 && s.ms <= 30_000;
+    return false;
+  }
+
   private isHostActionValid(a: HostAction): boolean {
     switch (a.kind) {
       case "openApp":
@@ -943,21 +1022,13 @@ export class Editor {
       case "switchPage":
         return a.pageId.trim().length > 0;
       case "multi":
-        return a.steps.every((s) => {
-          if (s.type === "openApp") return s.app.trim().length > 0;
-          if (s.type === "openUrl") {
-            try {
-              const u = new URL(s.url.trim());
-              return !["file:", "javascript:", "data:", "vbscript:"].includes(u.protocol);
-            } catch {
-              return false;
-            }
-          }
-          if (s.type === "shell") return s.command.trim().length > 0;
-          if (s.type === "switchPage") return s.pageId.trim().length > 0;
-          if (s.type === "delay") return s.ms >= 10 && s.ms <= 30_000;
-          return false;
-        });
+        return a.steps.every((s) => this.isStepValid(s));
+      case "toggle":
+        return a.onSteps.every((s) => this.isStepValid(s)) && a.offSteps.every((s) => this.isStepValid(s));
+      case "widget":
+        return ["clock", "cpu", "memory", "volume", "shell"].includes(a.source) && a.intervalSec >= 1 && a.intervalSec <= 3600;
+      case "encoder":
+        return a.mode === "volume" || a.mode === "shell";
     }
   }
 

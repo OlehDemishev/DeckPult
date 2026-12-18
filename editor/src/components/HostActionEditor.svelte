@@ -10,15 +10,24 @@
   const pageId = $derived(ed.page?.pageId ?? "");
   const keyId = $derived(tile.keyId ?? "");
   const pages = $derived(ed.doc?.pages ?? []);
-  const binding = $derived<HostAction>(
-    ed.hostBinding(pageId, keyId) ?? { kind: "openApp", app: "" },
+  type HostKind = "openApp" | "openUrl" | "shell" | "multi" | "switchPage";
+  type SimpleHostAction = Extract<HostAction, { kind: HostKind }>;
+
+  const rawBinding = $derived(ed.hostBinding(pageId, keyId));
+  const binding = $derived<SimpleHostAction>(
+    rawBinding && (rawBinding.kind === "openApp" || rawBinding.kind === "openUrl" || rawBinding.kind === "shell" || rawBinding.kind === "multi" || rawBinding.kind === "switchPage")
+      ? rawBinding
+      : { kind: "openApp", app: "" },
   );
 
-  type HostKind = HostAction["kind"];
   const hostKinds: HostKind[] = ["openApp", "openUrl", "shell", "multi", "switchPage"];
 
-  function currentBinding(): HostAction {
-    return ed.hostBinding(pageId, keyId) ?? binding;
+  function currentBinding(): SimpleHostAction {
+    const latest = ed.hostBinding(pageId, keyId);
+    if (latest && (latest.kind === "openApp" || latest.kind === "openUrl" || latest.kind === "shell" || latest.kind === "multi" || latest.kind === "switchPage")) {
+      return latest;
+    }
+    return binding;
   }
 
   function setBinding(next: HostAction) {

@@ -53,12 +53,18 @@ export type HostStep =
   | { type: "switchPage"; pageId: string }
   | { type: "delay"; ms: number };
 
+export type WidgetSource = "clock" | "cpu" | "memory" | "volume" | "shell";
+export type EncoderMode = "volume" | "shell";
+
 export type HostAction =
   | { kind: "openApp"; app: string; switchPageId?: string }
   | { kind: "openUrl"; url: string; switchPageId?: string }
   | { kind: "shell"; command: string; workingDir?: string; switchPageId?: string }
   | { kind: "multi"; steps: HostStep[] }
-  | { kind: "switchPage"; pageId: string };
+  | { kind: "switchPage"; pageId: string }
+  | { kind: "toggle"; onSteps: HostStep[]; offSteps: HostStep[] }
+  | { kind: "widget"; source: WidgetSource; intervalSec: number; command?: string; workingDir?: string }
+  | { kind: "encoder"; mode: EncoderMode; cwCommand?: string; ccwCommand?: string; pressCommand?: string; workingDir?: string };
 
 export interface AppRule {
   id: string;

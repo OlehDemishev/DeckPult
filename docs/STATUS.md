@@ -1,17 +1,16 @@
 # Status
 
 <!-- summary:start -->
-**Stage:** Phase 3 frozen (`feat/orientation`); Phase 4 (host-side actions + per-app auto-switch) in progress on `feat/phase-4-actions`
+**Stage:** Phase 4 (actions) complete on `feat/phase-4-actions` and flashed on ES3C35P; next: Phase 3b (Web Deck PWA) or Phase 5 (Plugins)
 **Updated:** 2026-12-18
 
 **Now:**
-- Phase 3 frozen and committed on `feat/orientation` (`8bc77d0`)
-- Phase 4 Part 1 complete on `feat/phase-4-actions`: computer actions (`openApp` + switch deck page, `openUrl`, `shell` with SHA-256 allowlist, `multi` with delays, `switchPage`), per-app auto-switching (`NSWorkspace`), installed-app picker, macOS + Windows Core + Svelte editor UI
+- Phase 3 frozen on `feat/orientation` (`8bc77d0`)
+- Phase 4 complete on `feat/phase-4-actions`: all 9 action types (HID hotkeys/text/media, open app/URL + switch deck page, allowlisted shell commands, multi-actions with delays, pages/folders, HID + host two-state toggles, live widgets for clock/CPU/memory/volume/shell, virtual encoders with drag/tap), per-app auto-switching, Macro Recorder, and JSON preset export/import
 
 **Next:**
-- Remaining Phase 4 items: virtual encoders, live widget tiles, macro recorder, preset export/import
-- Hardware gates on 7B and ESP32-2424S012 + risk test R1 on Windows
-- Phase 3b (web deck) and Phase 5 (plugins)
+- Phase 3b (Web Deck PWA for iPad / tablets / phones) or Phase 5 (Plugin host + Claude Code, Gemini, System/Media, Mail, Window Management, Smart Home plugins)
+- Hardware gates on 7B and ESP32-2424S012 + risk test R1 on Windows before merging into `main`
 
 **Needs Oleh:**
 - 🔧 Connect the 7B and ESP32-2424S012 for hardware gates and confirm "на экране ок" in pull/3, pull/4 and pull/5

@@ -126,9 +126,19 @@ public sealed record HostAction(
     string WorkingDir = "",
     string PageId = "",
     string SwitchPageId = "",
-    IReadOnlyList<HostStep>? Steps = null)
+    IReadOnlyList<HostStep>? Steps = null,
+    IReadOnlyList<HostStep>? OnSteps = null,
+    IReadOnlyList<HostStep>? OffSteps = null,
+    string Source = "",
+    uint IntervalSec = 5,
+    string Mode = "",
+    string CwCommand = "",
+    string CcwCommand = "",
+    string PressCommand = "")
 {
     public const int MaxSteps = 20;
+    private static readonly HashSet<string> WidgetSources = ["clock", "cpu", "memory", "volume", "shell"];
+    private static readonly HashSet<string> EncoderModes = ["volume", "shell"];
 
     public JsonObject ToJson()
     {
@@ -154,6 +164,23 @@ public sealed record HostAction(
             case "multi":
                 obj["steps"] = new JsonArray((Steps ?? []).Select(s => (JsonNode)s.ToJson()).ToArray());
                 break;
+            case "toggle":
+                obj["onSteps"] = new JsonArray((OnSteps ?? []).Select(s => (JsonNode)s.ToJson()).ToArray());
+                obj["offSteps"] = new JsonArray((OffSteps ?? []).Select(s => (JsonNode)s.ToJson()).ToArray());
+                break;
+            case "widget":
+                obj["source"] = Source;
+                obj["intervalSec"] = IntervalSec;
+                if (Command.Length > 0) obj["command"] = Command;
+                if (WorkingDir.Length > 0) obj["workingDir"] = WorkingDir;
+                break;
+            case "encoder":
+                obj["mode"] = Mode;
+                if (CwCommand.Length > 0) obj["cwCommand"] = CwCommand;
+                if (CcwCommand.Length > 0) obj["ccwCommand"] = CcwCommand;
+                if (PressCommand.Length > 0) obj["pressCommand"] = PressCommand;
+                if (WorkingDir.Length > 0) obj["workingDir"] = WorkingDir;
+                break;
         }
         return obj;
     }
@@ -167,6 +194,20 @@ public sealed record HostAction(
             if (pid.Length > 0 && !HostActionsConfig.IsValidId(pid))
                 throw new BridgeException(BridgeError.BadRequest, "bad switchPageId");
             return pid;
+        }
+
+        List<HostStep> ParseSteps(string key)
+        {
+            if (obj[key] is null) return [];
+            if (obj[key] is not JsonArray arr || arr.Count > MaxSteps)
+                throw new BridgeException(BridgeError.BadRequest, $"bad {key}");
+            var list = new List<HostStep>(arr.Count);
+            foreach (var item in arr)
+            {
+                if (item is not JsonObject stepObj) throw new BridgeException(BridgeError.BadRequest, "step is not an object");
+                list.Add(HostStep.FromJson(stepObj));
+            }
+            return list;
         }
 
         switch (kind)
@@ -204,15 +245,34 @@ public sealed record HostAction(
             }
             case "multi":
             {
-                if (obj["steps"] is not JsonArray arr || arr.Count > MaxSteps)
+                if (obj["steps"] is not JsonArray)
                     throw new BridgeException(BridgeError.BadRequest, "bad steps");
-                var steps = new List<HostStep>(arr.Count);
-                foreach (var item in arr)
-                {
-                    if (item is not JsonObject stepObj) throw new BridgeException(BridgeError.BadRequest, "step is not an object");
-                    steps.Add(HostStep.FromJson(stepObj));
-                }
-                return new HostAction("multi", Steps: steps);
+                return new HostAction("multi", Steps: ParseSteps("steps"));
+            }
+            case "toggle":
+                return new HostAction("toggle", OnSteps: ParseSteps("onSteps"), OffSteps: ParseSteps("offSteps"));
+            case "widget":
+            {
+                var source = HostStep.ReadString(obj, "source");
+                if (!WidgetSources.Contains(source)) throw new BridgeException(BridgeError.BadRequest, "bad widget source");
+                uint interval = 5;
+                if (obj["intervalSec"] is JsonValue iv && iv.TryGetValue<long>(out var sec))
+                    interval = (uint)Math.Clamp(sec, 1, 3600);
+                var cmd = HostStep.ReadOptionalString(obj, "command");
+                var wd = HostStep.ReadOptionalString(obj, "workingDir");
+                return new HostAction("widget", Source: source, IntervalSec: interval, Command: cmd, WorkingDir: wd);
+            }
+            case "encoder":
+            {
+                var mode = HostStep.ReadString(obj, "mode");
+                if (!EncoderModes.Contains(mode)) throw new BridgeException(BridgeError.BadRequest, "bad encoder mode");
+                return new HostAction(
+                    "encoder",
+                    Mode: mode,
+                    CwCommand: HostStep.ReadOptionalString(obj, "cwCommand"),
+                    CcwCommand: HostStep.ReadOptionalString(obj, "ccwCommand"),
+                    PressCommand: HostStep.ReadOptionalString(obj, "pressCommand"),
+                    WorkingDir: HostStep.ReadOptionalString(obj, "workingDir"));
             }
             default:
                 throw new BridgeException(BridgeError.BadRequest, "unknown host action kind");
@@ -495,6 +555,7 @@ public sealed class ActionEngine : IDisposable
     private readonly object _gate = new();
     private readonly Dictionary<string, HostActionsConfig> _configs;
     private readonly Dictionary<string, string> _lastAutoPage = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, bool> _toggleStates = new(StringComparer.Ordinal);
     private CommandAllowlist _allowlist;
 
     public ActionEngine(HostActionStore store, IDeckLinks links, IHostActionExecutor executor,
@@ -566,10 +627,41 @@ public sealed class ActionEngine : IDisposable
 
     private void OnMessage(DeckMessage msg)
     {
-        if (msg.Envelope.BodyCase != Envelope.BodyOneofCase.KeyEvent) return;
-        var ev = msg.Envelope.KeyEvent;
-        if (ev.Press != PressType.Down) return;
-        _ = RunBindingAsync(msg.DeviceId, ev.PageId, ev.KeyId);
+        if (msg.Envelope.BodyCase == Envelope.BodyOneofCase.KeyEvent)
+        {
+            var ev = msg.Envelope.KeyEvent;
+            if (ev.Press == PressType.Down) _ = RunBindingAsync(msg.DeviceId, ev.PageId, ev.KeyId);
+        }
+        else if (msg.Envelope.BodyCase == Envelope.BodyOneofCase.EncoderEvent)
+        {
+            var ev = msg.Envelope.EncoderEvent;
+            _ = HandleEncoderAsync(msg.DeviceId, ev.PageId, ev.EncoderId, ev.Delta, ev.Pressed);
+        }
+    }
+
+    public async Task<ActionRunResult> HandleEncoderAsync(string deviceId, string pageId, string keyId, int delta, bool pressed)
+    {
+        HostAction? action;
+        lock (_gate)
+        {
+            action = _configs.TryGetValue(deviceId, out var cfg)
+                && cfg.Bindings.TryGetValue(HostActionsConfig.BindingKey(pageId, keyId), out var found)
+                ? found
+                : null;
+        }
+        if (action is null || action.Kind != "encoder") return new ActionRunResult(false, "not_configured");
+        if (action.Mode == "shell")
+        {
+            var cmd = pressed ? action.PressCommand : (delta > 0 ? action.CwCommand : (delta < 0 ? action.CcwCommand : ""));
+            if (string.IsNullOrWhiteSpace(cmd)) return new ActionRunResult(true);
+            bool approved;
+            lock (_gate) approved = _allowlist.IsApproved(cmd, action.WorkingDir);
+            if (!approved) return new ActionRunResult(false, "not_approved");
+            var repeats = pressed ? 1 : Math.Min(Math.Abs(delta), 8);
+            for (var i = 0; i < repeats; i++)
+                await _executor.RunShellAsync(cmd, action.WorkingDir.Length > 0 ? action.WorkingDir : null).ConfigureAwait(false);
+        }
+        return new ActionRunResult(true);
     }
 
     public async Task<ActionRunResult> RunBindingAsync(string deviceId, string pageId, string keyId)
@@ -583,6 +675,20 @@ public sealed class ActionEngine : IDisposable
                 : null;
         }
         if (action is null) return new ActionRunResult(false, "not_configured");
+        if (action.Kind == "toggle")
+        {
+            var stateKey = $"{deviceId}/{pageId}/{keyId}";
+            bool nextOn;
+            lock (_gate) nextOn = !(_toggleStates.TryGetValue(stateKey, out var cur) && cur);
+            var stepRes = await RunStepsAsync(deviceId, nextOn ? (action.OnSteps ?? []) : (action.OffSteps ?? [])).ConfigureAwait(false);
+            if (!stepRes.Ok) return stepRes;
+            lock (_gate) _toggleStates[stateKey] = nextOn;
+            await _links.SendTrackedAsync(deviceId, new Envelope
+            {
+                TileUpdate = new TileUpdate { PageId = pageId, KeyId = keyId, ToggleState = nextOn },
+            }).ConfigureAwait(false);
+            return new ActionRunResult(true);
+        }
         return await ExecuteAsync(deviceId, action).ConfigureAwait(false);
     }
 
@@ -620,36 +726,7 @@ public sealed class ActionEngine : IDisposable
                     return new ActionRunResult(true);
 
                 case "multi":
-                    foreach (var step in action.Steps ?? [])
-                    {
-                        switch (step.Type)
-                        {
-                            case "openApp":
-                                await _executor.OpenAppAsync(step.App).ConfigureAwait(false);
-                                break;
-                            case "openUrl":
-                                if (!HostStep.IsSafeUrl(step.Url) || !Uri.TryCreate(step.Url.Trim(), UriKind.Absolute, out var stepUri))
-                                    return new ActionRunResult(false, "invalid_url");
-                                await _executor.OpenUrlAsync(stepUri).ConfigureAwait(false);
-                                break;
-                            case "shell":
-                            {
-                                bool approved;
-                                lock (_gate) approved = _allowlist.IsApproved(step.Command, step.WorkingDir);
-                                if (!approved) return new ActionRunResult(false, "not_approved");
-                                await _executor.RunShellAsync(step.Command, step.WorkingDir.Length > 0 ? step.WorkingDir : null)
-                                    .ConfigureAwait(false);
-                                break;
-                            }
-                            case "switchPage":
-                                await SwitchPageAsync(deviceId, step.PageId).ConfigureAwait(false);
-                                break;
-                            case "delay":
-                                await _delay(step.Ms).ConfigureAwait(false);
-                                break;
-                        }
-                    }
-                    return new ActionRunResult(true);
+                    return await RunStepsAsync(deviceId, action.Steps ?? []).ConfigureAwait(false);
 
                 default:
                     return new ActionRunResult(false, "not_configured");
@@ -659,6 +736,40 @@ public sealed class ActionEngine : IDisposable
         {
             return new ActionRunResult(false, "execution_failed");
         }
+    }
+
+    private async Task<ActionRunResult> RunStepsAsync(string deviceId, IReadOnlyList<HostStep> steps)
+    {
+        foreach (var step in steps)
+        {
+            switch (step.Type)
+            {
+                case "openApp":
+                    await _executor.OpenAppAsync(step.App).ConfigureAwait(false);
+                    break;
+                case "openUrl":
+                    if (!HostStep.IsSafeUrl(step.Url) || !Uri.TryCreate(step.Url.Trim(), UriKind.Absolute, out var stepUri))
+                        return new ActionRunResult(false, "invalid_url");
+                    await _executor.OpenUrlAsync(stepUri).ConfigureAwait(false);
+                    break;
+                case "shell":
+                {
+                    bool approved;
+                    lock (_gate) approved = _allowlist.IsApproved(step.Command, step.WorkingDir);
+                    if (!approved) return new ActionRunResult(false, "not_approved");
+                    await _executor.RunShellAsync(step.Command, step.WorkingDir.Length > 0 ? step.WorkingDir : null)
+                        .ConfigureAwait(false);
+                    break;
+                }
+                case "switchPage":
+                    await SwitchPageAsync(deviceId, step.PageId).ConfigureAwait(false);
+                    break;
+                case "delay":
+                    await _delay(step.Ms).ConfigureAwait(false);
+                    break;
+            }
+        }
+        return new ActionRunResult(true);
     }
 
     public void HandleActiveAppChanged(string? processOrBundle, string? appName)
