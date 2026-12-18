@@ -53,6 +53,7 @@ static struct {
     deck_ui_config_t cfg;
     fonts_t f;
     void (*wake)(void);
+    void (*changed)(void);
     bool usb, ble, usb_data;
     int wifi;                                  // deckpult_v0_WifiState
     lv_obj_t *usb_icon, *ble_icon, *wifi_icon;  // of the status row on screen (NULL once deleted)
@@ -64,6 +65,10 @@ static struct {
 } s;
 
 static void hint_hide(lv_timer_t *t);
+
+static void changed(void) {
+    if (s.changed) s.changed();
+}
 
 // Width of the text area: most of the screen, or the part of a round screen where text lines are wide enough.
 static int32_t text_width(void) {
@@ -94,6 +99,8 @@ void link_ui_init(const deck_ui_config_t *cfg, void (*wake)(void)) {
     s.f = fonts_for(cfg->screen_class);
     s.wake = wake;
 }
+
+void link_ui_on_change(void (*cb)(void)) { s.changed = cb; }
 
 void link_ui_resized(int32_t width, int32_t height) {
     if (width == s.cfg.width && height == s.cfg.height) return;
@@ -164,19 +171,25 @@ lv_obj_t *link_ui_status_icons_preview(lv_obj_t *parent, const lv_font_t *font) 
 }
 
 void link_ui_set_links(bool usb, bool ble) {
+    if (usb == s.usb && ble == s.ble) return;
     s.usb = usb;
     s.ble = ble;
     refresh_icons();
+    changed();
 }
 
 void link_ui_set_usb_data(bool connected) {
+    if (connected == s.usb_data) return;
     s.usb_data = connected;
     refresh_icons();
+    changed();
 }
 
 void link_ui_set_wifi(int wifi_state) {
+    if (wifi_state == s.wifi) return;
     s.wifi = wifi_state;
     refresh_icons();
+    changed();
 }
 
 // ---- Hint ---------------------------------------------------------------------------------------------------------
@@ -184,8 +197,10 @@ void link_ui_set_wifi(int wifi_state) {
 static void hint_hide(lv_timer_t *t) {
     if (!t && s.hint_timer) lv_timer_delete(s.hint_timer);  // the timer deletes itself after it has run
     s.hint_timer = NULL;
-    if (s.hint) lv_obj_delete(s.hint);
+    if (!s.hint) return;
+    lv_obj_delete(s.hint);
     s.hint = NULL;
+    changed();
 }
 
 static void hint_show(const char *message) {
@@ -209,6 +224,7 @@ static void hint_show(const char *message) {
     if (s.hint_timer) lv_timer_delete(s.hint_timer);
     s.hint_timer = lv_timer_create(hint_hide, HINT_MS, NULL);
     lv_timer_set_repeat_count(s.hint_timer, 1);
+    changed();
 }
 
 void link_ui_hint_no_computer(void) {
@@ -262,6 +278,7 @@ void link_ui_pairing_show(uint32_t code) {
     lv_obj_set_width(hint, text_width());
 
     if (!s.awake_timer) s.awake_timer = lv_timer_create(keep_awake, 1000, NULL);
+    changed();
 }
 
 void link_ui_pairing_hide(bool failed) {
@@ -270,6 +287,7 @@ void link_ui_pairing_hide(bool failed) {
     if (!s.pairing) return;
     lv_obj_delete(s.pairing);
     s.pairing = NULL;
+    changed();
     if (failed) hint_show(DECK_STR_PAIRING_FAILED);
 }
 

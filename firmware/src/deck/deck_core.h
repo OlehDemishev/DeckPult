@@ -23,6 +23,7 @@ typedef enum {
     DECK_CHANGED_TILE,      // one tile of the current page shows something else (key_id given)
     DECK_CHANGED_SETTINGS,  // settings changed (brightness, sleep, ...)
     DECK_CHANGED_ICON,      // an uploaded icon was stored (key_id = its icon id): tiles showing it can draw it now
+    DECK_CHANGED_OTHER_PAGE,  // a tile of a page that is NOT shown changed (key_id = that page's id): its picture is stale
 } deck_change_t;
 
 typedef struct {

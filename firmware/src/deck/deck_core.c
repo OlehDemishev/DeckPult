@@ -672,7 +672,8 @@ bool deck_tile_update(deck_t *d, const deckpult_v0_TileUpdate *u, deckpult_v0_Er
     if (u->has_value_text) live->has_value_text = true, COPY(live->value_text, u->value_text);
     if (u->has_progress) live->has_progress = true, live->progress = u->progress;
     if (u->has_toggle_state) live->on = u->toggle_state;
-    if (page == d->current) notify(d, DECK_CHANGED_TILE, u->key_id);
+    notify(d, page == d->current ? DECK_CHANGED_TILE : DECK_CHANGED_OTHER_PAGE,
+           page == d->current ? u->key_id : u->page_id);
     return true;
 }
 

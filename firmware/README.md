@@ -112,6 +112,22 @@ Core dumps go to flash on both chips (`CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH` in t
 need the `coredump` partition. Changing a table needs a full flash (`pio run -t erase`, then upload): the old LittleFS
 contents are lost.
 
+## Page swipes: the presenter (boards with PSRAM and a TE line)
+
+On the ES3C35P a swipe does not go through LVGL. `ui/deck_ui.c` keeps *pictures* of the current page and of the pages a
+swipe can reach (`ui/deck_pagecache.c`: LRU of 5 slots, 300 KB each in PSRAM, panel orientation, bytes swapped). They are
+made one small piece per timer pass (24 rows of a hidden copy of the page, or a quarter of the frame buffer for the shown
+page) only while nothing is touched, so a drag never renders. During a drag and the settle animation the `present` task
+of `hw/display_spi.cpp` (core 0, priority 22, 2.3 KB stack) composes each 20-row strip straight from the pictures into
+half of `draw_buf[1]` while the other half is on its way to the panel, once per TE pulse (`ui/deck_present.c`: slide, zoom,
+fade, rubber band). The settle runs on the task's clock (`ui/deck_curve.c`: starts with the finger's speed, no overshoot).
+Ownership: from `start()` to `finish()` `flush_cb` only writes `panel_fb`; `finish()` sends `panel_fb` whole. The page
+switch itself (flash read, rebuild, redraw) happens after the animation, because a flash read stops the other core's cache.
+Without a presenter (simulator, 7B, C3) the LVGL overlay path is used. Details: comments in `ui/deck_presenter.h` and `ui/deck_ui.c` ("Page presenter glue").
+
+Measuring: `pio run -e es3c35p-perf` (`src/perf/perf.h`): one `PERF g=...` line per gesture, synthetic touches, HID /
+KeyEvent / EncoderEvent sinks that only count. `-D DECKPULT_PERF_SCRIPT=0` = real fingers only.
+
 ## Behaviour on errors
 Nothing reboots on a hardware error. Each failed step is logged with what failed and the ESP-IDF error name, e.g.
 `touch: init failed: ESP_ERR_INVALID_STATE` after `GT911: read product id at I2C 0x5D failed: …`. If touch fails, the

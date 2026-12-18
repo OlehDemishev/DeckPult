@@ -166,4 +166,6 @@ esp_err_t display_init(lv_display_t **out) {
 
 bool display_frame_shown() { return frame_shown; }
 
+const deck_presenter_ops_t *display_presenter() { return nullptr; }
+
 }  // namespace hw

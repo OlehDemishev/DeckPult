@@ -124,7 +124,8 @@ set(HID_SOURCES "${FIRMWARE_SRC}/hid/hid_engine.c")
 add_executable(deckpult-sim src/main.cpp src/json_proto.cpp src/png_write.c src/sim_link.cpp ${DECK_SOURCES}
     ${DECK_FONTS} ${HID_SOURCES} ${LINK_SOURCES}
     "${FIRMWARE_SRC}/hid/hid_link.c" "${FIRMWARE_SRC}/ui/deck_ui.c" "${FIRMWARE_SRC}/ui/deck_wallpaper.c" "${FIRMWARE_SRC}/ui/link_ui.c"
-    "${FIRMWARE_SRC}/ui/test_screen.c" "${FIRMWARE_SRC}/hw/hw_logic.c")
+    "${FIRMWARE_SRC}/ui/test_screen.c" "${FIRMWARE_SRC}/hw/hw_logic.c"
+    "${FIRMWARE_SRC}/ui/deck_curve.c" "${FIRMWARE_SRC}/ui/deck_pagecache.c" "${FIRMWARE_SRC}/ui/deck_present.c")
 target_include_directories(deckpult-sim PRIVATE ${DECK_INCLUDES} "${nlohmann_json_SOURCE_DIR}/single_include")
 target_link_libraries(deckpult-sim PRIVATE lvgl mbedcrypto)
 target_compile_definitions(deckpult-sim PRIVATE PB_ENABLE_MALLOC LV_LVGL_H_INCLUDE_SIMPLE
@@ -163,6 +164,19 @@ if(DECKPULT_SANITIZE AND NOT MSVC)
     target_link_options(hw_logic_test PRIVATE -fsanitize=address,undefined)
 endif()
 add_test(NAME hw_logic COMMAND hw_logic_test)
+
+# Page presenter, pure parts (firmware/src/ui): settle curve, page-picture cache, geometry and row composition.
+add_executable(presenter_logic_test tests/presenter_logic_test.c "${FIRMWARE_SRC}/hw/hw_logic.c"
+    "${FIRMWARE_SRC}/ui/deck_curve.c" "${FIRMWARE_SRC}/ui/deck_pagecache.c" "${FIRMWARE_SRC}/ui/deck_present.c")
+target_include_directories(presenter_logic_test PRIVATE "${FIRMWARE_SRC}/hw" "${FIRMWARE_SRC}/ui")
+if(NOT MSVC)
+    target_link_libraries(presenter_logic_test PRIVATE m)
+endif()
+if(DECKPULT_SANITIZE AND NOT MSVC)
+    target_compile_options(presenter_logic_test PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(presenter_logic_test PRIVATE -fsanitize=address,undefined)
+endif()
+add_test(NAME presenter_logic COMMAND presenter_logic_test)
 
 # Deck core and layout store (firmware/src/deck): the virtual deck's session cases, power loss at every flash step,
 # corrupt files, settings merge. ASan + UBSan.

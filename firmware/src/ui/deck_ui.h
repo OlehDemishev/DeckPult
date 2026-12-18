@@ -33,6 +33,10 @@ typedef void (*deck_ui_backlight_cb)(uint8_t percent);
 // Builds the UI for `deck` on `screen`. Call once; the deck's `changed` sink must forward to deck_ui_changed().
 void deck_ui_build(lv_obj_t *screen, const deck_ui_config_t *cfg, deck_t *deck, deck_ui_backlight_cb backlight);
 void deck_ui_changed(deck_change_t what, const char *key_id);
+// Optional page presenter of the display driver (ui/deck_presenter.h); NULL (the default) = LVGL overlay animations.
+// Call before deck_ui_build().
+struct deck_presenter_ops;
+void deck_ui_set_presenter(const struct deck_presenter_ops *ops);
 
 // For scripted taps (simulator): centre of the tile `key_id` on screen, if it is shown.
 bool deck_ui_tile_center(const char *key_id, int32_t *x, int32_t *y);
