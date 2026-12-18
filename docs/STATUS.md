@@ -5,7 +5,7 @@
 **Updated:** 2026-12-18
 
 **Now:**
-- Phase 3 frozen on `feat/orientation` (`8bc77d0`)
+- Phase 3 polish on `feat/phase-3-polish` (`8bc77d0`); `feat/orientation` holds only the orientation work
 - Phase 4 complete on `feat/phase-4-actions` (`a8022ef`, `05a49da`) and flashed on ES3C35P: all 9 action types, per-app auto-switching, Macro Recorder, JSON preset export/import, live widgets, virtual encoders
 - Phase 5 complete on `feat/phase-5-plugins`: local WebSocket plugin protocol (`docs/PLUGINS.md`), zero-runtime-dep `plugin-host/` runtime with fault isolation, all 6 first-party plugins (`claude-code`, `gemini`, `system-media`, `window-management`, `mail`, `smart-home`), macOS `PluginHub` + `PluginProcessLauncher`, Windows plugin action & bridge support, and editor plugin action picker + Plugins settings modal
 
@@ -19,7 +19,17 @@
 - Decide on .NET 8 (D-040): its support ended in November 2026
 - Before the first Windows release: decide on a GPL linking permission for Microsoft's Windows SDK library (needed for
   Bluetooth), or have the app call Windows without that library
-- Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
+- Before release: request an own USB product ID from Espress
+
+## 2026-12-18 — Push Phase 3 polish, Phase 4 and Phase 5 for review (branch `feat/phase-5-plugins`)
+
+Done: the polish commit moved off `feat/orientation` to `feat/phase-3-polish`; three stacked PRs opened: pull/23 (polish), pull/24
+(Phase 4), pull/25 (Phase 5).
+Checked: on each of the three commits: gen-proto --check, i18n, boards, virtual deck, editor, simulator (115 tests), firmware for all
+three boards, macOS and Windows tests (348): all green. Read for secrets, Russian text and new dependencies: none found.
+Left: no line-by-line review. Open points are in the PRs: light theme removed; shell approval is a button in the editor web view;
+plugin passwords and tokens are plain JSON; plugin setting labels are hard-coded English; nothing confirmed on a board.
+if (github.com/espressif/usb-pids)
 <!-- summary:end -->
 
 ## 2026-12-18 — Phase 5: Plugin host & 6 first-party plugins (branch `feat/phase-5-plugins`)
