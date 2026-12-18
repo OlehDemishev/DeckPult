@@ -1,6 +1,18 @@
 // Encoded size of the LayoutPage envelope that carries a page (proto/deckpult.proto), to check LINK.md rule 5 before
 // the app refuses the layout. Counts as a protobuf encoder does; seq, ack and revision at their largest.
-import { MEDIA_KEYS, PAGE_MODES, TILE_KINDS, type HidAction, type Page, type Tile, type ToggleOn, enumNumber } from "./types";
+import {
+  MEDIA_KEYS,
+  PAGE_MODES,
+  SWIPE_ACTIONS,
+  SWIPE_DIRECTIONS,
+  TILE_KINDS,
+  type HidAction,
+  type Page,
+  type SwipeBinding,
+  type Tile,
+  type ToggleOn,
+  enumNumber,
+} from "./types";
 
 /** LINK.md rule 5. */
 export const MAX_ENVELOPE_BYTES = 33_024;
@@ -77,6 +89,16 @@ function tile(t: Tile): number {
   );
 }
 
+function swipe(s: SwipeBinding): number {
+  return (
+    uint(1, enumNumber(s.direction, SWIPE_DIRECTIONS)) +
+    uint(2, enumNumber(s.action, SWIPE_ACTIONS)) +
+    str(3, s.targetPageId) +
+    actions(4, s.hidActions) +
+    packed(5, s.delaysMs)
+  );
+}
+
 export function pageSize(p: Page): number {
   return (
     str(1, p.pageId) +
@@ -84,7 +106,8 @@ export function pageSize(p: Page): number {
     uint(3, enumNumber(p.mode, PAGE_MODES)) +
     uint(4, p.cols) +
     uint(5, p.rows) +
-    (p.tiles ?? []).reduce((s, t) => s + lenField(6, tile(t)), 0)
+    (p.tiles ?? []).reduce((s, t) => s + lenField(6, tile(t)), 0) +
+    (p.swipes ?? []).reduce((s, sw) => s + lenField(7, swipe(sw)), 0)
   );
 }
 

@@ -210,7 +210,7 @@
     place-items: center;
     border-radius: 10px;
     border: 1px solid var(--border);
-    background: #1c232b;
+    background: #181c23;
     color: #e6ebf0;
     padding: 4px;
   }

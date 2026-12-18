@@ -41,6 +41,15 @@ export interface Tile {
   [key: string]: unknown;
 }
 
+export interface SwipeBinding {
+  direction?: string | number;
+  action?: string | number;
+  targetPageId?: string;
+  hidActions?: HidAction[];
+  delaysMs?: number[];
+  [key: string]: unknown;
+}
+
 export interface Page {
   pageId?: string;
   name?: string;
@@ -48,6 +57,7 @@ export interface Page {
   cols?: number;
   rows?: number;
   tiles?: Tile[];
+  swipes?: SwipeBinding[];
   [key: string]: unknown;
 }
 
@@ -57,6 +67,8 @@ export interface LayoutDoc {
   revision?: number;
   startPageId?: string;
   rotation?: number;
+  wallpaper?: string;
+  transition?: string | number;
   pages: Page[];
   [key: string]: unknown;
 }
@@ -88,6 +100,40 @@ export const MEDIA_KEYS = [
   "MEDIA_KEY_VOLUME_DOWN",
   "MEDIA_KEY_MUTE",
 ] as const;
+
+export const SWIPE_DIRECTIONS = [
+  "SWIPE_DIRECTION_UNSPECIFIED",
+  "SWIPE_DIRECTION_LEFT",
+  "SWIPE_DIRECTION_RIGHT",
+  "SWIPE_DIRECTION_UP",
+  "SWIPE_DIRECTION_DOWN",
+] as const;
+export const SWIPE_ACTIONS = [
+  "SWIPE_ACTION_UNSPECIFIED",
+  "SWIPE_ACTION_NONE",
+  "SWIPE_ACTION_NEXT_PAGE",
+  "SWIPE_ACTION_PREV_PAGE",
+  "SWIPE_ACTION_BACK",
+  "SWIPE_ACTION_OPEN_PAGE",
+  "SWIPE_ACTION_HID",
+] as const;
+
+export type SwipeDirName = "left" | "right" | "up" | "down";
+export type SwipeActionName = "default" | "none" | "next_page" | "prev_page" | "back" | "open_page" | "hid";
+
+export const SWIPE_DIR = { none: 0, left: 1, right: 2, up: 3, down: 4 } as const;
+export const SWIPE_ACT = { default: 0, none: 1, next_page: 2, prev_page: 3, back: 4, open_page: 5, hid: 6 } as const;
+
+export const PAGE_TRANSITIONS = [
+  "PAGE_TRANSITION_UNSPECIFIED",
+  "PAGE_TRANSITION_SLIDE",
+  "PAGE_TRANSITION_FADE",
+  "PAGE_TRANSITION_ZOOM",
+  "PAGE_TRANSITION_NONE",
+] as const;
+
+export type TransitionName = "slide" | "fade" | "zoom" | "none";
+export const TRANSITION_NUM = { unspecified: 0, slide: 1, fade: 2, zoom: 3, none: 4 } as const;
 
 export const KIND = { none: 0, hid: 1, host: 2, folder: 3, toggle: 4, widget: 5, encoder: 6 } as const;
 export const MODIFIER = { ctrl: 1, shift: 2, alt: 4, gui: 8 } as const;

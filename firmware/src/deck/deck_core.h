@@ -96,15 +96,37 @@ bool deck_press(deck_t *deck, const char *key_id, deckpult_v0_PressType press);
 // Ends an active press as if the finger was lifted elsewhere (UP to the host, no folder change). No-op otherwise.
 void deck_press_cancel(deck_t *deck);
 bool deck_pressing(const deck_t *deck);
+// Runs the swipe action configured for `direction` on the current page (or the default: LEFT -> next page, RIGHT ->
+// previous page, UP/DOWN -> none). Returns true if the swipe did something.
+bool deck_swipe(deck_t *deck, deckpult_v0_SwipeDirection direction);
+// Resolves what `direction` would do on the current page without executing it. If it switches to another page, writes
+// its index into `*target_page` (else -1). Returns the effective SwipeAction (NONE if nothing would happen).
+deckpult_v0_SwipeAction deck_swipe_preview(const deck_t *deck, deckpult_v0_SwipeDirection direction,
+                                           int32_t *target_page);
+// Loads a copy of page `index` for interactive swipe preview (release with pb_release(deckpult_v0_Page_fields, out)).
+bool deck_load_page_preview(const deck_t *deck, uint16_t index, deckpult_v0_Page *out);
 
 // ---- State for the UI and tests
 const deckpult_v0_Page *deck_current_page(const deck_t *deck);
+uint16_t deck_current_page_index(const deck_t *deck);
 deck_tile_view_t deck_tile_view(const deck_t *deck, const deckpult_v0_Tile *tile);
+deck_tile_view_t deck_tile_view_for_page(const deck_t *deck, uint16_t page_index, const deckpult_v0_Tile *tile);
 const deck_manifest_t *deck_manifest(const deck_t *deck);  // of the layout in use (default layout included)
 const deckpult_v0_SettingsUpdate *deck_settings(const deck_t *deck);  // every field set
 const deck_screen_t *deck_screen(const deck_t *deck);  // as it stands now: width and height follow deck_rotation()
+typedef enum {
+    DECK_TRANS_NONE = 0,
+    DECK_TRANS_LEFT,   // next page / swipe left (incoming enters from right)
+    DECK_TRANS_RIGHT,  // previous page / swipe right (incoming enters from left)
+    DECK_TRANS_UP,     // open folder / swipe up (incoming glides up)
+    DECK_TRANS_DOWN,   // back / swipe down (incoming glides down)
+} deck_trans_dir_t;
+
 // 0, 90, 180 or 270: how far the active layout wants the deck turned clockwise.
 uint16_t deck_rotation(const deck_t *deck);
+const char *deck_wallpaper(const deck_t *deck);
+deckpult_v0_PageTransition deck_transition(const deck_t *deck);
+deck_trans_dir_t deck_take_trans_dir(deck_t *deck);
 bool deck_is_default_layout(const deck_t *deck);
 // Page mode and grid after automatic choices and clamping (3x2 ... 8x5 per docs/SPEC.md).
 deckpult_v0_PageMode deck_page_mode(const deck_t *deck, const deckpult_v0_Page *page);

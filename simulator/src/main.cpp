@@ -282,12 +282,14 @@ void send_host_pb(const std::string &path) {
 void upload_layout(const json &layout) {
     const json &pages = layout.at("pages");
     uint32_t revision = layout.value("revision", 1u);
-    send_host_json({{"layoutBegin",
-                     {{"layoutId", layout.value("layoutId", "sim")},
-                      {"revision", revision},
-                      {"pageCount", pages.size()},
-                      {"startPageId", layout.value("startPageId", "")},
-                      {"rotation", layout.value("rotation", 0u)}}}});
+    json begin = {{"layoutId", layout.value("layoutId", "sim")},
+                  {"revision", revision},
+                  {"pageCount", pages.size()},
+                  {"startPageId", layout.value("startPageId", "")},
+                  {"rotation", layout.value("rotation", 0u)},
+                  {"wallpaper", layout.value("wallpaper", "")}};
+    if (layout.contains("transition")) begin["transition"] = layout["transition"];
+    send_host_json({{"layoutBegin", begin}});
     for (size_t i = 0; i < pages.size(); i++)
         send_host_json({{"layoutPage", {{"revision", revision}, {"index", i}, {"page", pages[i]}}}});
     send_host_json({{"layoutCommit", {{"revision", revision}}}});

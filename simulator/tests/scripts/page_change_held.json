@@ -1,8 +1,9 @@
 [
   {"down": "search"},
+  {"wait": 500},
   {"expect": {"hid": 1, "page": "home"}},
   {"host": {"activePage": {"pageId": "volume"}}},
-  {"wait": 800},
+  {"wait": 400},
   {"up": true},
   {"expect": {"hid": 1, "page": "volume"}},
   {"tap": "mute"},

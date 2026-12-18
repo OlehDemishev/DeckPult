@@ -1,27 +1,36 @@
 # Status
 
 <!-- summary:start -->
-**Stage:** Phase 3 (editor + layouts) joined and tried on the first board; merging waits for the other two boards
-**Updated:** 2026-12-17
+**Stage:** Phase 3 (editor + layouts + polish) verified and frozen on ES3C35P; starting Phase 4 (actions)
+**Updated:** 2026-12-18
 
 **Now:**
-- Phase 3 joined in `feat/phase-3-integration` and running on the ES3C35P; Phases 1 to 3 are stacked pull requests
-- Waiting for boards: the 7B and the ESP32-2424S012 (display, touch, keys)
+- Phase 3 complete on `feat/orientation` (UI redesign, page deletion, 8 starter preset packs, configurable 4-way swipes, 24 abstract wallpapers, page transitions, TE VSync + interactive swipes) and flashed on ES3C35P
+- Starting Phase 4 (host-side actions: open app/URL + switch deck page, shell commands with allowlist, multi-actions, per-app auto-switching)
 
 **Next:**
-- Flash the Bluetooth fix on the ES3C35P; icons over Bluetooth
-- Check the other two boards, risk test R1 on Windows, then merge Phases 1 to 3 and freeze the protocol
-- Phase 3b (web deck) and Phase 4 (actions)
+- Phase 4: host actions in macOS/Windows apps + editor UI (first: open app/URL + switch page, shell commands, multi-actions)
+- Check the other two boards (7B, ESP32-2424S012) and risk test R1 on Windows before merging into `main`
+- Phase 3b (web deck) and Phase 5 (plugins)
 
 **Needs Oleh:**
-- 🔧 ES3C35P: look at the trial layout; then connect the 7B and the ESP32-2424S012 for the same checks and confirm
-  "на экране ок" in pull/3, pull/4 and pull/5
+- 🔧 Connect the 7B and ESP32-2424S012 for hardware gates and confirm "на экране ок" in pull/3, pull/4 and pull/5
 - Run the Windows tray app once on the Windows laptop
 - Decide on .NET 8 (D-040): its support ended in November 2026
 - Before the first Windows release: decide on a GPL linking permission for Microsoft's Windows SDK library (needed for
   Bluetooth), or have the app call Windows without that library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-18 — Phase 3 polish: UI redesign, presets, swipes, wallpapers, TE VSync (branch `feat/orientation`)
+
+Done:
+- Redesigned tile look (hardware accent strip, crisp borders, dark studio palette) and editor layout/sidebar; fixed page deletion.
+- Added 8 starter preset packs (creator: video, audio/podcast, streaming/OBS, photo/design; professional: developer, AI workflow, office/meetings, system/media) in `presets/` and the editor preset dialog.
+- Added configurable 4-way swipe bindings per page (`D-047`, default left/right page navigation, editable to next/prev/back/open-page/HID/none) across protocol, firmware, simulator, apps, virtual deck and editor.
+- Added 24 procedural abstract wallpapers and page transitions (`D-048`: slide, fade, zoom, none) cached in PSRAM on S3 boards, persistent 48-slot icon cache, 60 MHz QSPI + hardware TE VSync (`GPIO 42`) with scan-order framebuffer on ES3C35P, and interactive 1-to-1 finger-tracked swipes with cancel/rubber-band.
+Checked: all 3 firmware boards (`es3c35p`, `waveshare-7b`, `esp32-2424s012`), 115 simulator tests (ASan/UBSan), 187 editor tests + build, 130 virtual-deck tests, macOS Swift tests, 346 Windows xUnit tests, i18n (494 keys in en/de/uk), board profiles. Flashed and verified on ES3C35P.
+Left: finer swipe frame-pacing polish deferred; moving on to Phase 4 (host-side actions).
 
 ## 2026-12-17 — Orientation firmware on the ES3C35P (branch `feat/orientation`)
 

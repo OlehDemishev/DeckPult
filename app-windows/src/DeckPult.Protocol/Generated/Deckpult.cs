@@ -79,69 +79,89 @@ namespace DeckPult.Protocol {
             "KAkSKAoJdG9nZ2xlX29uGA0gASgLMhUuZGVja3B1bHQudjAuVG9nZ2xlT24i",
             "fAoIVG9nZ2xlT24SDQoFbGFiZWwYASABKAkSDwoHaWNvbl9pZBgCIAEoCRIQ",
             "CghiZ19jb2xvchgDIAEoDRIrCgtoaWRfYWN0aW9ucxgEIAMoCzIWLmRlY2tw",
-            "dWx0LnYwLkhpZEFjdGlvbhIRCglkZWxheXNfbXMYBSADKA0iiAEKBFBhZ2US",
-            "DwoHcGFnZV9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEiMKBG1vZGUYAyABKA4y",
-            "FS5kZWNrcHVsdC52MC5QYWdlTW9kZRIMCgRjb2xzGAQgASgNEgwKBHJvd3MY",
-            "BSABKA0SIAoFdGlsZXMYBiADKAsyES5kZWNrcHVsdC52MC5UaWxlIm8KC0xh",
-            "eW91dEJlZ2luEhEKCWxheW91dF9pZBgBIAEoCRIQCghyZXZpc2lvbhgCIAEo",
-            "DRISCgpwYWdlX2NvdW50GAMgASgNEhUKDXN0YXJ0X3BhZ2VfaWQYBCABKAkS",
-            "EAoIcm90YXRpb24YBSABKA0iTgoKTGF5b3V0UGFnZRIQCghyZXZpc2lvbhgB",
-            "IAEoDRINCgVpbmRleBgCIAEoDRIfCgRwYWdlGAMgASgLMhEuZGVja3B1bHQu",
-            "djAuUGFnZSIgCgxMYXlvdXRDb21taXQSEAoIcmV2aXNpb24YASABKA0ihgEK",
-            "C0xheW91dFN0YXRlEhEKCWxheW91dF9pZBgBIAEoCRIQCghyZXZpc2lvbhgC",
-            "IAEoDRISCgpwYWdlX2NvdW50GAMgASgNEhUKDXN0YXJ0X3BhZ2VfaWQYBCAB",
-            "KAkSFQoNbWlzc2luZ19pY29ucxgFIAMoCRIQCghyb3RhdGlvbhgGIAEoDSI0",
-            "ChFMYXlvdXRQYWdlUmVxdWVzdBIQCghyZXZpc2lvbhgBIAEoDRINCgVpbmRl",
-            "eBgCIAEoDSIuCgtJY29uUmVxdWVzdBIPCgdpY29uX2lkGAEgASgJEg4KBm9m",
-            "ZnNldBgCIAEoDSKJAgoKVGlsZVVwZGF0ZRIPCgdwYWdlX2lkGAEgASgJEg4K",
-            "BmtleV9pZBgCIAEoCRISCgVsYWJlbBgDIAEoCUgAiAEBEhcKCnZhbHVlX3Rl",
-            "eHQYBCABKAlIAYgBARIVCghwcm9ncmVzcxgFIAEoAkgCiAEBEhUKCGJnX2Nv",
-            "bG9yGAYgASgNSAOIAQESFAoHaWNvbl9pZBgHIAEoCUgEiAEBEhkKDHRvZ2ds",
-            "ZV9zdGF0ZRgIIAEoCEgFiAEBQggKBl9sYWJlbEINCgtfdmFsdWVfdGV4dEIL",
-            "CglfcHJvZ3Jlc3NCCwoJX2JnX2NvbG9yQgoKCF9pY29uX2lkQg8KDV90b2dn",
-            "bGVfc3RhdGUiTgoJSWNvbkNodW5rEg8KB2ljb25faWQYASABKAkSDgoGb2Zm",
-            "c2V0GAIgASgNEhIKCnRvdGFsX3NpemUYAyABKA0SDAoEZGF0YRgEIAEoDCLo",
-            "AQoOU2V0dGluZ3NVcGRhdGUSFwoKYnJpZ2h0bmVzcxgBIAEoDUgAiAEBEhoK",
-            "DXNsZWVwX2FmdGVyX3MYAiABKA1IAYgBARIYCgtzY3JlZW5zYXZlchgDIAEo",
-            "CUgCiAEBEh0KEGhvc3Rfc3dpdGNoX21vZGUYBCABKAlIA4gBARIVCghsYW5n",
-            "dWFnZRgFIAEoCUgEiAEBQg0KC19icmlnaHRuZXNzQhAKDl9zbGVlcF9hZnRl",
-            "cl9zQg4KDF9zY3JlZW5zYXZlckITChFfaG9zdF9zd2l0Y2hfbW9kZUILCglf",
-            "bGFuZ3VhZ2UiHQoKQWN0aXZlUGFnZRIPCgdwYWdlX2lkGAEgASgJIlMKBUVy",
-            "cm9yEiQKBGNvZGUYASABKA4yFi5kZWNrcHVsdC52MC5FcnJvckNvZGUSDwoH",
-            "bWVzc2FnZRgCIAEoCRITCgtpbl9yZXBseV90bxgDIAEoDSpRCg9Qcm90b2Nv",
-            "bFZlcnNpb24SIAocUFJPVE9DT0xfVkVSU0lPTl9VTlNQRUNJRklFRBAAEhwK",
-            "GFBST1RPQ09MX1ZFUlNJT05fQ1VSUkVOVBABKmAKCVRyYW5zcG9ydBIZChVU",
-            "UkFOU1BPUlRfVU5TUEVDSUZJRUQQABIRCg1UUkFOU1BPUlRfVVNCEAESEQoN",
-            "VFJBTlNQT1JUX0JMRRACEhIKDlRSQU5TUE9SVF9XSUZJEAMqWgoLU2NyZWVu",
-            "U2hhcGUSHAoYU0NSRUVOX1NIQVBFX1VOU1BFQ0lGSUVEEAASFQoRU0NSRUVO",
-            "X1NIQVBFX1JFQ1QQARIWChJTQ1JFRU5fU0hBUEVfUk9VTkQQAirQAQoJV2lm",
-            "aVN0YXRlEhoKFldJRklfU1RBVEVfVU5TUEVDSUZJRUQQABISCg5XSUZJX1NU",
-            "QVRFX09GRhABEhkKFVdJRklfU1RBVEVfQ09OTkVDVElORxACEh0KGVdJRklf",
-            "U1RBVEVfV1JPTkdfUEFTU1dPUkQQAxIgChxXSUZJX1NUQVRFX05FVFdPUktf",
-            "Tk9UX0ZPVU5EEAQSHQoZV0lGSV9TVEFURV9TRUFSQ0hJTkdfSE9TVBAFEhgK",
-            "FFdJRklfU1RBVEVfQ09OTkVDVEVEEAYqZAoJUHJlc3NUeXBlEhoKFlBSRVNT",
-            "X1RZUEVfVU5TUEVDSUZJRUQQABITCg9QUkVTU19UWVBFX0RPV04QARIRCg1Q",
-            "UkVTU19UWVBFX1VQEAISEwoPUFJFU1NfVFlQRV9MT05HEAMqrwEKCE1lZGlh",
-            "S2V5EhkKFU1FRElBX0tFWV9VTlNQRUNJRklFRBAAEhgKFE1FRElBX0tFWV9Q",
-            "TEFZX1BBVVNFEAESEgoOTUVESUFfS0VZX05FWFQQAhISCg5NRURJQV9LRVlf",
-            "UFJFVhADEhcKE01FRElBX0tFWV9WT0xVTUVfVVAQBBIZChVNRURJQV9LRVlf",
-            "Vk9MVU1FX0RPV04QBRISCg5NRURJQV9LRVlfTVVURRAGKqUBCghUaWxlS2lu",
-            "ZBIZChVUSUxFX0tJTkRfVU5TUEVDSUZJRUQQABIRCg1USUxFX0tJTkRfSElE",
-            "EAESEgoOVElMRV9LSU5EX0hPU1QQAhIUChBUSUxFX0tJTkRfRk9MREVSEAMS",
-            "FAoQVElMRV9LSU5EX1RPR0dMRRAEEhQKEFRJTEVfS0lORF9XSURHRVQQBRIV",
-            "ChFUSUxFX0tJTkRfRU5DT0RFUhAGKoIBCghQYWdlTW9kZRIZChVQQUdFX01P",
-            "REVfVU5TUEVDSUZJRUQQABISCg5QQUdFX01PREVfR1JJRBABEhIKDlBBR0Vf",
-            "TU9ERV9SSU5HEAISFgoSUEFHRV9NT0RFX0NBUk9VU0VMEAMSGwoXUEFHRV9N",
-            "T0RFX1NJTkdMRV9XSURHRVQQBCr4AQoJRXJyb3JDb2RlEhoKFkVSUk9SX0NP",
-            "REVfVU5TUEVDSUZJRUQQABIhCh1FUlJPUl9DT0RFX1VORVhQRUNURURfTUVT",
-            "U0FHRRABEhsKF0VSUk9SX0NPREVfVU5LTk9XTl9QQUdFEAISGwoXRVJST1Jf",
-            "Q09ERV9VTktOT1dOX1RJTEUQAxIdChlFUlJPUl9DT0RFX0JBRF9JQ09OX0NI",
-            "VU5LEAQSGQoVRVJST1JfQ09ERV9CQURfTEFZT1VUEAUSGwoXRVJST1JfQ09E",
-            "RV9TVE9SQUdFX0ZVTEwQBhIbChdFUlJPUl9DT0RFX1VOS05PV05fSUNPThAH",
-            "QhmqAhFEZWNrUHVsdC5Qcm90b2NvbLoCAkRQYgZwcm90bzM="));
+            "dWx0LnYwLkhpZEFjdGlvbhIRCglkZWxheXNfbXMYBSADKA0iwAEKDFN3aXBl",
+            "QmluZGluZxIuCglkaXJlY3Rpb24YASABKA4yGy5kZWNrcHVsdC52MC5Td2lw",
+            "ZURpcmVjdGlvbhIoCgZhY3Rpb24YAiABKA4yGC5kZWNrcHVsdC52MC5Td2lw",
+            "ZUFjdGlvbhIWCg50YXJnZXRfcGFnZV9pZBgDIAEoCRIrCgtoaWRfYWN0aW9u",
+            "cxgEIAMoCzIWLmRlY2twdWx0LnYwLkhpZEFjdGlvbhIRCglkZWxheXNfbXMY",
+            "BSADKA0iswEKBFBhZ2USDwoHcGFnZV9pZBgBIAEoCRIMCgRuYW1lGAIgASgJ",
+            "EiMKBG1vZGUYAyABKA4yFS5kZWNrcHVsdC52MC5QYWdlTW9kZRIMCgRjb2xz",
+            "GAQgASgNEgwKBHJvd3MYBSABKA0SIAoFdGlsZXMYBiADKAsyES5kZWNrcHVs",
+            "dC52MC5UaWxlEikKBnN3aXBlcxgHIAMoCzIZLmRlY2twdWx0LnYwLlN3aXBl",
+            "QmluZGluZyKzAQoLTGF5b3V0QmVnaW4SEQoJbGF5b3V0X2lkGAEgASgJEhAK",
+            "CHJldmlzaW9uGAIgASgNEhIKCnBhZ2VfY291bnQYAyABKA0SFQoNc3RhcnRf",
+            "cGFnZV9pZBgEIAEoCRIQCghyb3RhdGlvbhgFIAEoDRIRCgl3YWxscGFwZXIY",
+            "BiABKAkSLwoKdHJhbnNpdGlvbhgHIAEoDjIbLmRlY2twdWx0LnYwLlBhZ2VU",
+            "cmFuc2l0aW9uIk4KCkxheW91dFBhZ2USEAoIcmV2aXNpb24YASABKA0SDQoF",
+            "aW5kZXgYAiABKA0SHwoEcGFnZRgDIAEoCzIRLmRlY2twdWx0LnYwLlBhZ2Ui",
+            "IAoMTGF5b3V0Q29tbWl0EhAKCHJldmlzaW9uGAEgASgNIsoBCgtMYXlvdXRT",
+            "dGF0ZRIRCglsYXlvdXRfaWQYASABKAkSEAoIcmV2aXNpb24YAiABKA0SEgoK",
+            "cGFnZV9jb3VudBgDIAEoDRIVCg1zdGFydF9wYWdlX2lkGAQgASgJEhUKDW1p",
+            "c3NpbmdfaWNvbnMYBSADKAkSEAoIcm90YXRpb24YBiABKA0SEQoJd2FsbHBh",
+            "cGVyGAcgASgJEi8KCnRyYW5zaXRpb24YCCABKA4yGy5kZWNrcHVsdC52MC5Q",
+            "YWdlVHJhbnNpdGlvbiI0ChFMYXlvdXRQYWdlUmVxdWVzdBIQCghyZXZpc2lv",
+            "bhgBIAEoDRINCgVpbmRleBgCIAEoDSIuCgtJY29uUmVxdWVzdBIPCgdpY29u",
+            "X2lkGAEgASgJEg4KBm9mZnNldBgCIAEoDSKJAgoKVGlsZVVwZGF0ZRIPCgdw",
+            "YWdlX2lkGAEgASgJEg4KBmtleV9pZBgCIAEoCRISCgVsYWJlbBgDIAEoCUgA",
+            "iAEBEhcKCnZhbHVlX3RleHQYBCABKAlIAYgBARIVCghwcm9ncmVzcxgFIAEo",
+            "AkgCiAEBEhUKCGJnX2NvbG9yGAYgASgNSAOIAQESFAoHaWNvbl9pZBgHIAEo",
+            "CUgEiAEBEhkKDHRvZ2dsZV9zdGF0ZRgIIAEoCEgFiAEBQggKBl9sYWJlbEIN",
+            "CgtfdmFsdWVfdGV4dEILCglfcHJvZ3Jlc3NCCwoJX2JnX2NvbG9yQgoKCF9p",
+            "Y29uX2lkQg8KDV90b2dnbGVfc3RhdGUiTgoJSWNvbkNodW5rEg8KB2ljb25f",
+            "aWQYASABKAkSDgoGb2Zmc2V0GAIgASgNEhIKCnRvdGFsX3NpemUYAyABKA0S",
+            "DAoEZGF0YRgEIAEoDCLoAQoOU2V0dGluZ3NVcGRhdGUSFwoKYnJpZ2h0bmVz",
+            "cxgBIAEoDUgAiAEBEhoKDXNsZWVwX2FmdGVyX3MYAiABKA1IAYgBARIYCgtz",
+            "Y3JlZW5zYXZlchgDIAEoCUgCiAEBEh0KEGhvc3Rfc3dpdGNoX21vZGUYBCAB",
+            "KAlIA4gBARIVCghsYW5ndWFnZRgFIAEoCUgEiAEBQg0KC19icmlnaHRuZXNz",
+            "QhAKDl9zbGVlcF9hZnRlcl9zQg4KDF9zY3JlZW5zYXZlckITChFfaG9zdF9z",
+            "d2l0Y2hfbW9kZUILCglfbGFuZ3VhZ2UiHQoKQWN0aXZlUGFnZRIPCgdwYWdl",
+            "X2lkGAEgASgJIlMKBUVycm9yEiQKBGNvZGUYASABKA4yFi5kZWNrcHVsdC52",
+            "MC5FcnJvckNvZGUSDwoHbWVzc2FnZRgCIAEoCRITCgtpbl9yZXBseV90bxgD",
+            "IAEoDSpRCg9Qcm90b2NvbFZlcnNpb24SIAocUFJPVE9DT0xfVkVSU0lPTl9V",
+            "TlNQRUNJRklFRBAAEhwKGFBST1RPQ09MX1ZFUlNJT05fQ1VSUkVOVBABKmAK",
+            "CVRyYW5zcG9ydBIZChVUUkFOU1BPUlRfVU5TUEVDSUZJRUQQABIRCg1UUkFO",
+            "U1BPUlRfVVNCEAESEQoNVFJBTlNQT1JUX0JMRRACEhIKDlRSQU5TUE9SVF9X",
+            "SUZJEAMqWgoLU2NyZWVuU2hhcGUSHAoYU0NSRUVOX1NIQVBFX1VOU1BFQ0lG",
+            "SUVEEAASFQoRU0NSRUVOX1NIQVBFX1JFQ1QQARIWChJTQ1JFRU5fU0hBUEVf",
+            "Uk9VTkQQAirQAQoJV2lmaVN0YXRlEhoKFldJRklfU1RBVEVfVU5TUEVDSUZJ",
+            "RUQQABISCg5XSUZJX1NUQVRFX09GRhABEhkKFVdJRklfU1RBVEVfQ09OTkVD",
+            "VElORxACEh0KGVdJRklfU1RBVEVfV1JPTkdfUEFTU1dPUkQQAxIgChxXSUZJ",
+            "X1NUQVRFX05FVFdPUktfTk9UX0ZPVU5EEAQSHQoZV0lGSV9TVEFURV9TRUFS",
+            "Q0hJTkdfSE9TVBAFEhgKFFdJRklfU1RBVEVfQ09OTkVDVEVEEAYqZAoJUHJl",
+            "c3NUeXBlEhoKFlBSRVNTX1RZUEVfVU5TUEVDSUZJRUQQABITCg9QUkVTU19U",
+            "WVBFX0RPV04QARIRCg1QUkVTU19UWVBFX1VQEAISEwoPUFJFU1NfVFlQRV9M",
+            "T05HEAMqrwEKCE1lZGlhS2V5EhkKFU1FRElBX0tFWV9VTlNQRUNJRklFRBAA",
+            "EhgKFE1FRElBX0tFWV9QTEFZX1BBVVNFEAESEgoOTUVESUFfS0VZX05FWFQQ",
+            "AhISCg5NRURJQV9LRVlfUFJFVhADEhcKE01FRElBX0tFWV9WT0xVTUVfVVAQ",
+            "BBIZChVNRURJQV9LRVlfVk9MVU1FX0RPV04QBRISCg5NRURJQV9LRVlfTVVU",
+            "RRAGKqUBCghUaWxlS2luZBIZChVUSUxFX0tJTkRfVU5TUEVDSUZJRUQQABIR",
+            "Cg1USUxFX0tJTkRfSElEEAESEgoOVElMRV9LSU5EX0hPU1QQAhIUChBUSUxF",
+            "X0tJTkRfRk9MREVSEAMSFAoQVElMRV9LSU5EX1RPR0dMRRAEEhQKEFRJTEVf",
+            "S0lORF9XSURHRVQQBRIVChFUSUxFX0tJTkRfRU5DT0RFUhAGKoIBCghQYWdl",
+            "TW9kZRIZChVQQUdFX01PREVfVU5TUEVDSUZJRUQQABISCg5QQUdFX01PREVf",
+            "R1JJRBABEhIKDlBBR0VfTU9ERV9SSU5HEAISFgoSUEFHRV9NT0RFX0NBUk9V",
+            "U0VMEAMSGwoXUEFHRV9NT0RFX1NJTkdMRV9XSURHRVQQBCqYAQoOU3dpcGVE",
+            "aXJlY3Rpb24SHwobU1dJUEVfRElSRUNUSU9OX1VOU1BFQ0lGSUVEEAASGAoU",
+            "U1dJUEVfRElSRUNUSU9OX0xFRlQQARIZChVTV0lQRV9ESVJFQ1RJT05fUklH",
+            "SFQQAhIWChJTV0lQRV9ESVJFQ1RJT05fVVAQAxIYChRTV0lQRV9ESVJFQ1RJ",
+            "T05fRE9XThAEKsMBCgtTd2lwZUFjdGlvbhIcChhTV0lQRV9BQ1RJT05fVU5T",
+            "UEVDSUZJRUQQABIVChFTV0lQRV9BQ1RJT05fTk9ORRABEhoKFlNXSVBFX0FD",
+            "VElPTl9ORVhUX1BBR0UQAhIaChZTV0lQRV9BQ1RJT05fUFJFVl9QQUdFEAMS",
+            "FQoRU1dJUEVfQUNUSU9OX0JBQ0sQBBIaChZTV0lQRV9BQ1RJT05fT1BFTl9Q",
+            "QUdFEAUSFAoQU1dJUEVfQUNUSU9OX0hJRBAGKpoBCg5QYWdlVHJhbnNpdGlv",
+            "bhIfChtQQUdFX1RSQU5TSVRJT05fVU5TUEVDSUZJRUQQABIZChVQQUdFX1RS",
+            "QU5TSVRJT05fU0xJREUQARIYChRQQUdFX1RSQU5TSVRJT05fRkFERRACEhgK",
+            "FFBBR0VfVFJBTlNJVElPTl9aT09NEAMSGAoUUEFHRV9UUkFOU0lUSU9OX05P",
+            "TkUQBCr4AQoJRXJyb3JDb2RlEhoKFkVSUk9SX0NPREVfVU5TUEVDSUZJRUQQ",
+            "ABIhCh1FUlJPUl9DT0RFX1VORVhQRUNURURfTUVTU0FHRRABEhsKF0VSUk9S",
+            "X0NPREVfVU5LTk9XTl9QQUdFEAISGwoXRVJST1JfQ09ERV9VTktOT1dOX1RJ",
+            "TEUQAxIdChlFUlJPUl9DT0RFX0JBRF9JQ09OX0NIVU5LEAQSGQoVRVJST1Jf",
+            "Q09ERV9CQURfTEFZT1VUEAUSGwoXRVJST1JfQ09ERV9TVE9SQUdFX0ZVTEwQ",
+            "BhIbChdFUlJPUl9DT0RFX1VOS05PV05fSUNPThAHQhmqAhFEZWNrUHVsdC5Q",
+            "cm90b2NvbLoCAkRQYgZwcm90bzM="));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { },
-          new pbr::GeneratedClrTypeInfo(new[] {typeof(global::DeckPult.Protocol.ProtocolVersion), typeof(global::DeckPult.Protocol.Transport), typeof(global::DeckPult.Protocol.ScreenShape), typeof(global::DeckPult.Protocol.WifiState), typeof(global::DeckPult.Protocol.PressType), typeof(global::DeckPult.Protocol.MediaKey), typeof(global::DeckPult.Protocol.TileKind), typeof(global::DeckPult.Protocol.PageMode), typeof(global::DeckPult.Protocol.ErrorCode), }, null, new pbr::GeneratedClrTypeInfo[] {
+          new pbr::GeneratedClrTypeInfo(new[] {typeof(global::DeckPult.Protocol.ProtocolVersion), typeof(global::DeckPult.Protocol.Transport), typeof(global::DeckPult.Protocol.ScreenShape), typeof(global::DeckPult.Protocol.WifiState), typeof(global::DeckPult.Protocol.PressType), typeof(global::DeckPult.Protocol.MediaKey), typeof(global::DeckPult.Protocol.TileKind), typeof(global::DeckPult.Protocol.PageMode), typeof(global::DeckPult.Protocol.SwipeDirection), typeof(global::DeckPult.Protocol.SwipeAction), typeof(global::DeckPult.Protocol.PageTransition), typeof(global::DeckPult.Protocol.ErrorCode), }, null, new pbr::GeneratedClrTypeInfo[] {
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Envelope), global::DeckPult.Protocol.Envelope.Parser, new[]{ "Seq", "Ack", "Hello", "HelloAck", "Ping", "Pong", "KeyEvent", "EncoderEvent", "WifiStatus", "LayoutState", "LayoutBegin", "TileUpdate", "IconChunk", "SettingsUpdate", "ActivePage", "LayoutPage", "LayoutCommit", "WifiConfig", "LayoutPageRequest", "IconRequest", "Error" }, new[]{ "Body" }, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Capabilities), global::DeckPult.Protocol.Capabilities.Parser, new[]{ "UsbHid", "Ble", "Wifi", "TouchPoints", "Psram" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Hello), global::DeckPult.Protocol.Hello.Parser, new[]{ "ProtocolVersion", "FirmwareVersion", "DeviceId", "BoardId", "Width", "Height", "Shape", "Capabilities", "Transport", "HostSlot" }, null, null, null, null),
@@ -156,11 +176,12 @@ namespace DeckPult.Protocol {
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Hotkey), global::DeckPult.Protocol.Hotkey.Parser, new[]{ "Modifiers", "Keycodes" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Tile), global::DeckPult.Protocol.Tile.Parser, new[]{ "KeyId", "Col", "Row", "ColSpan", "RowSpan", "Kind", "Label", "IconId", "BgColor", "HidActions", "DelaysMs", "TargetPageId", "ToggleOn" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.ToggleOn), global::DeckPult.Protocol.ToggleOn.Parser, new[]{ "Label", "IconId", "BgColor", "HidActions", "DelaysMs" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Page), global::DeckPult.Protocol.Page.Parser, new[]{ "PageId", "Name", "Mode", "Cols", "Rows", "Tiles" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.LayoutBegin), global::DeckPult.Protocol.LayoutBegin.Parser, new[]{ "LayoutId", "Revision", "PageCount", "StartPageId", "Rotation" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.SwipeBinding), global::DeckPult.Protocol.SwipeBinding.Parser, new[]{ "Direction", "Action", "TargetPageId", "HidActions", "DelaysMs" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Page), global::DeckPult.Protocol.Page.Parser, new[]{ "PageId", "Name", "Mode", "Cols", "Rows", "Tiles", "Swipes" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.LayoutBegin), global::DeckPult.Protocol.LayoutBegin.Parser, new[]{ "LayoutId", "Revision", "PageCount", "StartPageId", "Rotation", "Wallpaper", "Transition" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.LayoutPage), global::DeckPult.Protocol.LayoutPage.Parser, new[]{ "Revision", "Index", "Page" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.LayoutCommit), global::DeckPult.Protocol.LayoutCommit.Parser, new[]{ "Revision" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.LayoutState), global::DeckPult.Protocol.LayoutState.Parser, new[]{ "LayoutId", "Revision", "PageCount", "StartPageId", "MissingIcons", "Rotation" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.LayoutState), global::DeckPult.Protocol.LayoutState.Parser, new[]{ "LayoutId", "Revision", "PageCount", "StartPageId", "MissingIcons", "Rotation", "Wallpaper", "Transition" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.LayoutPageRequest), global::DeckPult.Protocol.LayoutPageRequest.Parser, new[]{ "Revision", "Index" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.IconRequest), global::DeckPult.Protocol.IconRequest.Parser, new[]{ "IconId", "Offset" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.TileUpdate), global::DeckPult.Protocol.TileUpdate.Parser, new[]{ "PageId", "KeyId", "Label", "ValueText", "Progress", "BgColor", "IconId", "ToggleState" }, new[]{ "Label", "ValueText", "Progress", "BgColor", "IconId", "ToggleState" }, null, null, null),
@@ -280,6 +301,92 @@ namespace DeckPult.Protocol {
     [pbr::OriginalName("PAGE_MODE_RING")] Ring = 2,
     [pbr::OriginalName("PAGE_MODE_CAROUSEL")] Carousel = 3,
     [pbr::OriginalName("PAGE_MODE_SINGLE_WIDGET")] SingleWidget = 4,
+  }
+
+  public enum SwipeDirection {
+    [pbr::OriginalName("SWIPE_DIRECTION_UNSPECIFIED")] Unspecified = 0,
+    /**
+     * <summary>
+     *  finger moves right -> left
+     * </summary>
+     */
+    [pbr::OriginalName("SWIPE_DIRECTION_LEFT")] Left = 1,
+    /**
+     * <summary>
+     *  finger moves left -> right
+     * </summary>
+     */
+    [pbr::OriginalName("SWIPE_DIRECTION_RIGHT")] Right = 2,
+    /**
+     * <summary>
+     *  finger moves bottom -> top
+     * </summary>
+     */
+    [pbr::OriginalName("SWIPE_DIRECTION_UP")] Up = 3,
+    /**
+     * <summary>
+     *  finger moves top -> bottom
+     * </summary>
+     */
+    [pbr::OriginalName("SWIPE_DIRECTION_DOWN")] Down = 4,
+  }
+
+  public enum SwipeAction {
+    /**
+     * <summary>
+     *  default: LEFT -> next page, RIGHT -> previous page, UP/DOWN -> none
+     * </summary>
+     */
+    [pbr::OriginalName("SWIPE_ACTION_UNSPECIFIED")] Unspecified = 0,
+    /**
+     * <summary>
+     *  explicitly disabled
+     * </summary>
+     */
+    [pbr::OriginalName("SWIPE_ACTION_NONE")] None = 1,
+    [pbr::OriginalName("SWIPE_ACTION_NEXT_PAGE")] NextPage = 2,
+    [pbr::OriginalName("SWIPE_ACTION_PREV_PAGE")] PrevPage = 3,
+    /**
+     * <summary>
+     *  returns from a folder, or to the start page
+     * </summary>
+     */
+    [pbr::OriginalName("SWIPE_ACTION_BACK")] Back = 4,
+    /**
+     * <summary>
+     *  opens target_page_id
+     * </summary>
+     */
+    [pbr::OriginalName("SWIPE_ACTION_OPEN_PAGE")] OpenPage = 5,
+    /**
+     * <summary>
+     *  runs hid_actions (+ delays_ms) on the device
+     * </summary>
+     */
+    [pbr::OriginalName("SWIPE_ACTION_HID")] Hid = 6,
+  }
+
+  public enum PageTransition {
+    /**
+     * <summary>
+     *  default: smooth directional slide + fade
+     * </summary>
+     */
+    [pbr::OriginalName("PAGE_TRANSITION_UNSPECIFIED")] Unspecified = 0,
+    [pbr::OriginalName("PAGE_TRANSITION_SLIDE")] Slide = 1,
+    [pbr::OriginalName("PAGE_TRANSITION_FADE")] Fade = 2,
+    /**
+     * <summary>
+     *  subtle lift + fade
+     * </summary>
+     */
+    [pbr::OriginalName("PAGE_TRANSITION_ZOOM")] Zoom = 3,
+    /**
+     * <summary>
+     *  instant switch
+     * </summary>
+     */
+    [pbr::OriginalName("PAGE_TRANSITION_NONE")] None = 4,
   }
 
   public enum ErrorCode {
@@ -6165,6 +6272,347 @@ namespace DeckPult.Protocol {
   }
 
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class SwipeBinding : pb::IMessage<SwipeBinding>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<SwipeBinding> _parser = new pb::MessageParser<SwipeBinding>(() => new SwipeBinding());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<SwipeBinding> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[14]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public SwipeBinding() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public SwipeBinding(SwipeBinding other) : this() {
+      direction_ = other.direction_;
+      action_ = other.action_;
+      targetPageId_ = other.targetPageId_;
+      hidActions_ = other.hidActions_.Clone();
+      delaysMs_ = other.delaysMs_.Clone();
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public SwipeBinding Clone() {
+      return new SwipeBinding(this);
+    }
+
+    /// <summary>Field number for the "direction" field.</summary>
+    public const int DirectionFieldNumber = 1;
+    private global::DeckPult.Protocol.SwipeDirection direction_ = global::DeckPult.Protocol.SwipeDirection.Unspecified;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::DeckPult.Protocol.SwipeDirection Direction {
+      get { return direction_; }
+      set {
+        direction_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "action" field.</summary>
+    public const int ActionFieldNumber = 2;
+    private global::DeckPult.Protocol.SwipeAction action_ = global::DeckPult.Protocol.SwipeAction.Unspecified;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::DeckPult.Protocol.SwipeAction Action {
+      get { return action_; }
+      set {
+        action_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "target_page_id" field.</summary>
+    public const int TargetPageIdFieldNumber = 3;
+    private string targetPageId_ = "";
+    /**
+     * <summary>
+     *  OPEN_PAGE
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string TargetPageId {
+      get { return targetPageId_; }
+      set {
+        targetPageId_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "hid_actions" field.</summary>
+    public const int HidActionsFieldNumber = 4;
+    private static readonly pb::FieldCodec<global::DeckPult.Protocol.HidAction> _repeated_hidActions_codec
+        = pb::FieldCodec.ForMessage(34, global::DeckPult.Protocol.HidAction.Parser);
+    private readonly pbc::RepeatedField<global::DeckPult.Protocol.HidAction> hidActions_ = new pbc::RepeatedField<global::DeckPult.Protocol.HidAction>();
+    /**
+     * <summary>
+     *  HID
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public pbc::RepeatedField<global::DeckPult.Protocol.HidAction> HidActions {
+      get { return hidActions_; }
+    }
+
+    /// <summary>Field number for the "delays_ms" field.</summary>
+    public const int DelaysMsFieldNumber = 5;
+    private static readonly pb::FieldCodec<uint> _repeated_delaysMs_codec
+        = pb::FieldCodec.ForUInt32(42);
+    private readonly pbc::RepeatedField<uint> delaysMs_ = new pbc::RepeatedField<uint>();
+    /**
+     * <summary>
+     *  delay after each hid_action
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public pbc::RepeatedField<uint> DelaysMs {
+      get { return delaysMs_; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as SwipeBinding);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(SwipeBinding other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (Direction != other.Direction) return false;
+      if (Action != other.Action) return false;
+      if (TargetPageId != other.TargetPageId) return false;
+      if(!hidActions_.Equals(other.hidActions_)) return false;
+      if(!delaysMs_.Equals(other.delaysMs_)) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (Direction != global::DeckPult.Protocol.SwipeDirection.Unspecified) hash ^= Direction.GetHashCode();
+      if (Action != global::DeckPult.Protocol.SwipeAction.Unspecified) hash ^= Action.GetHashCode();
+      if (TargetPageId.Length != 0) hash ^= TargetPageId.GetHashCode();
+      hash ^= hidActions_.GetHashCode();
+      hash ^= delaysMs_.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (Direction != global::DeckPult.Protocol.SwipeDirection.Unspecified) {
+        output.WriteRawTag(8);
+        output.WriteEnum((int) Direction);
+      }
+      if (Action != global::DeckPult.Protocol.SwipeAction.Unspecified) {
+        output.WriteRawTag(16);
+        output.WriteEnum((int) Action);
+      }
+      if (TargetPageId.Length != 0) {
+        output.WriteRawTag(26);
+        output.WriteString(TargetPageId);
+      }
+      hidActions_.WriteTo(output, _repeated_hidActions_codec);
+      delaysMs_.WriteTo(output, _repeated_delaysMs_codec);
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (Direction != global::DeckPult.Protocol.SwipeDirection.Unspecified) {
+        output.WriteRawTag(8);
+        output.WriteEnum((int) Direction);
+      }
+      if (Action != global::DeckPult.Protocol.SwipeAction.Unspecified) {
+        output.WriteRawTag(16);
+        output.WriteEnum((int) Action);
+      }
+      if (TargetPageId.Length != 0) {
+        output.WriteRawTag(26);
+        output.WriteString(TargetPageId);
+      }
+      hidActions_.WriteTo(ref output, _repeated_hidActions_codec);
+      delaysMs_.WriteTo(ref output, _repeated_delaysMs_codec);
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (Direction != global::DeckPult.Protocol.SwipeDirection.Unspecified) {
+        size += 1 + pb::CodedOutputStream.ComputeEnumSize((int) Direction);
+      }
+      if (Action != global::DeckPult.Protocol.SwipeAction.Unspecified) {
+        size += 1 + pb::CodedOutputStream.ComputeEnumSize((int) Action);
+      }
+      if (TargetPageId.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(TargetPageId);
+      }
+      size += hidActions_.CalculateSize(_repeated_hidActions_codec);
+      size += delaysMs_.CalculateSize(_repeated_delaysMs_codec);
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(SwipeBinding other) {
+      if (other == null) {
+        return;
+      }
+      if (other.Direction != global::DeckPult.Protocol.SwipeDirection.Unspecified) {
+        Direction = other.Direction;
+      }
+      if (other.Action != global::DeckPult.Protocol.SwipeAction.Unspecified) {
+        Action = other.Action;
+      }
+      if (other.TargetPageId.Length != 0) {
+        TargetPageId = other.TargetPageId;
+      }
+      hidActions_.Add(other.hidActions_);
+      delaysMs_.Add(other.delaysMs_);
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 8: {
+            Direction = (global::DeckPult.Protocol.SwipeDirection) input.ReadEnum();
+            break;
+          }
+          case 16: {
+            Action = (global::DeckPult.Protocol.SwipeAction) input.ReadEnum();
+            break;
+          }
+          case 26: {
+            TargetPageId = input.ReadString();
+            break;
+          }
+          case 34: {
+            hidActions_.AddEntriesFrom(input, _repeated_hidActions_codec);
+            break;
+          }
+          case 42:
+          case 40: {
+            delaysMs_.AddEntriesFrom(input, _repeated_delaysMs_codec);
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 8: {
+            Direction = (global::DeckPult.Protocol.SwipeDirection) input.ReadEnum();
+            break;
+          }
+          case 16: {
+            Action = (global::DeckPult.Protocol.SwipeAction) input.ReadEnum();
+            break;
+          }
+          case 26: {
+            TargetPageId = input.ReadString();
+            break;
+          }
+          case 34: {
+            hidActions_.AddEntriesFrom(ref input, _repeated_hidActions_codec);
+            break;
+          }
+          case 42:
+          case 40: {
+            delaysMs_.AddEntriesFrom(ref input, _repeated_delaysMs_codec);
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class Page : pb::IMessage<Page>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
       , pb::IBufferMessage
@@ -6179,7 +6627,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[14]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[15]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -6205,6 +6653,7 @@ namespace DeckPult.Protocol {
       cols_ = other.cols_;
       rows_ = other.rows_;
       tiles_ = other.tiles_.Clone();
+      swipes_ = other.swipes_.Clone();
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -6285,6 +6734,22 @@ namespace DeckPult.Protocol {
       get { return tiles_; }
     }
 
+    /// <summary>Field number for the "swipes" field.</summary>
+    public const int SwipesFieldNumber = 7;
+    private static readonly pb::FieldCodec<global::DeckPult.Protocol.SwipeBinding> _repeated_swipes_codec
+        = pb::FieldCodec.ForMessage(58, global::DeckPult.Protocol.SwipeBinding.Parser);
+    private readonly pbc::RepeatedField<global::DeckPult.Protocol.SwipeBinding> swipes_ = new pbc::RepeatedField<global::DeckPult.Protocol.SwipeBinding>();
+    /**
+     * <summary>
+     *  optional per-direction overrides (at most 4, unique direction)
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public pbc::RepeatedField<global::DeckPult.Protocol.SwipeBinding> Swipes {
+      get { return swipes_; }
+    }
+
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override bool Equals(object other) {
@@ -6306,6 +6771,7 @@ namespace DeckPult.Protocol {
       if (Cols != other.Cols) return false;
       if (Rows != other.Rows) return false;
       if(!tiles_.Equals(other.tiles_)) return false;
+      if(!swipes_.Equals(other.swipes_)) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -6319,6 +6785,7 @@ namespace DeckPult.Protocol {
       if (Cols != 0) hash ^= Cols.GetHashCode();
       if (Rows != 0) hash ^= Rows.GetHashCode();
       hash ^= tiles_.GetHashCode();
+      hash ^= swipes_.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -6358,6 +6825,7 @@ namespace DeckPult.Protocol {
         output.WriteUInt32(Rows);
       }
       tiles_.WriteTo(output, _repeated_tiles_codec);
+      swipes_.WriteTo(output, _repeated_swipes_codec);
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -6389,6 +6857,7 @@ namespace DeckPult.Protocol {
         output.WriteUInt32(Rows);
       }
       tiles_.WriteTo(ref output, _repeated_tiles_codec);
+      swipes_.WriteTo(ref output, _repeated_swipes_codec);
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -6415,6 +6884,7 @@ namespace DeckPult.Protocol {
         size += 1 + pb::CodedOutputStream.ComputeUInt32Size(Rows);
       }
       size += tiles_.CalculateSize(_repeated_tiles_codec);
+      size += swipes_.CalculateSize(_repeated_swipes_codec);
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
       }
@@ -6443,6 +6913,7 @@ namespace DeckPult.Protocol {
         Rows = other.Rows;
       }
       tiles_.Add(other.tiles_);
+      swipes_.Add(other.swipes_);
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
 
@@ -6484,6 +6955,10 @@ namespace DeckPult.Protocol {
           }
           case 50: {
             tiles_.AddEntriesFrom(input, _repeated_tiles_codec);
+            break;
+          }
+          case 58: {
+            swipes_.AddEntriesFrom(input, _repeated_swipes_codec);
             break;
           }
         }
@@ -6529,6 +7004,10 @@ namespace DeckPult.Protocol {
             tiles_.AddEntriesFrom(ref input, _repeated_tiles_codec);
             break;
           }
+          case 58: {
+            swipes_.AddEntriesFrom(ref input, _repeated_swipes_codec);
+            break;
+          }
         }
       }
     }
@@ -6561,7 +7040,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[15]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[16]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -6586,6 +7065,8 @@ namespace DeckPult.Protocol {
       pageCount_ = other.pageCount_;
       startPageId_ = other.startPageId_;
       rotation_ = other.rotation_;
+      wallpaper_ = other.wallpaper_;
+      transition_ = other.transition_;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -6660,6 +7141,40 @@ namespace DeckPult.Protocol {
       }
     }
 
+    /// <summary>Field number for the "wallpaper" field.</summary>
+    public const int WallpaperFieldNumber = 6;
+    private string wallpaper_ = "";
+    /**
+     * <summary>
+     *  "" = solid dark, or "wp:&lt;name>" built-in abstract wallpaper
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string Wallpaper {
+      get { return wallpaper_; }
+      set {
+        wallpaper_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "transition" field.</summary>
+    public const int TransitionFieldNumber = 7;
+    private global::DeckPult.Protocol.PageTransition transition_ = global::DeckPult.Protocol.PageTransition.Unspecified;
+    /**
+     * <summary>
+     *  page switch animation
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::DeckPult.Protocol.PageTransition Transition {
+      get { return transition_; }
+      set {
+        transition_ = value;
+      }
+    }
+
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override bool Equals(object other) {
@@ -6680,6 +7195,8 @@ namespace DeckPult.Protocol {
       if (PageCount != other.PageCount) return false;
       if (StartPageId != other.StartPageId) return false;
       if (Rotation != other.Rotation) return false;
+      if (Wallpaper != other.Wallpaper) return false;
+      if (Transition != other.Transition) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -6692,6 +7209,8 @@ namespace DeckPult.Protocol {
       if (PageCount != 0) hash ^= PageCount.GetHashCode();
       if (StartPageId.Length != 0) hash ^= StartPageId.GetHashCode();
       if (Rotation != 0) hash ^= Rotation.GetHashCode();
+      if (Wallpaper.Length != 0) hash ^= Wallpaper.GetHashCode();
+      if (Transition != global::DeckPult.Protocol.PageTransition.Unspecified) hash ^= Transition.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -6730,6 +7249,14 @@ namespace DeckPult.Protocol {
         output.WriteRawTag(40);
         output.WriteUInt32(Rotation);
       }
+      if (Wallpaper.Length != 0) {
+        output.WriteRawTag(50);
+        output.WriteString(Wallpaper);
+      }
+      if (Transition != global::DeckPult.Protocol.PageTransition.Unspecified) {
+        output.WriteRawTag(56);
+        output.WriteEnum((int) Transition);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -6760,6 +7287,14 @@ namespace DeckPult.Protocol {
         output.WriteRawTag(40);
         output.WriteUInt32(Rotation);
       }
+      if (Wallpaper.Length != 0) {
+        output.WriteRawTag(50);
+        output.WriteString(Wallpaper);
+      }
+      if (Transition != global::DeckPult.Protocol.PageTransition.Unspecified) {
+        output.WriteRawTag(56);
+        output.WriteEnum((int) Transition);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -6784,6 +7319,12 @@ namespace DeckPult.Protocol {
       }
       if (Rotation != 0) {
         size += 1 + pb::CodedOutputStream.ComputeUInt32Size(Rotation);
+      }
+      if (Wallpaper.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(Wallpaper);
+      }
+      if (Transition != global::DeckPult.Protocol.PageTransition.Unspecified) {
+        size += 1 + pb::CodedOutputStream.ComputeEnumSize((int) Transition);
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -6811,6 +7352,12 @@ namespace DeckPult.Protocol {
       }
       if (other.Rotation != 0) {
         Rotation = other.Rotation;
+      }
+      if (other.Wallpaper.Length != 0) {
+        Wallpaper = other.Wallpaper;
+      }
+      if (other.Transition != global::DeckPult.Protocol.PageTransition.Unspecified) {
+        Transition = other.Transition;
       }
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
@@ -6849,6 +7396,14 @@ namespace DeckPult.Protocol {
           }
           case 40: {
             Rotation = input.ReadUInt32();
+            break;
+          }
+          case 50: {
+            Wallpaper = input.ReadString();
+            break;
+          }
+          case 56: {
+            Transition = (global::DeckPult.Protocol.PageTransition) input.ReadEnum();
             break;
           }
         }
@@ -6890,6 +7445,14 @@ namespace DeckPult.Protocol {
             Rotation = input.ReadUInt32();
             break;
           }
+          case 50: {
+            Wallpaper = input.ReadString();
+            break;
+          }
+          case 56: {
+            Transition = (global::DeckPult.Protocol.PageTransition) input.ReadEnum();
+            break;
+          }
         }
       }
     }
@@ -6912,7 +7475,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[16]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[17]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -7203,7 +7766,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[17]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[18]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -7407,7 +7970,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[18]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[19]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -7433,6 +7996,8 @@ namespace DeckPult.Protocol {
       startPageId_ = other.startPageId_;
       missingIcons_ = other.missingIcons_.Clone();
       rotation_ = other.rotation_;
+      wallpaper_ = other.wallpaper_;
+      transition_ = other.transition_;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -7528,6 +8093,40 @@ namespace DeckPult.Protocol {
       }
     }
 
+    /// <summary>Field number for the "wallpaper" field.</summary>
+    public const int WallpaperFieldNumber = 7;
+    private string wallpaper_ = "";
+    /**
+     * <summary>
+     *  as in LayoutBegin
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string Wallpaper {
+      get { return wallpaper_; }
+      set {
+        wallpaper_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "transition" field.</summary>
+    public const int TransitionFieldNumber = 8;
+    private global::DeckPult.Protocol.PageTransition transition_ = global::DeckPult.Protocol.PageTransition.Unspecified;
+    /**
+     * <summary>
+     *  as in LayoutBegin
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::DeckPult.Protocol.PageTransition Transition {
+      get { return transition_; }
+      set {
+        transition_ = value;
+      }
+    }
+
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override bool Equals(object other) {
@@ -7549,6 +8148,8 @@ namespace DeckPult.Protocol {
       if (StartPageId != other.StartPageId) return false;
       if(!missingIcons_.Equals(other.missingIcons_)) return false;
       if (Rotation != other.Rotation) return false;
+      if (Wallpaper != other.Wallpaper) return false;
+      if (Transition != other.Transition) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -7562,6 +8163,8 @@ namespace DeckPult.Protocol {
       if (StartPageId.Length != 0) hash ^= StartPageId.GetHashCode();
       hash ^= missingIcons_.GetHashCode();
       if (Rotation != 0) hash ^= Rotation.GetHashCode();
+      if (Wallpaper.Length != 0) hash ^= Wallpaper.GetHashCode();
+      if (Transition != global::DeckPult.Protocol.PageTransition.Unspecified) hash ^= Transition.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -7601,6 +8204,14 @@ namespace DeckPult.Protocol {
         output.WriteRawTag(48);
         output.WriteUInt32(Rotation);
       }
+      if (Wallpaper.Length != 0) {
+        output.WriteRawTag(58);
+        output.WriteString(Wallpaper);
+      }
+      if (Transition != global::DeckPult.Protocol.PageTransition.Unspecified) {
+        output.WriteRawTag(64);
+        output.WriteEnum((int) Transition);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -7632,6 +8243,14 @@ namespace DeckPult.Protocol {
         output.WriteRawTag(48);
         output.WriteUInt32(Rotation);
       }
+      if (Wallpaper.Length != 0) {
+        output.WriteRawTag(58);
+        output.WriteString(Wallpaper);
+      }
+      if (Transition != global::DeckPult.Protocol.PageTransition.Unspecified) {
+        output.WriteRawTag(64);
+        output.WriteEnum((int) Transition);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -7657,6 +8276,12 @@ namespace DeckPult.Protocol {
       size += missingIcons_.CalculateSize(_repeated_missingIcons_codec);
       if (Rotation != 0) {
         size += 1 + pb::CodedOutputStream.ComputeUInt32Size(Rotation);
+      }
+      if (Wallpaper.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(Wallpaper);
+      }
+      if (Transition != global::DeckPult.Protocol.PageTransition.Unspecified) {
+        size += 1 + pb::CodedOutputStream.ComputeEnumSize((int) Transition);
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -7685,6 +8310,12 @@ namespace DeckPult.Protocol {
       missingIcons_.Add(other.missingIcons_);
       if (other.Rotation != 0) {
         Rotation = other.Rotation;
+      }
+      if (other.Wallpaper.Length != 0) {
+        Wallpaper = other.Wallpaper;
+      }
+      if (other.Transition != global::DeckPult.Protocol.PageTransition.Unspecified) {
+        Transition = other.Transition;
       }
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
@@ -7727,6 +8358,14 @@ namespace DeckPult.Protocol {
           }
           case 48: {
             Rotation = input.ReadUInt32();
+            break;
+          }
+          case 58: {
+            Wallpaper = input.ReadString();
+            break;
+          }
+          case 64: {
+            Transition = (global::DeckPult.Protocol.PageTransition) input.ReadEnum();
             break;
           }
         }
@@ -7772,6 +8411,14 @@ namespace DeckPult.Protocol {
             Rotation = input.ReadUInt32();
             break;
           }
+          case 58: {
+            Wallpaper = input.ReadString();
+            break;
+          }
+          case 64: {
+            Transition = (global::DeckPult.Protocol.PageTransition) input.ReadEnum();
+            break;
+          }
         }
       }
     }
@@ -7800,7 +8447,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[19]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[20]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -8040,7 +8687,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[20]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[21]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -8283,7 +8930,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[21]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[22]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -8844,7 +9491,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[22]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[23]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -9164,7 +9811,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[23]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[24]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -9608,7 +10255,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[24]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[25]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -9806,7 +10453,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[25]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[26]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]

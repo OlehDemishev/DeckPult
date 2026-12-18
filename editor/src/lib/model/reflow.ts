@@ -114,6 +114,8 @@ export function reflowLayout(source: LayoutDoc, target: Screen, keepIds: { layou
   const doc: LayoutDoc = { format: source.format, pages: out, startPageId: ids.has(start) ? start : (out[0]?.pageId ?? "") };
   if (keepIds.layoutId !== undefined) doc.layoutId = keepIds.layoutId;
   if (keepIds.revision !== undefined) doc.revision = keepIds.revision;
+  if (source.wallpaper) doc.wallpaper = source.wallpaper;
+  if (source.transition) doc.transition = source.transition;
   return { doc, extraPages, droppedPages: Math.max(0, wanted - out.length) };
 }
 

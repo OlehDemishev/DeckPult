@@ -123,7 +123,7 @@ file(GLOB DECK_FONTS CONFIGURE_DEPENDS "${FIRMWARE_SRC}/ui/fonts/*.c")
 set(HID_SOURCES "${FIRMWARE_SRC}/hid/hid_engine.c")
 add_executable(deckpult-sim src/main.cpp src/json_proto.cpp src/png_write.c src/sim_link.cpp ${DECK_SOURCES}
     ${DECK_FONTS} ${HID_SOURCES} ${LINK_SOURCES}
-    "${FIRMWARE_SRC}/hid/hid_link.c" "${FIRMWARE_SRC}/ui/deck_ui.c" "${FIRMWARE_SRC}/ui/link_ui.c"
+    "${FIRMWARE_SRC}/hid/hid_link.c" "${FIRMWARE_SRC}/ui/deck_ui.c" "${FIRMWARE_SRC}/ui/deck_wallpaper.c" "${FIRMWARE_SRC}/ui/link_ui.c"
     "${FIRMWARE_SRC}/ui/test_screen.c" "${FIRMWARE_SRC}/hw/hw_logic.c")
 target_include_directories(deckpult-sim PRIVATE ${DECK_INCLUDES} "${nlohmann_json_SOURCE_DIR}/single_include")
 target_link_libraries(deckpult-sim PRIVATE lvgl mbedcrypto)
@@ -253,6 +253,9 @@ foreach(board lcdwiki-es3c35p esp32-2424s012)
                 --screenshot "${SHOTS}/page-change-held-${board}.png")
     add_test(NAME script_sleep_${board}
         COMMAND deckpult-sim --board ${board} --script "${SCRIPTS}/sleep.json" --screenshot "${SHOTS}/sleep-${board}.png")
+    add_test(NAME script_swipes_${board}
+        COMMAND deckpult-sim --board ${board} --layout "${SCRIPTS}/../layouts/swipes.json"
+                --script "${SCRIPTS}/swipes.json" --screenshot "${SHOTS}/swipes-${board}.png")
 endforeach()
 # Bluetooth pairing code over the current page, on every board (round included); it wakes a sleeping screen.
 foreach(profile ${BOARD_PROFILES})

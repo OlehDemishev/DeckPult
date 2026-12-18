@@ -337,5 +337,5 @@ void loop() {
         backlight_on = true;
         deck_log("backlight on (%u %%)", backlight_want);
     }
-    delay(idle_ms < 5 ? idle_ms : 5);
+    delay(idle_ms < 2 ? idle_ms : 2);
 }
