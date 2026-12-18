@@ -1,16 +1,16 @@
 # Status
 
 <!-- summary:start -->
-**Stage:** Phase 3 (editor + layouts + polish) verified and frozen on ES3C35P; starting Phase 4 (actions)
+**Stage:** Phase 3 frozen (`feat/orientation`); Phase 4 (host-side actions + per-app auto-switch) in progress on `feat/phase-4-actions`
 **Updated:** 2026-12-18
 
 **Now:**
-- Phase 3 complete on `feat/orientation` (UI redesign, page deletion, 8 starter preset packs, configurable 4-way swipes, 24 abstract wallpapers, page transitions, TE VSync + interactive swipes) and flashed on ES3C35P
-- Starting Phase 4 (host-side actions: open app/URL + switch deck page, shell commands with allowlist, multi-actions, per-app auto-switching)
+- Phase 3 frozen and committed on `feat/orientation` (`8bc77d0`)
+- Phase 4 Part 1 complete on `feat/phase-4-actions`: computer actions (`openApp` + switch deck page, `openUrl`, `shell` with SHA-256 allowlist, `multi` with delays, `switchPage`), per-app auto-switching (`NSWorkspace`), installed-app picker, macOS + Windows Core + Svelte editor UI
 
 **Next:**
-- Phase 4: host actions in macOS/Windows apps + editor UI (first: open app/URL + switch page, shell commands, multi-actions)
-- Check the other two boards (7B, ESP32-2424S012) and risk test R1 on Windows before merging into `main`
+- Remaining Phase 4 items: virtual encoders, live widget tiles, macro recorder, preset export/import
+- Hardware gates on 7B and ESP32-2424S012 + risk test R1 on Windows
 - Phase 3b (web deck) and Phase 5 (plugins)
 
 **Needs Oleh:**

@@ -7,6 +7,7 @@
   import { symbolGlyph, BRAND_SYMBOLS } from "../lib/icons/symbols";
   import type { Editor } from "../lib/store/editor.svelte";
   import ColorField from "./ColorField.svelte";
+  import HostActionEditor from "./HostActionEditor.svelte";
   import IconPicker from "./IconPicker.svelte";
   import StepsEditor from "./StepsEditor.svelte";
   import TextField from "./TextField.svelte";
@@ -34,7 +35,7 @@
     if (k !== "toggle") ed.showOnState = false;
   }
 
-  const kinds: ActionKind[] = ["keys", "folder", "back", "toggle", "none"];
+  const kinds: ActionKind[] = ["keys", "host", "folder", "back", "toggle", "none"];
   const iconId = $derived(source.iconId);
   const glyph = $derived(symbolGlyph(iconId));
 
@@ -136,6 +137,8 @@
 
   {#if kind === "keys"}
     <StepsEditor {ed} steps={stepsOf(tile)} coalesce="{key}:steps" onchange={(s, c) => ed.apply((doc) => updateTile(doc, ed.pageIndex, key, (t) => setSteps(t, "off", s)), c ? { coalesce: c } : {})} />
+  {:else if kind === "host"}
+    <HostActionEditor {ed} {tile} />
   {:else if kind === "toggle"}
     <p class="hint">{ed.t(look === "on" ? "editor.toggle.sends_on" : "editor.toggle.sends_off")}</p>
     <StepsEditor

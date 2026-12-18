@@ -4,7 +4,17 @@ import { type PresetPack, appendPresetPages, preparePreset } from "../presets/pr
 import { type ReflowResult, reflowLayout, turnLayout } from "../model/reflow";
 import { Bridge, nativeTransport } from "../bridge/client";
 import { MockApp } from "../bridge/mock";
-import { BridgeError, type AppInfo, type Device, type Sync } from "../bridge/types";
+import {
+  BridgeError,
+  type AppInfo,
+  type AppRule,
+  type Device,
+  type HostAction,
+  type HostActionsConfig,
+  type InstalledAppInfo,
+  type Sync,
+} from "../bridge/types";
+import { commandHash } from "../host/sha256";
 import { type Rotation, type Screen, autoMode, pageGrid, screenOf, turned } from "../geometry/screen";
 import { type Platform } from "../hid/keys";
 import { CATALOGS, type Locale, type MessageKey, type Params, createTranslator } from "../i18n";
@@ -84,6 +94,10 @@ export class Editor {
   layoutMap = $state<ReadonlyMap<string, string> | null>(null);
   toasts = $state<Toast[]>([]);
   iconUrls = $state<Record<string, string>>({});
+  hostActions = $state<HostActionsConfig>({ format: 1, bindings: {}, appRules: [], autoSwitchEnabled: true });
+  approvedHashes = $state<string[]>([]);
+  installedApps = $state<InstalledAppInfo[]>([]);
+  private hostSaveTimer: ReturnType<typeof setTimeout> | undefined;
 
   private past = $state<HistoryEntry[]>([]);
   private future = $state<HistoryEntry[]>([]);
@@ -143,6 +157,12 @@ export class Editor {
       const list = await this.bridge.request("devices.list", {});
       this.devices = list.devices;
       this.ready = true;
+      void this.bridge
+        .request("apps.list", {})
+        .then(({ apps }) => {
+          this.installedApps = apps;
+        })
+        .catch(() => {});
       const first = list.selected ?? list.devices[0]?.deviceId ?? null;
       if (first) await this.selectDevice(first);
     } catch (e) {
@@ -183,12 +203,22 @@ export class Editor {
     this.ringPage = 0;
     this.saveError = null;
     this.loading = true;
+    this.hostActions = { format: 1, bindings: {}, appRules: [], autoSwitchEnabled: true };
+    clearTimeout(this.hostSaveTimer);
     this.saver = this.makeSaver(deviceId);
     try {
       const { layout, sync } = await this.bridge.request("layout.get", { deviceId });
       if (this.deviceId !== deviceId) return;
       this.sync = sync;
       this.setDocument(layout);
+      void this.bridge
+        .request("actions.get", { deviceId })
+        .then(({ config, approvedHashes }) => {
+          if (this.deviceId !== deviceId) return;
+          this.hostActions = config;
+          this.approvedHashes = approvedHashes;
+        })
+        .catch(() => {});
     } catch (e) {
       if (this.deviceId === deviceId) this.toast(this.errorText(e), "error");
     } finally {
@@ -785,6 +815,150 @@ export class Editor {
     ctx.putImageData(new ImageData(toRgba(img) as Uint8ClampedArray<ArrayBuffer>, img.width, img.height), 0, 0);
     this.iconUrls = { ...this.iconUrls, [iconId]: canvas.toDataURL("image/png") };
     this.iconDims = { ...this.iconDims, [iconId]: { w: img.width, h: img.height } };
+  }
+
+  // ---- Host actions & per-app auto-switch (Phase 4, D-030 / D-034) --------------------------------------------------
+
+  hostBinding(pageId: string, keyId: string): HostAction | null {
+    return this.hostActions.bindings[`${pageId}/${keyId}`] ?? null;
+  }
+
+  setHostBinding(pageId: string, keyId: string, action: HostAction | null) {
+    const key = `${pageId}/${keyId}`;
+    const bindings = { ...this.hostActions.bindings };
+    if (action) bindings[key] = action;
+    else delete bindings[key];
+    this.hostActions = { ...this.hostActions, bindings };
+    this.scheduleHostActionsSave();
+  }
+
+  pageAppRule(pageId: string): AppRule | null {
+    return this.hostActions.appRules.find((r) => r.pageId === pageId) ?? null;
+  }
+
+  setPageAppRule(pageId: string, app: string, appName = "", enabled = true) {
+    const trimmed = app.trim();
+    const rest = this.hostActions.appRules.filter((r) => r.pageId !== pageId);
+    const nextRules = trimmed
+      ? [...rest, { id: `rule-${pageId}`, app: trimmed, ...(appName.trim() ? { appName: appName.trim() } : {}), pageId, enabled }]
+      : rest;
+    this.hostActions = { ...this.hostActions, appRules: nextRules };
+    this.scheduleHostActionsSave();
+  }
+
+  setAutoSwitchEnabled(enabled: boolean) {
+    this.hostActions = { ...this.hostActions, autoSwitchEnabled: enabled };
+    this.scheduleHostActionsSave();
+  }
+
+  isCommandApproved(command: string, workingDir = ""): boolean {
+    if (!command.trim()) return false;
+    return this.approvedHashes.includes(commandHash(command, workingDir));
+  }
+
+  async approveCommand(command: string, workingDir = ""): Promise<boolean> {
+    if (!command.trim()) return false;
+    try {
+      const res = await this.bridge.request("actions.approve", workingDir ? { command, workingDir } : { command });
+      this.approvedHashes = res.approvedHashes;
+      this.toast(this.t("editor.host.approved_toast"));
+      return true;
+    } catch (e) {
+      this.toast(this.errorText(e), "error");
+      return false;
+    }
+  }
+
+  async revokeCommand(command: string, workingDir = ""): Promise<void> {
+    const hash = commandHash(command, workingDir);
+    try {
+      const res = await this.bridge.request("actions.revoke", { hash });
+      this.approvedHashes = res.approvedHashes;
+      this.toast(this.t("editor.host.revoked_toast"));
+    } catch (e) {
+      this.toast(this.errorText(e), "error");
+    }
+  }
+
+  async testHostAction(pageId: string, keyId: string): Promise<void> {
+    if (!this.deviceId) return;
+    await this.saveHostActionsNow();
+    try {
+      const res = await this.bridge.request("actions.test", { deviceId: this.deviceId, pageId, keyId });
+      if (res.ok) {
+        this.toast(this.t("editor.host.test_ok"));
+      } else if (res.error === "not_approved") {
+        this.toast(this.t("editor.host.test_not_approved"), "error");
+      } else {
+        this.toast(this.t("editor.host.test_failed"), "error");
+      }
+    } catch (e) {
+      this.toast(this.errorText(e), "error");
+    }
+  }
+
+  private scheduleHostActionsSave() {
+    clearTimeout(this.hostSaveTimer);
+    this.hostSaveTimer = setTimeout(() => void this.saveHostActionsNow(), 250);
+  }
+
+  async saveHostActionsNow(): Promise<void> {
+    clearTimeout(this.hostSaveTimer);
+    this.hostSaveTimer = undefined;
+    const deviceId = this.deviceId;
+    if (!deviceId) return;
+    // Strip incomplete draft entries before sending to the strict host validator.
+    const cleanBindings: Record<string, HostAction> = {};
+    for (const [k, v] of Object.entries(this.hostActions.bindings)) {
+      if (this.isHostActionValid(v)) cleanBindings[k] = v;
+    }
+    const cleanRules = this.hostActions.appRules.filter((r) => r.app.trim().length > 0);
+    const config: HostActionsConfig = {
+      format: 1,
+      bindings: cleanBindings,
+      appRules: cleanRules,
+      autoSwitchEnabled: this.hostActions.autoSwitchEnabled,
+    };
+    try {
+      const res = await this.bridge.request("actions.save", { deviceId, config });
+      if (this.deviceId === deviceId) this.approvedHashes = res.approvedHashes;
+    } catch {
+      // Keep local edits; user can complete invalid fields (e.g. half-typed URL).
+    }
+  }
+
+  private isHostActionValid(a: HostAction): boolean {
+    switch (a.kind) {
+      case "openApp":
+        return a.app.trim().length > 0;
+      case "openUrl":
+        try {
+          const u = new URL(a.url.trim());
+          return !["file:", "javascript:", "data:", "vbscript:"].includes(u.protocol);
+        } catch {
+          return false;
+        }
+      case "shell":
+        return a.command.trim().length > 0;
+      case "switchPage":
+        return a.pageId.trim().length > 0;
+      case "multi":
+        return a.steps.every((s) => {
+          if (s.type === "openApp") return s.app.trim().length > 0;
+          if (s.type === "openUrl") {
+            try {
+              const u = new URL(s.url.trim());
+              return !["file:", "javascript:", "data:", "vbscript:"].includes(u.protocol);
+            } catch {
+              return false;
+            }
+          }
+          if (s.type === "shell") return s.command.trim().length > 0;
+          if (s.type === "switchPage") return s.pageId.trim().length > 0;
+          if (s.type === "delay") return s.ms >= 10 && s.ms <= 30_000;
+          return false;
+        });
+    }
   }
 
   // ---- Messages ----------------------------------------------------------------------------------------------

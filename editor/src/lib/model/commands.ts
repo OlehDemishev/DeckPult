@@ -250,12 +250,14 @@ export function reorderTile(doc: LayoutDoc, pageIndex: number, keyId: string, to
 
 // ---- Tile contents ----------------------------------------------------------------------------------------------
 
-export type ActionKind = "none" | "keys" | "folder" | "back" | "toggle";
+export type ActionKind = "none" | "keys" | "host" | "folder" | "back" | "toggle";
 
 export function actionKind(tile: Tile): ActionKind {
   switch (tileKind(tile)) {
     case KIND.hid:
       return (tile.hidActions ?? []).length ? "keys" : "none";
+    case KIND.host:
+      return "host";
     case KIND.folder:
       return tile.targetPageId ? "folder" : "back";
     case KIND.toggle:
@@ -272,7 +274,7 @@ export function setActionKind(tile: Tile, kind: ActionKind, firstOtherPage = "")
   let t: Tile = { ...tile };
   delete t.targetPageId;
   if (kind !== "toggle") delete t.toggleOn;
-  if (kind === "folder" || kind === "back" || kind === "none") {
+  if (kind === "host" || kind === "folder" || kind === "back" || kind === "none") {
     delete t.hidActions;
     delete t.delaysMs;
   }
@@ -282,6 +284,8 @@ export function setActionKind(tile: Tile, kind: ActionKind, firstOtherPage = "")
     case "keys":
       t = setField(t, "kind", kindValue(KIND.hid));
       return t.hidActions?.length ? t : withSteps(t, [{ action: { hotkey: {} }, delayMs: 0 }]);
+    case "host":
+      return setField(t, "kind", kindValue(KIND.host));
     case "folder":
       t = setField(t, "kind", kindValue(KIND.folder));
       return setField(t, "targetPageId", firstOtherPage);

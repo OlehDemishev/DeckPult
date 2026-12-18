@@ -47,6 +47,8 @@ public final class EditorBridge {
     public static let maxMessageBytes = 8 << 20
 
     private let sync: LayoutSync
+    private let actions: ActionEngine?
+    private let listApps: @MainActor () -> [InstalledAppInfo]
     private let info: AppInfo
     private let forgetKey: @MainActor (String) async throws -> Void
     private let post: @MainActor (String) -> Void
@@ -61,9 +63,13 @@ public final class EditorBridge {
     /// - Parameters:
     ///   - forgetKey: deletes the deck's Wi-Fi key (`device.forget`).
     ///   - post: sends one text message to the editor.
-    public init(sync: LayoutSync, info: AppInfo, forgetKey: @escaping @MainActor (String) async throws -> Void,
+    public init(sync: LayoutSync, actions: ActionEngine? = nil,
+                listApps: @escaping @MainActor () -> [InstalledAppInfo] = { [] },
+                info: AppInfo, forgetKey: @escaping @MainActor (String) async throws -> Void,
                 post: @escaping @MainActor (String) -> Void) {
         self.sync = sync
+        self.actions = actions
+        self.listApps = listApps
         self.info = info
         self.forgetKey = forgetKey
         self.post = post
@@ -112,6 +118,10 @@ public final class EditorBridge {
 
         if method == "device.forget" {
             Task { await self.forget(id: id, params: params) }
+            return
+        }
+        if method == "actions.test" {
+            Task { await self.testAction(id: id, params: params) }
             return
         }
         do {
@@ -209,8 +219,109 @@ public final class EditorBridge {
             let data = try Self.map { () throws(SyncError) in try sync.icon(iconId) }
             return ["data": .string(data.base64EncodedString())]
 
+        case "actions.get":
+            try Self.check(params, required: ["deviceId"])
+            let deviceId = try Self.deviceId(params)
+            guard let actions else {
+                return ["config": HostActionsConfig().json(), "approvedHashes": .array([])]
+            }
+            let cfg = actions.config(for: deviceId)
+            return [
+                "config": cfg.json(),
+                "approvedHashes": .array(actions.approvedHashes.map(JSONValue.string)),
+            ]
+
+        case "actions.save":
+            try Self.check(params, required: ["deviceId", "config"])
+            let deviceId = try Self.deviceId(params)
+            let config: HostActionsConfig
+            do {
+                config = try HostActionsConfig(json: params["config"] ?? .null)
+            } catch {
+                throw Failure(.badRequest, error.detail)
+            }
+            guard let actions else {
+                return ["config": config.json(), "approvedHashes": .array([])]
+            }
+            let stored: HostActionsConfig
+            do {
+                stored = try actions.saveConfig(config, for: deviceId)
+            } catch {
+                throw Failure(.storage, String(describing: error))
+            }
+            return [
+                "config": stored.json(),
+                "approvedHashes": .array(actions.approvedHashes.map(JSONValue.string)),
+            ]
+
+        case "actions.approve":
+            try Self.check(params, required: ["command"], optional: ["workingDir"])
+            guard let command = params["command"]?.stringValue,
+                  !command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  command.utf8.count <= HostStep.maxCommandBytes
+            else { throw Failure(.badRequest, "bad command") }
+            let wd: String
+            switch params["workingDir"] {
+            case nil, .null: wd = ""
+            case .string(let s):
+                guard s.utf8.count <= HostStep.maxFieldBytes else { throw Failure(.badRequest, "workingDir too long") }
+                wd = s
+            default: throw Failure(.badRequest, "workingDir is not a string")
+            }
+            guard let actions else {
+                let h = CommandAllowlist.hash(command: command, workingDir: wd)
+                return ["hash": .string(h), "approvedHashes": .array([.string(h)])]
+            }
+            do {
+                let h = try actions.approveCommand(command, workingDir: wd)
+                return ["hash": .string(h), "approvedHashes": .array(actions.approvedHashes.map(JSONValue.string))]
+            } catch {
+                throw Failure(.storage, String(describing: error))
+            }
+
+        case "actions.revoke":
+            try Self.check(params, required: ["hash"])
+            guard let hash = params["hash"]?.stringValue, CommandAllowlist.isValidHash(hash) else {
+                throw Failure(.badRequest, "bad hash")
+            }
+            guard let actions else { return ["approvedHashes": .array([])] }
+            do {
+                try actions.revokeHash(hash)
+                return ["approvedHashes": .array(actions.approvedHashes.map(JSONValue.string))]
+            } catch {
+                throw Failure(.storage, String(describing: error))
+            }
+
+        case "apps.list":
+            try Self.check(params, required: [])
+            return ["apps": .array(listApps().map { $0.json() })]
+
         default:
             throw Failure(.unknownMethod)
+        }
+    }
+
+    private func testAction(id: JSONValue, params: [String: JSONValue]) async {
+        do {
+            try Self.check(params, required: ["deviceId", "pageId", "keyId"])
+            let deviceId = try Self.deviceId(params)
+            guard let pageId = params["pageId"]?.stringValue, LayoutDocument.isValidId(pageId),
+                  let keyId = params["keyId"]?.stringValue, LayoutDocument.isValidId(keyId)
+            else { throw Failure(.badRequest, "bad pageId or keyId") }
+            guard let actions else {
+                respond(id, result: ["ok": .bool(false), "error": .string("not_configured")])
+                return
+            }
+            do {
+                try await actions.runBinding(deviceId: deviceId, pageId: pageId, keyId: keyId)
+                respond(id, result: ["ok": .bool(true)])
+            } catch {
+                respond(id, result: ["ok": .bool(false), "error": .string(error.code)])
+            }
+        } catch let failure as Failure {
+            respond(id, failure)
+        } catch {
+            respond(id, Failure(.storage, String(describing: error)))
         }
     }
 
@@ -226,6 +337,7 @@ public final class EditorBridge {
                 throw Failure(.storage, "cannot delete the Wi-Fi key")
             }
             try Self.map { () throws(SyncError) in try sync.forget(deviceId) }
+            try? actions?.forgetDevice(deviceId)
             if selected == deviceId { selected = nil }
             respond(id, result: [:])
         } catch let failure as Failure {
@@ -237,8 +349,10 @@ public final class EditorBridge {
 
     // MARK: - Parameters
 
-    private static func check(_ params: [String: JSONValue], required: Set<String>) throws(Failure) {
-        if let extra = params.keys.first(where: { !required.contains($0) }) {
+    private static func check(_ params: [String: JSONValue], required: Set<String>,
+                              optional: Set<String> = []) throws(Failure) {
+        let allowed = required.union(optional)
+        if let extra = params.keys.first(where: { !allowed.contains($0) }) {
             throw Failure(.badRequest, "unknown parameter \(extra.prefix(40))")
         }
         if let missing = required.first(where: { params[$0] == nil }) {

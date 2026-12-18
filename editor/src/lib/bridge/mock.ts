@@ -1,13 +1,14 @@
 // A pretend app for the plain browser: three decks (one per Tier 1 board) in different states, the sync rules of
 // docs/EDITOR.md in small, and controls to make things happen (connect, a change on the deck, a failing send).
 // It speaks the bridge's JSON text, so the editor runs exactly the code it runs in the real apps.
+import { commandHash } from "../host/sha256";
 import { cloneJson } from "../model/doc";
 import type { LayoutDoc } from "../model/types";
 import { decodeIcon, encodeIcon, fromBase64, iconIdOf, toBase64 } from "../icons/dpi";
 import { pickLocale } from "../i18n";
 import type { Transport } from "./client";
 import { deskLayout, deskOnDeck, roundLayout, studioLayout } from "./mock-data";
-import type { Device, Events, LinkKind, Sync, SyncError } from "./types";
+import type { Device, Events, HostActionsConfig, InstalledAppInfo, LinkKind, Sync, SyncError } from "./types";
 
 interface MockDeck {
   device: Device;
@@ -55,6 +56,16 @@ export class MockApp implements Transport {
   private listener: (m: unknown) => void = () => {};
   readonly decks: MockDeck[] = [];
   readonly icons = new Map<string, Uint8Array>();
+  readonly hostActions = new Map<string, HostActionsConfig>();
+  readonly approvedHashes = new Set<string>();
+  readonly installedApps: InstalledAppInfo[] = [
+    { name: "Claude", bundleId: "com.anthropic.claudefordesktop", path: "/Applications/Claude.app" },
+    { name: "Visual Studio Code", bundleId: "com.microsoft.VSCode", path: "/Applications/Visual Studio Code.app" },
+    { name: "OBS", bundleId: "com.obsproject.obs-studio", path: "/Applications/OBS.app" },
+    { name: "Safari", bundleId: "com.apple.Safari", path: "/Applications/Safari.app" },
+    { name: "Terminal", bundleId: "com.apple.Terminal", path: "/System/Applications/Utilities/Terminal.app" },
+    { name: "Slack", bundleId: "com.tinyspeck.slackmacgap", path: "/Applications/Slack.app" },
+  ];
   private selected: string | null;
   /** Milliseconds a request takes; 0 in tests. */
   latency = 120;
@@ -172,7 +183,7 @@ export class MockApp implements Transport {
         const d = this.deck(p.deviceId);
         const layout = cloneJson(p.layout as LayoutDoc);
         if (!layout || layout.format !== 1 || !Array.isArray(layout.pages) || layout.pages.length < 1) throw new MockError("invalid_layout");
-        const known = new Set(["format", "layoutId", "revision", "startPageId", "rotation", "pages"]);
+        const known = new Set(["format", "layoutId", "revision", "startPageId", "rotation", "wallpaper", "transition", "pages"]);
         if (Object.keys(layout).some((k) => !known.has(k))) throw new MockError("invalid_layout");
         if (!layout.layoutId || layout.layoutId === "default") layout.layoutId = crypto.randomUUID?.() ?? "mock-" + Date.now();
         // The app owns the revision.
@@ -216,6 +227,42 @@ export class MockApp implements Transport {
         if (!file) throw new MockError("not_found");
         return { data: toBase64(file) };
       }
+      case "actions.get": {
+        const d = this.deck(p.deviceId);
+        const cfg = this.hostActions.get(d.device.deviceId) ?? { format: 1, bindings: {}, appRules: [], autoSwitchEnabled: true };
+        return { config: cloneJson(cfg), approvedHashes: [...this.approvedHashes].sort() };
+      }
+      case "actions.save": {
+        const d = this.deck(p.deviceId);
+        const cfg = cloneJson(p.config as HostActionsConfig);
+        this.hostActions.set(d.device.deviceId, cfg);
+        return { config: cloneJson(cfg), approvedHashes: [...this.approvedHashes].sort() };
+      }
+      case "actions.approve": {
+        const cmd = String(p.command ?? "");
+        const wd = String(p.workingDir ?? "");
+        if (!cmd.trim()) throw new MockError("bad_request");
+        const hash = commandHash(cmd, wd);
+        this.approvedHashes.add(hash);
+        return { hash, approvedHashes: [...this.approvedHashes].sort() };
+      }
+      case "actions.revoke": {
+        const hash = String(p.hash ?? "");
+        this.approvedHashes.delete(hash);
+        return { approvedHashes: [...this.approvedHashes].sort() };
+      }
+      case "actions.test": {
+        const d = this.deck(p.deviceId);
+        const cfg = this.hostActions.get(d.device.deviceId);
+        const action = cfg?.bindings[`${p.pageId}/${p.keyId}`];
+        if (!action) return { ok: false, error: "not_configured" };
+        if (action.kind === "shell" && !this.approvedHashes.has(commandHash(action.command, action.workingDir ?? ""))) {
+          return { ok: false, error: "not_approved" };
+        }
+        return { ok: true };
+      }
+      case "apps.list":
+        return { apps: cloneJson(this.installedApps) };
       default:
         throw new MockError("unknown_method");
     }
