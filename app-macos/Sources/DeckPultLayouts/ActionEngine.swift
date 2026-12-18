@@ -66,6 +66,7 @@ public final class ActionEngine {
     public let store: HostActionStore
     private let registry: DeviceRegistry
     private let executor: any HostActionExecutor
+    public var plugins: PluginHub?
     private var configs: [String: HostActionsConfig] = [:]
     private var allowlist = CommandAllowlist()
     private var lastAutoSwitchedPage: [String: String] = [:]
@@ -138,8 +139,26 @@ public final class ActionEngine {
         lastWidgetPollAt = lastWidgetPollAt.filter { !$0.key.hasPrefix("\(deviceId)/") }
         if started {
             Task { [weak self] in await self?.pollWidgets(force: true) }
+            notifyPluginTilesAppear(for: deviceId)
         }
         return config
+    }
+
+    public func notifyAllPluginTilesAppear() {
+        for device in registry.devices where !device.firmwareMismatch {
+            notifyPluginTilesAppear(for: device.id)
+        }
+    }
+
+    public func notifyPluginTilesAppear(for deviceId: String) {
+        guard let plugins, let cfg = configs[deviceId] else { return }
+        for (bindingKey, action) in cfg.bindings {
+            guard case .plugin(let pluginId, let actionId, let params) = action else { continue }
+            let parts = bindingKey.split(separator: "/", maxSplits: 1)
+            guard parts.count == 2 else { continue }
+            plugins.dispatchKey(eventName: "willAppear", deviceId: deviceId, pageId: String(parts[0]),
+                                keyId: String(parts[1]), pluginId: pluginId, actionId: actionId, params: params)
+        }
     }
 
     public func forgetDevice(_ deviceId: String) throws(DocumentStore.StoreError) {
@@ -206,10 +225,11 @@ public final class ActionEngine {
             }
 
         case .layoutState:
-            // Fresh layout active on deck: push current widget values right away.
+            // Fresh layout active on deck: push current widget values and wake plugin tiles right away.
             let deviceId = msg.deviceId
             lastWidgetValues = lastWidgetValues.filter { !$0.key.hasPrefix("\(deviceId)/") }
             Task { [weak self] in await self?.pollWidgets(force: true) }
+            notifyPluginTilesAppear(for: deviceId)
 
         default:
             break
@@ -217,9 +237,15 @@ public final class ActionEngine {
     }
 
     /// Handles a virtual encoder turn or tap for `(deviceId, pageId, keyId)`.
-    public func handleEncoder(deviceId: String, pageId: String, keyId: String, delta: Int, pressed: Bool) async throws(HostActionError) {
+    public func handleEncoder(deviceId: String, pageId: String, keyId: String, delta: Int, pressed: Bool, layer: Int = 0) async throws(HostActionError) {
         let key = HostActionsConfig.bindingKey(pageId: pageId, keyId: keyId)
-        guard case .encoder(let mode, let cwCmd, let ccwCmd, let pressCmd, let wd)? = configs[deviceId]?.bindings[key] else {
+        guard let action = configs[deviceId]?.bindings[key] else { throw .notConfigured }
+        if case .plugin(let pluginId, let actionId, let params) = action {
+            plugins?.dispatchEncoder(deviceId: deviceId, pageId: pageId, keyId: keyId, pluginId: pluginId,
+                                     actionId: actionId, delta: delta, layer: layer, pressed: pressed, params: params)
+            return
+        }
+        guard case .encoder(let mode, let cwCmd, let ccwCmd, let pressCmd, let wd) = action else {
             throw .notConfigured
         }
         if mode == "volume" {
@@ -275,6 +301,9 @@ public final class ActionEngine {
             }
         case .encoder:
             try await handleEncoder(deviceId: deviceId, pageId: pageId, keyId: keyId, delta: 0, pressed: true)
+        case .plugin(let pluginId, let actionId, let params):
+            plugins?.dispatchKey(eventName: "keyDown", deviceId: deviceId, pageId: pageId, keyId: keyId,
+                                 pluginId: pluginId, actionId: actionId, params: params)
         default:
             try await execute(action, for: deviceId)
         }
@@ -328,7 +357,7 @@ public final class ActionEngine {
         case .toggle(let onSteps, _):
             try await runSteps(onSteps, for: deviceId)
 
-        case .widget, .encoder:
+        case .widget, .encoder, .plugin:
             break
         }
     }

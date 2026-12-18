@@ -56,6 +56,34 @@ export type HostStep =
 export type WidgetSource = "clock" | "cpu" | "memory" | "volume" | "shell";
 export type EncoderMode = "volume" | "shell";
 
+export interface PluginField {
+  key: string;
+  label: string;
+  type: "text" | "password" | "number" | "boolean" | "select" | "textarea";
+  placeholder?: string;
+  defaultValue?: string | number | boolean;
+  options?: Array<{ value: string; label: string }>;
+  required?: boolean;
+}
+
+export interface PluginActionDef {
+  id: string;
+  name: string;
+  description: string;
+  supportsEncoder?: boolean;
+  isWidget?: boolean;
+  params: PluginField[];
+}
+
+export interface PluginManifest {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  actions: PluginActionDef[];
+  settings: PluginField[];
+}
+
 export type HostAction =
   | { kind: "openApp"; app: string; switchPageId?: string }
   | { kind: "openUrl"; url: string; switchPageId?: string }
@@ -64,7 +92,8 @@ export type HostAction =
   | { kind: "switchPage"; pageId: string }
   | { kind: "toggle"; onSteps: HostStep[]; offSteps: HostStep[] }
   | { kind: "widget"; source: WidgetSource; intervalSec: number; command?: string; workingDir?: string }
-  | { kind: "encoder"; mode: EncoderMode; cwCommand?: string; ccwCommand?: string; pressCommand?: string; workingDir?: string };
+  | { kind: "encoder"; mode: EncoderMode; cwCommand?: string; ccwCommand?: string; pressCommand?: string; workingDir?: string }
+  | { kind: "plugin"; pluginId: string; actionId: string; params: Record<string, unknown> };
 
 export interface AppRule {
   id: string;
@@ -104,6 +133,9 @@ export interface Methods {
   "actions.revoke": { params: { hash: string }; result: { approvedHashes: string[] } };
   "actions.test": { params: { deviceId: string; pageId: string; keyId: string }; result: { ok: boolean; error?: string } };
   "apps.list": { params: Record<string, never>; result: { apps: InstalledAppInfo[] } };
+  "plugins.list": { params: Record<string, never>; result: { plugins: PluginManifest[]; connected: boolean } };
+  "plugins.getSettings": { params: { pluginId: string }; result: { settings: Record<string, unknown> } };
+  "plugins.saveSettings": { params: { pluginId: string; settings: Record<string, unknown> }; result: { settings: Record<string, unknown> } };
 }
 
 export type Method = keyof Methods;

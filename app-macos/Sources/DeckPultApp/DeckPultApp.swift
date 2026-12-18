@@ -51,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.layouts.start()
         model.actions.start()
         model.appWatcher.start()
+        model.startPlugins()
         Task { await model.links.start() }
         #if DEBUG
             // Developer setting: open the editor window at launch.
@@ -60,6 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         model.closeEditor()
+        model.stopPlugins()
         model.appWatcher.stop()
         model.actions.stop()
         model.layouts.stop()
@@ -77,6 +79,8 @@ final class AppModel {
     let links = LinkCoordinator()
     let layouts: LayoutSync
     let actions: ActionEngine
+    let plugins: PluginHub
+    let pluginLauncher = PluginProcessLauncher()
     let appWatcher: ActiveAppWatcher
     private var editor: EditorWindowController?
     private var wifiWindows: [String: NSWindow] = [:]
@@ -107,10 +111,33 @@ final class AppModel {
             registry: links.registry,
             executor: MacOSActionExecutor()
         )
+        let hub = PluginHub(storeRoot: root, registry: links.registry) { [weak engine] in
+            engine?.notifyAllPluginTilesAppear()
+        }
+        engine.plugins = hub
         actions = engine
+        plugins = hub
         appWatcher = ActiveAppWatcher { bundleId, appName in
             engine.handleActiveAppChanged(bundleId: bundleId, appName: appName)
         }
+    }
+
+    func startPlugins() {
+        do {
+            try plugins.start()
+            Task { [weak self] in
+                guard let self else { return }
+                let port = await self.plugins.waitUntilReady()
+                if port > 0 { self.pluginLauncher.start(port: port, token: self.plugins.token) }
+            }
+        } catch {
+            // Non-fatal: decks still work without plugins.
+        }
+    }
+
+    func stopPlugins() {
+        pluginLauncher.stop()
+        plugins.stop()
     }
 
     /// The name a deck is shown with: the user's, or the default one.
@@ -135,12 +162,13 @@ final class AppModel {
                                 missingMessage: strings["shell.editor.missing"])
         let layouts = layouts
         let actions = actions
+        let plugins = plugins
         let wifi = links.wifi
         let info = EditorBridge.AppInfo(appVersion: Self.appVersion, language: strings.language)
         let controller = EditorWindowController(
             files: files, devServer: devServer, title: strings["shell.editor.title"],
             makeBridge: { post in
-                EditorBridge(sync: layouts, actions: actions, listApps: { InstalledApps.list() }, info: info,
+                EditorBridge(sync: layouts, actions: actions, plugins: plugins, listApps: { InstalledApps.list() }, info: info,
                              forgetKey: { deviceId in try await wifi.forget(deviceId: deviceId) }, post: post)
             })
         controller.onClose = { [weak self] in self?.editor = nil }

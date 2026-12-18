@@ -13,6 +13,7 @@ import {
   type HostAction,
   type HostActionsConfig,
   type InstalledAppInfo,
+  type PluginManifest,
   type Sync,
 } from "../bridge/types";
 import { commandHash } from "../host/sha256";
@@ -98,6 +99,8 @@ export class Editor {
   hostActions = $state<HostActionsConfig>({ format: 1, bindings: {}, appRules: [], autoSwitchEnabled: true });
   approvedHashes = $state<string[]>([]);
   installedApps = $state<InstalledAppInfo[]>([]);
+  plugins = $state<PluginManifest[]>([]);
+  pluginsConnected = $state(false);
   private hostSaveTimer: ReturnType<typeof setTimeout> | undefined;
 
   private past = $state<HistoryEntry[]>([]);
@@ -164,6 +167,7 @@ export class Editor {
           this.installedApps = apps;
         })
         .catch(() => {});
+      void this.refreshPlugins();
       const first = list.selected ?? list.devices[0]?.deviceId ?? null;
       if (first) await this.selectDevice(first);
     } catch (e) {
@@ -1029,6 +1033,39 @@ export class Editor {
         return ["clock", "cpu", "memory", "volume", "shell"].includes(a.source) && a.intervalSec >= 1 && a.intervalSec <= 3600;
       case "encoder":
         return a.mode === "volume" || a.mode === "shell";
+      case "plugin":
+        return a.pluginId.trim().length > 0 && a.actionId.trim().length > 0;
+    }
+  }
+
+  // ---- Plugins (Phase 5) --------------------------------------------------------------------------------------------
+
+  async refreshPlugins(): Promise<void> {
+    try {
+      const res = await this.bridge.request("plugins.list", {});
+      this.plugins = res.plugins;
+      this.pluginsConnected = res.connected;
+    } catch {
+      // Older host without plugin server.
+    }
+  }
+
+  async getPluginSettings(pluginId: string): Promise<Record<string, unknown>> {
+    try {
+      return (await this.bridge.request("plugins.getSettings", { pluginId })).settings;
+    } catch {
+      return {};
+    }
+  }
+
+  async savePluginSettings(pluginId: string, settings: Record<string, unknown>): Promise<boolean> {
+    try {
+      await this.bridge.request("plugins.saveSettings", { pluginId, settings });
+      this.toast(this.t("editor.plugins.saved"));
+      return true;
+    } catch (e) {
+      this.toast(this.errorText(e), "error");
+      return false;
     }
   }
 
