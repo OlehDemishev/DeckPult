@@ -304,6 +304,10 @@ static struct {
     bool long_fired;         // tile long-press already sent DOWN + LONG
     bool drag_active;        // interactive 1-to-1 drag is currently following the finger
     bool drag_horiz;         // locked drag axis (true = horizontal, false = vertical)
+    bool enc_active;         // touching a virtual encoder tile (drags emit EncoderEvent, tap switches layer)
+    bool enc_dragged;
+    lv_point_t enc_last;
+    int32_t enc_accum;
     lv_point_t swipe_start;  // touch-down coordinates in logical (rotated) screen pixels
     lv_point_t drag_origin;  // coordinates where interactive drag locked in
     int32_t drag_offset;     // signed finger offset along the locked axis (px)
@@ -396,8 +400,14 @@ static void tile_refresh_with(lv_obj_t *obj, const deckpult_v0_Tile *t, uint16_t
     // An uploaded icon that is stored counts like a symbol; a missing one like no icon (the label shows meanwhile).
     uint16_t native_w = 0, native_h = 0;
     bool uploaded = !symbol && is_uploaded_icon(v.icon_id) && icon_native(v.icon_id, &native_w, &native_h);
+    const char *value_str = v.value_text;
+    char enc_layer_buf[8] = "";
+    if (!value_str[0] && t->kind == deckpult_v0_TileKind_TILE_KIND_ENCODER) {
+        snprintf(enc_layer_buf, sizeof(enc_layer_buf), "L%u", (unsigned)(v.encoder_layer + 1));
+        value_str = enc_layer_buf;
+    }
     bool has_icon = symbol || uploaded;
-    bool has_value = v.value_text[0] != 0;
+    bool has_value = value_str[0] != 0;
     bool has_label = v.label[0] != 0;
     bool has_progress = v.progress >= 0;
     bool show_icon, show_value, show_label;
@@ -448,7 +458,7 @@ static void tile_refresh_with(lv_obj_t *obj, const deckpult_v0_Tile *t, uint16_t
     set_visible(name, show_label);
     if (symbol) lv_label_set_text(icon, symbol);
     lv_obj_set_style_text_color(icon, accent, 0);
-    lv_label_set_text(value, v.value_text);
+    lv_label_set_text(value, value_str);
     lv_obj_set_style_text_color(value, text, 0);
     lv_label_set_text(name, v.label);
     lv_obj_set_style_text_color(name, text, 0);
@@ -490,6 +500,46 @@ static void tile_event(lv_event_t *e) {
     const deckpult_v0_Tile *t = tile_of(lv_event_get_target_obj(e));
     if (!t) return;
     const char *key = t->key_id;
+    // Virtual encoder tiles own drag gestures to emit EncoderEvent steps; tapping cycles layer 0..2.
+    if (t->kind == deckpult_v0_TileKind_TILE_KIND_ENCODER) {
+        lv_indev_t *in = lv_indev_active();
+        switch (lv_event_get_code(e)) {
+            case LV_EVENT_PRESSED:
+                ui.enc_active = true;
+                ui.enc_dragged = false;
+                ui.enc_accum = 0;
+                if (in) lv_indev_get_point(in, &ui.enc_last);
+                break;
+            case LV_EVENT_PRESSING:
+                if (ui.enc_active && in) {
+                    lv_point_t p;
+                    lv_indev_get_point(in, &p);
+                    int32_t dpx = (p.x - ui.enc_last.x) - (p.y - ui.enc_last.y);
+                    ui.enc_last = p;
+                    ui.enc_accum += dpx;
+                    enum { ENC_STEP_PX = 22 };
+                    while (ui.enc_accum >= ENC_STEP_PX || ui.enc_accum <= -ENC_STEP_PX) {
+                        int32_t step = ui.enc_accum > 0 ? 1 : -1;
+                        ui.enc_accum -= step * ENC_STEP_PX;
+                        ui.enc_dragged = true;
+                        lv_obj_remove_state(lv_event_get_target_obj(e), LV_STATE_PRESSED);
+                        deck_encoder(ui.deck, key, step, false);
+                    }
+                }
+                break;
+            case LV_EVENT_RELEASED:
+                if (ui.enc_active && !ui.enc_dragged) deck_encoder(ui.deck, key, 0, true);
+                ui.enc_active = false;
+                ui.enc_dragged = false;
+                break;
+            case LV_EVENT_PRESS_LOST:
+                ui.enc_active = false;
+                ui.enc_dragged = false;
+                break;
+            default: break;
+        }
+        return;
+    }
     switch (lv_event_get_code(e)) {
         case LV_EVENT_PRESSED:
             swipe_begin();

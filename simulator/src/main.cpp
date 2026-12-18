@@ -197,6 +197,12 @@ void send_key_event(void *, const deckpult_v0_KeyEvent *e) {
     if (!sim_link_key_event(e)) link_ui_hint_no_computer();
 }
 
+void send_encoder_event(void *, const deckpult_v0_EncoderEvent *e) {
+    std::printf("encoder_event %s/%s delta=%ld layer=%u pressed=%d\n", e->page_id, e->encoder_id, (long)e->delta,
+                (unsigned)e->layer, e->pressed ? 1 : 0);
+    if (!sim_link_encoder_event(e)) link_ui_hint_no_computer();
+}
+
 bool g_ui_ready;
 void changed(void *, deck_change_t what, const char *key_id) {
     if (g_ui_ready) deck_ui_changed(what, key_id);
@@ -866,7 +872,7 @@ int main(int argc, char **argv) {
     deck_store_open(&store, &flash);
     g_store = &store;
     const deck_screen_t screen = {cfg.width, cfg.height, cfg.round, cfg.screen_class};
-    const deck_sinks_t sinks = {nullptr, run_hid, send_key_event, changed};
+    const deck_sinks_t sinks = {nullptr, run_hid, send_key_event, changed, send_encoder_event};
     g_deck = deck_create(&store, &screen, &sinks);
     int failures = 0;
     if (!g_deck) return 1;

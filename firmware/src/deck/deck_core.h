@@ -35,6 +35,8 @@ typedef struct {
     void (*send_key_event)(void *ctx, const deckpult_v0_KeyEvent *event);
     // Something the UI shows changed. May be called from inside deck_press(); the UI must not rebuild synchronously.
     void (*changed)(void *ctx, deck_change_t what, const char *key_id);
+    // Send an EncoderEvent (virtual encoder drag/tap) to the host (Phase 4). May be NULL.
+    void (*send_encoder_event)(void *ctx, const deckpult_v0_EncoderEvent *event);
 } deck_sinks_t;
 
 // What a tile shows now: layout values, the toggle's "on" state and the host's live values combined.
@@ -46,6 +48,7 @@ typedef struct {
     const char *value_text;  // "" = none
     float progress;          // < 0 = hidden
     bool on;                 // toggle state
+    uint8_t encoder_layer;   // 0..2 for virtual encoders
 } deck_tile_view_t;
 
 typedef struct deck deck_t;
@@ -96,6 +99,8 @@ bool deck_press(deck_t *deck, const char *key_id, deckpult_v0_PressType press);
 // Ends an active press as if the finger was lifted elsewhere (UP to the host, no folder change). No-op otherwise.
 void deck_press_cancel(deck_t *deck);
 bool deck_pressing(const deck_t *deck);
+// Virtual encoder gesture on the current page: delta != 0 for drag steps, pressed = true for tap (cycles layer 0..2).
+bool deck_encoder(deck_t *deck, const char *key_id, int32_t delta, bool pressed);
 // Runs the swipe action configured for `direction` on the current page (or the default: LEFT -> next page, RIGHT ->
 // previous page, UP/DOWN -> none). Returns true if the swipe did something.
 bool deck_swipe(deck_t *deck, deckpult_v0_SwipeDirection direction);

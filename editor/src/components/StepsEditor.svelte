@@ -1,5 +1,6 @@
 <script lang="ts">
   // What a tile sends: one action, or a sequence of hotkeys, texts and media keys with pauses between them.
+  import { createMacroSession, MAX_MACRO_STEPS, recordMacroKey, type MacroSession } from "../lib/hid/macro";
   import { usAsciiProblems } from "../lib/hid/text";
   import type { MessageKey } from "../lib/i18n";
   import { MAX_DELAY_MS, MAX_TEXT_BYTES, type Step, actionType, mediaNumber, mediaValue } from "../lib/model/doc";
@@ -10,8 +11,30 @@
 
   let { ed, steps, onchange, coalesce }: { ed: Editor; steps: Step[]; onchange: (s: Step[], coalesce?: string) => void; coalesce: string } = $props();
 
-  const MAX_STEPS = 16;
+  const MAX_STEPS = MAX_MACRO_STEPS;
   const types = ["hotkey", "text", "media"] as const;
+
+  let macroSession = $state<MacroSession | null>(null);
+  let recordDelays = $state(true);
+  let macroBox = $state<HTMLDivElement | undefined>();
+
+  function startMacro() {
+    macroSession = createMacroSession(recordDelays);
+    queueMicrotask(() => macroBox?.focus());
+  }
+
+  function stopMacro(commit: boolean) {
+    const s = macroSession;
+    macroSession = null;
+    if (commit && s && s.steps.length > 0) onchange(s.steps);
+  }
+
+  function onMacroKeyDown(e: KeyboardEvent) {
+    if (!macroSession) return;
+    e.preventDefault();
+    e.stopPropagation();
+    macroSession = recordMacroKey(macroSession, e, performance.now());
+  }
 
   function setStep(i: number, step: Step, typing = false) {
     onchange(steps.map((s, j) => (j === i ? step : s)), typing ? `${coalesce}:${i}` : undefined);
@@ -105,9 +128,49 @@
     </li>
   {/each}
 </ol>
-<button class="btn small add" disabled={steps.length >= MAX_STEPS} onclick={() => onchange([...steps, { action: { hotkey: {} }, delayMs: 0 }])}>
-  + {ed.t("editor.steps.add")}
-</button>
+<div class="bottom-bar">
+  <button class="btn small add" disabled={steps.length >= MAX_STEPS || !!macroSession} onclick={() => onchange([...steps, { action: { hotkey: {} }, delayMs: 0 }])}>
+    + {ed.t("editor.steps.add")}
+  </button>
+  {#if macroSession}
+    <button class="btn small primary" onclick={() => stopMacro(true)}>
+      ■ {ed.t("editor.macro.stop", { n: macroSession.steps.length })}
+    </button>
+    <button class="btn small ghost" onclick={() => stopMacro(false)}>
+      {ed.t("common.cancel")}
+    </button>
+  {:else}
+    <button class="btn small" onclick={startMacro}>
+      ● {ed.t("editor.macro.record")}
+    </button>
+  {/if}
+</div>
+
+{#if macroSession}
+  <div
+    class="macro-capture"
+    bind:this={macroBox}
+    tabindex="0"
+    role="textbox"
+    aria-readonly="true"
+    aria-label={ed.t("editor.macro.capture_label")}
+    onkeydown={onMacroKeyDown}
+  >
+    <span class="macro-dot" aria-hidden="true"></span>
+    <span>{ed.t("editor.macro.listening", { n: macroSession.steps.length, max: MAX_STEPS })}</span>
+  </div>
+  <label class="check macro-delay">
+    <input
+      type="checkbox"
+      checked={recordDelays}
+      onchange={(e) => {
+        recordDelays = (e.currentTarget as HTMLInputElement).checked;
+        if (macroSession) macroSession = { ...macroSession, recordDelays };
+      }}
+    />
+    <span>{ed.t("editor.macro.record_delays")}</span>
+  </label>
+{/if}
 
 <style>
   .steps {
@@ -158,5 +221,32 @@
   }
   .add {
     align-self: flex-start;
+  }
+  .bottom-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  .macro-capture {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1.5px solid #ef4444;
+    background: rgba(239, 68, 68, 0.1);
+    font-size: 12px;
+    outline: none;
+  }
+  .macro-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: #ef4444;
+    flex: none;
+  }
+  .macro-delay {
+    font-size: 12px;
   }
 </style>

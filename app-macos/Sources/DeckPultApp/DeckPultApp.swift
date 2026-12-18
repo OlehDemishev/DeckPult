@@ -47,8 +47,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         EditMenu.install(strings: model.strings)
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(didWake), name: NSWorkspace.didWakeNotification, object: nil)
-        // Before the links start, so the first LayoutState of every deck is seen.
+        // Before the links start, so the first LayoutState and KeyEvent of every deck are seen.
         model.layouts.start()
+        model.actions.start()
+        model.appWatcher.start()
         Task { await model.links.start() }
         #if DEBUG
             // Developer setting: open the editor window at launch.
@@ -58,6 +60,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         model.closeEditor()
+        model.appWatcher.stop()
+        model.actions.stop()
         model.layouts.stop()
         model.links.stop()
     }
@@ -72,6 +76,8 @@ final class AppModel {
     let strings: Strings
     let links = LinkCoordinator()
     let layouts: LayoutSync
+    let actions: ActionEngine
+    let appWatcher: ActiveAppWatcher
     private var editor: EditorWindowController?
     private var wifiWindows: [String: NSWindow] = [:]
     private var closeHandlers: [String: WindowCloseHandler] = [:]
@@ -96,6 +102,15 @@ final class AppModel {
             // "dp-0a1b2c3d4e5f" -> "DeckPult 4E5F"
             strings["shell.deck.default_name", ["suffix": String(deviceId.suffix(4)).uppercased()]]
         })
+        let engine = ActionEngine(
+            store: HostActionStore(root: root),
+            registry: links.registry,
+            executor: MacOSActionExecutor()
+        )
+        actions = engine
+        appWatcher = ActiveAppWatcher { bundleId, appName in
+            engine.handleActiveAppChanged(bundleId: bundleId, appName: appName)
+        }
     }
 
     /// The name a deck is shown with: the user's, or the default one.
@@ -119,13 +134,14 @@ final class AppModel {
         let files = EditorFiles(root: EditorFiles.bundledRoot(), missingTitle: strings["shell.editor.title"],
                                 missingMessage: strings["shell.editor.missing"])
         let layouts = layouts
+        let actions = actions
         let wifi = links.wifi
         let info = EditorBridge.AppInfo(appVersion: Self.appVersion, language: strings.language)
         let controller = EditorWindowController(
             files: files, devServer: devServer, title: strings["shell.editor.title"],
             makeBridge: { post in
-                EditorBridge(sync: layouts, info: info, forgetKey: { deviceId in try await wifi.forget(deviceId: deviceId) },
-                             post: post)
+                EditorBridge(sync: layouts, actions: actions, listApps: { InstalledApps.list() }, info: info,
+                             forgetKey: { deviceId in try await wifi.forget(deviceId: deviceId) }, post: post)
             })
         controller.onClose = { [weak self] in self?.editor = nil }
         editor = controller

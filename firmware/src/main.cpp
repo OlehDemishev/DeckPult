@@ -223,6 +223,13 @@ void send_key_event(void *, const deckpult_v0_KeyEvent *e) {
     }
 }
 
+void send_encoder_event(void *, const deckpult_v0_EncoderEvent *e) {
+    if (!link_manager_send_encoder_event(&link_mgr, e)) {
+        deck_log("encoder event %s/%s not sent: no computer connected", e->page_id, e->encoder_id);
+        link_ui_hint_no_computer();
+    }
+}
+
 void deck_changed(void *, deck_change_t what, const char *key_id) { deck_ui_changed(what, key_id); }
 
 void ui_backlight(uint8_t percent) {
@@ -294,7 +301,7 @@ void setup() {
 #else
     storage_init();
     const deck_screen_t screen = {config.width, config.height, config.round, config.screen_class};
-    const deck_sinks_t sinks = {nullptr, hid_link_run, send_key_event, deck_changed};
+    const deck_sinks_t sinks = {nullptr, hid_link_run, send_key_event, deck_changed, send_encoder_event};
     the_deck = deck_create(&deck_store, &screen, &sinks);
     if (!the_deck) {
         deck_log("ERROR: out of memory for the deck; nothing will be shown");

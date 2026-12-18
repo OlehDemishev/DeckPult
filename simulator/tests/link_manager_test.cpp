@@ -156,7 +156,7 @@ void world_init(World &w) {
     deck_fs_posix_init(&w.fs, &w.posix, w.dir);
     deck_store_open(&w.store, &w.fs);
     deck_screen_t screen = {320, 480, false, DECK_SCREEN_MEDIUM};
-    deck_sinks_t sinks = {nullptr, nullptr, key_sink, nullptr};
+    deck_sinks_t sinks = {nullptr, nullptr, key_sink, nullptr, nullptr};
     w.deck = deck_create(&w.store, &screen, &sinks);
     link_device_info_t info = {};
     uint8_t mac[6] = {0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0xf6};

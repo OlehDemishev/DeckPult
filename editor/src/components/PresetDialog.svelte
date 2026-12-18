@@ -9,6 +9,8 @@
 
   let category = $state<PresetCategory>("creator");
   let selectedId = $state<string>(PRESETS[0]?.id ?? "");
+  let fileInput = $state<HTMLInputElement | undefined>();
+  let importMode = $state<"append" | "replace">("append");
 
   const list = $derived(presetsByCategory(category));
   const selected = $derived<PresetPack | undefined>(list.find((p) => p.id === selectedId) ?? list[0]);
@@ -22,6 +24,21 @@
   function apply(mode: "append" | "replace") {
     if (!selected) return;
     if (ed.applyPreset(selected, mode)) onclose();
+  }
+
+  function triggerImport(mode: "append" | "replace") {
+    importMode = mode;
+    if (fileInput) {
+      fileInput.value = "";
+      fileInput.click();
+    }
+  }
+
+  async function onFilePicked(e: Event) {
+    const file = (e.currentTarget as HTMLInputElement).files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    if (ed.importLayoutJson(text, ed.doc ? importMode : "replace")) onclose();
   }
 </script>
 
@@ -62,6 +79,22 @@
         </div>
       </button>
     {/each}
+  </div>
+
+  <div class="io-bar">
+    <input
+      bind:this={fileInput}
+      type="file"
+      accept=".json,application/json"
+      style="display: none"
+      onchange={onFilePicked}
+    />
+    <button class="btn small" disabled={!ed.doc} onclick={() => ed.exportCurrentLayout()}>
+      {ed.t("editor.presets.export_file")}
+    </button>
+    <button class="btn small" onclick={() => triggerImport(ed.doc ? "append" : "replace")}>
+      {ed.t("editor.presets.import_file")}
+    </button>
   </div>
 
   {#snippet actions()}
@@ -156,5 +189,11 @@
     .grid {
       grid-template-columns: 1fr;
     }
+  }
+  .io-bar {
+    display: flex;
+    gap: 8px;
+    padding-top: 6px;
+    border-top: 1px solid var(--border);
   }
 </style>

@@ -17,6 +17,8 @@
   const auto = $derived(autoGrid(screen));
   const custom = $derived(!!page.cols);
   const isStart = $derived(!!ed.doc && startPageId(ed.doc) === page.pageId);
+  const appRule = $derived(page.pageId ? (ed.pageAppRule?.(page.pageId) ?? null) : null);
+  const installedApps = $derived(ed.installedApps ?? []);
   const modes: Array<Mode | null> = [null, "grid", "ring", "carousel", "single"];
 
   /** "Landscape", "Portrait, upside down", ... for how the deck stands; degrees on a round screen. */
@@ -97,6 +99,49 @@
 <label class="check">
   <input type="checkbox" checked={isStart} disabled={isStart} onchange={() => ed.apply((doc) => setStartPage(doc, page.pageId ?? ""))} />
   <span>{ed.t("editor.page.start")}</span>
+</label>
+
+<div class="field">
+  <label class="label" for="page-app-rule">{ed.t("editor.page.auto_app")}</label>
+  {#if installedApps.length > 0}
+    <select
+      id="page-app-rule"
+      class="select"
+      value={appRule?.app ?? ""}
+      onchange={(e) => {
+        const val = (e.currentTarget as HTMLSelectElement).value;
+        const found = installedApps.find((a) => (a.bundleId || a.name) === val);
+        ed.setPageAppRule?.(page.pageId ?? "", val, found?.name ?? "");
+      }}
+    >
+      <option value="">{ed.t("editor.page.auto_app_none")}</option>
+      {#if appRule?.app && !installedApps.some((a) => (a.bundleId || a.name) === appRule.app)}
+        <option value={appRule.app}>{appRule.appName || appRule.app}</option>
+      {/if}
+      {#each installedApps as app (app.bundleId || app.path || app.name)}
+        <option value={app.bundleId || app.name}>{app.name}</option>
+      {/each}
+    </select>
+  {:else}
+    <input
+      id="page-app-rule"
+      class="input"
+      type="text"
+      value={appRule?.app ?? ""}
+      placeholder={ed.t("editor.host.app_placeholder")}
+      oninput={(e) => ed.setPageAppRule?.(page.pageId ?? "", (e.currentTarget as HTMLInputElement).value)}
+    />
+  {/if}
+  <p class="hint">{ed.t("editor.page.auto_app_hint")}</p>
+</div>
+
+<label class="check">
+  <input
+    type="checkbox"
+    checked={ed.hostActions?.autoSwitchEnabled ?? true}
+    onchange={(e) => ed.setAutoSwitchEnabled?.((e.currentTarget as HTMLInputElement).checked)}
+  />
+  <span>{ed.t("editor.page.auto_switch_enabled")}</span>
 </label>
 
 <p class="hint">{ed.t("editor.page.select_tile_hint")}</p>

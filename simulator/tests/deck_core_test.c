@@ -41,6 +41,14 @@ static void send_key_event(void *ctx, const deckpult_v0_KeyEvent *event) {
     g_keys[g_key_count++ % 32] = *event;
 }
 
+static deckpult_v0_EncoderEvent g_encs[32];
+static size_t g_enc_count;
+
+static void send_encoder_event(void *ctx, const deckpult_v0_EncoderEvent *event) {
+    (void)ctx;
+    g_encs[g_enc_count++ % 32] = *event;
+}
+
 static void changed(void *ctx, deck_change_t what, const char *key_id) {
     (void)ctx;
     (void)key_id;
@@ -49,7 +57,7 @@ static void changed(void *ctx, deck_change_t what, const char *key_id) {
     if (what == DECK_CHANGED_SETTINGS) g_settings_changes++;
 }
 
-static const deck_sinks_t k_sinks = {NULL, run_hid, send_key_event, changed};
+static const deck_sinks_t k_sinks = {NULL, run_hid, send_key_event, changed, send_encoder_event};
 static const deck_screen_t k_round = {240, 240, true, DECK_SCREEN_SMALL};
 
 // ---- Fixture layout: "desk" revision 42, pages main (HID, widget, folder) and claude (host, toggles, encoder) ----
@@ -642,6 +650,32 @@ static void test_rotation(void) {
     teardown(&e);
 }
 
+static void test_virtual_encoder(void) {
+    env_t e;
+    setup(&e, true);
+    deckpult_v0_ActivePage ap = deckpult_v0_ActivePage_init_zero;
+    snprintf(ap.page_id, sizeof(ap.page_id), "claude");
+    CHECK(deck_active_page(e.deck, &ap, &e.error));
+    g_enc_count = 0;
+
+    CHECK(deck_encoder(e.deck, "vol", 1, false));
+    CHECK(g_enc_count == 1);
+    CHECK(strcmp(g_encs[0].encoder_id, "vol") == 0);
+    CHECK(g_encs[0].delta == 1 && g_encs[0].layer == 0 && !g_encs[0].pressed);
+
+    CHECK(deck_encoder(e.deck, "vol", 0, true));
+    CHECK(g_enc_count == 2);
+    CHECK(g_encs[1].delta == 0 && g_encs[1].layer == 1 && g_encs[1].pressed);
+
+    CHECK(deck_encoder(e.deck, "vol", -2, false));
+    CHECK(g_enc_count == 3);
+    CHECK(g_encs[2].delta == -2 && g_encs[2].layer == 1 && !g_encs[2].pressed);
+
+    // Non-encoder tile is ignored.
+    CHECK(!deck_encoder(e.deck, "mute", 1, false));
+    teardown(&e);
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) {
         fprintf(stderr, "usage: deck_core_test <tests/protocol-fixtures/pb>\n");
@@ -676,6 +710,7 @@ int main(int argc, char **argv) {
     test_default_layout();
     test_envelope_dispatch();
     test_rotation();
+    test_virtual_encoder();
 
     pb_release(deckpult_v0_Envelope_fields, &g_page_main);
     pb_release(deckpult_v0_Envelope_fields, &g_page_claude);

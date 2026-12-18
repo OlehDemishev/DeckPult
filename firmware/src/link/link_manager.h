@@ -74,6 +74,8 @@ void link_manager_poll(link_manager_t *m, uint32_t now_ms);
 
 // deck_sinks_t.send_key_event: false if no link took it (nothing is connected, or the link's queue is full).
 bool link_manager_send_key_event(link_manager_t *m, const deckpult_v0_KeyEvent *event);
+// deck_sinks_t.send_encoder_event: false if no link took it.
+bool link_manager_send_encoder_event(link_manager_t *m, const deckpult_v0_EncoderEvent *event);
 // The Wi-Fi state changed (ssid and ip included); sent to the best link if it differs from the last one.
 void link_manager_set_wifi_status(link_manager_t *m, const deckpult_v0_WifiStatus *status);
 

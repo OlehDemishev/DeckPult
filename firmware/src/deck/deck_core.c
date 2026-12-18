@@ -25,6 +25,7 @@
 typedef struct {
     uint16_t page;
     bool on;
+    uint8_t layer;
     bool has_label, has_icon_id, has_bg_color, has_value_text, has_progress;
     char key_id[DECK_ID_SIZE];
     char label[48];
@@ -816,6 +817,28 @@ void deck_press_cancel(deck_t *d) {
 
 bool deck_pressing(const deck_t *d) { return d->press.active; }
 
+bool deck_encoder(deck_t *d, const char *key_id, int32_t delta, bool pressed) {
+    const deckpult_v0_Tile *t = find_tile(&d->page, key_id);
+    if (!t || t->kind != deckpult_v0_TileKind_TILE_KIND_ENCODER) return false;
+    live_t *live = live_entry(d, d->current, t->key_id);
+    uint8_t layer = live ? live->layer : 0;
+    if (pressed) {
+        layer = (uint8_t)((layer + 1) % 3);
+        if (live) live->layer = layer;
+        notify(d, DECK_CHANGED_TILE, t->key_id);
+    }
+    if (d->sinks.send_encoder_event) {
+        deckpult_v0_EncoderEvent ev = deckpult_v0_EncoderEvent_init_zero;
+        COPY(ev.page_id, d->page.page_id);
+        COPY(ev.encoder_id, t->key_id);
+        ev.delta = delta;
+        ev.layer = layer;
+        ev.pressed = pressed;
+        d->sinks.send_encoder_event(d->sinks.ctx, &ev);
+    }
+    return true;
+}
+
 static const char *swipe_key_name(deckpult_v0_SwipeDirection dir) {
     switch (dir) {
         case deckpult_v0_SwipeDirection_SWIPE_DIRECTION_LEFT: return "swipe_left";
@@ -995,6 +1018,7 @@ deck_tile_view_t deck_tile_view_for_page(const deck_t *d, uint16_t page_index, c
         .value_text = live && live->has_value_text ? live->value_text : "",
         .progress = live && live->has_progress ? live->progress : -1.0f,
         .on = on,
+        .encoder_layer = live ? live->layer : 0,
     };
     return v;
 }
