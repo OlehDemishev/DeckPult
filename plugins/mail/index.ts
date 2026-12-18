@@ -81,7 +81,8 @@ export async function imapFetchSummary(account: ImapAccount, timeoutMs = 10_000)
             const p = pending;
             pending = null;
             if (line.startsWith(`${p.tag} OK`)) p.ok(p.lines);
-            else p.fail(new Error(`IMAP error: ${line}`));
+            // Not the server's text: it may name the account, and errors end up in the log.
+            else p.fail(new Error(`IMAP server answered ${line.split(" ")[1] ?? "nothing"}`));
           } else {
             pending.lines.push(line);
           }

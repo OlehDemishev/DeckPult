@@ -30,15 +30,39 @@ function main(): void {
   const runtime = new PluginRuntime((msg) => client?.send(msg));
   registerFirstPartyPlugins(runtime);
 
-  client = new PluginBridgeClient(runtime, { port, token });
-  client.start();
-
-  const shutdown = () => {
+  let stopping = false;
+  const shutdown = (code: number) => {
+    if (stopping) return;
+    stopping = true;
     client?.stop();
-    void runtime.stopAll().finally(() => process.exit(0));
+    // A plugin that hangs in `onStop` must not keep the process alive.
+    setTimeout(() => process.exit(code), 2000).unref();
+    void runtime.stopAll().finally(() => process.exit(code));
   };
-  process.on("SIGINT", shutdown);
-  process.on("SIGTERM", shutdown);
+
+  client = new PluginBridgeClient(runtime, {
+    port,
+    token,
+    onGiveUp: () => {
+      console.error("plugin-host: the DeckPult app cannot be reached, exiting");
+      shutdown(1);
+    },
+  });
+
+  process.on("SIGINT", () => shutdown(0));
+  process.on("SIGTERM", () => shutdown(0));
+  // One plugin's forgotten rejection must not end the other plugins (Node exits on it by default).
+  process.on("unhandledRejection", (reason) => {
+    console.error(`plugin-host: unhandled rejection: ${reason instanceof Error ? reason.message : String(reason)}`);
+  });
+  // The app keeps the other end of stdin open; the system closes it however the app ends, a crash included.
+  if (process.env.DECKPULT_PLUGIN_LIFELINE === "stdin") {
+    process.stdin.on("end", () => shutdown(0));
+    process.stdin.on("error", () => shutdown(0));
+    process.stdin.resume();
+  }
+
+  client.start();
 }
 
 const isMain = process.argv[1]?.endsWith("index.js") || process.argv[1]?.endsWith("index.ts");

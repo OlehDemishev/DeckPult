@@ -1,0 +1,208 @@
+// The hook endpoint of the Claude Code plugin over real HTTP: who may talk to it, and who gets which answer.
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { createServer, request, type OutgoingHttpHeaders } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { createClaudeCodePlugin, type ClaudeCodeOptions } from "../../plugins/claude-code/index.js";
+import { MAX_HOOK_BODY } from "../../plugins/claude-code/hook-server.js";
+import { claudeHookCommand } from "../../editor/src/lib/host/claude-hook.js";
+import { PluginRuntime } from "../src/host.js";
+import type { PluginToHostMessage } from "../src/sdk.js";
+
+let folder: string;
+let secretFile: string;
+let cleanup: Array<() => Promise<unknown>> = [];
+beforeEach(async () => {
+  folder = await mkdtemp(join(tmpdir(), "deckpult-hooks-"));
+  secretFile = join(folder, "sub", "claude-hook.header");
+});
+afterEach(async () => {
+  for (const c of cleanup) await c();
+  cleanup = [];
+  await rm(folder, { recursive: true, force: true });
+});
+
+async function start(opts: ClaudeCodeOptions = {}, confirmTile = true) {
+  const sent: PluginToHostMessage[] = [];
+  const logs: string[] = [];
+  const runtime = new PluginRuntime((m) => sent.push(m), (_id, level, msg) => logs.push(`${level}: ${msg}`));
+  const claude = createClaudeCodePlugin({ hookPort: 0, secretFile, approvals: { settleMs: 0 }, ...opts });
+  runtime.register(claude);
+  cleanup.push(() => runtime.stopAll());
+  await runtime.handleMessage({ event: "registered", devices: [], settings: {} });
+  const tile = (actionId: string) => ({ deviceId: "dp-1", pageId: "ai", keyId: actionId, pluginId: "claude-code", actionId, params: {} });
+  await runtime.handleMessage({ event: "willAppear", ...tile("status") });
+  if (confirmTile) await runtime.handleMessage({ event: "willAppear", ...tile("confirm") });
+  const shown = () => {
+    const last = sent.filter((m) => m.event === "setTile" && m.keyId === "status").at(-1);
+    return last?.event === "setTile" ? last.valueText : undefined;
+  };
+  const press = (actionId: string) => runtime.handleMessage({ event: "keyDown", ...tile(actionId) });
+  const token = claude.boundPort === null ? "" : (await readFile(opts.secretFile ?? secretFile, "utf8")).trim().split(": ")[1]!;
+  return { claude, runtime, logs, shown, press, token, port: claude.boundPort! };
+}
+
+/** fetch() does not let a test set Host or Origin. */
+function post(port: number, path: string, headers: OutgoingHttpHeaders, body = "{}") {
+  let abort = () => {};
+  const answer = new Promise<{ status: number; json: unknown }>((resolve, reject) => {
+    const req = request({ host: "127.0.0.1", port, path, method: "POST", headers }, (res) => {
+      let text = "";
+      res.on("data", (c) => (text += c));
+      res.on("end", () => resolve({ status: res.statusCode!, json: text ? JSON.parse(text) : null }));
+    });
+    req.on("error", reject);
+    abort = () => req.destroy();
+    req.end(body);
+  });
+  return Object.assign(answer, { abort: () => abort() });
+}
+
+const until = async (ok: () => boolean) => {
+  for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 10));
+  expect(ok()).toBe(true);
+};
+const decision = (r: { json: unknown }) =>
+  (r.json as { hookSpecificOutput?: { permissionDecision?: string } }).hookSpecificOutput?.permissionDecision;
+
+test("refuses requests without the secret, from web pages and for other host names", async () => {
+  const { port, token, shown } = await start();
+  const auth = { "x-deckpult-token": token };
+  const body = JSON.stringify({ tool_name: "Bash" });
+  expect((await post(port, "/hook/pre-tool", {}, body)).status).toBe(403);
+  expect((await post(port, "/hook/pre-tool", { "x-deckpult-token": "0".repeat(64) }, body)).status).toBe(403);
+  expect((await post(port, "/hook/pre-tool", { ...auth, origin: "https://evil.example" }, body)).status).toBe(403);
+  expect((await post(port, "/hook/pre-tool", { ...auth, origin: "null" }, body)).status).toBe(403);
+  expect((await post(port, "/hook/pre-tool", { ...auth, host: `evil.example:${port}` }, body)).status).toBe(403);
+  expect((await post(port, "/hook/other", auth)).status).toBe(404);
+  expect((await post(port, "/hook/stop", auth, "[1]")).status).toBe(400);
+  expect((await post(port, "/hook/stop", auth, "{")).status).toBe(400);
+  expect(shown()).toBe("Idle");
+  expect((await post(port, "/hook/stop", auth)).status).toBe(200);
+});
+
+test("refuses a body over the limit, announced or not, and keeps running", async () => {
+  const { port, token } = await start();
+  const big = JSON.stringify({ x: "a".repeat(MAX_HOOK_BODY) });
+  expect((await post(port, "/hook/stop", { "x-deckpult-token": token, "content-length": big.length }, big)).status).toBe(413);
+  const chunked = await post(port, "/hook/stop", { "x-deckpult-token": token, "transfer-encoding": "chunked" }, big).catch(() => null);
+  expect(chunked?.status ?? 413).toBe(413);
+  expect((await post(port, "/hook/stop", { "x-deckpult-token": token })).status).toBe(200);
+});
+
+test("the secret file is readable by this user only and new on every start", async () => {
+  const { runtime, token } = await start();
+  expect((await stat(secretFile)).mode & 0o777).toBe(0o600);
+  expect((await stat(join(folder, "sub"))).mode & 0o777).toBe(0o700);
+  await runtime.stopAll();
+  expect((await start()).token).not.toBe(token);
+});
+
+test("two sessions wait side by side and each gets its own answer", async () => {
+  const { port, token, shown, press } = await start();
+  const auth = { "x-deckpult-token": token };
+  const ask = (session_id: string, tool_name: string, cwd: string) =>
+    post(port, "/hook/pre-tool", auth, JSON.stringify({ session_id, tool_name, cwd }));
+  const first = ask("s1", "Bash", "/work/alpha");
+  await until(() => shown() === "Approve Bash · alpha");
+  const second = ask("s2", "Edit", "/work/beta");
+  await until(() => shown() === "Approve Bash · alpha (1/2)");
+  await press("confirm");
+  expect(decision(await first)).toBe("allow");
+  expect(shown()).toBe("Approve Edit · beta");
+  // The first session ending does not touch the second one's request.
+  await post(port, "/hook/stop", auth, JSON.stringify({ session_id: "s1" }));
+  expect(shown()).toBe("Approve Edit · beta");
+  await press("stop");
+  expect((await second).json).toEqual({
+    continue: false,
+    stopReason: "Stopped from DeckPult",
+    hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "Stopped from DeckPult" },
+  });
+});
+
+test("a second tap right after Confirm does not approve the request that came up behind it", async () => {
+  let now = 0;
+  const { port, token, shown, press } = await start({ approvals: { settleMs: 400, now: () => now } });
+  const ask = (tool_name: string) => post(port, "/hook/pre-tool", { "x-deckpult-token": token }, JSON.stringify({ tool_name }));
+  const first = ask("Read");
+  await until(() => shown() === "Approve Read");
+  const second = ask("Bash");
+  await until(() => shown() === "Approve Read (1/2)");
+  now = 1000;
+  await press("confirm");
+  now = 1100;
+  await press("confirm");
+  expect(decision(await first)).toBe("allow");
+  expect(shown()).toBe("Approve Bash");
+  now = 1500;
+  await press("confirm");
+  expect(decision(await second)).toBe("allow");
+});
+
+test("a hook that goes away takes its request off the deck; a timeout denies", async () => {
+  const { port, token, shown } = await start({ approvals: { settleMs: 0, timeoutMs: 300 } });
+  const auth = { "x-deckpult-token": token };
+  const gone = post(port, "/hook/pre-tool", auth, JSON.stringify({ tool_name: "Bash" }));
+  gone.catch(() => {});
+  await until(() => shown() === "Approve Bash");
+  gone.abort();
+  await until(() => shown() === "Idle");
+  expect(decision(await post(port, "/hook/pre-tool", auth, JSON.stringify({ tool_name: "Bash" })))).toBe("deny");
+});
+
+test("without a Confirm tile on a deck Claude is not held up", async () => {
+  const { port, token } = await start({}, false);
+  expect((await post(port, "/hook/pre-tool", { "x-deckpult-token": token }, JSON.stringify({ tool_name: "Bash" }))).json).toEqual({});
+});
+
+test("a taken port is reported, leaves the secret alone, and another port in the settings works", async () => {
+  const blocker = createServer();
+  await new Promise<void>((r) => blocker.listen(0, "127.0.0.1", r));
+  cleanup.push(() => new Promise((r) => blocker.close(r)));
+  const taken = (blocker.address() as { port: number }).port;
+
+  const { claude, logs, shown, runtime } = await start({ hookPort: taken });
+  expect(claude.boundPort).toBeNull();
+  expect(logs.some((l) => l.startsWith("error: Claude Code hooks are off"))).toBe(true);
+  expect(shown()).toBe("Hook port error");
+  await expect(stat(secretFile)).rejects.toThrow();
+  await runtime.stopAll();
+
+  // Same plugin, port from the settings.
+  const other = createClaudeCodePlugin({ secretFile });
+  const second = new PluginRuntime(() => {}, () => {});
+  second.register(other);
+  cleanup.push(() => second.stopAll());
+  await second.handleMessage({ event: "registered", devices: [], settings: { "claude-code": { hookPort: taken } } });
+  expect(other.boundPort).toBeNull();
+  const free = createServer();
+  await new Promise<void>((r) => free.listen(0, "127.0.0.1", r));
+  const port = (free.address() as { port: number }).port;
+  await new Promise((r) => free.close(r));
+  await second.handleMessage({ event: "settingsChanged", pluginId: "claude-code", settings: { hookPort: port } });
+  expect(other.boundPort).toBe(port);
+});
+
+// Claude Code runs hook commands in a shell. This is the command the editor offers to copy.
+test.skipIf(process.platform === "win32")("the command from the editor's snippet works, and is silent without DeckPult", async () => {
+  const home = join(folder, "home with space");
+  const run = (command: string) => {
+    const child = promisify(execFile)("/bin/sh", ["-c", command], {
+      env: { ...process.env, HOME: home, http_proxy: "http://127.0.0.1:1" },
+    });
+    child.child.stdin!.end(JSON.stringify({ session_id: "s", cwd: "/work/alpha", tool_name: "Bash" }));
+    return child;
+  };
+  const { port, shown, press, runtime } = await start({ secretFile: join(home, ".deckpult", "claude-hook.header") });
+  const answer = run(claudeHookCommand("pre-tool", port));
+  await until(() => shown() === "Approve Bash · alpha");
+  await press("confirm");
+  expect(decision({ json: JSON.parse((await answer).stdout) })).toBe("allow");
+  expect((await run(claudeHookCommand("stop", port))).stdout).toBe("{}");
+  await runtime.stopAll();
+  expect((await run(claudeHookCommand("pre-tool", port))).stdout).toBe("");
+});

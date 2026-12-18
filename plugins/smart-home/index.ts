@@ -64,6 +64,27 @@ export interface TuyaLanDevice {
   dps?: string;
 }
 
+/** Tuya devices with their local keys. They are settings, not tile parameters: settings live in the Keychain. */
+export function tuyaDevicesFromSettings(settings: Record<string, unknown>): TuyaLanDevice[] {
+  const raw = String(settings.tuyaDevicesJson ?? "").trim();
+  if (!raw) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(parsed)) return [];
+  return parsed.flatMap((item: Record<string, unknown> | null) => {
+    if (!item || typeof item !== "object") return [];
+    const id = String(item.id ?? "").trim();
+    const ip = String(item.ip ?? "").trim();
+    const localKey = String(item.localKey ?? "").trim();
+    if (!id || !ip || Buffer.byteLength(localKey) !== 16) return [];
+    return [{ id, ip, localKey, dps: String(item.dps ?? "20").trim() || "20" }];
+  });
+}
+
 export async function tuyaSendLocalDps(dev: TuyaLanDevice, dps: Record<string, unknown>, timeoutMs = 4000): Promise<void> {
   const payload = JSON.stringify({ devId: dev.id, gwId: dev.id, uid: dev.id, t: String(Math.floor(Date.now() / 1000)), dps });
   const frame = tuyaPackV33(1, TUYA_CMD_CONTROL, payload, dev.localKey);
@@ -97,10 +118,9 @@ export interface MatterAdapter {
 export interface SmartHomeDriver {
   haFetch(baseUrl: string, token: string, path: string, method: "GET" | "POST", body?: unknown): Promise<unknown>;
   tuyaSet(dev: TuyaLanDevice, dps: Record<string, unknown>): Promise<void>;
-  matter: MatterAdapter;
+  /** Absent until a real Matter controller exists (D-066): then the plugin offers no Matter actions at all. */
+  matter?: MatterAdapter;
 }
-
-const defaultMatterStates = new Map<string, { on: boolean; level: number }>();
 
 const defaultDriver: SmartHomeDriver = {
   async haFetch(baseUrl, token, path, method, body) {
@@ -118,30 +138,13 @@ const defaultDriver: SmartHomeDriver = {
     return text ? JSON.parse(text) : {};
   },
   tuyaSet: (dev, dps) => tuyaSendLocalDps(dev, dps),
-  matter: {
-    async toggle(nodeId, endpoint) {
-      const k = `${nodeId}:${endpoint}`;
-      const cur = defaultMatterStates.get(k) ?? { on: false, level: 100 };
-      cur.on = !cur.on;
-      defaultMatterStates.set(k, cur);
-      return cur.on;
-    },
-    async setLevel(nodeId, endpoint, percent) {
-      const k = `${nodeId}:${endpoint}`;
-      const cur = defaultMatterStates.get(k) ?? { on: true, level: 50 };
-      cur.level = Math.max(0, Math.min(100, Math.round(percent)));
-      cur.on = cur.level > 0;
-      defaultMatterStates.set(k, cur);
-      return cur.level;
-    },
-  },
 };
 
 export const SMART_HOME_MANIFEST: PluginManifest = {
   id: "smart-home",
   name: "Smart Home",
   version: "0.5.0",
-  description: "Control Home Assistant entities, Tuya Local LAN (LSC) lights, and Matter devices.",
+  description: "Control Home Assistant entities and Tuya Local LAN (LSC) lights.",
   actions: [
     {
       id: "ha_toggle",
@@ -162,10 +165,7 @@ export const SMART_HOME_MANIFEST: PluginManifest = {
       name: "Tuya Local LAN toggle (LSC)",
       description: "Toggle a Tuya/LSC device directly over local LAN (no cloud)",
       params: [
-        { key: "deviceId", label: "Tuya Device ID", type: "text", required: true, placeholder: "bf1234..." },
-        { key: "ip", label: "Local IP address", type: "text", required: true, placeholder: "192.168.1.50" },
-        { key: "localKey", label: "16-char Local Key", type: "password", required: true },
-        { key: "dps", label: "Power DPS key", type: "text", defaultValue: "20", placeholder: "20 or 1" },
+        { key: "deviceId", label: "Tuya Device ID (from the plugin settings)", type: "text", required: true, placeholder: "bf1234..." },
       ],
     },
     {
@@ -182,6 +182,12 @@ export const SMART_HOME_MANIFEST: PluginManifest = {
   settings: [
     { key: "haUrl", label: "Home Assistant URL", type: "text", placeholder: "http://homeassistant.local:8123" },
     { key: "haToken", label: "Home Assistant Long-Lived Token", type: "password" },
+    {
+      key: "tuyaDevicesJson",
+      label: "Tuya devices JSON (optional)",
+      type: "textarea",
+      placeholder: '[{"id":"bf1234...","ip":"192.168.1.50","localKey":"16 characters","dps":"20"}]',
+    },
   ],
 };
 
@@ -221,8 +227,11 @@ export function createSmartHomePlugin(driver: SmartHomeDriver = defaultDriver): 
     }
   }
 
+  const matter = driver.matter;
   return {
-    manifest: SMART_HOME_MANIFEST,
+    manifest: matter
+      ? SMART_HOME_MANIFEST
+      : { ...SMART_HOME_MANIFEST, actions: SMART_HOME_MANIFEST.actions.filter((a) => a.id !== "matter_toggle") },
     onStart(ctx) {
       ctxRef = ctx;
       timer = setInterval(() => {
@@ -259,12 +268,13 @@ export function createSmartHomePlugin(driver: SmartHomeDriver = defaultDriver): 
         await driver.haFetch(haUrl, haToken, `/api/services/${domain}/turn_on`, "POST", { entity_id: entityId });
       } else if (ev.actionId === "tuya_toggle") {
         const id = String(ev.params.deviceId ?? "").trim();
-        const ip = String(ev.params.ip ?? "").trim();
-        const localKey = String(ev.params.localKey ?? "").trim();
-        const dpsKey = String(ev.params.dps ?? "20").trim() || "20";
-        if (!id || !ip || localKey.length !== 16) return;
+        const dev = tuyaDevicesFromSettings(settings).find((d) => d.id === id);
+        if (!dev) {
+          ctx.log("warn", "the Tuya device of this tile is not in the plugin settings");
+          return;
+        }
         const nextOn = !(tuyaStates.get(id) ?? false);
-        await driver.tuyaSet({ id, ip, localKey, dps: dpsKey }, { [dpsKey]: nextOn });
+        await driver.tuyaSet(dev, { [dev.dps ?? "20"]: nextOn });
         tuyaStates.set(id, nextOn);
         ctx.setTile({
           deviceId: ev.deviceId,
@@ -273,11 +283,11 @@ export function createSmartHomePlugin(driver: SmartHomeDriver = defaultDriver): 
           toggleState: nextOn,
           valueText: nextOn ? "On" : "Off",
         });
-      } else if (ev.actionId === "matter_toggle") {
+      } else if (ev.actionId === "matter_toggle" && matter) {
         const nodeId = String(ev.params.nodeId ?? "").trim();
         const endpoint = Number(ev.params.endpoint ?? 1) || 1;
         if (!nodeId) return;
-        const on = await driver.matter.toggle(nodeId, endpoint);
+        const on = await matter.toggle(nodeId, endpoint);
         ctx.setTile({
           deviceId: ev.deviceId,
           pageId: ev.pageId,
@@ -313,13 +323,13 @@ export function createSmartHomePlugin(driver: SmartHomeDriver = defaultDriver): 
           valueText: `${next}%`,
           progress: next / 100,
         });
-      } else if (ev.actionId === "matter_toggle" && driver.matter.setLevel) {
+      } else if (ev.actionId === "matter_toggle" && matter?.setLevel) {
         const nodeId = String(ev.params.nodeId ?? "").trim();
         const endpoint = Number(ev.params.endpoint ?? 1) || 1;
         if (!nodeId) return;
         const k = `${nodeId}:${endpoint}`;
         const cur = matterLevels.get(k) ?? 50;
-        const next = await driver.matter.setLevel(nodeId, endpoint, cur + ev.delta * 10);
+        const next = await matter.setLevel(nodeId, endpoint, cur + ev.delta * 10);
         matterLevels.set(k, next);
         ctx.setTile({
           deviceId: ev.deviceId,

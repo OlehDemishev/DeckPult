@@ -51,17 +51,48 @@ describe("PluginRuntime & fault isolation", () => {
   });
 });
 
+describe("Start order", () => {
+  test("events that arrive while a plugin starts are delivered afterwards, and a hanging plugin holds up only itself", async () => {
+    const { runtime } = harness();
+    const seen: string[] = [];
+    let release = () => {};
+    const manifest = { name: "", version: "1", description: "", actions: [], settings: [] };
+    runtime.register({ manifest: { id: "hangs", ...manifest }, onStart: () => new Promise(() => {}) });
+    runtime.register({
+      manifest: { id: "slow", ...manifest },
+      onStart: () => new Promise((r) => (release = () => { seen.push("started"); r(); })),
+      onWillAppear: () => void seen.push("appear"),
+      onKeyDown: () => void seen.push("key"),
+    });
+    void runtime.handleMessage({ event: "registered", devices: [], settings: {} });
+    const tile = { deviceId: "dp-1", pageId: "p1", keyId: "k1", pluginId: "slow", actionId: "x", params: {} };
+    const appear = runtime.handleMessage({ event: "willAppear", ...tile });
+    const key = runtime.handleMessage({ event: "keyDown", ...tile });
+    release();
+    await Promise.all([appear, key]);
+    expect(seen).toEqual(["started", "appear", "key"]);
+  });
+});
+
+describe("Smart home without a Matter controller", () => {
+  test("offers no Matter action instead of a tile that only pretends", () => {
+    expect(createSmartHomePlugin().manifest.actions.map((a) => a.id)).toEqual(["ha_toggle", "ha_scene", "tuya_toggle"]);
+  });
+});
+
 describe("Claude Code plugin (D-062)", () => {
   test("PreToolUse hook waits for Confirm/Cancel key on deck and reads AI Hub Bar limits", async () => {
     const { runtime, sent } = harness();
     const claude = createClaudeCodePlugin({
       hookPort: -1,
+      approvals: { settleMs: 0 },
       readLimitsFile: async () => JSON.stringify({ claude: { usedPercent: 42 } }),
     });
     runtime.register(claude);
     await runtime.handleMessage({ event: "registered", devices: [], settings: {} });
     await runtime.handleMessage({ event: "willAppear", deviceId: "dp-1", pageId: "claude", keyId: "st", pluginId: "claude-code", actionId: "status", params: {} });
     await runtime.handleMessage({ event: "willAppear", deviceId: "dp-1", pageId: "claude", keyId: "lim", pluginId: "claude-code", actionId: "limits", params: {} });
+    await runtime.handleMessage({ event: "willAppear", deviceId: "dp-1", pageId: "claude", keyId: "ok", pluginId: "claude-code", actionId: "confirm", params: {} });
 
     expect(sent.some((m) => m.event === "setTile" && m.keyId === "lim" && m.valueText === "42%" && m.progress === 0.42)).toBe(true);
 
@@ -69,12 +100,14 @@ describe("Claude Code plugin (D-062)", () => {
     const hookPromise = claude.submitHookEvent("pre-tool", { tool_name: "Bash" });
     expect(sent.some((m) => m.event === "setTile" && m.keyId === "st" && m.valueText === "Approve Bash")).toBe(true);
     await runtime.handleMessage({ event: "keyDown", deviceId: "dp-1", pageId: "claude", keyId: "ok", pluginId: "claude-code", actionId: "confirm", params: {} });
-    expect(await hookPromise).toEqual({ decision: "approve" });
+    expect(await hookPromise).toMatchObject({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow" } });
 
     // Second PreToolUse hook -> user presses Cancel
     const denyPromise = claude.submitHookEvent("pre-tool", { tool_name: "Edit" });
     await runtime.handleMessage({ event: "keyDown", deviceId: "dp-1", pageId: "claude", keyId: "no", pluginId: "claude-code", actionId: "cancel", params: {} });
-    expect(await denyPromise).toEqual({ decision: "block", reason: "Denied from DeckPult" });
+    expect(await denyPromise).toMatchObject({
+      hookSpecificOutput: { permissionDecision: "deny", permissionDecisionReason: "Denied from DeckPult" },
+    });
 
     await runtime.stopAll();
   });
@@ -237,7 +270,13 @@ describe("Smart Home plugin (D-066, D-067)", () => {
     await runtime.handleMessage({
       event: "registered",
       devices: [],
-      settings: { "smart-home": { haUrl: "http://ha.local:8123", haToken: "tok" } },
+      settings: {
+        "smart-home": {
+          haUrl: "http://ha.local:8123",
+          haToken: "tok",
+          tuyaDevicesJson: JSON.stringify([{ id: "bf999", ip: "192.168.1.42", localKey: "0123456789abcdef" }]),
+        },
+      },
     });
 
     // HA toggle + encoder dim
@@ -256,7 +295,7 @@ describe("Smart Home plugin (D-066, D-067)", () => {
       keyId: "t1",
       pluginId: "smart-home",
       actionId: "tuya_toggle",
-      params: { deviceId: "bf999", ip: "192.168.1.42", localKey: "0123456789abcdef", dps: "20" },
+      params: { deviceId: "bf999" },
     });
     expect(tuyaCalls).toEqual([{ ip: "192.168.1.42", dps: { "20": true } }]);
 
