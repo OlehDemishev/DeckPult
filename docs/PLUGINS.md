@@ -2,8 +2,8 @@
 
 How plugins (`plugin-host/` + `plugins/`, and third-party executables) talk to the DeckPult host app (`app-macos`, `app-windows`). Implements **D-060** through **D-067**.
 
-State: the macOS app runs the plugins. The Windows app stores plugin actions but runs no host actions yet, so none of this
-applies there.
+State: the macOS app runs the plugins. The Windows app runs host actions (open an application or link, approved commands, page
+switches) but starts no plugin host yet, so plugin actions do nothing there.
 
 ## Processes
 

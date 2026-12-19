@@ -10,6 +10,21 @@ set-up window per deck that has USB or Bluetooth. Bluetooth stays provisional un
 Phase 3 state: one layout document per deck, kept in step with the deck, and the shared editor in a WebView2 window
 ([docs/EDITOR.md](../docs/EDITOR.md)). The tray menu has "Edit layouts…" and, per deck, "Edit layout…".
 
+Phase 4 state: keys can open an application or a link, run a command, run several such steps and switch the deck's page;
+pages can follow the application in front. The deck sends only ids; what they do is stored in `%LOCALAPPDATA%\DeckPult`
+(`actions\<deviceId>.json`, `allowlist.json`), never in the roaming folder: an approval is for one computer.
+
+| Part | What it does |
+|---|---|
+| `Actions/HostActions.cs` (Core) | The action model, the allowlist and `ActionEngine`: a command runs only if the SHA-256 of command and working folder was approved here; an application outside the usual folders opens only after approval. |
+| `Actions/AppLocator.cs` (Core) | Finds an application by full path (`.exe`, `.lnk`), id or name. Usual folders: Program Files (both), Windows, `%LOCALAPPDATA%\Programs`, `...\Microsoft\WindowsApps`, the two Start menus. |
+| `Actions/StartMenuApps.cs` (Core) | The list the editor offers: Start-menu shortcuts; the id is the program's name without `.exe`. Store apps without a shortcut are not listed yet. |
+| `Actions/ProcessRunner.cs` (Core) | `cmd.exe /d /s /c "command"`, no window, ended with everything it started after 60 s. |
+| `WindowsActions.cs`, `ShortcutTarget.cs`, `ForegroundAppWatcher.cs` (Windows) | ShellExecute for applications and links, the shell's ShellLink object for shortcut targets, `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)` for the application in front (windows of elevated programs are not seen). |
+
+Not there on Windows yet: live widgets (clock, CPU, memory, volume, command output), the volume encoder and the plugin
+host. None of the Windows-only parts has run on Windows; the logic in Core is tested on macOS.
+
 ## Layouts, icons, editor (DeckPult.Core, tested on macOS/Linux)
 
 | File | What |

@@ -5,20 +5,21 @@
 **Updated:** 2026-12-19
 
 **Now:**
-- Smooth page swipes on the ES3C35P (`fix/smooth-swipes`), waiting for Oleh's look at the screen
-- Plugins run on macOS, review findings closed, texts in three languages, Matter devices (`fix/phase-5-plugins-run`, on top of
-  `fix/smooth-swipes`): pull/27, which now contains pull/30 (texts) and pull/31 (Matter)
+- Smooth page swipes on the ES3C35P (`fix/smooth-swipes`, pull/26): "на экране ок" given on 2026-12-19, ready to merge in order
+- Host actions in the Windows app (`feat/windows-host-actions`, pull/28)
+- Plugins run on macOS, review findings closed, texts in three languages, Matter devices (`fix/phase-5-plugins-run`, pull/27, which
+  contains pull/30 and pull/31)
 
 **Next:**
 - Try the plugins in the running Mac app on a deck, with a live Claude Code session
-- Windows app: host actions and plugins are only a data model, nothing executes them
+- Windows app: live widgets, volume encoder and the plugin host are missing; host actions are written but never ran on Windows
 - Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- Merge the stacked pull requests in order, pull/21 to the newest
 - Try Matter with a real device (share one from Apple Home or Google Home, paste the code into the Smart Home settings)
 - Read the German and Ukrainian plugin texts
-- 🔧 Swipe with a finger on the ES3C35P and confirm "на экране ок"; watch for coloured dots or stripes when the board is
-  warm (the panel bus now runs at the vendor's 80 MHz, above the preliminary datasheet's 62.5 MHz)
+- Try the "open an application and switch to a page" key on the ES3C35P (promised for later on 2026-12-19)
 - Reconnect DeckPult in the Mac's Bluetooth settings and tell whether it stays connected
 - Decide when a key fires: since Phase 3 polish it fires when the finger is lifted, so holding a key works only as a long press
 - 🔧 Connect the 7B and ESP32-2424S012 for hardware gates and confirm "на экране ок" in pull/3, pull/4 and pull/5
@@ -28,6 +29,18 @@
   Bluetooth), or have the app call Windows without that library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-19 — Host actions in the Windows app (branch `feat/windows-host-actions`)
+
+Done: the Windows app now carries out what keys do on the computer: open an application or link, run an approved command, several
+steps, switch the page, and follow the application in front (`WindowsActions`, `ForegroundAppWatcher`, Start-menu application list).
+As on the Mac, an application outside the usual folders opens only after approval (`apps.approval`, `apps.approve`, `apps.revoke`), with
+the same hash. Actions and approvals are kept in the local, not the roaming, data folder. A failing step of a toggle or an encoder
+command is an answer now, not an unobserved exception.
+Checked: 354 Windows tests on the Mac (9 new: locator, Start-menu list, approval, cmd line, process time limit and cancel, bridge);
+`DeckPult.Windows` builds on the Mac. The WPF app was not built here (only CI can) and nothing ran on Windows.
+Left: live widgets, the volume encoder and the plugin host on Windows; store apps without a Start-menu shortcut are not listed; windows
+of elevated programs do not switch pages. No test asserts the Mac's and Windows' application hash against one shared vector.
 
 ## 2026-12-19 — Stop the macOS tests from failing at random in CI (branch `fix/phase-5-plugins-run`)
 
