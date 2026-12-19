@@ -135,12 +135,18 @@ final class WifiTestDeck {
     let store: InMemoryLinkKeyStore
     let server: WifiServer
 
+    /// Connections get far longer to authenticate than any test takes, so that a slow machine does not cut them off.
     init() {
         let store = InMemoryLinkKeyStore(keys: [LinkVectors.shared.wifi.deviceId: Data(hex: LinkVectors.shared.wifi.linkKey)])
         self.store = store
-        let registry = self.registry
-        server = WifiServer(
-            configuration: .init(ports: [0], loopbackOnly: true, advertise: false, authTimeout: .milliseconds(500)),
+        server = Self.makeServer(store: store, registry: registry, authTimeout: .seconds(120))
+    }
+
+    private static func makeServer(
+        store: InMemoryLinkKeyStore, registry: DeviceRegistry, authTimeout: Duration
+    ) -> WifiServer {
+        WifiServer(
+            configuration: .init(ports: [0], loopbackOnly: true, advertise: false, authTimeout: authTimeout),
             hostId: testIdentity.hostId,
             keyLookup: { try? store.key(for: $0) },
             onLink: { connection, events in
@@ -255,7 +261,17 @@ final class WifiTestDeck {
         #expect(await eventually { registry.devices.isEmpty })
     }
 
-    @Test func idleConnectionIsDroppedAndUnauthenticatedAreLimited() async throws {
+    @Test func connectionThatStaysSilentIsDropped() async throws {
+        let server = Self.makeServer(store: store, registry: registry, authTimeout: .milliseconds(500))
+        let port = try await server.start()
+        defer { server.stop() }
+        let silent = TestWebSocketClient(port: port)
+        #expect(await silent.connect())
+        #expect(await silent.closedByServer())
+        #expect(await eventually { server.unauthenticatedCount == 0 })
+    }
+
+    @Test func unauthenticatedConnectionsAreLimited() async throws {
         let port = try await start()
         defer { server.stop() }
         // Eight silent WebSocket clients fill the unauthenticated slots.
@@ -269,10 +285,10 @@ final class WifiTestDeck {
         // A ninth is refused straight away.
         let ninth = TestWebSocketClient(port: port)
         #expect(await ninth.connect(timeout: .seconds(2)) == false)
-        // After the 0.5 s limit all silent ones are gone.
-        for client in silent { #expect(await client.closedByServer(timeout: .seconds(3))) }
+        #expect(server.unauthenticatedCount == 8)
+        // Once they are gone, a real deck gets in again.
+        for client in silent { client.cancel() }
         #expect(await eventually { server.unauthenticatedCount == 0 })
-        // And a real deck gets in again.
         let deck = WifiTestDeck(port: port, deviceId: vectors.deviceId, linkKey: Data(hex: vectors.linkKey))
         #expect(await deck.connect() != nil)
     }

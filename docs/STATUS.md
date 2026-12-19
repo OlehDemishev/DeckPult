@@ -6,8 +6,8 @@
 
 **Now:**
 - Smooth page swipes on the ES3C35P (`fix/smooth-swipes`), waiting for Oleh's look at the screen
-- Host actions in the Windows app (`feat/windows-host-actions`, on top of `fix/phase-5-plugins-run`; local, not pushed)
-- Plugins run on macOS, review findings closed (`fix/phase-5-plugins-run`, on top of `fix/smooth-swipes`; local, not pushed)
+- Host actions in the Windows app (`feat/windows-host-actions`, pull/28)
+- Plugins run on macOS, review findings closed (`fix/phase-5-plugins-run`, pull/27)
 
 **Next:**
 - Try the plugins in the running Mac app on a deck, with a live Claude Code session
@@ -15,7 +15,7 @@
 - Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- Allow the push of `fix/phase-5-plugins-run` and of `feat/windows-host-actions` on top of it
+- Merge the stacked pull requests in order, pull/21 to the newest
 - Try the "open an application and switch to a page" key on the ES3C35P (promised for later on 2026-12-19)
 - 🔧 Swipe with a finger on the ES3C35P and confirm "на экране ок"; watch for coloured dots or stripes when the board is
   warm (the panel bus now runs at the vendor's 80 MHz, above the preliminary datasheet's 62.5 MHz)
@@ -23,7 +23,21 @@
 - Decide when a key fires: since Phase 3 polish it fires when the finger is lifted, so holding a key works only as a long press
 - 🔧 Connect the 7B and ESP32-2424S012 for hardware gates and confirm "на экране ок" in pull/3, pull/4 and pull/5
 - Run the Windows tray app once on the Windows laptop
-- Decide on .NET 8 (D-040): its support ende
+- Decide on .NET 8 (D-040): its support ended in November 2026
+- Before the first Windows release: decide on a GPL linking permission for Microsoft's Windows SDK library (needed for
+  Bluetooth), or have the app call Windows without that library
+- Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
+<!-- summary:end -->
+
+## 2026-12-19 — Keep the macOS tests from stalling each other (branch `fix/mac-test-stalls`)
+
+Cause: the virtual-deck test compiled the deck on the main actor and waited there. On a slow CI runner that took 3 to 8 s, in which no other
+main-actor test could go on, so tests with a 5 s wait failed at random. The Wi-Fi limit test also raced the 0.5 s authentication limit.
+Done: the build no longer blocks the main actor. The Wi-Fi test is two tests, one for the number of connections and one for the time limit;
+all other Wi-Fi tests use a long limit. An entry that had landed inside this file's header is back in the log.
+Checked: with the build slowed by 7 s the old tests failed in 2 of 2 runs, the new ones passed in every run. Breaking either Wi-Fi limit
+in the app's code makes its test fail.
+Left: other tests still use short real-time pauses; none of them failed in the CI logs looked at.
 
 ## 2026-12-19 — Host actions in the Windows app (branch `feat/windows-host-actions`)
 
@@ -36,11 +50,6 @@ Checked: 354 Windows tests on the Mac (9 new: locator, Start-menu list, approval
 `DeckPult.Windows` builds on the Mac. The WPF app was not built here (only CI can) and nothing ran on Windows.
 Left: live widgets, the volume encoder and the plugin host on Windows; store apps without a Start-menu shortcut are not listed; windows
 of elevated programs do not switch pages. No test asserts the Mac's and Windows' application hash against one shared vector.
-d in November 2026
-- Before the first Windows release: decide on a GPL linking permission for Microsoft's Windows SDK library (needed for
-  Bluetooth), or have the app call Windows without that library
-- Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
-<!-- summary:end -->
 
 ## 2026-12-18 — Make the Phase 5 plugins run on macOS and close security gaps (branch `fix/phase-5-plugins-run`)
 
