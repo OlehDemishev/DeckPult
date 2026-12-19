@@ -7,7 +7,8 @@
 **Now:**
 - Smooth page swipes on the ES3C35P (`fix/smooth-swipes`), waiting for Oleh's look at the screen
 - Plugins run on macOS, review findings closed (`fix/phase-5-plugins-run`, pull/27, on top of `fix/smooth-swipes`)
-- Matter devices: add, switch, dim, remove (`feat/phase-5-matter`, on top of `fix/phase-5-plugins-run`; local, not pushed)
+- Matter devices: add, switch, dim, remove (`feat/phase-5-matter`, on top of `fix/plugin-i18n`; local, not pushed)
+- Plugin texts in English, German and Ukrainian (`fix/plugin-i18n`, pull/30, on top of `fix/phase-5-plugins-run`)
 
 **Next:**
 - Try the plugins in the running Mac app on a deck, with a live Claude Code session
@@ -40,13 +41,27 @@ Done:
 - matter.js 0.18.2 (Apache-2.0) is bundled into one file of 2.6 MB (0.7 MB compressed) at build time and loaded only when Matter is used; the built host still needs
   no `node_modules`. New dev dependencies: `@matter/main`, `@matter/nodejs` (Apache-2.0), `esbuild` (MIT). Node 22.13 is the minimum now.
 - The plugin host lets its plugins finish before it closes the connection, so their last settings are saved.
-Checked: plugin-host typecheck and 31 tests, among them simulated Matter devices (real pairing and encryption, network in memory) switched
-from a tile, and the built host started from a folder without `node_modules`; all macOS tests (203); editor check, 198 tests and build;
-i18n (611 keys); board profiles; 130 virtual-deck tests. Firmware, simulator and Windows were not touched and not run.
-Left: no real Matter device, network or sharing from Apple or Google Home was tried. No Bluetooth pairing; the maker's certificate is not
-checked against the CSA's list (needs the internet). The new texts are in all three
-catalogs under the keys of `fix/plugin-i18n`, but show in English until that branch is merged in: then `t` in `plugins/smart-home/matter.ts` gives
-way to keys in the manifest and `ctx.t`. The German and Ukrainian texts need a reader. Windows runs no plugins yet.
+- `fix/plugin-i18n` is merged in. The Matter texts are in all three catalogs; tiles and the status in the settings follow the app's language.
+Checked, after that merge: plugin-host typecheck and 37 tests, among them simulated Matter devices (real pairing and encryption, network in
+memory) switched from a tile, and the built host started from a folder without `node_modules`; all macOS tests (203); editor check, 199 tests
+and build; i18n (729 keys); board profiles. Before it: 130 virtual-deck tests. Firmware, simulator and Windows were not touched and not run.
+Left: no real Matter device, network or sharing from Apple or Google Home was tried, nor the new settings in the running app. No Bluetooth
+pairing; the maker's certificate is not checked against the CSA's list (needs the internet). The German and Ukrainian texts need a reader.
+Windows runs no plugins yet.
+
+## 2026-12-19 — Plugin texts in English, German and Ukrainian (branch `fix/plugin-i18n`)
+
+Done:
+- The plugins hold no text for the user any more. Manifests name keys (`plugin.…`) of `i18n/*.json`, 125 new ones; the editor shows them in
+  its language, and the plain text of a third-party plugin as it is. Rules and key names: `docs/PLUGINS.md`, "Texts and languages".
+- The macOS app tells the plugins its language in `registered`; tiles and the answers to Claude Code follow it (`ctx.t`).
+- Plugin tile texts are cut to the deck's limit in bytes, not characters: a longer Ukrainian text would not have fitted its field.
+Checked: plugin-host typecheck and 28 tests (every manifest text has a key in all three languages, no unused key, tile texts fit; the built
+host in German); all macOS tests (201), with the built host in Ukrainian; editor check, 198 tests and build; i18n (715 keys). The Plugins
+dialog looked at in a browser in Ukrainian and German.
+Left: not tried in the running app or on a deck; the German and Ukrainian texts need a reader. CI has not run. Shell widgets still cut by
+characters (`ActionEngine.swift`). The plugin-host test "refuses a body over the limit" fails now and then with `write EPIPE`, also
+without this change (1 of 30 runs).
 
 ## 2026-12-18 — Make the Phase 5 plugins run on macOS and close security gaps (branch `fix/phase-5-plugins-run`)
 

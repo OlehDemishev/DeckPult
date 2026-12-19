@@ -41,7 +41,7 @@ function app(openMatter: Parameters<typeof createSmartHomePlugin>[0], stored: Re
     ({ deviceId: "dp-1", pageId: "p", keyId, pluginId: "smart-home", actionId: "matter_toggle", params });
   return {
     stored, tiles, logs, save, tile,
-    start: () => runtime.handleMessage({ event: "registered", devices: [], settings: { "smart-home": { ...stored } } }),
+    start: (language?: string) => runtime.handleMessage({ event: "registered", language, devices: [], settings: { "smart-home": { ...stored } } }),
     send: runtime.handleMessage.bind(runtime),
   };
 }
@@ -88,17 +88,17 @@ test("add a device in the settings, switch it from a tile, find it again after a
   expect(second.tiles.get("k")?.valueText).toBe("No answer");
 });
 
-test("Matter is not loaded before it is used; a failed order says so and can be repeated", async () => {
+test("Matter is not loaded before it is used; a failed order says so in the app's language and can be repeated", async () => {
   let opened = 0;
   const a = app({ openMatter: async () => { opened += 1; throw new Error("no network"); } });
-  await a.start();
+  await a.start("uk");
   const tile = a.tile("k", { nodeId: "1" });
   await a.send({ event: "willAppear", ...tile });
   await a.send({ event: "keyDown", ...tile });
   expect(opened).toBe(0);
   for (const n of [1, 2]) {
     a.save({ matterPairingCode: "34970112332" });
-    await until(() => opened === n && String(a.stored.matterStatus).startsWith("The device was not added"));
+    await until(() => opened === n && String(a.stored.matterStatus).startsWith("Пристрій не додано"));
     expect(a.stored.matterPairingCode).toBe("");
   }
 });

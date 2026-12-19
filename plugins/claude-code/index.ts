@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { DeckPultPlugin, KeyActionEvent, PluginContext, PluginManifest } from "../../plugin-host/src/sdk.js";
+import { fitValue } from "../../plugin-host/src/text.js";
 import { Approvals, sessionId, toolRequest, type ApprovalOptions } from "./approvals.js";
 import { startHookServer, type HookServer } from "./hook-server.js";
 
@@ -19,19 +20,19 @@ const DEFAULT_HOOK_PORT = 47832;
 
 export const CLAUDE_CODE_MANIFEST: PluginManifest = {
   id: "claude-code",
-  name: "Claude Code",
+  name: "plugin.claude-code.name",
   version: "0.5.0",
-  description: "Session status, Confirm / Cancel / Stop via PreToolUse hooks, and usage limits.",
+  description: "plugin.claude-code.desc",
   actions: [
-    { id: "status", name: "Session status", description: "Live Claude Code session status tile", isWidget: true, params: [] },
-    { id: "confirm", name: "Confirm tool", description: "Approve a waiting PreToolUse request", params: [] },
-    { id: "cancel", name: "Cancel / Deny tool", description: "Deny a waiting PreToolUse request", params: [] },
-    { id: "stop", name: "Stop session", description: "Deny the waiting request and end that session's turn", params: [] },
-    { id: "limits", name: "Usage limits", description: "Live Claude usage limits (from AI Hub Bar if installed)", isWidget: true, params: [] },
+    { id: "status", name: "plugin.claude-code.action.status.name", description: "plugin.claude-code.action.status.desc", isWidget: true, params: [] },
+    { id: "confirm", name: "plugin.claude-code.action.confirm.name", description: "plugin.claude-code.action.confirm.desc", params: [] },
+    { id: "cancel", name: "plugin.claude-code.action.cancel.name", description: "plugin.claude-code.action.cancel.desc", params: [] },
+    { id: "stop", name: "plugin.claude-code.action.stop.name", description: "plugin.claude-code.action.stop.desc", params: [] },
+    { id: "limits", name: "plugin.claude-code.action.limits.name", description: "plugin.claude-code.action.limits.desc", isWidget: true, params: [] },
   ],
   settings: [
-    { key: "hookPort", label: "Local hook port", type: "number", defaultValue: 47832, placeholder: "47832" },
-    { key: "aiHubBarPath", label: "AI Hub Bar status JSON (optional)", type: "text", placeholder: "~/.ai-hub-bar/status.json" },
+    { key: "hookPort", label: "plugin.claude-code.setting.hookPort.label", type: "number", defaultValue: 47832 },
+    { key: "aiHubBarPath", label: "plugin.claude-code.setting.aiHubBarPath.label", type: "text", placeholder: "plugin.claude-code.setting.aiHubBarPath.placeholder" },
   ],
 };
 
@@ -51,28 +52,29 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
 
   const reader = opts.readLimitsFile ?? ((p: string) => readFile(p, "utf8"));
 
-  function status(): { text: string; bgColor: number } {
+  function status({ t }: PluginContext): { text: string; bgColor: number } {
     const request = approvals.current;
     if (request) {
       const count = approvals.waiting > 1 ? ` (1/${approvals.waiting})` : "";
       const project = request.project ? ` · ${request.project}` : "";
+      const tool = request.toolName || t("plugin.claude-code.tile.unknown_tool");
       // The count matters more than the end of a long name.
-      return { text: `Approve ${request.toolName}${project}`.slice(0, 31 - count.length) + count, bgColor: 0xd97706 };
+      return { text: fitValue(t("plugin.claude-code.tile.approve", { tool }) + project, count), bgColor: 0xd97706 };
     }
-    if (hookError) return { text: "Hook port error", bgColor: 0xdc2626 };
+    if (hookError) return { text: t("plugin.claude-code.tile.port_error"), bgColor: 0xdc2626 };
     switch (approvals.activity) {
       case "working":
-        return { text: "Working…", bgColor: 0x2563eb };
+        return { text: t("plugin.claude-code.tile.working"), bgColor: 0x2563eb };
       case "stopped":
-        return { text: "Stopped", bgColor: 0xdc2626 };
+        return { text: t("plugin.claude-code.tile.stopped"), bgColor: 0xdc2626 };
       case "idle":
-        return { text: "Idle", bgColor: 0 };
+        return { text: t("plugin.claude-code.tile.idle"), bgColor: 0 };
     }
   }
 
   function pushStatus() {
     if (!ctxRef) return;
-    const { text, bgColor } = status();
+    const { text, bgColor } = status(ctxRef);
     for (const tile of statusTiles.values()) {
       ctxRef.setTile({
         deviceId: tile.deviceId,
@@ -119,8 +121,10 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
         approvals.working(session);
         return {};
       }
-      const { verdict, reason } = await approvals.ask(toolRequest(body), aborted);
-      if (verdict === "none") return {};
+      const answer = await approvals.ask(toolRequest(body), aborted);
+      if (answer.verdict === "none" || !ctxRef) return {};
+      const { verdict } = answer;
+      const reason = ctxRef.t(answer.reason);
       return {
         ...(verdict === "stop" ? { continue: false, stopReason: reason } : {}),
         hookSpecificOutput: {
@@ -179,7 +183,7 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
 
     async onStop() {
       clearInterval(limitsTimer);
-      approvals.clear("DeckPult was closed");
+      approvals.clear("plugin.claude-code.reason.app_closed");
       await server?.close();
       server = null;
     },
@@ -206,11 +210,11 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
 
     async onKeyDown(_ctx, ev) {
       if (ev.actionId === "confirm") {
-        approvals.answer("allow", "Approved on DeckPult");
+        approvals.answer("allow", "plugin.claude-code.reason.approved");
       } else if (ev.actionId === "cancel") {
-        approvals.answer("deny", "Denied from DeckPult");
+        approvals.answer("deny", "plugin.claude-code.reason.denied");
       } else if (ev.actionId === "stop") {
-        approvals.answer("stop", "Stopped from DeckPult");
+        approvals.answer("stop", "plugin.claude-code.reason.stopped");
       } else if (ev.actionId === "limits") {
         await refreshLimits();
       }

@@ -7,7 +7,7 @@ import { commandHash } from "../lib/host/sha256";
 import { actionKind, setActionKind } from "../lib/model/commands";
 import { isEditable } from "../lib/model/doc";
 import type { Tile } from "../lib/model/types";
-import type { Editor } from "../lib/store/editor.svelte";
+import { Editor } from "../lib/store/editor.svelte";
 import AppApproval from "./AppApproval.svelte";
 import HostActionEditor from "./HostActionEditor.svelte";
 import PluginsDialog from "./PluginsDialog.svelte";
@@ -132,6 +132,7 @@ test("HostActionEditor selects plugin action and updates parameters", () => {
 
   const ed = {
     t: (key: string) => key,
+    pluginText: (text = "") => text,
     page: { pageId: "home", name: "Home", tiles: [] },
     doc: { format: 1, pages: [{ pageId: "home", name: "Home", tiles: [] }] },
     installedApps: [],
@@ -200,6 +201,7 @@ test("PluginsDialog loads, displays Claude hook snippet, and saves plugin settin
 
   const ed = {
     t: (key: string) => key,
+    pluginText: (text = "") => text,
     plugins,
     pluginsConnected: true,
     refreshPlugins: async () => {},
@@ -238,6 +240,7 @@ test("PluginsDialog sends a pairing code once and shows what the plugin reports"
   const saves: Record<string, unknown>[] = [];
   const ed = {
     t: (key: string) => key,
+    pluginText: (text?: string) => text ?? "",
     plugins: [{
       id: "smart-home", name: "Smart Home", version: "1", description: "", actions: [],
       settings: [
@@ -313,4 +316,32 @@ test("an app outside the usual folders shows the approval box; an installed one 
   expect(document.querySelector(".allow-box.approved")).toBeTruthy();
   expect(calls).toEqual(["apps.approval Claude", "apps.approval /tmp/Other.app", "apps.approve /tmp/Other.app"]);
   vi.useRealTimers();
+});
+
+test("manifest texts show in the editor's language, and the plain text of a third-party plugin as it is", async () => {
+  const ed = new Editor();
+  await ed.init({ language: "uk" });
+  ed.mock!.mockPlugins.push({
+    id: "acme",
+    name: "Acme Lights",
+    version: "1.0.0",
+    description: "Third-party plugin",
+    actions: [],
+    settings: [{ key: "host", label: "Bridge address", type: "text", placeholder: "10.0.0.2" }],
+  });
+  await ed.refreshPlugins();
+  app = mount(PluginsDialog, { target: document.body, props: { ed, onclose: () => {} } });
+  flushSync();
+  const cards = [...document.querySelectorAll<HTMLElement>(".plugin-card")];
+  expect(cards.map((c) => c.querySelector(".name")?.textContent)).toEqual(["Claude Code", "Керування вікнами", "Розумний дім", "Acme Lights"]);
+  expect(document.querySelector(".chips")?.textContent).toContain("Стан сеансу");
+  expect(document.querySelector('label[for="plugin-set-hookPort"]')?.textContent).toBe("Локальний порт для хуків");
+  // No key is left on the screen, whichever plugin is open.
+  for (const card of cards) {
+    card.click();
+    flushSync();
+    expect(document.body.innerHTML).not.toMatch(/plugin\.[a-z-]+\./);
+  }
+  expect(document.querySelector('label[for="plugin-set-host"]')?.textContent).toBe("Bridge address");
+  expect(document.querySelector<HTMLInputElement>("#plugin-set-host")?.placeholder).toBe("10.0.0.2");
 });

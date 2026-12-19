@@ -7,6 +7,7 @@ import type {
   PluginToHostMessage,
   TileUpdatePayload,
 } from "./sdk.js";
+import { createTranslate } from "./text.js";
 
 export type OutboundSender = (msg: PluginToHostMessage) => void;
 export type LogSink = (pluginId: string, level: "info" | "warn" | "error", message: string) => void;
@@ -17,6 +18,8 @@ export class PluginRuntime {
   private readonly contexts = new Map<string, PluginContext>();
   /** One entry per started plugin; resolves when its `onStart` is done (or failed). */
   private readonly started = new Map<string, Promise<void>>();
+  /** The app names its language in `registered`, before any plugin starts. */
+  private translate = createTranslate();
 
   constructor(
     private readonly send: OutboundSender,
@@ -39,6 +42,7 @@ export class PluginRuntime {
         this.settings.set(id, { ...this.settings.get(id), ...changes });
         this.send({ event: "saveSettings", pluginId: id, settings: { ...changes } });
       },
+      t: (key, params) => this.translate(key, params),
       log: (level, message) => this.logger(id, level, message),
     });
   }
@@ -50,6 +54,7 @@ export class PluginRuntime {
   async handleMessage(msg: HostToPluginMessage): Promise<void> {
     switch (msg.event) {
       case "registered": {
+        this.translate = createTranslate(msg.language);
         const running: Promise<void>[] = [];
         // Started side by side: a plugin that hangs in `onStart` must not keep the others from starting.
         for (const [id, plugin] of this.plugins) {

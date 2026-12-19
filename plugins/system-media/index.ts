@@ -70,17 +70,17 @@ const defaultDriver: SystemMediaDriver = {
 
 export const SYSTEM_MEDIA_MANIFEST: PluginManifest = {
   id: "system-media",
-  name: "System & Media",
+  name: "plugin.system-media.name",
   version: "0.5.0",
-  description: "Live CPU, RAM, Volume and Now Playing tiles plus playback controls.",
+  description: "plugin.system-media.desc",
   actions: [
-    { id: "cpu", name: "CPU monitor", description: "Live CPU usage meter", isWidget: true, params: [] },
-    { id: "ram", name: "Memory monitor", description: "Live RAM usage meter", isWidget: true, params: [] },
-    { id: "volume", name: "Volume dial / meter", description: "Live volume; drag encoder to adjust, tap to mute", isWidget: true, supportsEncoder: true, params: [] },
-    { id: "now_playing", name: "Now playing", description: "Shows current Spotify or Apple Music track; tap to play/pause", isWidget: true, params: [] },
-    { id: "play_pause", name: "Play / Pause", description: "Toggle media playback", params: [] },
-    { id: "next", name: "Next track", description: "Skip to next track", params: [] },
-    { id: "prev", name: "Previous track", description: "Go to previous track", params: [] },
+    { id: "cpu", name: "plugin.system-media.action.cpu.name", description: "plugin.system-media.action.cpu.desc", isWidget: true, params: [] },
+    { id: "ram", name: "plugin.system-media.action.ram.name", description: "plugin.system-media.action.ram.desc", isWidget: true, params: [] },
+    { id: "volume", name: "plugin.system-media.action.volume.name", description: "plugin.system-media.action.volume.desc", isWidget: true, supportsEncoder: true, params: [] },
+    { id: "now_playing", name: "plugin.system-media.action.now_playing.name", description: "plugin.system-media.action.now_playing.desc", isWidget: true, params: [] },
+    { id: "play_pause", name: "plugin.system-media.action.play_pause.name", description: "plugin.system-media.action.play_pause.desc", params: [] },
+    { id: "next", name: "plugin.system-media.action.next.name", description: "plugin.system-media.action.next.desc", params: [] },
+    { id: "prev", name: "plugin.system-media.action.prev.name", description: "plugin.system-media.action.prev.desc", params: [] },
   ],
   settings: [],
 };
@@ -104,12 +104,12 @@ export function createSystemMediaPlugin(driver: SystemMediaDriver = defaultDrive
         deviceId: ev.deviceId,
         pageId: ev.pageId,
         keyId: ev.keyId,
-        valueText: v.muted ? "Muted" : `${v.percent}%`,
+        valueText: v.muted ? ctxRef.t("plugin.system-media.tile.muted") : `${v.percent}%`,
         progress: v.muted ? 0 : v.percent / 100,
       });
     } else if (ev.actionId === "now_playing") {
       const title = await driver.nowPlaying();
-      ctxRef.setTile({ deviceId: ev.deviceId, pageId: ev.pageId, keyId: ev.keyId, valueText: (title || "Stopped").slice(0, 31) });
+      ctxRef.setTile({ deviceId: ev.deviceId, pageId: ev.pageId, keyId: ev.keyId, valueText: (title || ctxRef.t("plugin.system-media.tile.stopped")).slice(0, 31) });
     }
   }
 

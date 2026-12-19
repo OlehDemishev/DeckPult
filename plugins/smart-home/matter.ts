@@ -4,11 +4,6 @@
 // setting `_matter`, which stays between this plugin and the app's settings store (the Keychain on a Mac).
 import type { MatterController, MatterControllerOptions, MatterState } from "../../plugin-host/src/matter.js";
 import type { EncoderActionEvent, KeyActionEvent, PluginActionDef, PluginContext, SchemaField, TileTarget } from "../../plugin-host/src/sdk.js";
-import en from "../../i18n/en.json" with { type: "json" };
-
-/** English until `fix/plugin-i18n` is in: then manifest texts are the keys themselves, and all others go through `ctx.t`. */
-const t = (key: keyof typeof en, params: Record<string, string> = {}) =>
-  en[key].replace(/\{(\w+)\}/g, (placeholder, name: string) => params[name] ?? placeholder);
 
 export type OpenMatter = (options: MatterControllerOptions) => Promise<MatterController>;
 
@@ -17,21 +12,21 @@ export const openMatterController: OpenMatter = async (options) =>
 
 export const MATTER_ACTION: PluginActionDef = {
   id: "matter_toggle",
-  name: t("plugin.smart-home.action.matter_toggle.name"),
-  description: t("plugin.smart-home.action.matter_toggle.desc"),
+  name: "plugin.smart-home.action.matter_toggle.name",
+  description: "plugin.smart-home.action.matter_toggle.desc",
   isWidget: true,
   supportsEncoder: true,
   params: [
-    { key: "nodeId", label: t("plugin.smart-home.action.matter_toggle.param.nodeId.label"), type: "text", required: true, placeholder: t("plugin.smart-home.action.matter_toggle.param.nodeId.placeholder") },
-    { key: "endpoint", label: t("plugin.smart-home.action.matter_toggle.param.endpoint.label"), type: "number", defaultValue: 1 },
+    { key: "nodeId", label: "plugin.smart-home.action.matter_toggle.param.nodeId.label", type: "text", required: true, placeholder: "plugin.smart-home.action.matter_toggle.param.nodeId.placeholder" },
+    { key: "endpoint", label: "plugin.smart-home.action.matter_toggle.param.endpoint.label", type: "number", defaultValue: 1 },
   ],
 };
 
 export const MATTER_SETTINGS: SchemaField[] = [
-  { key: "matterPairingCode", label: t("plugin.smart-home.setting.matterPairingCode.label"), type: "text", once: true, placeholder: t("plugin.smart-home.setting.matterPairingCode.placeholder") },
-  { key: "matterRemove", label: t("plugin.smart-home.setting.matterRemove.label"), type: "text", once: true, placeholder: t("plugin.smart-home.setting.matterRemove.placeholder") },
-  { key: "matterStatus", label: t("plugin.smart-home.setting.matterStatus.label"), type: "text", readOnly: true },
-  { key: "matterDevices", label: t("plugin.smart-home.setting.matterDevices.label"), type: "textarea", readOnly: true },
+  { key: "matterPairingCode", label: "plugin.smart-home.setting.matterPairingCode.label", type: "text", once: true, placeholder: "plugin.smart-home.setting.matterPairingCode.placeholder" },
+  { key: "matterRemove", label: "plugin.smart-home.setting.matterRemove.label", type: "text", once: true, placeholder: "plugin.smart-home.setting.matterRemove.placeholder" },
+  { key: "matterStatus", label: "plugin.smart-home.setting.matterStatus.label", type: "text", readOnly: true },
+  { key: "matterDevices", label: "plugin.smart-home.setting.matterDevices.label", type: "textarea", readOnly: true },
 ];
 
 const keyOf = (t: TileTarget) => `${t.deviceId}/${t.pageId}/${t.keyId}`;
@@ -72,15 +67,15 @@ export class MatterDevices {
     const nodeId = String(settings.matterRemove ?? "").trim();
     if (!code && !nodeId) return;
     // Taken. Whoever has the code can take over a device in pairing mode, so it does not stay in the settings either.
-    ctx.saveSettings({ matterPairingCode: "", matterRemove: "", matterStatus: code ? t("plugin.smart-home.matter.adding") : t("plugin.smart-home.matter.removing") });
+    ctx.saveSettings({ matterPairingCode: "", matterRemove: "", matterStatus: code ? this.ctx.t("plugin.smart-home.matter.adding") : this.ctx.t("plugin.smart-home.matter.removing") });
     this.orders = this.orders.then(async () => {
-      if (code) await this.order("adding", t("plugin.smart-home.matter.add_failed"), async (c) => {
+      if (code) await this.order("adding", this.ctx.t("plugin.smart-home.matter.add_failed"), async (c) => {
         const added = await c.commission(code);
-        return added.length ? t("plugin.smart-home.matter.added", { names: added.map((d) => d.name).join(", ") }) : t("plugin.smart-home.matter.nothing_to_switch");
+        return added.length ? this.ctx.t("plugin.smart-home.matter.added", { names: added.map((d) => d.name).join(", ") }) : this.ctx.t("plugin.smart-home.matter.nothing_to_switch");
       });
-      if (nodeId) await this.order("removing", t("plugin.smart-home.matter.remove_failed"), async (c) => {
+      if (nodeId) await this.order("removing", this.ctx.t("plugin.smart-home.matter.remove_failed"), async (c) => {
         await c.remove(nodeId);
-        return t("plugin.smart-home.matter.removed");
+        return this.ctx.t("plugin.smart-home.matter.removed");
       });
     });
   }
@@ -139,7 +134,7 @@ export class MatterDevices {
       if (state) this.show(ev, state);
     } catch (e) {
       this.warn("switching", e);
-      this.ctx.setTile({ deviceId: ev.deviceId, pageId: ev.pageId, keyId: ev.keyId, valueText: t("plugin.smart-home.tile.no_answer") });
+      this.ctx.setTile({ deviceId: ev.deviceId, pageId: ev.pageId, keyId: ev.keyId, valueText: this.ctx.t("plugin.smart-home.tile.no_answer") });
     }
   }
 
@@ -189,7 +184,7 @@ export class MatterDevices {
       pageId: ev.pageId,
       keyId: ev.keyId,
       toggleState: state.on,
-      valueText: !state.on ? t("plugin.smart-home.tile.off") : state.percent === undefined ? t("plugin.smart-home.tile.on") : `${state.percent}%`,
+      valueText: !state.on ? this.ctx.t("plugin.smart-home.tile.off") : state.percent === undefined ? this.ctx.t("plugin.smart-home.tile.on") : `${state.percent}%`,
       ...(state.percent === undefined ? {} : { progress: state.on ? state.percent / 100 : 0 }),
     });
   }

@@ -154,32 +154,32 @@ const defaultDriver: MailDriver = {
 
 export const MAIL_MANIFEST: PluginManifest = {
   id: "mail",
-  name: "Mail (IMAP)",
+  name: "plugin.mail.name",
   version: "0.5.0",
-  description: "Read-only IMAP unread counter and latest sender/subject across multiple accounts.",
+  description: "plugin.mail.desc",
   actions: [
     {
       id: "inbox",
-      name: "Inbox unread monitor",
-      description: "Shows unread count and latest sender/subject; tap to open mail client",
+      name: "plugin.mail.action.inbox.name",
+      description: "plugin.mail.action.inbox.desc",
       isWidget: true,
       params: [
-        { key: "accountId", label: "Account ID (empty = all)", type: "text", placeholder: "default" },
+        { key: "accountId", label: "plugin.mail.action.inbox.param.accountId.label", type: "text", placeholder: "plugin.mail.action.inbox.param.accountId.placeholder" },
       ],
     },
     {
       id: "open_mail",
-      name: "Open mail client",
-      description: "Launch your mail application",
-      params: [{ key: "app", label: "Mail app name", type: "text", placeholder: "Mail" }],
+      name: "plugin.mail.action.open_mail.name",
+      description: "plugin.mail.action.open_mail.desc",
+      params: [{ key: "app", label: "plugin.mail.action.open_mail.param.app.label", type: "text", placeholder: "plugin.mail.action.open_mail.param.app.placeholder" }],
     },
   ],
   settings: [
-    { key: "host", label: "IMAP host", type: "text", placeholder: "imap.gmail.com" },
-    { key: "port", label: "IMAP port (TLS)", type: "number", defaultValue: 993 },
-    { key: "user", label: "Username / email", type: "text", placeholder: "you@example.com" },
-    { key: "password", label: "App password (stored locally)", type: "password" },
-    { key: "extraAccountsJson", label: "Extra accounts JSON (optional)", type: "textarea", placeholder: '[{"id":"work","host":"...","port":993,"user":"...","password":"..."}]' },
+    { key: "host", label: "plugin.mail.setting.host.label", type: "text", placeholder: "plugin.mail.setting.host.placeholder" },
+    { key: "port", label: "plugin.mail.setting.port.label", type: "number", defaultValue: 993 },
+    { key: "user", label: "plugin.mail.setting.user.label", type: "text", placeholder: "plugin.mail.setting.user.placeholder" },
+    { key: "password", label: "plugin.mail.setting.password.label", type: "password" },
+    { key: "extraAccountsJson", label: "plugin.mail.setting.extraAccountsJson.label", type: "textarea", placeholder: "plugin.mail.setting.extraAccountsJson.placeholder" },
   ],
 };
 
@@ -248,7 +248,7 @@ export function createMailPlugin(driver: MailDriver = defaultDriver): DeckPultPl
         deviceId: ev.deviceId,
         pageId: ev.pageId,
         keyId: ev.keyId,
-        valueText: unread > 0 ? `${unread} new` : "0",
+        valueText: unread > 0 ? ctxRef.t("plugin.mail.tile.unread", { n: unread }) : "0",
         ...(latestLabel ? { label: latestLabel } : {}),
       });
     }
