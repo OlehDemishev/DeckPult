@@ -37,15 +37,16 @@ Done:
   `matter_toggle` is back: on/off, dimming with an encoder, and tiles follow changes made at the device.
 - The fabric's keys are in the private setting `_matter` (Keychain). Fields starting with `_` no longer reach the editor, and saving settings
   now changes only the given fields; before, an open Plugins dialog would have written old values over newer ones.
-- matter.js 0.18.2 (Apache-2.0) is bundled into one file of 2.6 MB at build time and loaded only when Matter is used; the built host still needs
+- matter.js 0.18.2 (Apache-2.0) is bundled into one file of 2.6 MB (0.7 MB compressed) at build time and loaded only when Matter is used; the built host still needs
   no `node_modules`. New dev dependencies: `@matter/main`, `@matter/nodejs` (Apache-2.0), `esbuild` (MIT). Node 22.13 is the minimum now.
 - The plugin host lets its plugins finish before it closes the connection, so their last settings are saved.
 Checked: plugin-host typecheck and 31 tests, among them simulated Matter devices (real pairing and encryption, network in memory) switched
 from a tile, and the built host started from a folder without `node_modules`; all macOS tests (203); editor check, 198 tests and build;
-i18n (590 keys); board profiles; 130 virtual-deck tests. Firmware, simulator and Windows were not touched and not run.
+i18n (611 keys); board profiles; 130 virtual-deck tests. Firmware, simulator and Windows were not touched and not run.
 Left: no real Matter device, network or sharing from Apple or Google Home was tried. No Bluetooth pairing; the maker's certificate is not
-checked against the CSA's list (needs the internet). The new texts are hard-coded English; `fix/plugin-i18n` moves plugin texts to the
-catalogs, so whichever branch lands second has to add them (`plugins/smart-home/matter.ts`: `TEXT`, labels). Windows runs no plugins yet.
+checked against the CSA's list (needs the internet). The new texts are in all three
+catalogs under the keys of `fix/plugin-i18n`, but show in English until that branch is merged in: then `t` in `plugins/smart-home/matter.ts` gives
+way to keys in the manifest and `ctx.t`. The German and Ukrainian texts need a reader. Windows runs no plugins yet.
 
 ## 2026-12-18 — Make the Phase 5 plugins run on macOS and close security gaps (branch `fix/phase-5-plugins-run`)
 
