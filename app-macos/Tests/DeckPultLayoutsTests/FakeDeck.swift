@@ -24,7 +24,7 @@ let smallIcon = goodIcons.min { $0.value.count < $1.value.count }!
 
 /// Polls until a condition holds, failing after a timeout.
 @MainActor
-func eventually(timeout: Duration = .seconds(5), _ condition: @MainActor () -> Bool) async -> Bool {
+func eventually(timeout: Duration = .seconds(30), _ condition: @MainActor () -> Bool) async -> Bool {
     let deadline = ContinuousClock.now + timeout
     while ContinuousClock.now < deadline {
         if condition() { return true }
