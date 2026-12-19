@@ -2,11 +2,12 @@
 
 <!-- summary:start -->
 **Stage:** Phases 3 and 4 work on the ES3C35P; Phase 5 (plugins) starts on macOS in tests, not yet tried in the running app
-**Updated:** 2026-12-18
+**Updated:** 2026-12-19
 
 **Now:**
 - Smooth page swipes on the ES3C35P (`fix/smooth-swipes`), waiting for Oleh's look at the screen
 - Plugins run on macOS, review findings closed (`fix/phase-5-plugins-run`, on top of `fix/smooth-swipes`; local, not pushed)
+- Plugin texts in English, German and Ukrainian (`fix/plugin-i18n`, on top of `fix/phase-5-plugins-run`; local, not pushed)
 
 **Next:**
 - Try the plugins in the running Mac app on a deck, with a live Claude Code session
@@ -14,7 +15,7 @@
 - Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- Allow the push of `fix/phase-5-plugins-run`
+- Allow the push of `fix/phase-5-plugins-run` and `fix/plugin-i18n`
 - 🔧 Swipe with a finger on the ES3C35P and confirm "на экране ок"; watch for coloured dots or stripes when the board is
   warm (the panel bus now runs at the vendor's 80 MHz, above the preliminary datasheet's 62.5 MHz)
 - Reconnect DeckPult in the Mac's Bluetooth settings and tell whether it stays connected
@@ -26,6 +27,20 @@
   Bluetooth), or have the app call Windows without that library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-19 — Plugin texts in English, German and Ukrainian (branch `fix/plugin-i18n`)
+
+Done:
+- The plugins hold no text for the user any more. Manifests name keys (`plugin.…`) of `i18n/*.json`, 125 new ones; the editor shows them in
+  its language, and the plain text of a third-party plugin as it is. Rules and key names: `docs/PLUGINS.md`, "Texts and languages".
+- The macOS app tells the plugins its language in `registered`; tiles and the answers to Claude Code follow it (`ctx.t`).
+- Plugin tile texts are cut to the deck's limit in bytes, not characters: a longer Ukrainian text would not have fitted its field.
+Checked: plugin-host typecheck and 28 tests (every manifest text has a key in all three languages, no unused key, tile texts fit; the built
+host in German); all macOS tests (201), with the built host in Ukrainian; editor check, 198 tests and build; i18n (715 keys). The Plugins
+dialog looked at in a browser in Ukrainian and German.
+Left: not tried in the running app or on a deck; the German and Ukrainian texts need a reader. CI has not run. Shell widgets still cut by
+characters (`ActionEngine.swift`). The plugin-host test "refuses a body over the limit" fails now and then with `write EPIPE`, also
+without this change (1 of 30 runs).
 
 ## 2026-12-18 — Make the Phase 5 plugins run on macOS and close security gaps (branch `fix/phase-5-plugins-run`)
 

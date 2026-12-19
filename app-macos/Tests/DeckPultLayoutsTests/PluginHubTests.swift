@@ -51,7 +51,7 @@ private final class PluginClient {
             store = InMemoryPluginSettingsStore(settings)
             let engine = ActionEngine(store: HostActionStore(root: root), registry: registry, executor: NoopHostActionExecutor())
             self.engine = engine
-            hub = PluginHub(storeRoot: root, registry: registry, settingsStore: store) { [weak engine] in
+            hub = PluginHub(storeRoot: root, registry: registry, settingsStore: store, language: "uk") { [weak engine] in
                 engine?.notifyAllPluginTilesAppear()
             }
             engine.plugins = hub
@@ -96,6 +96,7 @@ private final class PluginClient {
         await mail.register(rig.hub.token, ["mail"])
         #expect(await eventually { mail.events("registered").count == 1 })
         #expect(mail.events("registered")[0]["settings"] == ["mail": ["password": "mail-secret"]])
+        #expect(mail.events("registered")[0]["language"] == "uk")
 
         // A second connection cannot claim the first one's plugin.
         let other = PluginClient(port: port)
@@ -157,6 +158,10 @@ private final class PluginClient {
         #expect(await eventually { client.events("willAppear").count == 2 })
         await client.send(["event": "setTile", "deviceId": .string(rig.deck.deviceId), "pageId": "home", "keyId": "a", "valueText": "42"])
         #expect(await eventually { rig.shown("a") == "42" })
+        // The deck takes 31 bytes and drops a message with more: 8 + 1 + 8 letters are 33.
+        await client.send(["event": "setTile", "deviceId": .string(rig.deck.deviceId), "pageId": "home", "keyId": "a",
+                           "valueText": "Схвалити Схвалити"])
+        #expect(await eventually { rig.shown("a") == "Схвалити Схвалит" })
 
         // Only the tile that changed disappears.
         try rig.bind(["home/a": .switchPage(pageId: "home"), "home/b": .plugin(pluginId: "p", actionId: "x", params: [:])])
@@ -203,7 +208,7 @@ private final class PluginClient {
         defer { process.stop() }
         process.start(port: port, token: rig.hub.token)
 
-        #expect(await eventually(timeout: .seconds(20)) { rig.shown("status") == "Idle" },
+        #expect(await eventually(timeout: .seconds(20)) { rig.shown("status") == "Очікує" },
                 "host output: \(process.recentOutput)")
         #expect(rig.hub.manifests.compactMap { $0["id"]?.stringValue }
             == ["claude-code", "gemini", "system-media", "window-management", "mail", "smart-home"])
@@ -215,7 +220,7 @@ private final class PluginClient {
         request.setValue(String(secret[1]), forHTTPHeaderField: String(secret[0]))
         request.httpBody = Data(#"{"session_id":"s1","tool_name":"Bash"}"#.utf8)
         let answer = Task { [request] in try await URLSession.shared.data(for: request).0 }
-        #expect(await eventually { rig.shown("status") == "Approve Bash" })
+        #expect(await eventually { rig.shown("status") == "Дозвіл: Bash" })
         try await Task.sleep(for: .milliseconds(500))  // Confirm is ignored in the first 400 ms.
         rig.press("ok")
         let decision = try JSONValue.parse(try await answer.value)

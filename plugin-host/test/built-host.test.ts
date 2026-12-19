@@ -73,16 +73,16 @@ test("registers all first-party plugins and takes a key press through to one of 
 
   const hookPort = await freePort();
   const tile = (actionId: string) => ({ deviceId: "dp-1", pageId: "p", keyId: actionId, pluginId: "claude-code", actionId, params: {} });
-  send({ event: "registered", devices: [], settings: { "claude-code": { hookPort } } });
+  send({ event: "registered", language: "de", devices: [], settings: { "claude-code": { hookPort } } });
   send({ event: "willAppear", ...tile("status") });
   send({ event: "willAppear", ...tile("confirm") });
-  await message((m) => m.event === "setTile" && m.valueText === "Idle");
+  await message((m) => m.event === "setTile" && m.valueText === "Bereit");
 
   const [name, secret] = (await readFile(join(home, ".deckpult", "claude-hook.header"), "utf8")).trim().split(": ");
   const answer = fetch(`http://127.0.0.1:${hookPort}/hook/pre-tool`, {
     method: "POST", headers: { [name!]: secret! }, body: JSON.stringify({ session_id: "s", tool_name: "Bash" }),
   });
-  await message((m) => m.event === "setTile" && m.valueText === "Approve Bash");
+  await message((m) => m.event === "setTile" && m.valueText === "Freigabe: Bash");
   await new Promise((r) => setTimeout(r, 500)); // Confirm is ignored in the first 400 ms.
   send({ event: "keyDown", ...tile("confirm") });
   expect(await (await answer).json()).toMatchObject({ hookSpecificOutput: { permissionDecision: "allow" } });

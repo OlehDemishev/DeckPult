@@ -39,7 +39,7 @@ applies there.
 | `event` | Payload | Purpose |
 |---|---|---|
 | `register` | `{ token, plugins: PluginManifest[] }` | Authenticates and announces plugins with their action and settings schemas |
-| `setTile` | `{ deviceId, pageId, keyId, label?, iconId?, bgColor?, valueText?, progress?, toggleState? }` | Sends `TileUpdate` to the connected deck. A field left out stays as it was; `bgColor` 0 is the deck's own colour |
+| `setTile` | `{ deviceId, pageId, keyId, label?, iconId?, bgColor?, valueText?, progress?, toggleState? }` | Sends `TileUpdate` to the connected deck. A field left out stays as it was; `bgColor` 0 is the deck's own colour. The app cuts `valueText` to 31 and `label` to 47 bytes of UTF-8; a Cyrillic letter takes two |
 | `switchPage` | `{ deviceId, pageId }` | Sends `ActivePage` to the connected deck |
 | `saveSettings` | `{ pluginId, settings }` | Stores the plugin's settings |
 
@@ -47,7 +47,7 @@ applies there.
 
 | `event` | Payload | Purpose |
 |---|---|---|
-| `registered` | `{ devices: DeviceSummary[], settings: Record<pluginId, object> }` | Confirms registration; current devices and this connection's settings |
+| `registered` | `{ language, devices: DeviceSummary[], settings: Record<pluginId, object> }` | Confirms registration; the app's language (`en`, `de` or `uk`), current devices and this connection's settings |
 | `keyDown` | `{ deviceId, pageId, keyId, pluginId, actionId, params }` | A tile bound to a plugin action was pressed |
 | `encoder` | `{ deviceId, pageId, keyId, pluginId, actionId, delta, layer, pressed, params }` | A virtual encoder bound to a plugin action was turned or tapped |
 | `willAppear` | as `keyDown` | A tile is bound to the action on a connected deck. Sent after `registered`, a saved change and a new layout, possibly again for the same tile |
@@ -55,6 +55,29 @@ applies there.
 | `settingsChanged` | `{ pluginId, settings }` | The settings were saved |
 
 `keyUp` and `keyLong` are reserved: the SDK knows them, the macOS app does not send them yet.
+
+## Texts and languages
+
+First-party plugins hold no text for the user, only keys of `i18n/{en,de,uk}.json` (golden rule 7, D-070).
+
+- **Manifests.** `name`, `description`, `label` (also of options) and `placeholder` are keys, product names and examples such as
+  `light.desk_lamp` included: one rule without exceptions, so that a test can check it. The editor looks them up in its own language
+  (`Editor.pluginText`).
+- **Third-party plugins** write plain text there. A text that is no key is shown as it is.
+- **Tiles.** The app names its language in `registered`. A plugin gets a text with `ctx.t("plugin.mail.tile.unread", { n: 3 })`; the
+  compiler refuses unknown keys. The build copies the catalogs into `plugin-host/dist/i18n`. Without a language, or with an unknown one,
+  it is English.
+- **Answers for Claude Code** (`permissionDecisionReason`, `stopReason`) are translated too, since Claude Code can show them.
+- **Not translated:** log messages, and what comes from elsewhere (tool and track names, mail subjects, the status files of Gemini and
+  AI Hub Bar).
+
+Keys: `plugin.<plugin id>.name` and `.desc`; `….action.<id>.name` and `.desc`; `….action.<id>.param.<key>.label`, `.placeholder` and
+`.option.<value>`; `….setting.<key>.label` and `.placeholder`; `….tile.<text>` for a tile; `….reason.<text>` for Claude Code.
+Keep `.tile.` texts short: a tile takes 31 bytes, about 15 Ukrainian letters.
+
+To add a text: put the key into all three catalogs, then use it. `plugin-host/test/texts.test.ts` fails when a manifest text has no key
+in one of the languages, when nothing uses a `plugin.` key, and when a tile text is too long. `scripts/check-i18n.py` compares the
+catalogs with each other.
 
 ## First-Party Plugins (`plugins/`)
 
@@ -94,7 +117,7 @@ this computer first, like a shell command (D-034). Preset files carry no host ac
 Automatic (`npm test` in `plugin-host`, `swift test --package-path app-macos`): the built plugin host started by the app's launcher
 against the real hub over loopback, with a key press from a simulated deck that answers a Claude Code hook; hook access rules,
 parallel sessions and the copied `curl` command; settings separation and migration; restarts, output and end of the host; limits of
-widget commands; application approval. The plugins' own logic runs against mocks.
+widget commands; application approval; a key in all languages for every manifest text, and the app's language on the tiles. The plugins' own logic runs against mocks.
 
 Not tested: a live Claude Code session, real mail, Home Assistant or Tuya devices, moving windows, playback control, and anything on a
 real deck.

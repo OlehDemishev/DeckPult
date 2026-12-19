@@ -135,7 +135,7 @@ final class AppModel {
         // A copy with its own data folder must not touch the settings of the real one.
         let service = KeychainPluginSettingsStore.defaultService + (Self.customDataFolder == nil ? "" : ".dev")
         let hub = PluginHub(storeRoot: root, registry: links.registry,
-                            settingsStore: KeychainPluginSettingsStore(service: service)) { [weak engine] in
+                            settingsStore: KeychainPluginSettingsStore(service: service), language: strings.language) { [weak engine] in
             engine?.notifyAllPluginTilesAppear()
         }
         hub.hostProblem = { [pluginLauncher] in pluginLauncher.problem?.rawValue }

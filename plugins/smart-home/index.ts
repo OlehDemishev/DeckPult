@@ -142,54 +142,56 @@ const defaultDriver: SmartHomeDriver = {
 
 export const SMART_HOME_MANIFEST: PluginManifest = {
   id: "smart-home",
-  name: "Smart Home",
+  name: "plugin.smart-home.name",
   version: "0.5.0",
-  description: "Control Home Assistant entities and Tuya Local LAN (LSC) lights.",
+  description: "plugin.smart-home.desc",
   actions: [
     {
       id: "ha_toggle",
-      name: "Home Assistant toggle / dimmer",
-      description: "Toggle a light or switch; drag encoder to dim brightness",
+      name: "plugin.smart-home.action.ha_toggle.name",
+      description: "plugin.smart-home.action.ha_toggle.desc",
       isWidget: true,
       supportsEncoder: true,
-      params: [{ key: "entityId", label: "Entity ID", type: "text", required: true, placeholder: "light.desk_lamp" }],
+      params: [{ key: "entityId", label: "plugin.smart-home.action.ha_toggle.param.entityId.label", type: "text", required: true, placeholder: "plugin.smart-home.action.ha_toggle.param.entityId.placeholder" }],
     },
     {
       id: "ha_scene",
-      name: "Home Assistant scene / script",
-      description: "Activate a scene or script",
-      params: [{ key: "entityId", label: "Scene or script ID", type: "text", required: true, placeholder: "scene.studio" }],
+      name: "plugin.smart-home.action.ha_scene.name",
+      description: "plugin.smart-home.action.ha_scene.desc",
+      params: [{ key: "entityId", label: "plugin.smart-home.action.ha_scene.param.entityId.label", type: "text", required: true, placeholder: "plugin.smart-home.action.ha_scene.param.entityId.placeholder" }],
     },
     {
       id: "tuya_toggle",
-      name: "Tuya Local LAN toggle (LSC)",
-      description: "Toggle a Tuya/LSC device directly over local LAN (no cloud)",
+      name: "plugin.smart-home.action.tuya_toggle.name",
+      description: "plugin.smart-home.action.tuya_toggle.desc",
       params: [
-        { key: "deviceId", label: "Tuya Device ID (from the plugin settings)", type: "text", required: true, placeholder: "bf1234..." },
+        { key: "deviceId", label: "plugin.smart-home.action.tuya_toggle.param.deviceId.label", type: "text", required: true, placeholder: "plugin.smart-home.action.tuya_toggle.param.deviceId.placeholder" },
       ],
     },
     {
       id: "matter_toggle",
-      name: "Matter device toggle / dimmer",
-      description: "Control a Matter OnOff / LevelControl device",
+      name: "plugin.smart-home.action.matter_toggle.name",
+      description: "plugin.smart-home.action.matter_toggle.desc",
       supportsEncoder: true,
       params: [
-        { key: "nodeId", label: "Matter Node ID", type: "text", required: true, placeholder: "1" },
-        { key: "endpoint", label: "Endpoint", type: "number", defaultValue: 1 },
+        { key: "nodeId", label: "plugin.smart-home.action.matter_toggle.param.nodeId.label", type: "text", required: true, placeholder: "plugin.smart-home.action.matter_toggle.param.nodeId.placeholder" },
+        { key: "endpoint", label: "plugin.smart-home.action.matter_toggle.param.endpoint.label", type: "number", defaultValue: 1 },
       ],
     },
   ],
   settings: [
-    { key: "haUrl", label: "Home Assistant URL", type: "text", placeholder: "http://homeassistant.local:8123" },
-    { key: "haToken", label: "Home Assistant Long-Lived Token", type: "password" },
+    { key: "haUrl", label: "plugin.smart-home.setting.haUrl.label", type: "text", placeholder: "plugin.smart-home.setting.haUrl.placeholder" },
+    { key: "haToken", label: "plugin.smart-home.setting.haToken.label", type: "password" },
     {
       key: "tuyaDevicesJson",
-      label: "Tuya devices JSON (optional)",
+      label: "plugin.smart-home.setting.tuyaDevicesJson.label",
       type: "textarea",
-      placeholder: '[{"id":"bf1234...","ip":"192.168.1.50","localKey":"16 characters","dps":"20"}]',
+      placeholder: "plugin.smart-home.setting.tuyaDevicesJson.placeholder",
     },
   ],
 };
+
+const onOff = (ctx: PluginContext, on: boolean) => ctx.t(on ? "plugin.smart-home.tile.on" : "plugin.smart-home.tile.off");
 
 export function createSmartHomePlugin(driver: SmartHomeDriver = defaultDriver): DeckPultPlugin {
   const watched = new Map<string, KeyActionEvent>();
@@ -219,7 +221,7 @@ export function createSmartHomePlugin(driver: SmartHomeDriver = defaultDriver): 
         pageId: ev.pageId,
         keyId: ev.keyId,
         toggleState: isOn,
-        valueText: isOn ? (data.attributes?.brightness !== undefined ? `${bri}%` : "On") : "Off",
+        valueText: isOn ? (data.attributes?.brightness !== undefined ? `${bri}%` : onOff(ctxRef, true)) : onOff(ctxRef, false),
         progress: isOn ? bri / 100 : 0,
       });
     } catch (e) {
@@ -281,7 +283,7 @@ export function createSmartHomePlugin(driver: SmartHomeDriver = defaultDriver): 
           pageId: ev.pageId,
           keyId: ev.keyId,
           toggleState: nextOn,
-          valueText: nextOn ? "On" : "Off",
+          valueText: onOff(ctx, nextOn),
         });
       } else if (ev.actionId === "matter_toggle" && matter) {
         const nodeId = String(ev.params.nodeId ?? "").trim();
@@ -293,7 +295,7 @@ export function createSmartHomePlugin(driver: SmartHomeDriver = defaultDriver): 
           pageId: ev.pageId,
           keyId: ev.keyId,
           toggleState: on,
-          valueText: on ? "On" : "Off",
+          valueText: onOff(ctx, on),
         });
       }
     },
