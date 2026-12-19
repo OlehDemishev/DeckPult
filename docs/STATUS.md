@@ -18,7 +18,7 @@
 - Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- 🔧 Try the side strips on the ES3C35P with the new Mac app ("на экране ок")
+- Try the music keys of the side strips with Spotify or Music (volume, home, lock and screen off are confirmed)
 - Merge the stacked pull requests in order, pull/21 to the newest
 - Try Matter with a real device (share one from Apple Home or Google Home, paste the code into the Smart Home settings)
 - Read the German and Ukrainian plugin texts
@@ -45,7 +45,8 @@ Checked: 117 of 117 simulator tests (new: core test and a script for the strips)
 Swift tests, 130 virtual deck tests, i18n and board checks.
 On the ES3C35P on 2026-12-20: home, lock and screen off work (Oleh). The slider changed the Mac's volume (macOS log), but in
 silence nobody could tell, so the deck now shows the level in percent and the Mac plays its volume sound after a turn.
-Left: Oleh has not confirmed volume and music yet. Music in a browser is not
+With that, Oleh confirmed the volume too.
+Left: the music keys are not confirmed on the board. Music in a browser is not
 noticed. The lock uses a private macOS call. Windows does not send volume or music yet, so there only home and screen off show.
 
 ## 2026-12-20 — One tap fires once (branch `fix/touch-double-press`)
