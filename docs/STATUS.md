@@ -30,6 +30,16 @@
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
 
+## 2026-12-19 — Keep the macOS tests from stalling each other (branch `fix/mac-test-stalls`)
+
+Cause: the virtual-deck test compiled the deck on the main actor and waited there. On a slow CI runner that took 3 to 8 s, in which no other
+main-actor test could go on, so tests with a 5 s wait failed at random. The Wi-Fi limit test also raced the 0.5 s authentication limit.
+Done: the build no longer blocks the main actor. The Wi-Fi test is two tests, one for the number of connections and one for the time limit;
+all other Wi-Fi tests use a long limit. An entry that had landed inside this file's header is back in the log.
+Checked: with the build slowed by 7 s the old tests failed in 2 of 2 runs, the new ones passed in every run. Breaking either Wi-Fi limit
+in the app's code makes its test fail.
+Left: other tests still use short real-time pauses; none of them failed in the CI logs looked at.
+
 ## 2026-12-19 — Host actions in the Windows app (branch `feat/windows-host-actions`)
 
 Done: the Windows app now carries out what keys do on the computer: open an application or link, run an approved command, several
