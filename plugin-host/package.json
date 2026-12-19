@@ -6,17 +6,23 @@
   "license": "GPL-3.0-only",
   "type": "module",
   "engines": {
-    "node": ">=22.12"
+    "node": ">=22.13"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && node scripts/bundle-matter.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "pretest": "npm run build",
     "test": "vitest run",
     "start": "node dist/plugin-host/src/index.js"
   },
   "devDependencies": {
+    "@matter/main": "0.18.2",
+    "@matter/nodejs": "0.18.2",
     "@types/node": "22.20.8",
+    "@types/ws": "8.18.2",
+    "esbuild": "0.28.2",
     "typescript": "6.0.3",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "ws": "8.23.3"
   }
 }

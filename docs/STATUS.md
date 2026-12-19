@@ -1,18 +1,22 @@
 # Status
 
 <!-- summary:start -->
-**Stage:** Phases 3 and 4 work on the ES3C35P; Phase 5 (plugins) is written but does not run yet
-**Updated:** 2026-12-18
+**Stage:** Phases 3 and 4 work on the ES3C35P; Phase 5 (plugins) starts on macOS in tests, not yet tried in the running app
+**Updated:** 2026-12-19
 
 **Now:**
 - Smooth page swipes on the ES3C35P (`fix/smooth-swipes`), waiting for Oleh's look at the screen
+- Plugins run on macOS, review findings closed, texts in three languages, Matter devices (`fix/phase-5-plugins-run`, on top of
+  `fix/smooth-swipes`): pull/27, which now contains pull/30 (texts) and pull/31 (Matter)
 
 **Next:**
-- Make the plugin host start, then close the security findings of the 2026-12-18 review (entry below)
+- Try the plugins in the running Mac app on a deck, with a live Claude Code session
 - Windows app: host actions and plugins are only a data model, nothing executes them
 - Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- Try Matter with a real device (share one from Apple Home or Google Home, paste the code into the Smart Home settings)
+- Read the German and Ukrainian plugin texts
 - 🔧 Swipe with a finger on the ES3C35P and confirm "на экране ок"; watch for coloured dots or stripes when the board is
   warm (the panel bus now runs at the vendor's 80 MHz, above the preliminary datasheet's 62.5 MHz)
 - Reconnect DeckPult in the Mac's Bluetooth settings and tell whether it stays connected
@@ -24,6 +28,79 @@
   Bluetooth), or have the app call Windows without that library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-19 — Stop the macOS tests from failing at random in CI (branch `fix/phase-5-plugins-run`)
+
+Done: the test changes of `fix/mac-test-stalls` (pull/29) taken over here. The virtual-deck test built the deck on the main actor and held
+up all other tests there, 6 s in the failed run of pull/27. No app code changed.
+Checked: with a build 7 s slower the old tests fail on the Mac and the new ones pass; all 204 macOS tests pass.
+Left: the run in CI.
+
+## 2026-12-19 — Join plugin texts and Matter (branch `fix/phase-5-plugins-run`)
+
+Done: `fix/plugin-i18n` and `feat/phase-5-matter` (entries below) merged here. The Matter texts now come from the catalogs like all others
+and follow the app's language. The hook test "refuses a body over the limit" no longer fails now and then: it sent a body the server had
+already refused.
+Checked: plugin-host typecheck and 38 tests, the hook tests 40 more times in a row; all macOS tests (203) with the built host; editor check,
+199 tests and build; i18n (729 keys); board profiles; 130 virtual-deck and 348 Windows tests (on the Mac).
+Left: not tried in the running app, on a deck or with a real Matter device. CI has not run on the joined branch. Shell widgets still cut
+text by characters, so long Cyrillic text may not fit (`ActionEngine.swift`).
+
+## 2026-12-19 — Matter controller in the smart-home plugin (branch `feat/phase-5-matter`)
+
+Oleh chose matter.js inside DeckPult over going through Home Assistant (D-066 named it already).
+Done:
+- Devices already on the network are added with their pairing code in the Smart Home settings, listed there and removed there. The action
+  `matter_toggle` is back: on/off, dimming with an encoder, and tiles follow changes made at the device.
+- The fabric's keys are in the private setting `_matter` (Keychain). Fields starting with `_` no longer reach the editor, and saving settings
+  now changes only the given fields; before, an open Plugins dialog would have written old values over newer ones.
+- matter.js 0.18.2 (Apache-2.0) is bundled into one file of 2.6 MB (0.7 MB compressed) at build time and loaded only when Matter is used; the built host still needs
+  no `node_modules`. New dev dependencies: `@matter/main`, `@matter/nodejs` (Apache-2.0), `esbuild` (MIT). Node 22.13 is the minimum now.
+- The plugin host lets its plugins finish before it closes the connection, so their last settings are saved.
+Checked: plugin-host typecheck and 31 tests, among them simulated Matter devices (real pairing and encryption, network in memory) switched
+from a tile, and the built host started from a folder without `node_modules`; all macOS tests (203); editor check, 198 tests and build;
+i18n (611 keys); board profiles; 130 virtual-deck tests. Firmware, simulator and Windows were not touched and not run.
+Left: no real Matter device, network or sharing from Apple or Google Home was tried. No Bluetooth pairing; the maker's certificate is not
+checked against the CSA's list (needs the internet). The new texts are in all three
+catalogs under the keys of `fix/plugin-i18n`, but show in English until that branch is merged in: then `t` in `plugins/smart-home/matter.ts` gives
+way to keys in the manifest and `ctx.t`. The German and Ukrainian texts need a reader. Windows runs no plugins yet.
+
+## 2026-12-19 — Plugin texts in English, German and Ukrainian (branch `fix/plugin-i18n`)
+
+Done:
+- The plugins hold no text for the user any more. Manifests name keys (`plugin.…`) of `i18n/*.json`, 125 new ones; the editor shows them in
+  its language, and the plain text of a third-party plugin as it is. Rules and key names: `docs/PLUGINS.md`, "Texts and languages".
+- The macOS app tells the plugins its language in `registered`; tiles and the answers to Claude Code follow it (`ctx.t`).
+- Plugin tile texts are cut to the deck's limit in bytes, not characters: a longer Ukrainian text would not have fitted its field.
+Checked: plugin-host typecheck and 28 tests (every manifest text has a key in all three languages, no unused key, tile texts fit; the built
+host in German); all macOS tests (201), with the built host in Ukrainian; editor check, 198 tests and build; i18n (715 keys). The Plugins
+dialog looked at in a browser in Ukrainian and German.
+Left: not tried in the running app or on a deck; the German and Ukrainian texts need a reader. CI has not run. Shell widgets still cut by
+characters (`ActionEngine.swift`). The plugin-host test "refuses a body over the limit" fails now and then with `write EPIPE`, also
+without this change (1 of 30 runs).
+
+## 2026-12-18 — Make the Phase 5 plugins run on macOS and close security gaps (branch `fix/phase-5-plugins-run`)
+
+Cause: `plugins/` had no `package.json`, so the plugins were built as
+CommonJS and the host stopped with a missing export. The old tests ran the sources, not the build. Matter was a stand-in without a device behind it.
+
+Done:
+- The built host starts. Its output goes to the system log; an early exit is logged, shown in the editor and followed by up to three restarts.
+  The host ends with the app, and a second copy of the app on the same data folder ends at once.
+- Claude Code hooks: secret per start in a 0600 file, Origin and Host checks, 1 MiB limit, a queue for several sessions, current answer format,
+  a port that cannot be used is shown. Without a Confirm tile on a connected deck Claude asks as usual. **Hooks copied earlier must be copied again.**
+- Plugin settings are in the Keychain; old plain files are moved there and deleted. A connection gets only its own plugins' settings and events.
+  Tuya local keys moved from tile parameters into the settings. The stand-in for Matter is gone, so no Matter action is offered.
+- Widget commands: output is read while they run, 64 KB kept, ended after 10 s; widgets no longer wait for each other.
+- Opening an application outside the usual folders needs approval on this computer. Preset files carry no host actions today, so an imported
+  preset could not reach this yet. Approval of shell commands is unchanged.
+- CI: new plugin-host job; the macOS job builds the host, otherwise its end-to-end test is skipped. Dev dependencies `ws`, `@types/ws` (MIT).
+Checked: plugin-host typecheck and 22 tests, among them the built host as its own process and the copied `curl` command; all macOS tests (201),
+among them a key press from a simulated deck through the real hub into the built plugin host; editor check, 197 tests and build; i18n
+(590 keys); board profiles; 130 virtual-deck, 116 simulator and 348 Windows tests (on the Mac). By hand: Keychain store with a test service, second copy of the app, CPU/RAM/volume widgets.
+Left: not tried: the whole app with plugins, a live Claude Code session, real mail, Home Assistant, Tuya, window moves, playback, a real deck.
+CI has not run. The app does not send `keyUp`/`keyLong` to plugins. Node must be
+installed. Plugin setting labels are still hard-coded English. Nothing writes the file the Gemini widget reads.
 
 ## 2026-12-18 — Smooth swipes and a review of the Phase 3 to 5 work (branch `fix/smooth-swipes`)
 

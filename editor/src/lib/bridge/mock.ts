@@ -58,6 +58,7 @@ export class MockApp implements Transport {
   readonly icons = new Map<string, Uint8Array>();
   readonly hostActions = new Map<string, HostActionsConfig>();
   readonly approvedHashes = new Set<string>();
+  readonly approvedApps = new Set<string>();
   readonly installedApps: InstalledAppInfo[] = [
     { name: "Claude", bundleId: "com.anthropic.claudefordesktop", path: "/Applications/Claude.app" },
     { name: "Visual Studio Code", bundleId: "com.microsoft.VSCode", path: "/Applications/Visual Studio Code.app" },
@@ -70,43 +71,43 @@ export class MockApp implements Transport {
   readonly mockPlugins: PluginManifest[] = [
     {
       id: "claude-code",
-      name: "Claude Code",
+      name: "plugin.claude-code.name",
       version: "0.5.0",
-      description: "Session status, Confirm / Cancel / Stop via PreToolUse hooks, and usage limits.",
+      description: "plugin.claude-code.desc",
       actions: [
-        { id: "status", name: "Session status", description: "Live status tile", isWidget: true, params: [] },
-        { id: "confirm", name: "Confirm tool", description: "Approve waiting tool", params: [] },
-        { id: "cancel", name: "Cancel / Deny tool", description: "Deny waiting tool", params: [] },
-        { id: "stop", name: "Stop session", description: "Stop session", params: [] },
-        { id: "limits", name: "Usage limits", description: "AI Hub Bar limits", isWidget: true, params: [] },
+        { id: "status", name: "plugin.claude-code.action.status.name", description: "plugin.claude-code.action.status.desc", isWidget: true, params: [] },
+        { id: "confirm", name: "plugin.claude-code.action.confirm.name", description: "plugin.claude-code.action.confirm.desc", params: [] },
+        { id: "cancel", name: "plugin.claude-code.action.cancel.name", description: "plugin.claude-code.action.cancel.desc", params: [] },
+        { id: "stop", name: "plugin.claude-code.action.stop.name", description: "plugin.claude-code.action.stop.desc", params: [] },
+        { id: "limits", name: "plugin.claude-code.action.limits.name", description: "plugin.claude-code.action.limits.desc", isWidget: true, params: [] },
       ],
-      settings: [{ key: "hookPort", label: "Local hook port", type: "number", defaultValue: 47832 }],
+      settings: [{ key: "hookPort", label: "plugin.claude-code.setting.hookPort.label", type: "number", defaultValue: 47832 }],
     },
     {
       id: "window-management",
-      name: "Window Management",
+      name: "plugin.window-management.name",
       version: "0.5.0",
-      description: "Halves, thirds, maximize, next display, minimize all, cycle windows.",
+      description: "plugin.window-management.desc",
       actions: [
-        { id: "left_half", name: "Left half", description: "Snap left half", params: [] },
-        { id: "right_half", name: "Right half", description: "Snap right half", params: [] },
-        { id: "maximize", name: "Maximize", description: "Fill screen", params: [] },
-        { id: "next_display", name: "Move to next display", description: "Next monitor", params: [] },
+        { id: "left_half", name: "plugin.window-management.action.left_half.name", description: "plugin.window-management.action.left_half.desc", params: [] },
+        { id: "right_half", name: "plugin.window-management.action.right_half.name", description: "plugin.window-management.action.right_half.desc", params: [] },
+        { id: "maximize", name: "plugin.window-management.action.maximize.name", description: "plugin.window-management.action.maximize.desc", params: [] },
+        { id: "next_display", name: "plugin.window-management.action.next_display.name", description: "plugin.window-management.action.next_display.desc", params: [] },
       ],
       settings: [],
     },
     {
       id: "smart-home",
-      name: "Smart Home",
+      name: "plugin.smart-home.name",
       version: "0.5.0",
-      description: "Home Assistant, Tuya Local LAN (LSC), and Matter.",
+      description: "plugin.smart-home.desc",
       actions: [
-        { id: "ha_toggle", name: "Home Assistant toggle", description: "Toggle entity", isWidget: true, supportsEncoder: true, params: [{ key: "entityId", label: "Entity ID", type: "text", required: true, placeholder: "light.desk_lamp" }] },
-        { id: "tuya_toggle", name: "Tuya Local LAN toggle", description: "Toggle LSC/Tuya light locally", params: [{ key: "deviceId", label: "Device ID", type: "text", required: true }, { key: "ip", label: "Local IP", type: "text", required: true }, { key: "localKey", label: "Local Key", type: "password", required: true }] },
+        { id: "ha_toggle", name: "plugin.smart-home.action.ha_toggle.name", description: "plugin.smart-home.action.ha_toggle.desc", isWidget: true, supportsEncoder: true, params: [{ key: "entityId", label: "plugin.smart-home.action.ha_toggle.param.entityId.label", type: "text", required: true, placeholder: "plugin.smart-home.action.ha_toggle.param.entityId.placeholder" }] },
+        { id: "tuya_toggle", name: "plugin.smart-home.action.tuya_toggle.name", description: "plugin.smart-home.action.tuya_toggle.desc", params: [{ key: "deviceId", label: "plugin.smart-home.action.tuya_toggle.param.deviceId.label", type: "text", required: true }] },
       ],
       settings: [
-        { key: "haUrl", label: "Home Assistant URL", type: "text", placeholder: "http://homeassistant.local:8123" },
-        { key: "haToken", label: "Long-Lived Token", type: "password" },
+        { key: "haUrl", label: "plugin.smart-home.setting.haUrl.label", type: "text", placeholder: "plugin.smart-home.setting.haUrl.placeholder" },
+        { key: "haToken", label: "plugin.smart-home.setting.haToken.label", type: "password" },
       ],
     },
   ];
@@ -307,6 +308,14 @@ export class MockApp implements Transport {
       }
       case "apps.list":
         return { apps: cloneJson(this.installedApps) };
+      case "apps.approval":
+      case "apps.approve":
+      case "apps.revoke": {
+        const app = String(p.app ?? "").trim();
+        if (method === "apps.approve") this.approvedApps.add(app);
+        if (method === "apps.revoke") this.approvedApps.delete(app);
+        return { needed: /^[/~]/.test(app) && !app.startsWith("/Applications/"), approved: this.approvedApps.has(app) };
+      }
       case "plugins.list":
         return { plugins: cloneJson(this.mockPlugins), connected: true };
       case "plugins.getSettings": {
@@ -316,8 +325,9 @@ export class MockApp implements Transport {
       case "plugins.saveSettings": {
         const id = String(p.pluginId ?? "");
         const settings = cloneJson((p.settings as Record<string, unknown>) ?? {});
-        this.pluginSettings.set(id, settings);
-        return { settings: cloneJson(settings) };
+        const merged = { ...this.pluginSettings.get(id), ...settings };
+        this.pluginSettings.set(id, merged);
+        return { settings: cloneJson(merged) };
       }
       default:
         throw new MockError("unknown_method");

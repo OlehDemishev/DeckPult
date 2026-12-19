@@ -80,4 +80,5 @@ Run from the repository root; details and prerequisites are in each folder's REA
 | macOS app | `swift test --package-path app-macos` |
 | Windows app | `dotnet test app-windows/DeckPult.sln` (needs Microsoft's .NET 8 SDK; Homebrew's cannot build WPF) |
 | Virtual deck | `npm ci && npm run gen:check && npm run typecheck && npm test` in `tools/virtual-deck` |
+| Plugin host + plugins | `npm ci && npm run typecheck && npm test` in `plugin-host` (builds too; the macOS end-to-end test needs the build) |
 | Editor | `npm ci && npm run check && npm test && npm run build` in `editor` |

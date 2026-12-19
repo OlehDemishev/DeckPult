@@ -4,6 +4,7 @@
   import type { MessageKey } from "../lib/i18n";
   import type { Tile } from "../lib/model/types";
   import type { Editor } from "../lib/store/editor.svelte";
+  import AppApproval from "./AppApproval.svelte";
 
   let { ed, tile }: { ed: Editor; tile: Tile } = $props();
 
@@ -238,6 +239,7 @@
         oninput={(e) => setBinding({ ...binding, app: (e.currentTarget as HTMLInputElement).value })}
       />
     </div>
+    <AppApproval {ed} app={binding.app} />
 
     <div class="field">
       <label class="label" for="host-switch-page">{ed.t("editor.host.also_switch_page")}</label>
@@ -385,6 +387,7 @@
               placeholder={ed.t("editor.host.app_placeholder")}
               oninput={(e) => updateStep(i, { type: "openApp", app: (e.currentTarget as HTMLInputElement).value })}
             />
+            <AppApproval {ed} app={step.app} />
           {:else if step.type === "openUrl"}
             <input
               class="input"
@@ -455,7 +458,7 @@
   {:else if binding.kind === "plugin"}
     {#if plugins.length === 0}
       <div class="plugin-empty">
-        <p class="hint">{ed.t("editor.plugins.empty_hint")}</p>
+        <p class="hint">{ed.pluginHint}</p>
         <button class="btn small" onclick={() => void ed.refreshPlugins()}>
           {ed.t("editor.plugins.refresh")}
         </button>
@@ -470,7 +473,7 @@
           onchange={(e) => selectPlugin((e.currentTarget as HTMLSelectElement).value)}
         >
           {#each plugins as p (p.id)}
-            <option value={p.id}>{p.name}</option>
+            <option value={p.id}>{ed.pluginText(p.name)}</option>
           {/each}
         </select>
       </div>
@@ -485,11 +488,11 @@
             onchange={(e) => selectPluginAction((e.currentTarget as HTMLSelectElement).value)}
           >
             {#each selectedPlugin.actions as act (act.id)}
-              <option value={act.id}>{act.name}</option>
+              <option value={act.id}>{ed.pluginText(act.name)}</option>
             {/each}
           </select>
           {#if selectedPluginAction?.description}
-            <p class="hint">{selectedPluginAction.description}</p>
+            <p class="hint">{ed.pluginText(selectedPluginAction.description)}</p>
           {/if}
         </div>
       {/if}
@@ -506,10 +509,10 @@
                   checked={Boolean(currentVal)}
                   onchange={(e) => setPluginParam(field, (e.currentTarget as HTMLInputElement).checked)}
                 />
-                <span>{field.label}</span>
+                <span>{ed.pluginText(field.label)}</span>
               </label>
             {:else}
-              <label class="label" for="plugin-param-{field.key}">{field.label}</label>
+              <label class="label" for="plugin-param-{field.key}">{ed.pluginText(field.label)}</label>
               {#if field.type === "select"}
                 <select
                   id="plugin-param-{field.key}"
@@ -518,7 +521,7 @@
                   onchange={(e) => setPluginParam(field, (e.currentTarget as HTMLSelectElement).value)}
                 >
                   {#each field.options ?? [] as opt (opt.value)}
-                    <option value={opt.value}>{opt.label}</option>
+                    <option value={opt.value}>{ed.pluginText(opt.label)}</option>
                   {/each}
                 </select>
               {:else if field.type === "number"}
@@ -527,7 +530,7 @@
                   class="input"
                   type="number"
                   value={String(currentVal)}
-                  placeholder={field.placeholder ?? ""}
+                  placeholder={ed.pluginText(field.placeholder)}
                   oninput={(e) => setPluginParam(field, Number((e.currentTarget as HTMLInputElement).value))}
                 />
               {:else if field.type === "textarea"}
@@ -536,7 +539,7 @@
                   class="input"
                   rows="3"
                   value={String(currentVal)}
-                  placeholder={field.placeholder ?? ""}
+                  placeholder={ed.pluginText(field.placeholder)}
                   oninput={(e) => setPluginParam(field, (e.currentTarget as HTMLTextAreaElement).value)}
                 ></textarea>
               {:else if field.type === "password"}
@@ -545,7 +548,7 @@
                   class="input"
                   type="password"
                   value={String(currentVal)}
-                  placeholder={field.placeholder ?? ""}
+                  placeholder={ed.pluginText(field.placeholder)}
                   oninput={(e) => setPluginParam(field, (e.currentTarget as HTMLInputElement).value)}
                 />
               {:else}
@@ -554,7 +557,7 @@
                   class="input"
                   type="text"
                   value={String(currentVal)}
-                  placeholder={field.placeholder ?? ""}
+                  placeholder={ed.pluginText(field.placeholder)}
                   oninput={(e) => setPluginParam(field, (e.currentTarget as HTMLInputElement).value)}
                 />
               {/if}

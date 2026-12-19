@@ -6,11 +6,15 @@ export interface BridgeClientOptions {
   port: number;
   token: string;
   reconnectMs?: number;
+  /** Failed connection attempts in a row before `onGiveUp`. Port and token belong to one run of the app. */
+  maxAttempts?: number;
+  onGiveUp?: () => void;
 }
 
 export class PluginBridgeClient {
   private ws: WebSocket | null = null;
   private closed = false;
+  private failures = 0;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
@@ -61,6 +65,8 @@ export class PluginBridgeClient {
       try {
         const parsed = JSON.parse(ev.data) as HostToPluginMessage;
         if (parsed && typeof parsed.event === "string") {
+          // Only an accepted registration counts as success: a refused token must not be retried forever.
+          if (parsed.event === "registered") this.failures = 0;
           void this.runtime.handleMessage(parsed);
         }
       } catch {
@@ -70,9 +76,14 @@ export class PluginBridgeClient {
 
     ws.addEventListener("close", () => {
       if (this.ws === ws) this.ws = null;
-      if (!this.closed) {
-        this.retryTimer = setTimeout(() => this.connect(), this.opts.reconnectMs ?? 1500);
+      if (this.closed) return;
+      this.failures += 1;
+      if (this.failures >= (this.opts.maxAttempts ?? 10)) {
+        this.closed = true;
+        this.opts.onGiveUp?.();
+        return;
       }
+      this.retryTimer = setTimeout(() => this.connect(), this.opts.reconnectMs ?? 1500);
     });
 
     ws.addEventListener("error", () => {

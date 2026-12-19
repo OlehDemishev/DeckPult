@@ -1,75 +1,88 @@
 // Claude Code plugin (D-062): local hook server for PreToolUse Confirm/Cancel/Stop + session status + AI Hub Bar limits.
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { DeckPultPlugin, KeyActionEvent, PluginContext, PluginManifest } from "../../plugin-host/src/sdk.js";
-
-export interface PendingApproval {
-  toolName: string;
-  resolve: (decision: { decision: "approve" | "block"; reason?: string }) => void;
-  timer: ReturnType<typeof setTimeout>;
-}
+import { fitValue } from "../../plugin-host/src/text.js";
+import { Approvals, sessionId, toolRequest, type ApprovalOptions } from "./approvals.js";
+import { startHookServer, type HookServer } from "./hook-server.js";
 
 export interface ClaudeCodeOptions {
   /** Override hook server bind port (0 = ephemeral for tests, -1 = disable HTTP listener). */
   hookPort?: number;
+  /** Where the hook secret goes (default: ~/.deckpult/claude-hook.header). */
+  secretFile?: string;
+  approvals?: Omit<ApprovalOptions, "onChange">;
   readLimitsFile?: (path: string) => Promise<string>;
 }
 
+const DEFAULT_HOOK_PORT = 47832;
+
 export const CLAUDE_CODE_MANIFEST: PluginManifest = {
   id: "claude-code",
-  name: "Claude Code",
+  name: "plugin.claude-code.name",
   version: "0.5.0",
-  description: "Session status, Confirm / Cancel / Stop via PreToolUse hooks, and usage limits.",
+  description: "plugin.claude-code.desc",
   actions: [
-    { id: "status", name: "Session status", description: "Live Claude Code session status tile", isWidget: true, params: [] },
-    { id: "confirm", name: "Confirm tool", description: "Approve a waiting PreToolUse request", params: [] },
-    { id: "cancel", name: "Cancel / Deny tool", description: "Deny a waiting PreToolUse request", params: [] },
-    { id: "stop", name: "Stop session", description: "Deny and signal stop to the active session", params: [] },
-    { id: "limits", name: "Usage limits", description: "Live Claude usage limits (from AI Hub Bar if installed)", isWidget: true, params: [] },
+    { id: "status", name: "plugin.claude-code.action.status.name", description: "plugin.claude-code.action.status.desc", isWidget: true, params: [] },
+    { id: "confirm", name: "plugin.claude-code.action.confirm.name", description: "plugin.claude-code.action.confirm.desc", params: [] },
+    { id: "cancel", name: "plugin.claude-code.action.cancel.name", description: "plugin.claude-code.action.cancel.desc", params: [] },
+    { id: "stop", name: "plugin.claude-code.action.stop.name", description: "plugin.claude-code.action.stop.desc", params: [] },
+    { id: "limits", name: "plugin.claude-code.action.limits.name", description: "plugin.claude-code.action.limits.desc", isWidget: true, params: [] },
   ],
   settings: [
-    { key: "hookPort", label: "Local hook port", type: "number", defaultValue: 47832, placeholder: "47832" },
-    { key: "aiHubBarPath", label: "AI Hub Bar status JSON (optional)", type: "text", placeholder: "~/.ai-hub-bar/status.json" },
+    { key: "hookPort", label: "plugin.claude-code.setting.hookPort.label", type: "number", defaultValue: 47832 },
+    { key: "aiHubBarPath", label: "plugin.claude-code.setting.aiHubBarPath.label", type: "text", placeholder: "plugin.claude-code.setting.aiHubBarPath.placeholder" },
   ],
 };
 
 export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPlugin & {
   readonly boundPort: number | null;
-  submitHookEvent(kind: string, body: Record<string, unknown>): Promise<{ decision?: "approve" | "block"; reason?: string }>;
-  resolvePending(decision: "approve" | "block", reason?: string): boolean;
+  submitHookEvent(kind: string, body: Record<string, unknown>, aborted?: AbortSignal): Promise<object>;
 } {
-  let server: Server | null = null;
-  let boundPort: number | null = null;
-  let state: { status: "idle" | "working" | "waiting" | "stopped"; tool: string } = { status: "idle", tool: "" };
-  let pending: PendingApproval | null = null;
+  let server: HookServer | null = null;
+  let wantedPort = -1;
+  let hookError = false;
   const statusTiles = new Map<string, KeyActionEvent>();
   const limitTiles = new Map<string, KeyActionEvent>();
+  const confirmTiles = new Set<string>();
   let ctxRef: PluginContext | null = null;
   let limitsTimer: ReturnType<typeof setInterval> | undefined;
+  const approvals = new Approvals({ ...opts.approvals, onChange: () => pushStatus() });
 
   const reader = opts.readLimitsFile ?? ((p: string) => readFile(p, "utf8"));
 
+  function status({ t }: PluginContext): { text: string; bgColor: number } {
+    const request = approvals.current;
+    if (request) {
+      const count = approvals.waiting > 1 ? ` (1/${approvals.waiting})` : "";
+      const project = request.project ? ` · ${request.project}` : "";
+      const tool = request.toolName || t("plugin.claude-code.tile.unknown_tool");
+      // The count matters more than the end of a long name.
+      return { text: fitValue(t("plugin.claude-code.tile.approve", { tool }) + project, count), bgColor: 0xd97706 };
+    }
+    if (hookError) return { text: t("plugin.claude-code.tile.port_error"), bgColor: 0xdc2626 };
+    switch (approvals.activity) {
+      case "working":
+        return { text: t("plugin.claude-code.tile.working"), bgColor: 0x2563eb };
+      case "stopped":
+        return { text: t("plugin.claude-code.tile.stopped"), bgColor: 0xdc2626 };
+      case "idle":
+        return { text: t("plugin.claude-code.tile.idle"), bgColor: 0 };
+    }
+  }
+
   function pushStatus() {
     if (!ctxRef) return;
-    const text =
-      state.status === "waiting"
-        ? `Approve ${state.tool || "tool"}`.slice(0, 31)
-        : state.status === "working"
-          ? "Working…"
-          : state.status === "stopped"
-            ? "Stopped"
-            : "Idle";
-    const bgColor =
-      state.status === "waiting" ? 0xd97706 : state.status === "working" ? 0x2563eb : state.status === "stopped" ? 0xdc2626 : 0;
+    const { text, bgColor } = status(ctxRef);
     for (const tile of statusTiles.values()) {
       ctxRef.setTile({
         deviceId: tile.deviceId,
         pageId: tile.pageId,
         keyId: tile.keyId,
         valueText: text,
-        ...(bgColor ? { bgColor } : {}),
+        // 0 is the deck's own tile colour. It has to be sent: a colour left out stays as it was.
+        bgColor,
       });
     }
   }
@@ -99,106 +112,80 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
     }
   }
 
-  function resolvePending(decision: "approve" | "block", reason?: string): boolean {
-    if (!pending) return false;
-    const cur = pending;
-    pending = null;
-    clearTimeout(cur.timer);
-    state = decision === "approve" ? { status: "working", tool: "" } : { status: reason?.includes("Stopped") ? "stopped" : "idle", tool: "" };
-    pushStatus();
-    cur.resolve(reason ? { decision, reason } : { decision });
-    return true;
-  }
-
-  function submitHookEvent(kind: string, body: Record<string, unknown>): Promise<{ decision?: "approve" | "block"; reason?: string }> {
+  /** The answer is Claude Code's hook output; `{}` means "no decision", and Claude asks in its own way. */
+  async function submitHookEvent(kind: string, body: Record<string, unknown>, aborted?: AbortSignal): Promise<object> {
+    const session = sessionId(body);
     if (kind === "pre-tool") {
-      // Replace any older stuck approval cleanly.
-      if (pending) resolvePending("block", "Superseded by newer tool request");
-      const toolName = String(body.tool_name ?? body.toolName ?? "tool");
-      state = { status: "waiting", tool: toolName };
-      pushStatus();
-      return new Promise((resolve) => {
-        const timer = setTimeout(() => {
-          if (pending?.resolve === resolve) {
-            pending = null;
-            state = { status: "idle", tool: "" };
-            pushStatus();
-            resolve({ decision: "block", reason: "DeckPult approval timed out" });
-          }
-        }, 120_000);
-        pending = { toolName, resolve, timer };
-      });
+      if (confirmTiles.size === 0) {
+        // Nobody could press Confirm: waiting here would only hold Claude up and then deny.
+        approvals.working(session);
+        return {};
+      }
+      const answer = await approvals.ask(toolRequest(body), aborted);
+      if (answer.verdict === "none" || !ctxRef) return {};
+      const { verdict } = answer;
+      const reason = ctxRef.t(answer.reason);
+      return {
+        ...(verdict === "stop" ? { continue: false, stopReason: reason } : {}),
+        hookSpecificOutput: {
+          hookEventName: "PreToolUse",
+          permissionDecision: verdict === "allow" ? "allow" : "deny",
+          permissionDecisionReason: reason,
+        },
+      };
     }
-    if (kind === "stop") {
-      resolvePending("block", "Session stopped");
-      state = { status: "idle", tool: "" };
-      pushStatus();
-    } else if (kind === "working" || kind === "post-tool") {
-      state = { status: "working", tool: "" };
-      pushStatus();
-    } else if (kind === "idle" || kind === "notification") {
-      state = { status: "idle", tool: "" };
-      pushStatus();
-    }
-    return Promise.resolve({});
+    if (kind === "working" || kind === "post-tool") approvals.working(session);
+    else if (kind === "stop") approvals.ended(session);
+    else approvals.idle(session);
+    return {};
   }
 
-  async function handleHttp(req: IncomingMessage, res: ServerResponse) {
-    if (req.method !== "POST" || !req.url?.startsWith("/hook/")) {
-      res.writeHead(404).end();
-      return;
-    }
-    const kind = req.url.slice("/hook/".length).split("?")[0] ?? "";
-    const chunks: Buffer[] = [];
-    for await (const c of req) chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c));
-    let body: Record<string, unknown> = {};
+  function portFrom(settings: Record<string, unknown>): number {
+    if (opts.hookPort !== undefined) return opts.hookPort;
+    const port = Number(settings.hookPort);
+    return Number.isInteger(port) && port > 0 && port < 65536 ? port : DEFAULT_HOOK_PORT;
+  }
+
+  async function listen(ctx: PluginContext, port: number): Promise<void> {
+    if (port === wantedPort && server) return;
+    wantedPort = port;
+    const old = server;
+    server = null;
+    await old?.close();
+    if (port < 0) return;
     try {
-      body = chunks.length ? (JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>) : {};
-    } catch {
-      res.writeHead(400).end();
-      return;
+      server = await startHookServer(port, submitHookEvent, opts.secretFile);
+      hookError = false;
+    } catch (e) {
+      hookError = true;
+      ctx.log("error", `Claude Code hooks are off: ${e instanceof Error ? e.message : String(e)}`);
     }
-    const answer = await submitHookEvent(kind, body);
-    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(answer));
+    pushStatus();
   }
 
   return {
     manifest: CLAUDE_CODE_MANIFEST,
     get boundPort() {
-      return boundPort;
+      return server?.port ?? null;
     },
     submitHookEvent,
-    resolvePending,
 
     async onStart(ctx) {
       ctxRef = ctx;
-      const desiredPort = opts.hookPort ?? Number(ctx.getSettings().hookPort ?? 47832);
-      if (desiredPort >= 0) {
-        server = createServer((req, res) => void handleHttp(req, res));
-        await new Promise<void>((resolve) => {
-          server!.once("error", () => {
-            server = null;
-            boundPort = null;
-            resolve();
-          });
-          server!.listen(desiredPort, "127.0.0.1", () => {
-            const addr = server?.address();
-            boundPort = addr && typeof addr === "object" ? addr.port : desiredPort;
-            resolve();
-          });
-        });
-      }
       limitsTimer = setInterval(() => void refreshLimits(), 30_000);
+      await listen(ctx, portFrom(ctx.getSettings()));
+    },
+
+    async onSettingsChanged(ctx, settings) {
+      await listen(ctx, portFrom(settings));
+      await refreshLimits();
     },
 
     async onStop() {
       clearInterval(limitsTimer);
-      resolvePending("block", "Plugin stopped");
-      if (server) {
-        await new Promise<void>((r) => server!.close(() => r()));
-        server = null;
-        boundPort = null;
-      }
+      approvals.clear("plugin.claude-code.reason.app_closed");
+      await server?.close();
+      server = null;
     },
 
     async onWillAppear(_ctx, ev) {
@@ -209,6 +196,8 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
       } else if (ev.actionId === "limits") {
         limitTiles.set(k, ev);
         await refreshLimits();
+      } else if (ev.actionId === "confirm") {
+        confirmTiles.add(k);
       }
     },
 
@@ -216,17 +205,16 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
       const k = `${ev.deviceId}/${ev.pageId}/${ev.keyId}`;
       statusTiles.delete(k);
       limitTiles.delete(k);
+      confirmTiles.delete(k);
     },
 
     async onKeyDown(_ctx, ev) {
       if (ev.actionId === "confirm") {
-        resolvePending("approve");
+        approvals.answer("allow", "plugin.claude-code.reason.approved");
       } else if (ev.actionId === "cancel") {
-        resolvePending("block", "Denied from DeckPult");
+        approvals.answer("deny", "plugin.claude-code.reason.denied");
       } else if (ev.actionId === "stop") {
-        resolvePending("block", "Stopped from DeckPult");
-        state = { status: "stopped", tool: "" };
-        pushStatus();
+        approvals.answer("stop", "plugin.claude-code.reason.stopped");
       } else if (ev.actionId === "limits") {
         await refreshLimits();
       }

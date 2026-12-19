@@ -8,35 +8,45 @@ import os
 /// Loopback-only (`127.0.0.1`) WebSocket server bridging the shared `plugin-host` (and third-party plugin executables)
 /// to connected DeckPult devices (D-060, D-061).
 ///
-/// Security: binds strictly to `127.0.0.1`, requires a per-session random 256-bit `token` in the first `register`
-/// message, and stores plugin settings only on this computer under `<root>/plugins/<pluginId>.json` (D-030).
+/// Security: binds strictly to `127.0.0.1` and requires a per-session random 256-bit `token` in the first `register`
+/// message. Plugin settings stay on this computer, in the Keychain (D-030). A connection gets the settings and events of
+/// the plugins it registered and no others, and can change only theirs.
 @MainActor
 public final class PluginHub {
-    public let storeRoot: URL
     public let token: String
     public private(set) var port: UInt16 = 0
-    public private(set) var manifests: [JSONValue] = []
-    public private(set) var connectedClients = 0
+    /// Plugins of all connections, as they announced themselves.
+    public var manifests: [JSONValue] { sessions.values.sorted { $0.order < $1.order }.flatMap(\.manifests) }
+    public var connectedClients: Int { sessions.values.filter(\.authenticated).count }
+    /// Why there are no plugins, if the app knows (`PluginHostProcess.Problem`).
+    public var hostProblem: (@MainActor () -> String?)?
 
     private let registry: DeviceRegistry
-    private let pluginsDir: URL
-    private let fileManager = FileManager.default
+    private let language: String
+    private let vault: PluginSettingsVault
+    private let oldSettingsFolder: URL
     private var listener: NWListener?
     private var sessions: [UUID: PluginSocket] = [:]
+    private var connections = 0
     private var settingsCache: [String: [String: JSONValue]] = [:]
+    private var loading: Task<Void, Never>?
     private let onRegistered: (@MainActor () -> Void)?
 
     private static let log = Logger(subsystem: "org.deckpult.app", category: "plugins")
 
-    public init(storeRoot: URL, registry: DeviceRegistry, onRegistered: (@MainActor () -> Void)? = nil) {
-        self.storeRoot = storeRoot
-        self.pluginsDir = storeRoot.appending(path: "plugins", directoryHint: .isDirectory)
+    /// - Parameters:
+    ///   - storeRoot: the data folder; settings files from before the Keychain are in its `plugins` folder.
+    ///   - language: what the app shows its own texts in ("en", "de", "uk"); plugins use it for the texts on tiles.
+    public init(storeRoot: URL, registry: DeviceRegistry, settingsStore: any PluginSettingsStore, language: String,
+                onRegistered: (@MainActor () -> Void)? = nil) {
+        oldSettingsFolder = storeRoot.appending(path: "plugins", directoryHint: .isDirectory)
+        vault = PluginSettingsVault(store: settingsStore)
         self.registry = registry
+        self.language = language
         self.onRegistered = onRegistered
         var bytes = [UInt8](repeating: 0, count: 32)
-        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        precondition(SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess, "no random numbers")
         self.token = bytes.map { String(format: "%02x", $0) }.joined()
-        self.settingsCache = loadAllSettings()
     }
 
     public func start() throws {
@@ -50,6 +60,8 @@ public final class PluginHub {
                 if case .ready = state, let bound = nwListener.port?.rawValue {
                     self.port = bound
                     Self.log.info("plugin server listening on 127.0.0.1:\(bound, privacy: .public)")
+                } else if case .failed(let error) = state {
+                    Self.log.error("plugin server failed: \(String(describing: error), privacy: .public)")
                 }
             }
         }
@@ -76,13 +88,12 @@ public final class PluginHub {
         listener = nil
         for s in sessions.values { s.close() }
         sessions.removeAll()
-        connectedClients = 0
         port = 0
     }
 
     // MARK: - Settings persistence
 
-    public static func isValidPluginId(_ id: String) -> Bool {
+    public nonisolated static func isValidPluginId(_ id: String) -> Bool {
         let bytes = Array(id.utf8)
         guard (1...48).contains(bytes.count) else { return false }
         return bytes.allSatisfy {
@@ -91,51 +102,57 @@ public final class PluginHub {
         }
     }
 
-    public func settings(for pluginId: String) -> [String: JSONValue] {
-        settingsCache[pluginId] ?? [:]
+    public func settings(for pluginId: String) async -> [String: JSONValue] {
+        await settingsLoaded()
+        return settingsCache[pluginId] ?? [:]
     }
 
-    public func saveSettings(_ settings: [String: JSONValue], for pluginId: String) throws(DocumentStore.StoreError) {
+    /// What the editor may see. Fields whose name starts with `_` stay between the plugin and the store (Matter keys).
+    public func editorSettings(for pluginId: String) async -> [String: JSONValue] {
+        await settings(for: pluginId).filter { !Self.isPrivateField($0.key) }
+    }
+
+    /// Changes from the editor; private fields among them are ignored.
+    public func saveEditorSettings(_ changes: [String: JSONValue], for pluginId: String) async throws(DocumentStore.StoreError) {
+        try await saveSettings(changes.filter { !Self.isPrivateField($0.key) }, for: pluginId)
+    }
+
+    private nonisolated static func isPrivateField(_ name: String) -> Bool { name.hasPrefix("_") }
+
+    /// Fields that are not among the changes stay as they are: the editor and the plugin may save at the same time.
+    public func saveSettings(_ changes: [String: JSONValue], for pluginId: String) async throws(DocumentStore.StoreError) {
         guard Self.isValidPluginId(pluginId) else { throw .badId }
+        await settingsLoaded()
+        let before = settingsCache[pluginId]
+        let settings = (before ?? [:]).merging(changes) { $1 }
+        // Before the store is done, so that a save that comes meanwhile builds on this one.
+        settingsCache[pluginId] = settings
         do {
-            try fileManager.createDirectory(at: pluginsDir, withIntermediateDirectories: true)
-            let url = pluginsDir.appending(path: "\(pluginId).json", directoryHint: .notDirectory)
-            let data = JSONValue.object(settings).encoded()
-            let tmp = pluginsDir.appending(path: ".\(pluginId).\(UUID().uuidString).tmp", directoryHint: .notDirectory)
-            try data.write(to: tmp, options: .withoutOverwriting)
-            _ = try fileManager.replaceItemAt(url, withItemAt: tmp)
+            try await vault.save(settings, for: pluginId)
         } catch {
+            if settingsCache[pluginId] == settings { settingsCache[pluginId] = before }
             throw .io("cannot save plugin settings: \(error)")
         }
-        settingsCache[pluginId] = settings
-        broadcast([
+        send([
             "event": .string("settingsChanged"),
             "pluginId": .string(pluginId),
             "settings": .object(settings),
-        ])
+        ], to: pluginId)
     }
 
-    private func loadAllSettings() -> [String: [String: JSONValue]] {
-        var out: [String: [String: JSONValue]] = [:]
-        guard let names = try? fileManager.contentsOfDirectory(atPath: pluginsDir.path) else { return out }
-        for name in names where name.hasSuffix(".json") {
-            let id = String(name.dropLast(5))
-            guard Self.isValidPluginId(id) else { continue }
-            let url = pluginsDir.appending(path: name, directoryHint: .notDirectory)
-            if let data = try? Data(contentsOf: url),
-               let parsed = try? JSONValue.parse(data),
-               let obj = parsed.objectValue {
-                out[id] = obj
-            }
+    /// The Keychain is read once, off the main actor, when settings are first needed.
+    private func settingsLoaded() async {
+        if loading == nil {
+            loading = Task { settingsCache = await vault.load(movingFrom: oldSettingsFolder) }
         }
-        return out
+        await loading?.value
     }
 
     // MARK: - Dispatch host -> plugins
 
     public func dispatchKey(eventName: String = "keyDown", deviceId: String, pageId: String, keyId: String,
                             pluginId: String, actionId: String, params: [String: JSONValue]) {
-        broadcast([
+        send([
             "event": .string(eventName),
             "deviceId": .string(deviceId),
             "pageId": .string(pageId),
@@ -143,12 +160,12 @@ public final class PluginHub {
             "pluginId": .string(pluginId),
             "actionId": .string(actionId),
             "params": .object(params),
-        ])
+        ], to: pluginId)
     }
 
     public func dispatchEncoder(deviceId: String, pageId: String, keyId: String, pluginId: String, actionId: String,
                                 delta: Int, layer: Int, pressed: Bool, params: [String: JSONValue]) {
-        broadcast([
+        send([
             "event": .string("encoder"),
             "deviceId": .string(deviceId),
             "pageId": .string(pageId),
@@ -159,56 +176,58 @@ public final class PluginHub {
             "layer": .number(Double(layer)),
             "pressed": .bool(pressed),
             "params": .object(params),
-        ])
+        ], to: pluginId)
     }
 
-    private func broadcast(_ payload: JSONValue) {
-        let text = String(decoding: payload.encoded(), as: UTF8.self)
-        for session in sessions.values where session.authenticated {
-            session.sendText(text)
+    private func send(_ payload: JSONValue, to pluginId: String) {
+        for session in sessions.values where session.ready && session.pluginIds.contains(pluginId) {
+            session.sendText(payload.text())
         }
     }
 
     // MARK: - Incoming plugin messages
 
-    /// Exposed internally so tests can drive plugin messages directly without sockets as well.
-    public func handlePluginMessage(_ text: String, from sessionId: UUID? = nil) {
-        guard let parsed = try? JSONValue.parse(text), let obj = parsed.objectValue,
-              let event = obj["event"]?.stringValue
-        else { return }
-
-        if event == "register" {
-            guard obj["token"]?.stringValue == token else {
-                Self.log.warning("plugin rejected: invalid token")
-                if let sessionId { sessions[sessionId]?.close() }
-                return
-            }
-            if case .array(let list)? = obj["plugins"] {
-                manifests = list
-            }
-            if let sessionId, let session = sessions[sessionId] {
-                session.authenticated = true
-                connectedClients = sessions.values.filter(\.authenticated).count
-                var allSettings: [String: JSONValue] = [:]
-                for (k, v) in settingsCache { allSettings[k] = .object(v) }
-                let devices = registry.devices.map { d -> JSONValue in
-                    ["deviceId": .string(d.id), "name": .string(d.id)]
+    private func register(_ session: PluginSocket, _ message: [String: JSONValue]) {
+        guard !session.authenticated, message["token"]?.stringValue == token else {
+            Self.log.warning("plugin connection refused: wrong token or second register")
+            session.close()
+            return
+        }
+        // A plugin id belongs to the connection that announced it first, or another one could ask for its settings.
+        var taken = Set(sessions.values.flatMap(\.pluginIds))
+        if case .array(let list)? = message["plugins"] {
+            for manifest in list.prefix(64) {
+                guard let id = manifest["id"]?.stringValue, Self.isValidPluginId(id), taken.insert(id).inserted else {
+                    Self.log.warning("plugin ignored: its id is invalid or taken")
+                    continue
                 }
-                let reply: JSONValue = [
-                    "event": .string("registered"),
-                    "devices": .array(devices),
-                    "settings": .object(allSettings),
-                ]
-                session.sendText(String(decoding: reply.encoded(), as: UTF8.self))
-                onRegistered?()
+                session.pluginIds.insert(id)
+                session.manifests.append(manifest)
             }
-            return
         }
+        session.authenticated = true
+        Task {
+            await settingsLoaded()
+            guard sessions[session.id] === session else { return }
+            let settings = settingsCache.filter { session.pluginIds.contains($0.key) }.mapValues(JSONValue.object)
+            let devices = registry.devices.map { d -> JSONValue in ["deviceId": .string(d.id), "name": .string(d.id)] }
+            session.sendText(JSONValue.object([
+                "event": .string("registered"),
+                "language": .string(language),
+                "devices": .array(devices),
+                "settings": .object(settings),
+            ]).text())
+            session.ready = true
+            onRegistered?()
+        }
+    }
 
-        if let sessionId, sessions[sessionId]?.authenticated != true {
-            sessions[sessionId]?.close()
-            return
-        }
+    private func handle(_ text: String, from sessionId: UUID) {
+        guard let session = sessions[sessionId] else { return }
+        let obj = (try? JSONValue.parse(text))?.objectValue ?? [:]
+        let event = obj["event"]?.stringValue
+        if event == "register" { return register(session, obj) }
+        guard session.authenticated else { return session.close() }
 
         switch event {
         case "setTile":
@@ -219,10 +238,10 @@ public final class PluginHub {
             let update = DPTileUpdate.with {
                 $0.pageID = pageId
                 $0.keyID = keyId
-                if let s = obj["label"]?.stringValue { $0.label = String(s.prefix(47)) }
-                if let s = obj["iconId"]?.stringValue { $0.iconID = String(s.prefix(23)) }
+                if let s = obj["label"]?.stringValue { $0.label = s.prefix(utf8Bytes: LayoutDocument.Limits.maxTextBytes) }
+                if let s = obj["iconId"]?.stringValue { $0.iconID = s.prefix(utf8Bytes: LayoutDocument.Limits.maxIdBytes) }
                 if let c = obj["bgColor"]?.integer(UInt32.self) { $0.bgColor = c }
-                if let s = obj["valueText"]?.stringValue { $0.valueText = String(s.prefix(31)) }
+                if let s = obj["valueText"]?.stringValue { $0.valueText = s.prefix(utf8Bytes: 31) }
                 if case .number(let p)? = obj["progress"] { $0.progress = Float(max(0, min(1, p))) }
                 if let b = obj["toggleState"]?.boolValue { $0.toggleState = b }
             }
@@ -237,9 +256,15 @@ public final class PluginHub {
 
         case "saveSettings":
             guard let pluginId = obj["pluginId"]?.stringValue,
-                  let settings = obj["settings"]?.objectValue
+                  let settings = obj["settings"]?.objectValue, session.pluginIds.contains(pluginId)
             else { return }
-            try? saveSettings(settings, for: pluginId)
+            Task {
+                do {
+                    try await saveSettings(settings, for: pluginId)
+                } catch {
+                    Self.log.error("settings of \(pluginId, privacy: .public) not saved: \(error, privacy: .public)")
+                }
+            }
 
         default:
             break
@@ -248,15 +273,14 @@ public final class PluginHub {
 
     private func accept(_ conn: NWConnection) {
         let id = UUID()
-        let socket = PluginSocket(id: id, connection: conn, onText: { [weak self] text in
+        connections += 1
+        let socket = PluginSocket(id: id, order: connections, connection: conn, onText: { [weak self] text in
             Task { @MainActor [weak self] in
-                self?.handlePluginMessage(text, from: id)
+                self?.handle(text, from: id)
             }
         }, onClosed: { [weak self] in
             Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.sessions.removeValue(forKey: id)
-                self.connectedClients = self.sessions.values.filter(\.authenticated).count
+                self?.sessions[id] = nil
             }
         })
         sessions[id] = socket
@@ -264,9 +288,23 @@ public final class PluginHub {
     }
 }
 
+extension String {
+    /// The start of the string that fits into `limit` UTF-8 bytes, cut between characters. The deck's fields are limited in
+    /// bytes (`proto/deckpult.options`), and it drops a message with a longer one; a Cyrillic letter takes two.
+    func prefix(utf8Bytes limit: Int) -> String {
+        var room = limit
+        return String(prefix { character in
+            room -= character.utf8.count
+            return room >= 0
+        })
+    }
+}
+
 /// Minimal RFC 6455 server-side text-frame WebSocket connection on `NWConnection` (loopback plugin bridge only).
 private final class PluginSocket: @unchecked Sendable {
     let id: UUID
+    /// Connections in the order they came.
+    let order: Int
     private let conn: NWConnection
     private let queue = DispatchQueue(label: "org.deckpult.plugins.conn")
     private let onText: @Sendable (String) -> Void
@@ -274,11 +312,17 @@ private final class PluginSocket: @unchecked Sendable {
     private var buffer = Data()
     private var upgraded = false
     private var closed = false
+    // Main actor only, written by the hub.
     var authenticated = false
+    /// `registered` was sent; events before it would reach plugins that have not started.
+    var ready = false
+    var pluginIds: Set<String> = []
+    var manifests: [JSONValue] = []
 
-    init(id: UUID, connection: NWConnection, onText: @escaping @Sendable (String) -> Void,
+    init(id: UUID, order: Int, connection: NWConnection, onText: @escaping @Sendable (String) -> Void,
          onClosed: @escaping @Sendable () -> Void) {
         self.id = id
+        self.order = order
         self.conn = connection
         self.onText = onText
         self.onClosed = onClosed
@@ -343,7 +387,10 @@ private final class PluginSocket: @unchecked Sendable {
 
     private func drain() {
         if !upgraded {
-            guard let range = buffer.range(of: Data("\r\n\r\n".utf8)) else { return }
+            guard let range = buffer.range(of: Data("\r\n\r\n".utf8)) else {
+                if buffer.count > 16 * 1024 { close() }
+                return
+            }
             let headerData = buffer.subdata(in: 0..<range.lowerBound)
             buffer.removeSubrange(0..<range.upperBound)
             let headerStr = String(decoding: headerData, as: UTF8.self)
