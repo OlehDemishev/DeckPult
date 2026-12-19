@@ -56,8 +56,14 @@ enum SideStrips {
 /// can go on playing.
 public struct MediaTracker: Sendable {
     public static let pausedFor: TimeInterval = 300
+    /// A browser says nothing about playback; only whether it has a sound output open is known. A shorter sound than
+    /// `soundFor` is ignored. A browser closes the output some 10 seconds after the sound ends, so what was open for less
+    /// than `playedFor` was a chime, not music, and leaves no pause behind.
+    public static let soundFor: TimeInterval = 1.5
+    public static let playedFor: TimeInterval = 20
 
     private var players: [String: (state: SideState.Media, since: Date)] = [:]
+    private var sounding: [String: Date] = [:]
 
     public init() {}
 
@@ -68,6 +74,27 @@ public struct MediaTracker: Sendable {
         case "paused": players[player] = (.paused, now)
         default: players[player] = nil
         }
+    }
+
+    /// - Parameter browsers: the browsers with an open sound output, to be told about once a second.
+    /// - Returns: whether anything changed.
+    public mutating func update(sounding browsers: Set<String>, now: Date = Date()) -> Bool {
+        var changed = false
+        for (browser, since) in sounding where !browsers.contains(browser) {
+            sounding[browser] = nil
+            guard players[browser] != nil else { continue }
+            players[browser] = now.timeIntervalSince(since) < Self.playedFor ? nil : (.paused, now)
+            changed = true
+        }
+        for browser in browsers {
+            let since = sounding[browser] ?? now
+            sounding[browser] = since
+            if players[browser]?.state != .playing, now.timeIntervalSince(since) >= Self.soundFor {
+                players[browser] = (.playing, now)
+                changed = true
+            }
+        }
+        return changed
     }
 
     public func media(now: Date = Date()) -> SideState.Media {

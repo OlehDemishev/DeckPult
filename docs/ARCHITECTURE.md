@@ -42,7 +42,7 @@ when the tiles fill the width). No layout page can have the id `@side`, so these
 | Direction | Message | Meaning |
 |---|---|---|
 | host → device | `TileUpdate{@side, volume, progress, toggle_state}` | volume 0..1 (< 0 = the output has no volume control), muted |
-| host → device | `TileUpdate{@side, media, value_text}` | `playing`, `paused` (for 5 minutes after a pause) or empty |
+| host → device | `TileUpdate{@side, media, value_text}` | `playing`, `paused` (for 5 minutes after a pause) or empty. The Mac app counts Music, Spotify and browsers (a browser's pause shows about 10 s late) |
 | device → host | `EncoderEvent{@side, volume, delta}` | turn by `delta` percent points, ends mute |
 | device → host | `EncoderEvent{@side, volume, pressed}` | mute on / off |
 | device → host | `KeyEvent{@side, lock}` | lock the computer's screen (on DOWN) |

@@ -2,18 +2,27 @@ import AppKit
 import AudioToolbox
 import CoreAudio
 import DeckPultLayouts
+import os
 
 /// Volume, mute, screen lock and music state of this Mac for the strips beside a deck's grid.
 /// Volume comes from CoreAudio, which also reports changes made elsewhere. Music and Spotify announce every play and
-/// pause to all applications, so no permission to control them is needed; what a browser plays is not known.
+/// pause to all applications, so no permission to control them is needed. A browser announces nothing, so CoreAudio is
+/// asked once a second whether one has a sound output open (macOS does not report that change by itself).
 @MainActor
 final class MacSideControls: SideControls {
     private(set) var state = SideState()
     var onChange: (@MainActor () -> Void)?
 
+    private static let log = Logger(subsystem: "org.deckpult.app", category: "side")
     private static let players = [
         "com.apple.Music": "com.apple.Music.playerInfo",
         "com.spotify.client": "com.spotify.client.PlaybackStateChanged",
+    ]
+    /// Beginnings of the bundle ids of the processes that play a browser's sound. The first is Safari's, and that of web
+    /// views in other applications.
+    private static let browsers = [
+        "com.apple.WebKit.GPU", "com.google.Chrome", "org.chromium.Chromium", "com.microsoft.edgemac", "com.brave.Browser",
+        "com.vivaldi.Vivaldi", "com.operasoftware.Opera", "company.thebrowser.", "org.mozilla.",
     ]
     /// A turn that follows within this time goes on from the level last asked for: some outputs round to coarse steps,
     /// and small turns would then get lost.
@@ -25,6 +34,7 @@ final class MacSideControls: SideControls {
     private var media = MediaTracker()
     private var tokens: [(center: NotificationCenter, token: any NSObjectProtocol)] = []
     private var pauseTask: Task<Void, Never>?
+    private var browserTask: Task<Void, Never>?
     private var tickTask: Task<Void, Never>?
     /// The sound of the Mac's own volume keys; nil where this macOS has none.
     private lazy var tickSound = NSSound(
@@ -57,6 +67,12 @@ final class MacSideControls: SideControls {
                 if Self.players[id] != nil { self?.mediaChanged(id, nil) }
             }
         }))
+        browserTask = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.checkBrowsers()
+                try? await Task.sleep(for: .seconds(1), tolerance: .milliseconds(200))
+            }
+        }
     }
 
     func stop() {
@@ -68,6 +84,7 @@ final class MacSideControls: SideControls {
         for (center, token) in tokens { center.removeObserver(token) }
         tokens.removeAll()
         pauseTask?.cancel()
+        browserTask?.cancel()
         tickTask?.cancel()
     }
 
@@ -117,7 +134,23 @@ final class MacSideControls: SideControls {
 
     private func mediaChanged(_ player: String, _ playerState: String?) {
         media.update(player: player, playerState: playerState)
+        publishMedia()
+    }
+
+    private func checkBrowsers() {
+        var sounding = Set<String>()
+        for process in Self.processes() {
+            guard Self.get(process, Self.runningOutput, UInt32(0)) == 1, let id = Self.bundleId(of: process),
+                  let browser = Self.browsers.first(where: { id.hasPrefix($0) }) else { continue }
+            // With the microphone on too it is a call, and the music keys would be of no use.
+            if Self.get(process, Self.runningInput, UInt32(0)) != 1 { sounding.insert(browser) }
+        }
+        if media.update(sounding: sounding) { publishMedia() }
+    }
+
+    private func publishMedia() {
         publish { $0.media = self.media.media() }
+        Self.log.info("music: \(self.state.media.rawValue, privacy: .public)")
         pauseTask?.cancel()
         guard state.media == .paused else { return }
         pauseTask = Task { [weak self] in
@@ -146,6 +179,36 @@ final class MacSideControls: SideControls {
     private static let mute = AudioObjectPropertyAddress(
         mSelector: kAudioDevicePropertyMute, mScope: kAudioDevicePropertyScopeOutput,
         mElement: kAudioObjectPropertyElementMain)
+
+    private static let runningOutput = AudioObjectPropertyAddress(
+        mSelector: kAudioProcessPropertyIsRunningOutput, mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain)
+    private static let runningInput = AudioObjectPropertyAddress(
+        mSelector: kAudioProcessPropertyIsRunningInput, mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain)
+
+    /// The processes that use sound; none on a macOS that does not list them.
+    private static func processes() -> [AudioObjectID] {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyProcessObjectList, mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain)
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        var size = UInt32(0)
+        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return [] }
+        var list = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &list) == noErr else { return [] }
+        return Array(list.prefix(Int(size) / MemoryLayout<AudioObjectID>.size))
+    }
+
+    private static func bundleId(of process: AudioObjectID) -> String? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioProcessPropertyBundleID, mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain)
+        var id: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(process, &address, 0, nil, &size, &id) == noErr else { return nil }
+        return id?.takeRetainedValue() as String?
+    }
 
     private func audioChanged() {
         let output = Self.get(AudioObjectID(kAudioObjectSystemObject), Self.defaultOutput, AudioObjectID(kAudioObjectUnknown))

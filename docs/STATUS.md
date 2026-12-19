@@ -18,7 +18,7 @@
 - Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- Try the music keys of the side strips with Spotify or Music (volume, home, lock and screen off are confirmed)
+- Try the music keys of the side strips with YouTube, Spotify or Music (volume, home, lock and screen off are confirmed)
 - Merge the stacked pull requests in order, pull/21 to the newest
 - Try Matter with a real device (share one from Apple Home or Google Home, paste the code into the Smart Home settings)
 - Read the German and Ukrainian plugin texts
@@ -37,7 +37,7 @@
 ## 2026-12-20 — Side strips beside the grid (branch `feat/side-strips`)
 
 Done: the free room beside a grid now holds controls that are the same on every page (D-051). Left: volume slider and mute.
-Right: home and lock, or play/pause and next while Music or Spotify plays (and 5 minutes after a pause), and screen off.
+Right: home and lock, or play/pause and next while Music, Spotify or a browser plays (and 5 minutes after a pause), and screen off.
 Swipes still turn pages, also when they start on a strip; only up and down on the slider changes the volume. The messages
 use the reserved page id `@side`, the protocol itself is unchanged. The Mac app follows volume, mute, output device and the
 players' own announcements, so it asks for no new permission.
@@ -46,8 +46,9 @@ Swift tests, 130 virtual deck tests, i18n and board checks.
 On the ES3C35P on 2026-12-20: home, lock and screen off work (Oleh). The slider changed the Mac's volume (macOS log), but in
 silence nobody could tell, so the deck now shows the level in percent and the Mac plays its volume sound after a turn.
 With that, Oleh confirmed the volume too.
-Left: the music keys are not confirmed on the board. Music in a browser is not
-noticed. The lock uses a private macOS call. Windows does not send volume or music yet, so there only home and screen off show.
+Left: the music keys are not confirmed on the board. YouTube and other sound from a
+browser counts as music too (Safari's engine and Chrome tried with a test tone), but macOS shows its pause only about 10 s
+late. The lock uses a private macOS call. Windows does not send volume or music yet, so there only home and screen off show.
 
 ## 2026-12-20 — One tap fires once (branch `fix/touch-double-press`)
 

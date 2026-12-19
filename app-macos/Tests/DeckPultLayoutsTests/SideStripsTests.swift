@@ -80,6 +80,28 @@ struct SideStripsTests {
         #expect(side.locks == 1)
     }
 
+    @Test func aBrowserCountsAsAPlayerButItsChimesDoNot() {
+        var tracker = MediaTracker()
+        let t = Date(timeIntervalSince1970: 1000)
+        func tick(_ seconds: TimeInterval, _ browsers: Set<String>) -> SideState.Media {
+            _ = tracker.update(sounding: browsers, now: t + seconds)
+            return tracker.media(now: t + seconds)
+        }
+        // A chime: the output stays open for a while after it.
+        #expect(tick(0, ["safari"]) == .none)
+        #expect(tick(2, ["safari"]) == .playing)
+        #expect(tick(10, []) == .none)
+        // A video, paused, gone on with, and left paused.
+        #expect(tick(100, ["safari"]) == .none)
+        #expect(tick(102, ["safari"]) == .playing)
+        #expect(tick(160, []) == .paused)
+        #expect(tick(170, ["safari"]) == .paused)
+        #expect(tick(172, ["safari"]) == .playing)
+        #expect(tick(200, ["safari", "chrome"]) == .playing)
+        #expect(tick(230, []) == .paused)
+        #expect(tick(230 + MediaTracker.pausedFor, []) == .none)
+    }
+
     @Test func aPauseKeepsTheMusicKeysForAWhile() {
         var tracker = MediaTracker()
         let t = Date(timeIntervalSince1970: 1000)
