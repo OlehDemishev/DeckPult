@@ -12,6 +12,7 @@ namespace board = deckpult::board;
 
 i2c_master_dev_handle_t dev;
 deck_point_t last;
+deck_touch_filter_t contact;
 bool pressed;
 uint32_t errors, last_error_log_ms;
 
@@ -38,6 +39,7 @@ void read_cb(lv_indev_t *indev, lv_indev_data_t *data) {
         }
     }
 #endif
+    bool touching = contact.down && !contact.lost;  // kNoData: as in the last report
     switch (result) {
         case TouchRead::kPressed:
 #if DECKPULT_PERF
@@ -53,15 +55,15 @@ void read_cb(lv_indev_t *indev, lv_indev_data_t *data) {
             last = deck_touch_map(raw, DECKPULT_SCREEN_WIDTH, DECKPULT_SCREEN_HEIGHT, board::kTouchSwapXY,
                                   board::kTouchMirrorX, board::kTouchMirrorY);
 #endif
-            pressed = true;
+            touching = true;
             break;
         case TouchRead::kReleased:
-            pressed = false;
+            touching = false;
             break;
         case TouchRead::kNoData:  // no new report yet: keep the last state
             break;
         case TouchRead::kError: {
-            pressed = false;
+            touching = false;
             errors++;
             uint32_t now = millis();
             if (errors == 1 || now - last_error_log_ms > 10000) {  // at most one line per 10 s
@@ -72,6 +74,7 @@ void read_cb(lv_indev_t *indev, lv_indev_data_t *data) {
             break;
         }
     }
+    pressed = deck_touch_filter(&contact, touching, &last, millis());
     if (pressed != fast_reading) {
         fast_reading = pressed;
         lv_timer_set_period(lv_indev_get_read_timer(indev), pressed ? kReadMsDown : kReadMsIdle);

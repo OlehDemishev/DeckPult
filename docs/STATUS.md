@@ -2,7 +2,7 @@
 
 <!-- summary:start -->
 **Stage:** Phases 3 and 4 work on the ES3C35P; Phase 5 (plugins) starts on macOS in tests, not yet tried in the running app
-**Updated:** 2026-12-19
+**Updated:** 2026-12-20
 
 **Now:**
 - Smooth page swipes on the ES3C35P (`fix/smooth-swipes`, pull/26): "на экране ок" given on 2026-12-19, ready to merge in order
@@ -16,10 +16,12 @@
 - Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- 🔧 Flash the ES3C35P from `fix/touch-double-press` and confirm that one tap fires once ("на экране ок")
 - Merge the stacked pull requests in order, pull/21 to the newest
 - Try Matter with a real device (share one from Apple Home or Google Home, paste the code into the Smart Home settings)
 - Read the German and Ukrainian plugin texts
-- Try the "open an application and switch to a page" key on the ES3C35P (promised for later on 2026-12-19)
+- Try the "open an application and switch to a page" key on the ES3C35P (promised for later on 2026-12-19); per-app
+  page switching itself was confirmed on the board on 2026-12-20
 - Reconnect DeckPult in the Mac's Bluetooth settings and tell whether it stays connected
 - Decide when a key fires: since Phase 3 polish it fires when the finger is lifted, so holding a key works only as a long press
 - 🔧 Connect the 7B and ESP32-2424S012 for hardware gates and confirm "на экране ок" in pull/3, pull/4 and pull/5
@@ -29,6 +31,16 @@
   Bluetooth), or have the app call Windows without that library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-20 — One tap fires once (branch `fix/touch-double-press`)
+
+Done: on the ES3C35P many taps fired twice. The Mac app's log shows presses 13 to 107 ms apart (10 of 57), faster than a
+finger: the touch controller reports "no touch" for a moment and the firmware took each such reading as a lifted finger.
+`deck_touch_filter` (`hw_logic.c`) now counts a finger that has not moved as lifted only after 60 ms without a touch. A
+moving finger is still released at once, so swipes keep their speed. All boards use it.
+Checked: new unit test (lost readings, slow lift, real double tap, swipe, second finger, clock wrap); 116 of 116 simulator tests;
+the firmware builds for all three boards.
+Left: not yet on a board (hardware gate). A tap acts up to 60 ms later than before. If doubles remain, the hold is too short.
 
 ## 2026-12-19 — Keep the macOS tests from stalling each other (branch `fix/mac-test-stalls`)
 
