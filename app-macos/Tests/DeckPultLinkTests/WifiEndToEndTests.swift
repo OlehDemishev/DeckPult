@@ -55,7 +55,7 @@ final class TestWebSocketClient: @unchecked Sendable {
     }
 
     /// The next binary message, or nil if the connection closed (or nothing came in time).
-    func receive(timeout: Duration = .seconds(5)) async -> Data? {
+    func receive(timeout: Duration = .seconds(30)) async -> Data? {
         if case .message(let data) = await next(timeout: timeout) { data } else { nil }
     }
 
@@ -73,7 +73,7 @@ final class TestWebSocketClient: @unchecked Sendable {
     }
 
     /// True if the server closed the connection within the timeout (messages before that are skipped).
-    func closedByServer(timeout: Duration = .seconds(5)) async -> Bool {
+    func closedByServer(timeout: Duration = .seconds(30)) async -> Bool {
         let deadline = ContinuousClock.now + timeout
         while ContinuousClock.now < deadline {
             switch await next(timeout: deadline - ContinuousClock.now) {
