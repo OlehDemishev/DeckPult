@@ -5,7 +5,7 @@
 **Updated:** 2026-12-19
 
 **Now:**
-- Smooth page swipes on the ES3C35P (`fix/smooth-swipes`), waiting for Oleh's look at the screen
+- Smooth page swipes on the ES3C35P (`fix/smooth-swipes`, pull/26): "на экране ок" given on 2026-12-19, ready to merge in order
 - Host actions in the Windows app (`feat/windows-host-actions`, pull/28)
 - Plugins run on macOS, review findings closed (`fix/phase-5-plugins-run`, pull/27)
 
@@ -17,8 +17,6 @@
 **Needs Oleh:**
 - Merge the stacked pull requests in order, pull/21 to the newest
 - Try the "open an application and switch to a page" key on the ES3C35P (promised for later on 2026-12-19)
-- 🔧 Swipe with a finger on the ES3C35P and confirm "на экране ок"; watch for coloured dots or stripes when the board is
-  warm (the panel bus now runs at the vendor's 80 MHz, above the preliminary datasheet's 62.5 MHz)
 - Reconnect DeckPult in the Mac's Bluetooth settings and tell whether it stays connected
 - Decide when a key fires: since Phase 3 polish it fires when the finger is lifted, so holding a key works only as a long press
 - 🔧 Connect the 7B and ESP32-2424S012 for hardware gates and confirm "на экране ок" in pull/3, pull/4 and pull/5
