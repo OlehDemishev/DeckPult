@@ -107,15 +107,32 @@ public final class PluginHub {
         return settingsCache[pluginId] ?? [:]
     }
 
-    public func saveSettings(_ settings: [String: JSONValue], for pluginId: String) async throws(DocumentStore.StoreError) {
+    /// What the editor may see. Fields whose name starts with `_` stay between the plugin and the store (Matter keys).
+    public func editorSettings(for pluginId: String) async -> [String: JSONValue] {
+        await settings(for: pluginId).filter { !Self.isPrivateField($0.key) }
+    }
+
+    /// Changes from the editor; private fields among them are ignored.
+    public func saveEditorSettings(_ changes: [String: JSONValue], for pluginId: String) async throws(DocumentStore.StoreError) {
+        try await saveSettings(changes.filter { !Self.isPrivateField($0.key) }, for: pluginId)
+    }
+
+    private nonisolated static func isPrivateField(_ name: String) -> Bool { name.hasPrefix("_") }
+
+    /// Fields that are not among the changes stay as they are: the editor and the plugin may save at the same time.
+    public func saveSettings(_ changes: [String: JSONValue], for pluginId: String) async throws(DocumentStore.StoreError) {
         guard Self.isValidPluginId(pluginId) else { throw .badId }
         await settingsLoaded()
+        let before = settingsCache[pluginId]
+        let settings = (before ?? [:]).merging(changes) { $1 }
+        // Before the store is done, so that a save that comes meanwhile builds on this one.
+        settingsCache[pluginId] = settings
         do {
             try await vault.save(settings, for: pluginId)
         } catch {
+            if settingsCache[pluginId] == settings { settingsCache[pluginId] = before }
             throw .io("cannot save plugin settings: \(error)")
         }
-        settingsCache[pluginId] = settings
         send([
             "event": .string("settingsChanged"),
             "pluginId": .string(pluginId),

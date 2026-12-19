@@ -6,8 +6,8 @@
 
 **Now:**
 - Smooth page swipes on the ES3C35P (`fix/smooth-swipes`), waiting for Oleh's look at the screen
-- Plugins run on macOS, review findings closed (`fix/phase-5-plugins-run`, on top of `fix/smooth-swipes`; local, not pushed)
-- Plugin texts in English, German and Ukrainian (`fix/plugin-i18n`, on top of `fix/phase-5-plugins-run`; local, not pushed)
+- Plugins run on macOS, review findings closed, texts in three languages, Matter devices (`fix/phase-5-plugins-run`, on top of
+  `fix/smooth-swipes`). pull/27 holds its state before texts and Matter; the rest is local, not pushed
 
 **Next:**
 - Try the plugins in the running Mac app on a deck, with a live Claude Code session
@@ -15,7 +15,9 @@
 - Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- Allow the push of `fix/phase-5-plugins-run` and `fix/plugin-i18n`
+- Allow the push of the newer commits of `fix/phase-5-plugins-run` (they change pull/27)
+- Try Matter with a real device (share one from Apple Home or Google Home, paste the code into the Smart Home settings)
+- Read the German and Ukrainian plugin texts
 - 🔧 Swipe with a finger on the ES3C35P and confirm "на экране ок"; watch for coloured dots or stripes when the board is
   warm (the panel bus now runs at the vendor's 80 MHz, above the preliminary datasheet's 62.5 MHz)
 - Reconnect DeckPult in the Mac's Bluetooth settings and tell whether it stays connected
@@ -27,6 +29,35 @@
   Bluetooth), or have the app call Windows without that library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-19 — Join plugin texts and Matter (branch `fix/phase-5-plugins-run`)
+
+Done: `fix/plugin-i18n` and `feat/phase-5-matter` (entries below) merged here. The Matter texts now come from the catalogs like all others
+and follow the app's language. The hook test "refuses a body over the limit" no longer fails now and then: it sent a body the server had
+already refused.
+Checked: plugin-host typecheck and 38 tests, the hook tests 40 more times in a row; all macOS tests (203) with the built host; editor check,
+199 tests and build; i18n (729 keys); board profiles; 130 virtual-deck and 348 Windows tests (on the Mac).
+Left: not tried in the running app, on a deck or with a real Matter device. CI has not run on the joined branch. Shell widgets still cut
+text by characters, so long Cyrillic text may not fit (`ActionEngine.swift`).
+
+## 2026-12-19 — Matter controller in the smart-home plugin (branch `feat/phase-5-matter`)
+
+Oleh chose matter.js inside DeckPult over going through Home Assistant (D-066 named it already).
+Done:
+- Devices already on the network are added with their pairing code in the Smart Home settings, listed there and removed there. The action
+  `matter_toggle` is back: on/off, dimming with an encoder, and tiles follow changes made at the device.
+- The fabric's keys are in the private setting `_matter` (Keychain). Fields starting with `_` no longer reach the editor, and saving settings
+  now changes only the given fields; before, an open Plugins dialog would have written old values over newer ones.
+- matter.js 0.18.2 (Apache-2.0) is bundled into one file of 2.6 MB (0.7 MB compressed) at build time and loaded only when Matter is used; the built host still needs
+  no `node_modules`. New dev dependencies: `@matter/main`, `@matter/nodejs` (Apache-2.0), `esbuild` (MIT). Node 22.13 is the minimum now.
+- The plugin host lets its plugins finish before it closes the connection, so their last settings are saved.
+Checked: plugin-host typecheck and 31 tests, among them simulated Matter devices (real pairing and encryption, network in memory) switched
+from a tile, and the built host started from a folder without `node_modules`; all macOS tests (203); editor check, 198 tests and build;
+i18n (611 keys); board profiles; 130 virtual-deck tests. Firmware, simulator and Windows were not touched and not run.
+Left: no real Matter device, network or sharing from Apple or Google Home was tried. No Bluetooth pairing; the maker's certificate is not
+checked against the CSA's list (needs the internet). The new texts are in all three
+catalogs under the keys of `fix/plugin-i18n`, but show in English until that branch is merged in: then `t` in `plugins/smart-home/matter.ts` gives
+way to keys in the manifest and `ctx.t`. The German and Ukrainian texts need a reader. Windows runs no plugins yet.
 
 ## 2026-12-19 — Plugin texts in English, German and Ukrainian (branch `fix/plugin-i18n`)
 

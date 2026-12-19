@@ -3,7 +3,6 @@ import { globSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import { createClaudeCodePlugin } from "../../plugins/claude-code/index.js";
-import { SMART_HOME_MANIFEST } from "../../plugins/smart-home/index.js";
 import { PluginRuntime } from "../src/host.js";
 import { registerFirstPartyPlugins } from "../src/index.js";
 import type { PluginManifest, PluginToHostMessage, SchemaField } from "../src/sdk.js";
@@ -17,8 +16,7 @@ function textsOf(m: PluginManifest): string[] {
 function manifests(): PluginManifest[] {
   const runtime = new PluginRuntime(() => {});
   registerFirstPartyPlugins(runtime);
-  // The plugin itself leaves out the Matter action while there is no controller.
-  return [...runtime.manifests().filter((m) => m.id !== "smart-home"), SMART_HOME_MANIFEST];
+  return runtime.manifests();
 }
 
 describe("plugin texts", () => {

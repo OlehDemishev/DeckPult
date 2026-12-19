@@ -134,6 +134,36 @@ private final class PluginClient {
         #expect(await eventually { rig.hub.manifests.count == 1 })
     }
 
+    @Test func theEditorNeitherSeesNorChangesPrivateFields() async throws {
+        let rig = Rig(settings: ["smart-home": Data(#"{"_matter":"fabric-key","haUrl":"old","haToken":"t"}"#.utf8)])
+        defer { rig.stop() }
+        let plugin = PluginClient(port: try await rig.start())
+        await plugin.register(rig.hub.token, ["smart-home"])
+        #expect(await eventually { plugin.events("registered").count == 1 })
+        #expect(plugin.events("registered")[0]["settings"]?["smart-home"]?["_matter"] == "fabric-key")
+
+        #expect(await rig.hub.editorSettings(for: "smart-home") == ["haUrl": "old", "haToken": "t"])
+        try await rig.hub.saveEditorSettings(["haUrl": "new", "_matter": "from the page"], for: "smart-home")
+        // Fields left out stay, whoever saves.
+        await plugin.send(["event": "saveSettings", "pluginId": "smart-home", "settings": ["_matter": "newer-key"]])
+        let expected: [String: JSONValue] = ["_matter": "newer-key", "haUrl": "new", "haToken": "t"]
+        #expect(await eventually { plugin.events("settingsChanged").last?["settings"] == .object(expected) })
+        let stored = try #require(try rig.store.settings(for: "smart-home"))
+        #expect(try JSONValue.parse(stored).objectValue == expected)
+    }
+
+    @Test func savesAtTheSameTimeDoNotLoseEachOther() async throws {
+        let rig = Rig()
+        defer { rig.stop() }
+        await withTaskGroup(of: Void.self) { group in
+            for n in 0..<20 {
+                group.addTask { try? await rig.hub.saveSettings(["f\(n)": .number(Double(n))], for: "p") }
+            }
+        }
+        #expect(await rig.hub.settings(for: "p").count == 20)
+        #expect(try JSONValue.parse(#require(try rig.store.settings(for: "p"))).objectValue?.count == 20)
+    }
+
     @Test func aWrongTokenOrNoRegisterClosesTheConnection() async throws {
         let rig = Rig()
         defer { rig.stop() }

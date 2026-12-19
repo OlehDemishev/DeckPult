@@ -74,12 +74,6 @@ describe("Start order", () => {
   });
 });
 
-describe("Smart home without a Matter controller", () => {
-  test("offers no Matter action instead of a tile that only pretends", () => {
-    expect(createSmartHomePlugin().manifest.actions.map((a) => a.id)).toEqual(["ha_toggle", "ha_scene", "tuya_toggle"]);
-  });
-});
-
 describe("Claude Code plugin (D-062)", () => {
   test("PreToolUse hook waits for Confirm/Cancel key on deck and reads AI Hub Bar limits", async () => {
     const { runtime, sent } = harness();
@@ -244,7 +238,7 @@ describe("Smart Home plugin (D-066, D-067)", () => {
     expect(frame.readUInt32BE(frame.length - 4)).toBe(0x0000aa55);
   });
 
-  test("Home Assistant toggle/dimmer, Tuya local toggle, and Matter control work", async () => {
+  test("Home Assistant toggle/dimmer and Tuya local toggle work", async () => {
     const { runtime, sent } = harness();
     const haCalls: string[] = [];
     const tuyaCalls: Array<{ ip: string; dps: Record<string, unknown> }> = [];
@@ -259,10 +253,6 @@ describe("Smart Home plugin (D-066, D-067)", () => {
         },
         tuyaSet: async (dev, dps) => {
           tuyaCalls.push({ ip: dev.ip, dps });
-        },
-        matter: {
-          toggle: async () => true,
-          setLevel: async (_n, _e, pct) => pct,
         },
       }),
     );
@@ -298,18 +288,6 @@ describe("Smart Home plugin (D-066, D-067)", () => {
       params: { deviceId: "bf999" },
     });
     expect(tuyaCalls).toEqual([{ ip: "192.168.1.42", dps: { "20": true } }]);
-
-    // Matter toggle
-    await runtime.handleMessage({
-      event: "keyDown",
-      deviceId: "dp-1",
-      pageId: "sh",
-      keyId: "m1",
-      pluginId: "smart-home",
-      actionId: "matter_toggle",
-      params: { nodeId: "1", endpoint: 1 },
-    });
-    expect(sent.some((m) => m.event === "setTile" && m.keyId === "m1" && m.toggleState === true)).toBe(true);
 
     await runtime.stopAll();
   });

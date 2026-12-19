@@ -34,10 +34,13 @@ function main(): void {
   const shutdown = (code: number) => {
     if (stopping) return;
     stopping = true;
-    client?.stop();
     // A plugin that hangs in `onStop` must not keep the process alive.
     setTimeout(() => process.exit(code), 2000).unref();
-    void runtime.stopAll().finally(() => process.exit(code));
+    // The plugins first: they may still have settings to save.
+    void runtime.stopAll().finally(() => {
+      client?.stop();
+      process.exit(code);
+    });
   };
 
   client = new PluginBridgeClient(runtime, {

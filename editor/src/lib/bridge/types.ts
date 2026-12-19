@@ -64,6 +64,10 @@ export interface PluginField {
   defaultValue?: string | number | boolean;
   options?: Array<{ value: string; label: string }>;
   required?: boolean;
+  /** Settings: the plugin fills it in, the user reads it. */
+  readOnly?: boolean;
+  /** Settings: an order to the plugin, sent once and then emptied (a pairing code). */
+  once?: boolean;
 }
 
 export interface PluginActionDef {
