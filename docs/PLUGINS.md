@@ -77,7 +77,8 @@ First-party plugins hold no text for the user, only keys of `i18n/{en,de,uk}.jso
   AI Hub Bar).
 
 Keys: `plugin.<plugin id>.name` and `.desc`; `….action.<id>.name` and `.desc`; `….action.<id>.param.<key>.label`, `.placeholder` and
-`.option.<value>`; `….setting.<key>.label` and `.placeholder`; `….tile.<text>` for a tile; `….reason.<text>` for Claude Code.
+`.option.<value>`; `….setting.<key>.label` and `.placeholder`; `….tile.<text>` for a tile; `….reason.<text>` for Claude Code;
+`plugin.smart-home.matter.<text>` for the Matter status in the settings.
 Keep `.tile.` texts short: a tile takes 31 bytes, about 15 Ukrainian letters.
 
 To add a text: put the key into all three catalogs, then use it. `plugin-host/test/texts.test.ts` fails when a manifest text has no key
