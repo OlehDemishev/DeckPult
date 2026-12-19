@@ -2,17 +2,24 @@
 // Unit tests run the TypeScript sources and cannot see a build that does not start. `npm test` builds first.
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { cp, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, expect, test } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 import { WebSocketServer, type WebSocket } from "ws";
 import { PluginBridgeClient } from "../src/client.js";
 import { PluginRuntime } from "../src/host.js";
 
-const entry = fileURLToPath(new URL("../dist/plugin-host/src/index.js", import.meta.url));
+// A copy far from any `node_modules`, as it will be in the app: the build must not need them.
+let dist = "";
+beforeAll(async () => {
+  dist = await mkdtemp(join(tmpdir(), "deckpult-host-"));
+  await cp(fileURLToPath(new URL("../dist", import.meta.url)), dist, { recursive: true });
+});
+afterAll(() => rm(dist, { recursive: true, force: true }));
+
 let cleanup: Array<() => unknown> = [];
 afterEach(async () => {
   for (const c of cleanup.reverse()) await c();
@@ -35,7 +42,7 @@ async function launch() {
   await once(hub, "listening");
   cleanup.push(() => new Promise<void>((r) => { for (const c of hub.clients) c.terminate(); hub.close(() => r()); }));
   const connected = once(hub, "connection") as Promise<[WebSocket]>;
-  const child: ChildProcess = spawn(process.execPath, [entry], {
+  const child: ChildProcess = spawn(process.execPath, [join(dist, "plugin-host/src/index.js")], {
     // HOME: the hook secret must not land in the real home folder.
     env: { ...process.env, HOME: home, USERPROFILE: home, DECKPULT_PLUGIN_PORT: String((hub.address() as AddressInfo).port),
            DECKPULT_PLUGIN_TOKEN: "test-token", DECKPULT_PLUGIN_LIFELINE: "stdin" },
@@ -86,6 +93,19 @@ test("registers all first-party plugins and takes a key press through to one of 
   await new Promise((r) => setTimeout(r, 500)); // Confirm is ignored in the first 400 ms.
   send({ event: "keyDown", ...tile("confirm") });
   expect(await (await answer).json()).toMatchObject({ hookSpecificOutput: { permissionDecision: "allow" } });
+});
+
+test("loads the bundled Matter controller when it gets a pairing code", async () => {
+  const { home, message, send } = await launch();
+  await message((m) => m.event === "register");
+  // No Matter code, so nothing is looked for on the network.
+  send({ event: "registered", devices: [], settings: { "smart-home": { matterPairingCode: "12345678901" } } });
+  const saved = (ok: (s: Record<string, unknown>) => boolean) =>
+    message((m) => m.event === "saveSettings" && m.pluginId === "smart-home" && ok(m.settings as Record<string, unknown>));
+  await saved((s) => s.matterPairingCode === "");
+  await saved((s) => String(s.matterStatus).startsWith("The device was not added"));
+  await saved((s) => String(s._matter).length > 100); // The controller ran and made its own fabric.
+  expect(await readdir(home)).toEqual([".deckpult"]); // Claude Code's hook secret; no `.matter`.
 });
 
 test("ends when the app's end of stdin closes", async () => {

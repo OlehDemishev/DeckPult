@@ -31,6 +31,8 @@ applies there.
   (`org.deckpult.plugin-settings`), and are **never** sent to a deck (D-030, D-034). Files of older builds
   (`<dataDir>/plugins/<pluginId>.json`) are moved there and deleted. Action `params` are *not* secret: they are in
   `<dataDir>/actions/`. A secret belongs in the settings, and a tile refers to it by id.
+- A settings field whose name starts with `_` is private to the plugin: `plugins.getSettings` leaves it out and
+  `plugins.saveSettings` ignores it, so it never reaches the editor page. **The Windows app must do the same** once it runs plugins.
 
 ## Messages (JSON text frames)
 
@@ -41,7 +43,7 @@ applies there.
 | `register` | `{ token, plugins: PluginManifest[] }` | Authenticates and announces plugins with their action and settings schemas |
 | `setTile` | `{ deviceId, pageId, keyId, label?, iconId?, bgColor?, valueText?, progress?, toggleState? }` | Sends `TileUpdate` to the connected deck. A field left out stays as it was; `bgColor` 0 is the deck's own colour |
 | `switchPage` | `{ deviceId, pageId }` | Sends `ActivePage` to the connected deck |
-| `saveSettings` | `{ pluginId, settings }` | Stores the plugin's settings |
+| `saveSettings` | `{ pluginId, settings }` | Stores the given fields; the others stay as they are (the same holds for the editor) |
 
 ### Host → Plugin
 
@@ -52,7 +54,10 @@ applies there.
 | `encoder` | `{ deviceId, pageId, keyId, pluginId, actionId, delta, layer, pressed, params }` | A virtual encoder bound to a plugin action was turned or tapped |
 | `willAppear` | as `keyDown` | A tile is bound to the action on a connected deck. Sent after `registered`, a saved change and a new layout, possibly again for the same tile |
 | `willDisappear` | as `keyDown` | The tile is bound to something else now, or its deck disconnected |
-| `settingsChanged` | `{ pluginId, settings }` | The settings were saved |
+| `settingsChanged` | `{ pluginId, settings }` | The settings were saved, by the editor or the plugin itself; all fields |
+
+Two marks for settings fields in a manifest: `readOnly` (the plugin fills it in; the open Plugins dialog reads it again every 1.5 s) and
+`once` (an order to the plugin, such as a pairing code: the editor sends it once and empties the field).
 
 `keyUp` and `keyLong` are reserved: the SDK knows them, the macOS app does not send them yet.
 
@@ -63,9 +68,28 @@ applies there.
 3. **`system-media`** — CPU, RAM, volume, now playing, and playback controls.
 4. **`window-management`** — halves, thirds, maximize, next display, minimize all, cycle app windows (`D-065`).
 5. **`mail`** — read-only multi-account IMAP over TLS (`node:tls`): unread count, last sender/subject, open mail client (`D-064`).
-6. **`smart-home`** — Home Assistant REST API and Tuya local LAN v3.3 (`D-066`, `D-067`). Tuya devices and their local keys are in the
-   plugin settings (`tuyaDevicesJson`); a tile names the device id only. **Matter is not implemented:** there is no controller yet, so
-   the plugin offers no Matter action.
+6. **`smart-home`** — Home Assistant REST API, Matter, and Tuya local LAN v3.3 (`D-066`, `D-067`). Tuya devices and their local keys are in
+   the plugin settings (`tuyaDevicesJson`); a tile names the device id only. Matter: see below.
+
+### Matter
+
+DeckPult is a Matter controller with a fabric of its own, built on [matter.js](https://github.com/matter-js/matter.js) 0.18.
+
+- **Adding a device.** Paste its pairing code (11 or 21 digits, or the text of the QR code, `MT:…`) into the Smart Home settings and save.
+  The device must already be on the local network and in pairing mode. A new device therefore goes into Apple Home, Google Home or another
+  Matter app first; that app then shares it (multi-admin) and shows a new code. There is no Bluetooth pairing and no handing out of
+  Wi-Fi or Thread credentials. The settings show the result and a list `node ID / endpoint  name`; a tile takes the first two.
+- **Removing** a device tells it to forget DeckPult. One that does not answer is forgotten here only and keeps its entry until it is reset.
+- **Action** `matter_toggle`: on/off, and brightness with an encoder where the device can dim. Tiles follow changes made elsewhere.
+- **Keys.** The fabric's private keys and what is known of the devices are in the private setting `_matter`, so in the Keychain, never in
+  tile parameters, the editor, files or the log. matter.js gets no file system, reads no arguments or environment, and creates no
+  `~/.matter`. A pairing code is emptied as soon as the plugin has it. Losing `_matter` means adding every device again.
+- **Not checked:** whether the maker's certificate is on the CSA's list. That needs the internet (D-067's spirit: local only). The code
+  itself and the device's own signatures are checked. matter.js is not certified by the CSA.
+- **Build.** matter.js (Apache-2.0) and its `@noble/*` packages (MIT) are development dependencies. `plugin-host/scripts/bundle-matter.mjs`
+  puts them and `matter-controller.ts` into one file of 2.6 MB, next to `matter-controller.LICENSES.txt`, which has to ship with it. It stops
+  at a package with another licence. The built host needs no `node_modules` and loads the file only when a Matter device is or was added.
+- A packaged Mac app needs `NSLocalNetworkUsageDescription` in its `Info.plist`: macOS asks before a program may reach devices on the network.
 
 ### Claude Code hooks
 
@@ -94,7 +118,9 @@ this computer first, like a shell command (D-034). Preset files carry no host ac
 Automatic (`npm test` in `plugin-host`, `swift test --package-path app-macos`): the built plugin host started by the app's launcher
 against the real hub over loopback, with a key press from a simulated deck that answers a Claude Code hook; hook access rules,
 parallel sessions and the copied `curl` command; settings separation and migration; restarts, output and end of the host; limits of
-widget commands; application approval. The plugins' own logic runs against mocks.
+widget commands; application approval. Matter runs against simulated devices (matter.js device nodes with real pairing and encryption on a
+network in memory): pairing by digits and QR code, on/off, dimming, changes at the device, restart, removal. The other plugins' logic runs
+against mocks.
 
-Not tested: a live Claude Code session, real mail, Home Assistant or Tuya devices, moving windows, playback control, and anything on a
+Not tested: a real Matter device (and with it the real network, Wi-Fi or Thread, and sharing from Apple or Google Home), a live Claude Code session, real mail, Home Assistant or Tuya devices, moving windows, playback control, and anything on a
 real deck.

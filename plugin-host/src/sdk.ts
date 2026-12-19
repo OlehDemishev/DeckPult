@@ -10,6 +10,10 @@ export interface SchemaField {
   defaultValue?: string | number | boolean;
   options?: Array<{ value: string; label: string }>;
   required?: boolean;
+  /** Settings only: the plugin fills it in, the user reads it. */
+  readOnly?: boolean;
+  /** Settings only: an order to the plugin (a pairing code, say). The editor sends it once and empties the field. */
+  once?: boolean;
 }
 
 export interface PluginActionDef {
@@ -64,7 +68,11 @@ export interface PluginContext {
   setTile(update: TileUpdatePayload): void;
   switchPage(deviceId: string, pageId: string): void;
   getSettings(): Record<string, unknown>;
-  saveSettings(settings: Record<string, unknown>): void;
+  /**
+   * Saves the given fields; the others stay as they are. A field whose name starts with `_` is for the plugin only: the
+   * editor neither gets nor changes it.
+   */
+  saveSettings(changes: Record<string, unknown>): void;
   log(level: "info" | "warn" | "error", message: string): void;
 }
 

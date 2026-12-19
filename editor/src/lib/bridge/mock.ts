@@ -325,8 +325,9 @@ export class MockApp implements Transport {
       case "plugins.saveSettings": {
         const id = String(p.pluginId ?? "");
         const settings = cloneJson((p.settings as Record<string, unknown>) ?? {});
-        this.pluginSettings.set(id, settings);
-        return { settings: cloneJson(settings) };
+        const merged = { ...this.pluginSettings.get(id), ...settings };
+        this.pluginSettings.set(id, merged);
+        return { settings: cloneJson(merged) };
       }
       default:
         throw new MockError("unknown_method");

@@ -43,6 +43,22 @@
     };
   });
 
+  // What the plugin reports (a device being added, say) changes while the dialog is open. Only these fields are read
+  // again: the others may hold what the user is typing.
+  $effect(() => {
+    const p = selected;
+    const reported = p?.settings.filter((f) => f.readOnly) ?? [];
+    if (!p || reported.length === 0) return;
+    const timer = setInterval(async () => {
+      const loaded = await ed.getPluginSettings(p.id);
+      if (selectedId !== p.id) return;
+      for (const f of reported) {
+        if (f.key in loaded && draft[f.key] !== loaded[f.key]) draft = { ...draft, [f.key]: loaded[f.key] };
+      }
+    }, 1500);
+    return () => clearInterval(timer);
+  });
+
   function setField(field: PluginField, value: unknown) {
     draft = { ...draft, [field.key]: value };
   }
@@ -51,7 +67,13 @@
     if (!selected) return;
     saving = true;
     try {
-      await ed.savePluginSettings(selected.id, draft);
+      const { settings, id } = selected;
+      const without = (drop: (f: PluginField) => boolean | undefined) => {
+        const keys = new Set(settings.filter(drop).map((f) => f.key));
+        return Object.fromEntries(Object.entries(draft).filter(([key]) => !keys.has(key)));
+      };
+      const saved = await ed.savePluginSettings(id, without((f) => f.readOnly));
+      if (saved) draft = without((f) => f.once);
     } finally {
       saving = false;
     }
@@ -171,6 +193,7 @@
                           class="input mono"
                           rows="3"
                           value={String(val)}
+                          readonly={field.readOnly}
                           placeholder={field.placeholder ?? ""}
                           oninput={(e) => setField(field, (e.currentTarget as HTMLTextAreaElement).value)}
                         ></textarea>
@@ -189,6 +212,7 @@
                           class="input"
                           type="text"
                           value={String(val)}
+                          readonly={field.readOnly}
                           placeholder={field.placeholder ?? ""}
                           oninput={(e) => setField(field, (e.currentTarget as HTMLInputElement).value)}
                         />

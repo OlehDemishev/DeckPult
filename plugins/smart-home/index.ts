@@ -1,7 +1,8 @@
-// Smart Home plugin (D-066, D-067): Home Assistant REST, Tuya Local LAN v3.3 (no cloud fallback), and Matter adapter.
+// Smart Home plugin (D-066, D-067): Home Assistant REST, Tuya Local LAN v3.3 (no cloud fallback), and Matter (`matter.ts`).
 import { createCipheriv, createDecipheriv } from "node:crypto";
 import { createConnection } from "node:net";
 import type { DeckPultPlugin, EncoderActionEvent, KeyActionEvent, PluginContext, PluginManifest } from "../../plugin-host/src/sdk.js";
+import { MATTER_ACTION, MATTER_SETTINGS, MatterDevices, openMatterController, type OpenMatter } from "./matter.js";
 
 // ---- Tuya Local LAN v3.3 Protocol (D-067: strictly local LAN, AES-128-ECB + CRC32) --------------------------------
 
@@ -110,16 +111,11 @@ export async function tuyaSendLocalDps(dev: TuyaLanDevice, dps: Record<string, u
 
 // ---- Drivers & Adapters -------------------------------------------------------------------------------------------
 
-export interface MatterAdapter {
-  toggle(nodeId: string, endpoint: number): Promise<boolean>;
-  setLevel?(nodeId: string, endpoint: number, percent: number): Promise<number>;
-}
-
 export interface SmartHomeDriver {
   haFetch(baseUrl: string, token: string, path: string, method: "GET" | "POST", body?: unknown): Promise<unknown>;
   tuyaSet(dev: TuyaLanDevice, dps: Record<string, unknown>): Promise<void>;
-  /** Absent until a real Matter controller exists (D-066): then the plugin offers no Matter actions at all. */
-  matter?: MatterAdapter;
+  /** Called when Matter is first used: the library is large, and most people have no Matter devices. */
+  openMatter: OpenMatter;
 }
 
 const defaultDriver: SmartHomeDriver = {
@@ -138,13 +134,14 @@ const defaultDriver: SmartHomeDriver = {
     return text ? JSON.parse(text) : {};
   },
   tuyaSet: (dev, dps) => tuyaSendLocalDps(dev, dps),
+  openMatter: openMatterController,
 };
 
 export const SMART_HOME_MANIFEST: PluginManifest = {
   id: "smart-home",
   name: "Smart Home",
   version: "0.5.0",
-  description: "Control Home Assistant entities and Tuya Local LAN (LSC) lights.",
+  description: "Control Home Assistant entities, Matter devices and Tuya Local LAN (LSC) lights.",
   actions: [
     {
       id: "ha_toggle",
@@ -168,16 +165,7 @@ export const SMART_HOME_MANIFEST: PluginManifest = {
         { key: "deviceId", label: "Tuya Device ID (from the plugin settings)", type: "text", required: true, placeholder: "bf1234..." },
       ],
     },
-    {
-      id: "matter_toggle",
-      name: "Matter device toggle / dimmer",
-      description: "Control a Matter OnOff / LevelControl device",
-      supportsEncoder: true,
-      params: [
-        { key: "nodeId", label: "Matter Node ID", type: "text", required: true, placeholder: "1" },
-        { key: "endpoint", label: "Endpoint", type: "number", defaultValue: 1 },
-      ],
-    },
+    MATTER_ACTION,
   ],
   settings: [
     { key: "haUrl", label: "Home Assistant URL", type: "text", placeholder: "http://homeassistant.local:8123" },
@@ -188,14 +176,16 @@ export const SMART_HOME_MANIFEST: PluginManifest = {
       type: "textarea",
       placeholder: '[{"id":"bf1234...","ip":"192.168.1.50","localKey":"16 characters","dps":"20"}]',
     },
+    ...MATTER_SETTINGS,
   ],
 };
 
-export function createSmartHomePlugin(driver: SmartHomeDriver = defaultDriver): DeckPultPlugin {
+export function createSmartHomePlugin(overrides: Partial<SmartHomeDriver> = {}): DeckPultPlugin {
+  const driver: SmartHomeDriver = { ...defaultDriver, ...overrides };
   const watched = new Map<string, KeyActionEvent>();
   const tuyaStates = new Map<string, boolean>();
   const haBrightness = new Map<string, number>();
-  const matterLevels = new Map<string, number>();
+  const matter = new MatterDevices(driver.openMatter);
   let ctxRef: PluginContext | null = null;
   let timer: ReturnType<typeof setInterval> | undefined;
 
@@ -227,11 +217,8 @@ export function createSmartHomePlugin(driver: SmartHomeDriver = defaultDriver): 
     }
   }
 
-  const matter = driver.matter;
   return {
-    manifest: matter
-      ? SMART_HOME_MANIFEST
-      : { ...SMART_HOME_MANIFEST, actions: SMART_HOME_MANIFEST.actions.filter((a) => a.id !== "matter_toggle") },
+    manifest: SMART_HOME_MANIFEST,
     onStart(ctx) {
       ctxRef = ctx;
       timer = setInterval(() => {
@@ -239,15 +226,22 @@ export function createSmartHomePlugin(driver: SmartHomeDriver = defaultDriver): 
           if (ev.actionId === "ha_toggle") void refreshHaTile(ev);
         }
       }, 15_000);
+      matter.start(ctx);
     },
-    onStop() {
+    async onStop() {
       clearInterval(timer);
+      await matter.stop();
+    },
+    onSettingsChanged(ctx) {
+      matter.settingsChanged(ctx);
     },
     async onWillAppear(_ctx, ev) {
       watched.set(`${ev.deviceId}/${ev.pageId}/${ev.keyId}`, ev);
       if (ev.actionId === "ha_toggle") await refreshHaTile(ev);
+      else if (ev.actionId === MATTER_ACTION.id) await matter.appear(ev);
     },
     onWillDisappear(_ctx, ev) {
+      matter.disappear(ev);
       watched.delete(`${ev.deviceId}/${ev.pageId}/${ev.keyId}`);
     },
     async onKeyDown(ctx, ev) {
@@ -283,18 +277,8 @@ export function createSmartHomePlugin(driver: SmartHomeDriver = defaultDriver): 
           toggleState: nextOn,
           valueText: nextOn ? "On" : "Off",
         });
-      } else if (ev.actionId === "matter_toggle" && matter) {
-        const nodeId = String(ev.params.nodeId ?? "").trim();
-        const endpoint = Number(ev.params.endpoint ?? 1) || 1;
-        if (!nodeId) return;
-        const on = await matter.toggle(nodeId, endpoint);
-        ctx.setTile({
-          deviceId: ev.deviceId,
-          pageId: ev.pageId,
-          keyId: ev.keyId,
-          toggleState: on,
-          valueText: on ? "On" : "Off",
-        });
+      } else if (ev.actionId === MATTER_ACTION.id) {
+        await matter.toggle(ev);
       }
     },
     async onEncoder(ctx, ev: EncoderActionEvent) {
@@ -323,22 +307,8 @@ export function createSmartHomePlugin(driver: SmartHomeDriver = defaultDriver): 
           valueText: `${next}%`,
           progress: next / 100,
         });
-      } else if (ev.actionId === "matter_toggle" && matter?.setLevel) {
-        const nodeId = String(ev.params.nodeId ?? "").trim();
-        const endpoint = Number(ev.params.endpoint ?? 1) || 1;
-        if (!nodeId) return;
-        const k = `${nodeId}:${endpoint}`;
-        const cur = matterLevels.get(k) ?? 50;
-        const next = await matter.setLevel(nodeId, endpoint, cur + ev.delta * 10);
-        matterLevels.set(k, next);
-        ctx.setTile({
-          deviceId: ev.deviceId,
-          pageId: ev.pageId,
-          keyId: ev.keyId,
-          toggleState: next > 0,
-          valueText: `${next}%`,
-          progress: next / 100,
-        });
+      } else if (ev.actionId === MATTER_ACTION.id) {
+        await matter.turn(ev);
       }
     },
   };
