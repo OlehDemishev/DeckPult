@@ -6,8 +6,8 @@
 
 **Now:**
 - Smooth page swipes on the ES3C35P (`fix/smooth-swipes`), waiting for Oleh's look at the screen
-- Plugins run on macOS, review findings closed (`fix/phase-5-plugins-run`, on top of `fix/smooth-swipes`; local, not pushed)
-- Plugin texts in English, German and Ukrainian (`fix/plugin-i18n`, on top of `fix/phase-5-plugins-run`; local, not pushed)
+- Plugins run on macOS, review findings closed (`fix/phase-5-plugins-run`, pull/27)
+- Plugin texts in English, German and Ukrainian (`fix/plugin-i18n`, on top of pull/27)
 
 **Next:**
 - Try the plugins in the running Mac app on a deck, with a live Claude Code session
@@ -15,7 +15,7 @@
 - Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- Allow the push of `fix/phase-5-plugins-run` and `fix/plugin-i18n`
+- Merge the stacked pull requests in order; `fix/plugin-i18n` comes after pull/27
 - 🔧 Swipe with a finger on the ES3C35P and confirm "на экране ок"; watch for coloured dots or stripes when the board is
   warm (the panel bus now runs at the vendor's 80 MHz, above the preliminary datasheet's 62.5 MHz)
 - Reconnect DeckPult in the Mac's Bluetooth settings and tell whether it stays connected
