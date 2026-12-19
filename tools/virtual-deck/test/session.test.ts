@@ -342,6 +342,7 @@ describe("host updates", () => {
     await setup();
     await expectError({ case: "tileUpdate", value: create(TileUpdateSchema, { pageId: "nope", keyId: "k1" }) }, ErrorCode.UNKNOWN_PAGE);
     await expectError({ case: "tileUpdate", value: create(TileUpdateSchema, { pageId: "main", keyId: "nope" }) }, ErrorCode.UNKNOWN_TILE);
+    await expectError({ case: "tileUpdate", value: create(TileUpdateSchema, { pageId: "@side", keyId: "nope" }) }, ErrorCode.UNKNOWN_TILE);
     await expectError({ case: "activePage", value: create(ActivePageSchema, { pageId: "nope" }) }, ErrorCode.UNKNOWN_PAGE);
   });
 

@@ -301,6 +301,12 @@ static struct {
     uint16_t ring_page;      // ring mode: which part of an overfull ring is shown
     uint16_t ring_pages;     // ring mode: how many parts there are (1 in other modes)
     lv_obj_t *bar, *bar_title, *bar_icons;  // status bar of the current page (NULL if it has none)
+    struct {                 // side strips of the current page (NULL = not shown)
+        lv_obj_t *track, *fill, *mute, *top, *middle, *off;
+        bool pressed, sliding;  // finger on the volume track; it moved up or down: volume, not a page swipe
+        int32_t from, sent;     // volume in percent at touch-down, and the one the computer was last told
+        uint32_t sent_ms;
+    } side;
     lv_obj_t *ring_centre;   // ring mode: page name, icons and dots in the middle
     bool deferred;           // carousel: horizontal drags scroll the strip; taps fire on short click
     bool swipe_tracking;     // finger is down and being watched for a directional swipe
@@ -711,6 +717,216 @@ static void status_bar_in(lv_obj_t *parent, const char *title, int32_t inset, bo
     lv_obj_align(name, LV_ALIGN_LEFT_MID, 0, 0);
 }
 
+// ---- Side strips ----------------------------------------------------------------------------------------------------
+// A grid of square tiles leaves room at the sides of a wide screen. Left: volume (drag up or down) and mute. Right: home
+// and lock, or play/pause and next while there is music, and screen off. The grid keeps its size; where the room is
+// narrower than SIDE_MIN_W (round screens, many columns, upright decks) there are no strips. Volume, lock and music need
+// the computer's app and are hidden without it.
+
+enum { SIDE_MIN_W = 34, SIDE_MAX_W = 72, SIDE_SLOP = 8, SIDE_SEND_MS = 40 };
+enum { SIDE_TOP, SIDE_MIDDLE, SIDE_OFF, SIDE_MUTE };
+
+static void sleep_now(void);
+
+static int32_t side_percent(void) {
+    float v = deck_side(ui.deck)->volume;
+    return v < 0 ? 0 : (int32_t)lroundf(v * 100);
+}
+
+static void side_button_event(lv_event_t *e) {
+    switch (lv_event_get_code(e)) {
+        case LV_EVENT_PRESSED: swipe_begin(); break;
+        case LV_EVENT_PRESSING: swipe_update(lv_event_get_target_obj(e)); break;
+        case LV_EVENT_PRESS_LOST: swipe_end(true); break;
+        case LV_EVENT_RELEASED: {
+            bool swiped = ui.swipe_fired;
+            swipe_end(false);
+            if (swiped) break;
+            bool music = deck_side(ui.deck)->media != DECK_MEDIA_NONE;
+            switch ((int)(intptr_t)lv_event_get_user_data(e)) {
+                case SIDE_TOP:
+                    if (music) deck_side_media(ui.deck, deckpult_v0_MediaKey_MEDIA_KEY_PLAY_PAUSE);
+                    else deck_side_home(ui.deck);
+                    break;
+                case SIDE_MIDDLE:
+                    if (music) deck_side_media(ui.deck, deckpult_v0_MediaKey_MEDIA_KEY_NEXT);
+                    else deck_side_lock(ui.deck);
+                    break;
+                case SIDE_OFF: sleep_now(); break;
+                case SIDE_MUTE: deck_side_mute(ui.deck); break;
+            }
+            break;
+        }
+        default: break;
+    }
+}
+
+static void side_fill(lv_obj_t *fill, int32_t percent, bool muted) {
+    lv_obj_set_height(fill, lv_pct(percent));
+    lv_obj_set_style_bg_color(fill, muted ? COLOR_MUTED : lv_color_hex(k_accents[0]), 0);
+}
+
+static void side_track_event(lv_event_t *e) {
+    lv_indev_t *in = lv_indev_active();
+    lv_event_code_t code = lv_event_get_code(e);
+    if (code == LV_EVENT_PRESSED) {
+        swipe_begin();
+        ui.side.pressed = true;
+        ui.side.sliding = false;
+        ui.side.from = ui.side.sent = side_percent();
+        return;
+    }
+    if (code != LV_EVENT_PRESSING && code != LV_EVENT_RELEASED && code != LV_EVENT_PRESS_LOST) return;
+    if (!ui.side.pressed || !in) return;
+    lv_point_t p;
+    lv_indev_get_point(in, &p);
+    int32_t dx = p.x - ui.swipe_start.x, dy = p.y - ui.swipe_start.y;
+    if (!ui.side.sliding && !ui.drag_active && LV_ABS(dy) >= SIDE_SLOP && LV_ABS(dy) > LV_ABS(dx)) {
+        ui.side.sliding = true;
+        ui.swipe_tracking = false;
+        ui.swipe_start.y = p.y;  // from here on, so the level does not jump by the slop
+        dy = 0;
+    }
+    if (ui.side.sliding) {
+        int32_t h = LV_MAX(1, lv_obj_get_height(ui.side.track));
+        int32_t want = LV_CLAMP(0, ui.side.from - dy * 100 / h, 100);
+        bool end = code != LV_EVENT_PRESSING;
+        if (want != ui.side.sent && (end || lv_tick_elaps(ui.side.sent_ms) >= SIDE_SEND_MS)) {
+            int32_t delta = want - ui.side.sent;
+            ui.side.sent = want;
+            ui.side.sent_ms = lv_tick_get();
+            deck_side_volume(ui.deck, delta);
+        }
+        side_fill(ui.side.fill, want, false);
+    } else if (code == LV_EVENT_PRESSING) {
+        swipe_update(NULL);
+    }
+    if (code != LV_EVENT_PRESSING) {
+        ui.side.pressed = false;
+        if (!ui.side.sliding) swipe_end(code == LV_EVENT_PRESS_LOST);
+        ui.side.sliding = false;
+    }
+}
+
+static lv_obj_t *side_box(lv_obj_t *root, int32_t x, int32_t y, int32_t w, int32_t h, int32_t ext) {
+    lv_obj_t *o = plain_obj(root);
+    lv_obj_set_pos(o, x, y);
+    lv_obj_set_size(o, w, h);
+    lv_obj_set_style_radius(o, w / 5, 0);
+    lv_obj_set_style_bg_color(o, lv_color_hex(COLOR_TILE), 0);
+    lv_obj_set_style_bg_opa(o, ui.has_wallpaper ? LV_OPA_80 : LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(o, COLOR_TILE_BORDER, 0);
+    lv_obj_set_style_border_width(o, 1, 0);
+    lv_obj_set_ext_click_area(o, ext);
+    return o;
+}
+
+static lv_obj_t *side_button(lv_obj_t *root, int32_t x, int32_t y, int32_t w, int32_t h, int32_t ext, int action,
+                             bool live) {
+    lv_obj_t *o = side_box(root, x, y, w, h, ext);
+    lv_obj_set_style_bg_color(o, lv_color_lighten(lv_color_hex(COLOR_TILE), LV_OPA_20), LV_STATE_PRESSED);
+    const lv_font_t *font = lv_font_get_line_height(ui.m.icon) <= w ? ui.m.icon : ui.m.status;
+    lv_obj_center(label(o, "", font, lv_color_hex(COLOR_TEXT_LIGHT)));
+    if (live) {
+        lv_obj_set_clickable(o, true);
+        lv_obj_add_event_cb(o, side_button_event, LV_EVENT_ALL, (void *)(intptr_t)action);
+    }
+    return o;
+}
+
+// A padlock: LVGL's symbol fonts have none.
+static void side_lock_icon(lv_obj_t *button, int32_t w) {
+    lv_obj_t *icon = plain_obj(button);
+    int32_t s = w * 11 / 20, bow = s * 2 / 3, line = LV_MAX(2, s / 8);
+    lv_obj_set_size(icon, s, s * 6 / 5);
+    lv_obj_center(icon);
+    lv_obj_t *ring = plain_obj(icon);
+    lv_obj_set_size(ring, bow, s);
+    lv_obj_align(ring, LV_ALIGN_TOP_MID, 0, 0);
+    lv_obj_set_style_radius(ring, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_border_width(ring, line, 0);
+    lv_obj_set_style_border_color(ring, lv_color_hex(COLOR_TEXT_LIGHT), 0);
+    lv_obj_t *body = plain_obj(icon);
+    lv_obj_set_size(body, s, s * 7 / 10);
+    lv_obj_align(body, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_set_style_radius(body, line, 0);
+    lv_obj_set_style_bg_color(body, lv_color_hex(COLOR_TEXT_LIGHT), 0);
+    lv_obj_set_style_bg_opa(body, LV_OPA_COVER, 0);
+}
+
+static void side_show(lv_obj_t *track, lv_obj_t *fill, lv_obj_t *mute, lv_obj_t *top, lv_obj_t *middle) {
+    const deck_side_t *s = deck_side(ui.deck);
+    bool volume = s->host && s->volume >= 0, music = s->host && s->media != DECK_MEDIA_NONE;
+    lv_obj_set_hidden(track, !volume);
+    lv_obj_set_hidden(mute, !volume);
+    side_fill(fill, side_percent(), s->muted);
+    lv_label_set_text(lv_obj_get_child(mute, 0), s->muted ? LV_SYMBOL_MUTE : LV_SYMBOL_VOLUME_MAX);
+    lv_label_set_text(lv_obj_get_child(top, 0), !music                            ? LV_SYMBOL_HOME
+                                                : s->media == DECK_MEDIA_PLAYING ? LV_SYMBOL_PAUSE
+                                                                                 : LV_SYMBOL_PLAY);
+    lv_obj_set_hidden(middle, !s->host);
+    lv_label_set_text(lv_obj_get_child(middle, 0), music ? LV_SYMBOL_NEXT : "");
+    lv_obj_set_hidden(lv_obj_get_child(middle, 1), music);
+}
+
+static void side_refresh(void) {
+    if (!ui.side.track || ui.side.sliding) return;  // under the finger: it shows the finger's level
+    side_show(ui.side.track, ui.side.fill, ui.side.mute, ui.side.top, ui.side.middle);
+}
+
+// `room` is the width left of the grid (the same on the right); `y`, `h` are the grid's.
+static void side_strips_in(lv_obj_t *root, int32_t room, int32_t y, int32_t h, bool live) {
+    int32_t gap = ui.m.gap, w = LV_MIN(room - 2 * gap, SIDE_MAX_W);
+    if (ui.cfg.round || w < SIDE_MIN_W) return;
+    int32_t left = (room - w) / 2, right = ui.cfg.width - left - w, ext = gap / 2;
+    int32_t cell = (h - 2 * gap) / 3;
+    lv_obj_t *track = side_box(root, left, y, w, 2 * cell + gap, ext);
+    lv_obj_set_style_clip_corner(track, true, 0);
+    lv_obj_t *fill = plain_obj(track);
+    lv_obj_set_width(fill, lv_pct(100));
+    lv_obj_align(fill, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_set_style_bg_opa(fill, LV_OPA_COVER, 0);
+    if (live) {
+        lv_obj_set_clickable(track, true);
+        lv_obj_add_event_cb(track, side_track_event, LV_EVENT_ALL, NULL);
+    }
+    int32_t last = y + h - cell;
+    lv_obj_t *mute = side_button(root, left, last, w, cell, ext, SIDE_MUTE, live);
+    lv_obj_t *top = side_button(root, right, y, w, cell, ext, SIDE_TOP, live);
+    lv_obj_t *middle = side_button(root, right, y + cell + gap, w, cell, ext, SIDE_MIDDLE, live);
+    side_lock_icon(middle, w);
+    lv_obj_t *off = side_button(root, right, last, w, cell, ext, SIDE_OFF, live);
+    lv_label_set_text(lv_obj_get_child(off, 0), LV_SYMBOL_EYE_CLOSE);
+    side_show(track, fill, mute, top, middle);
+    if (live) {
+        ui.side.track = track;
+        ui.side.fill = fill;
+        ui.side.mute = mute;
+        ui.side.top = top;
+        ui.side.middle = middle;
+        ui.side.off = off;
+    }
+}
+
+bool deck_ui_side_center(const char *name, int32_t *x, int32_t *y) {
+    const struct {
+        const char *name;
+        lv_obj_t *obj;
+    } all[] = {{"volume", ui.side.track},  {"mute", ui.side.mute}, {"top", ui.side.top},
+               {"middle", ui.side.middle}, {"off", ui.side.off}};
+    for (size_t i = 0; i < sizeof(all) / sizeof(all[0]); i++) {
+        if (strcmp(all[i].name, name) != 0) continue;
+        if (!all[i].obj || lv_obj_is_hidden(all[i].obj)) return false;
+        lv_obj_update_layout(ui.screen);
+        lv_area_t a;
+        lv_obj_get_coords(all[i].obj, &a);
+        *x = (a.x1 + a.x2) / 2;
+        *y = (a.y1 + a.y2) / 2;
+        return true;
+    }
+    return false;
+}
+
 // ---- Page modes -------------------------------------------------------------------------------------------------
 
 static void build_grid_in(lv_obj_t *root, const deckpult_v0_Page *page, uint16_t page_index, bool live) {
@@ -730,6 +946,7 @@ static void build_grid_in(lv_obj_t *root, const deckpult_v0_Page *page, uint16_t
     int32_t x0 = (ui.cfg.width - grid_w) / 2;
     int32_t y0 = top + (area_h - grid_h) / 2;
     if (!ui.cfg.round) status_bar_in(root, page->name, x0, live);
+    side_strips_in(root, x0, y0, grid_h, live);
 
     for (pb_size_t i = 0; i < page->tiles_count && i < MAX_TILES; i++) {
         const deckpult_v0_Tile *t = &page->tiles[i];
@@ -1257,7 +1474,7 @@ static bool prep_piece_for(int32_t page) {
 }
 
 static bool pres_input_idle(void) {
-    return !ui.pres_on && !ui.drag_active && !ui.swipe_tracking && !ui.sleeping && !ui.trans_overlay &&
+    return !ui.pres_on && !ui.drag_active && !ui.swipe_tracking && !ui.side.pressed && !ui.sleeping && !ui.trans_overlay &&
            lv_display_get_inactive_time(NULL) >= PRES_IDLE_MS;
 }
 
@@ -2142,6 +2359,7 @@ static void build_page_impl(void) {
     ui.built_layout_rev = man->revision;
 
     memset(ui.tiles, 0, sizeof(ui.tiles));
+    memset(&ui.side, 0, sizeof(ui.side));
     ui.bar = ui.bar_title = ui.bar_icons = ui.ring_centre = NULL;
     ui.ring_pages = 1;
     ui.deferred = false;
@@ -2206,10 +2424,8 @@ static void blocker_event(lv_event_t *e) {
     }
 }
 
-static void sleep_timer(lv_timer_t *timer) {
-    (void)timer;
-    uint32_t after_s = deck_settings(ui.deck)->sleep_after_s;
-    if (ui.sleeping || after_s == 0 || lv_display_get_inactive_time(NULL) < after_s * 1000u) return;
+static void sleep_now(void) {
+    if (ui.sleeping) return;
     ui.sleeping = true;
     deck_press_cancel(ui.deck);
     set_backlight(0);
@@ -2217,6 +2433,12 @@ static void sleep_timer(lv_timer_t *timer) {
     lv_obj_set_size(ui.blocker, lv_pct(100), lv_pct(100));
     lv_obj_set_clickable(ui.blocker, true);
     lv_obj_add_event_cb(ui.blocker, blocker_event, LV_EVENT_ALL, NULL);
+}
+
+static void sleep_timer(lv_timer_t *timer) {
+    (void)timer;
+    uint32_t after_s = deck_settings(ui.deck)->sleep_after_s;
+    if (after_s != 0 && lv_display_get_inactive_time(NULL) >= after_s * 1000u) sleep_now();
 }
 
 bool deck_ui_sleeping(void) { return ui.sleeping; }
@@ -2296,6 +2518,16 @@ void deck_ui_changed(deck_change_t what, const char *key_id) {
                 s_snaps[s_snap_cur].page_idx = -1;
             }
             schedule_snap_capture();
+            break;
+        case DECK_CHANGED_SIDE:  // on every page, so every picture is stale
+            pic_drop_all();
+            side_refresh();
+            if (ui.trans_overlay) snaps_invalidate();
+            else {
+                s_snaps[s_snap_cur].valid = false;
+                s_snaps[s_snap_cur].page_idx = -1;
+            }
+            if (!ui.side.pressed) schedule_snap_capture();
             break;
         case DECK_CHANGED_SETTINGS:
             pic_drop_all();

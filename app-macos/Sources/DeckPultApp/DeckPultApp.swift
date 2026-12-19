@@ -63,6 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self, selector: #selector(didWake), name: NSWorkspace.didWakeNotification, object: nil)
         // Before the links start, so the first LayoutState and KeyEvent of every deck are seen.
         model.layouts.start()
+        model.side.start()
         model.actions.start()
         model.appWatcher.start()
         model.startPlugins()
@@ -78,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.stopPlugins()
         model.appWatcher.stop()
         model.actions.stop()
+        model.side.stop()
         model.layouts.stop()
         model.links.stop()
     }
@@ -96,6 +98,7 @@ final class AppModel {
     let plugins: PluginHub
     let pluginLauncher = PluginHostProcess()
     let appWatcher: ActiveAppWatcher
+    let side = MacSideControls()
     private var editor: EditorWindowController?
     private var wifiWindows: [String: NSWindow] = [:]
     private var closeHandlers: [String: WindowCloseHandler] = [:]
@@ -140,6 +143,7 @@ final class AppModel {
         }
         hub.hostProblem = { [pluginLauncher] in pluginLauncher.problem?.rawValue }
         engine.plugins = hub
+        engine.side = side
         actions = engine
         plugins = hub
         appWatcher = ActiveAppWatcher { bundleId, appName in

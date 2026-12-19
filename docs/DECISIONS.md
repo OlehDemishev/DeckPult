@@ -58,6 +58,7 @@ To change one, open a PR that adds a new entry superseding it; do not silently d
 
 ## Actions
 - **D-050 All 9 action types in v1** (hotkey, text, media, open app/URL, shell/script, multi-action, pages/folders, toggle, widget) + per-app profile switching + macro recorder.
+- **D-051 Side strips beside the grid**, the same on every page and not part of the layout: volume and mute on the left; home and lock on the right, or play/pause and next while music is on; screen off below. Shown only where a grid leaves room. They use existing messages with the reserved page id `@side`, so the protocol does not change. Details: ARCHITECTURE.md, "Side strips".
 
 ## Plugins & integrations
 - **D-060 Plugins are separate processes talking to the host app over local WebSocket (JSON)**, protocol modelled on the Stream Deck SDK; Stream Deck plugin compatibility is a v2 goal.

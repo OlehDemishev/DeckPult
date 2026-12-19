@@ -72,6 +72,11 @@ public final class ActionEngine {
     private let registry: DeviceRegistry
     private let executor: any HostActionExecutor
     public var plugins: PluginHub?
+    /// Volume, lock and music for the strips beside the grid. Nil: decks show only what works without the computer.
+    public var side: (any SideControls)? {
+        didSet { side?.onChange = { [weak self] in self?.sendSideState() } }
+    }
+    private var lastSideState: SideState?
     private var configs: [String: HostActionsConfig] = [:]
     private var allowlist = CommandAllowlist()
     private var lastAutoSwitchedPage: [String: String] = [:]
@@ -246,6 +251,10 @@ public final class ActionEngine {
             let deviceId = msg.deviceId
             let pageId = event.pageID
             let keyId = event.keyID
+            if pageId == SideStrips.pageId {
+                if keyId == "lock" { runSide { try $0.lockScreen() } }
+                return
+            }
             Task { [weak self] in
                 guard let self else { return }
                 do {
@@ -263,6 +272,10 @@ public final class ActionEngine {
             let keyId = event.encoderID
             let delta = Int(event.delta)
             let pressed = event.pressed
+            if pageId == SideStrips.pageId {
+                if keyId == "volume" { runSide { pressed ? try $0.toggleMute() : try $0.changeVolume(byPercent: delta) } }
+                return
+            }
             Task { [weak self] in
                 guard let self else { return }
                 do {
@@ -280,9 +293,39 @@ public final class ActionEngine {
             lastWidgetValues = lastWidgetValues.filter { !$0.key.hasPrefix("\(deviceId)/") }
             Task { [weak self] in await self?.pollWidgets(force: true) }
             notifyPluginTilesAppear(for: deviceId)
+            if let side { sendSideState(side.state, to: deviceId) }
 
         default:
             break
+        }
+    }
+
+    // MARK: - Side strips (D-051)
+
+    private func runSide(_ action: (any SideControls) throws -> Void) {
+        guard let side else { return }
+        do {
+            try action(side)
+        } catch {
+            Self.log.error("side control failed: \(String(describing: error), privacy: .public)")
+            sendSideState(force: true)  // the deck already shows the level it asked for
+        }
+    }
+
+    private func sendSideState(force: Bool = false) {
+        guard started, let state = side?.state, force || state != lastSideState else { return }
+        lastSideState = state
+        for device in registry.devices where !device.firmwareMismatch { sendSideState(state, to: device.id) }
+    }
+
+    /// A deck with an older firmware answers `unknownPage` and goes on without strips.
+    private func sendSideState(_ state: SideState, to deviceId: String) {
+        for update in SideStrips.updates(for: state) {
+            do {
+                try registry.send(.tileUpdate(update), to: deviceId)
+            } catch {
+                Self.log.debug("cannot send the side state to \(deviceId, privacy: .public): \(String(describing: error), privacy: .public)")
+            }
         }
     }
 

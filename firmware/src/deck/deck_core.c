@@ -73,6 +73,7 @@ struct deck {
     } press;
 
     deckpult_v0_SettingsUpdate settings;
+    deck_side_t side;
 
     // Uploaded icons the active layout uses, in the order of their first use (computed at boot and at each commit).
     used_icon_t *used;
@@ -301,6 +302,7 @@ deck_t *deck_create(deck_store_t *store, const deck_screen_t *screen, const deck
     d->sinks = *sinks;
     deck_default_manifest(&d->default_manifest);
     deck_default_settings(&d->settings);
+    d->side.volume = -1;
     deckpult_v0_SettingsUpdate stored;
     // Merged, so a file written by an older firmware with fewer fields still leaves every field set.
     if (deck_store_load_settings(store, &stored)) merge_settings(&d->settings, &stored);
@@ -451,6 +453,10 @@ void deck_link_lost(deck_t *d) {
     drop_staged(d);
     if (d->icon.active) deck_log("deck: icon upload %s interrupted", d->icon.id);
     drop_icon(d);
+    if (d->side.host) {
+        d->side = (deck_side_t){.volume = -1};
+        notify(d, DECK_CHANGED_SIDE, NULL);
+    }
 }
 
 // ---- Icon upload ---------------------------------------------------------------------------------------------------
@@ -647,7 +653,30 @@ bool deck_icon_file(const deck_t *d, const char *icon_id, uint8_t **data, size_t
 
 // ---- Live updates from the host ------------------------------------------------------------------------------------
 
+// "volume": progress (< 0 = no volume control) and toggle_state (muted). "media": value_text "playing", "paused" or "".
+static bool side_update(deck_t *d, const deckpult_v0_TileUpdate *u, deckpult_v0_Error *error) {
+    deck_side_t next = d->side;
+    if (strcmp(u->key_id, "volume") == 0) {
+        if (u->has_progress) next.volume = u->progress < 0 ? -1 : u->progress > 1 ? 1 : u->progress;
+        if (u->has_toggle_state) next.muted = u->toggle_state;
+    } else if (strcmp(u->key_id, "media") == 0) {
+        if (u->has_value_text)
+            next.media = strcmp(u->value_text, "playing") == 0  ? DECK_MEDIA_PLAYING
+                         : strcmp(u->value_text, "paused") == 0 ? DECK_MEDIA_PAUSED
+                                                                : DECK_MEDIA_NONE;
+    } else {
+        return fail(error, deckpult_v0_ErrorCode_ERROR_CODE_UNKNOWN_TILE, "unknown side control %s", u->key_id);
+    }
+    next.host = true;
+    bool same = d->side.host && next.volume == d->side.volume && next.muted == d->side.muted &&
+                next.media == d->side.media;
+    d->side = next;
+    if (!same) notify(d, DECK_CHANGED_SIDE, NULL);
+    return true;
+}
+
 bool deck_tile_update(deck_t *d, const deckpult_v0_TileUpdate *u, deckpult_v0_Error *error) {
+    if (strcmp(u->page_id, DECK_SIDE_PAGE) == 0) return side_update(d, u, error);
     int page = find_page(d, u->page_id);
     if (page < 0) return fail(error, deckpult_v0_ErrorCode_ERROR_CODE_UNKNOWN_PAGE, "unknown page %s", u->page_id);
     bool exists;
@@ -838,6 +867,59 @@ bool deck_encoder(deck_t *d, const char *key_id, int32_t delta, bool pressed) {
         d->sinks.send_encoder_event(d->sinks.ctx, &ev);
     }
     return true;
+}
+
+// ---- Side strips ---------------------------------------------------------------------------------------------------
+
+const deck_side_t *deck_side(const deck_t *d) { return &d->side; }
+
+static void side_volume_event(deck_t *d, int32_t delta, bool pressed) {
+    if (!d->sinks.send_encoder_event) return;
+    deckpult_v0_EncoderEvent ev = deckpult_v0_EncoderEvent_init_zero;
+    COPY(ev.page_id, DECK_SIDE_PAGE);
+    COPY(ev.encoder_id, "volume");
+    ev.delta = delta;
+    ev.pressed = pressed;
+    d->sinks.send_encoder_event(d->sinks.ctx, &ev);
+}
+
+void deck_side_volume(deck_t *d, int32_t delta_percent) {
+    if (d->side.volume < 0 || delta_percent == 0) return;
+    float v = d->side.volume + (float)delta_percent / 100;
+    d->side.volume = v < 0 ? 0 : v > 1 ? 1 : v;
+    d->side.muted = false;
+    side_volume_event(d, delta_percent, false);
+    notify(d, DECK_CHANGED_SIDE, NULL);
+}
+
+void deck_side_mute(deck_t *d) { side_volume_event(d, 0, true); }  // the host answers with the new state
+
+void deck_side_lock(deck_t *d) {
+    if (!d->sinks.send_key_event) return;
+    deckpult_v0_KeyEvent ev = deckpult_v0_KeyEvent_init_zero;
+    COPY(ev.page_id, DECK_SIDE_PAGE);
+    COPY(ev.key_id, "lock");
+    ev.press = deckpult_v0_PressType_PRESS_TYPE_DOWN;
+    d->sinks.send_key_event(d->sinks.ctx, &ev);
+    ev.press = deckpult_v0_PressType_PRESS_TYPE_UP;
+    d->sinks.send_key_event(d->sinks.ctx, &ev);
+}
+
+void deck_side_media(deck_t *d, deckpult_v0_MediaKey key) {
+    if (!d->sinks.run_hid) return;
+    deckpult_v0_HidAction action = deckpult_v0_HidAction_init_zero;
+    action.which_kind = deckpult_v0_HidAction_media_tag;
+    action.kind.media = key;
+    d->sinks.run_hid(d->sinks.ctx, DECK_SIDE_PAGE, "media", &action, 1, NULL, 0);
+}
+
+void deck_side_home(deck_t *d) {
+    int start = find_page(d, manifest(d)->start_page_id);
+    d->back_count = 0;
+    if (start < 0 || start == d->current) return;
+    d->trans_dir = DECK_TRANS_DOWN;
+    open_page(d, (uint16_t)start);
+    notify(d, DECK_CHANGED_PAGE, NULL);
 }
 
 static const char *swipe_key_name(deckpult_v0_SwipeDirection dir) {

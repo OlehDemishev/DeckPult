@@ -24,6 +24,7 @@ typedef enum {
     DECK_CHANGED_SETTINGS,  // settings changed (brightness, sleep, ...)
     DECK_CHANGED_ICON,      // an uploaded icon was stored (key_id = its icon id): tiles showing it can draw it now
     DECK_CHANGED_OTHER_PAGE,  // a tile of a page that is NOT shown changed (key_id = that page's id): its picture is stale
+    DECK_CHANGED_SIDE,      // the side strips show something else (volume, mute, music, computer gone)
 } deck_change_t;
 
 typedef struct {
@@ -51,6 +52,19 @@ typedef struct {
     bool on;                 // toggle state
     uint8_t encoder_layer;   // 0..2 for virtual encoders
 } deck_tile_view_t;
+
+// ---- Side strips (D-051, docs/ARCHITECTURE.md "Side strips"): controls beside the grid, the same on every page. They are
+// not part of the layout. Their messages use the reserved page id DECK_SIDE_PAGE, which no layout page can have ('@').
+#define DECK_SIDE_PAGE "@side"
+
+typedef enum { DECK_MEDIA_NONE, DECK_MEDIA_PAUSED, DECK_MEDIA_PLAYING } deck_media_t;
+
+typedef struct {
+    bool host;     // a computer that serves the strips is linked: it sent its state
+    float volume;  // 0..1, < 0 = the computer's output has no volume control
+    bool muted;
+    deck_media_t media;
+} deck_side_t;
 
 typedef struct deck deck_t;
 
@@ -102,6 +116,13 @@ void deck_press_cancel(deck_t *deck);
 bool deck_pressing(const deck_t *deck);
 // Virtual encoder gesture on the current page: delta != 0 for drag steps, pressed = true for tap (cycles layer 0..2).
 bool deck_encoder(deck_t *deck, const char *key_id, int32_t delta, bool pressed);
+// Side strips. Volume and lock go to the computer; home, play/pause and next are done on the device.
+const deck_side_t *deck_side(const deck_t *deck);
+void deck_side_volume(deck_t *deck, int32_t delta_percent);  // also ends mute; shown at once, the host corrects it
+void deck_side_mute(deck_t *deck);
+void deck_side_lock(deck_t *deck);
+void deck_side_media(deck_t *deck, deckpult_v0_MediaKey key);
+void deck_side_home(deck_t *deck);  // opens the start page
 // Runs the swipe action configured for `direction` on the current page (or the default: LEFT -> next page, RIGHT ->
 // previous page, UP/DOWN -> none). Returns true if the swipe did something.
 bool deck_swipe(deck_t *deck, deckpult_v0_SwipeDirection direction);

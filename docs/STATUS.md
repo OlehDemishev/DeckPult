@@ -5,6 +5,7 @@
 **Updated:** 2026-12-20
 
 **Now:**
+- Side strips beside the grid: volume, music, lock, screen off (`feat/side-strips`, stacked on pull/32)
 - One tap fires once (`fix/touch-double-press`, pull/32): confirmed on the ES3C35P on 2026-12-20, ready to merge after pull/29
 - Smooth page swipes on the ES3C35P (`fix/smooth-swipes`, pull/26): "на экране ок" given on 2026-12-19, ready to merge in order
 - Host actions in the Windows app (`feat/windows-host-actions`, pull/28)
@@ -17,6 +18,7 @@
 - Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- 🔧 Try the side strips on the ES3C35P with the new Mac app ("на экране ок")
 - Merge the stacked pull requests in order, pull/21 to the newest
 - Try Matter with a real device (share one from Apple Home or Google Home, paste the code into the Smart Home settings)
 - Read the German and Ukrainian plugin texts
@@ -31,6 +33,18 @@
   Bluetooth), or have the app call Windows without that library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-20 — Side strips beside the grid (branch `feat/side-strips`)
+
+Done: the free room beside a grid now holds controls that are the same on every page (D-051). Left: volume slider and mute.
+Right: home and lock, or play/pause and next while Music or Spotify plays (and 5 minutes after a pause), and screen off.
+Swipes still turn pages, also when they start on a strip; only up and down on the slider changes the volume. The messages
+use the reserved page id `@side`, the protocol itself is unchanged. The Mac app follows volume, mute, output device and the
+players' own announcements, so it asks for no new permission.
+Checked: 117 of 117 simulator tests (new: core test and a script for the strips), firmware builds for all three boards, all
+Swift tests, 130 virtual deck tests, i18n and board checks.
+Left: not yet on a board, and the Mac's volume, lock and music code has only run against fakes. Music in a browser is not
+noticed. The lock uses a private macOS call. Windows does not send volume or music yet, so there only home and screen off show.
 
 ## 2026-12-20 — One tap fires once (branch `fix/touch-double-press`)
 

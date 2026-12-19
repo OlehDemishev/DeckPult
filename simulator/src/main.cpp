@@ -108,6 +108,7 @@ deck_ui_config_t load_profile(const std::string &path, const std::string &board_
 // ---- Sinks: print what the firmware would do --------------------------------------------------------------------------
 
 int g_hid_count, g_key_count, g_backlight = -1;
+int g_encoder_count;
 std::string g_last_hid;  // actions of the latest HID call, as printed
 
 std::string action_text(const deckpult_v0_HidAction &a) {
@@ -198,6 +199,7 @@ void send_key_event(void *, const deckpult_v0_KeyEvent *e) {
 }
 
 void send_encoder_event(void *, const deckpult_v0_EncoderEvent *e) {
+    g_encoder_count++;
     std::printf("encoder_event %s/%s delta=%ld layer=%u pressed=%d\n", e->page_id, e->encoder_id, (long)e->delta,
                 (unsigned)e->layer, e->pressed ? 1 : 0);
     if (!sim_link_encoder_event(e)) link_ui_hint_no_computer();
@@ -503,6 +505,10 @@ void point_of(const json &target, int32_t *x, int32_t *y) {
         if (!deck_test_screen_button_center(x, y)) throw std::runtime_error("no test screen button");
     } else if (target.is_string()) {
         std::string key = target.get<std::string>();
+        if (key.rfind("side:", 0) == 0) {  // "side:volume", "side:mute", ... (deck_ui_side_center)
+            if (!deck_ui_side_center(key.c_str() + 5, x, y)) throw std::runtime_error("no side control '" + key + "'");
+            return;
+        }
         if (!deck_ui_tile_center(key.c_str(), x, y)) throw std::runtime_error("no tile '" + key + "' on screen");
     } else {
         *x = target.at(0).get<int32_t>();
@@ -529,9 +535,18 @@ int check(const json &want) {
     if (g_deck) {
         expect("page", deck_current_page(g_deck)->page_id);
         expect("layout", deck_manifest(g_deck)->layout_id);
+        float volume = deck_side(g_deck)->volume;
+        expect("volume", volume < 0 ? -1 : (int)std::lround(volume * 100));
+        json side = json::array();  // the side controls on screen
+        for (const char *name : {"volume", "mute", "top", "middle", "off"}) {
+            int32_t x, y;
+            if (deck_ui_side_center(name, &x, &y)) side.push_back(name);
+        }
+        expect("side", side);
     }
     expect("hid", g_hid_count);
     expect("keyEvents", g_key_count);
+    expect("encoderEvents", g_encoder_count);
     expect("sleeping", deck_ui_sleeping());
     expect("backlight", g_backlight);
     expect("lastHid", g_last_hid);

@@ -35,6 +35,22 @@
   → device stores it and switches only on commit, then answers `LayoutState` with the icons it lacks → `IconChunk`s.
   Details, document format and bridge: [EDITOR.md](EDITOR.md).
 
+## Side strips (D-051)
+Controls in the free room left and right of a grid (firmware: `deck_ui.c`, "Side strips"; none on round or upright screens or
+when the tiles fill the width). No layout page can have the id `@side`, so these messages never mean a tile:
+
+| Direction | Message | Meaning |
+|---|---|---|
+| host → device | `TileUpdate{@side, volume, progress, toggle_state}` | volume 0..1 (< 0 = the output has no volume control), muted |
+| host → device | `TileUpdate{@side, media, value_text}` | `playing`, `paused` (for 5 minutes after a pause) or empty |
+| device → host | `EncoderEvent{@side, volume, delta}` | turn by `delta` percent points, ends mute |
+| device → host | `EncoderEvent{@side, volume, pressed}` | mute on / off |
+| device → host | `KeyEvent{@side, lock}` | lock the computer's screen (on DOWN) |
+
+The host sends both updates after every `LayoutState` and on every change. Until the first one, and again when the link is
+lost, the deck hides volume, mute and lock. Home and screen off work on the device alone; play/pause and next are HID media
+keys. A firmware without strips answers `UNKNOWN_PAGE`, which the host ignores. The Windows app does not send them yet.
+
 ## Storage split (D-030)
 | On the device | On each computer |
 |---|---|

@@ -282,6 +282,10 @@ foreach(profile ${BOARD_PROFILES})
         COMMAND deckpult-sim --board ${board} --test-screen --script "${SCRIPTS}/test_screen_hotkey.json"
                 --screenshot "${SHOTS}/test-screen-hotkey-${board}.png")
 endforeach()
+# Side strips: volume, mute, home / lock or play / next, screen off; swipes still work from them. None on a round screen.
+add_test(NAME script_side_strips
+    COMMAND deckpult-sim --board lcdwiki-es3c35p --layout "${SCRIPTS}/../layouts/side_strips.json"
+            --script "${SCRIPTS}/side_strips.json" --screenshot "${SHOTS}/side-strips.png")
 # Link choice and stuck-key safety with the deck: USB before BLE, hint without a computer, link lost mid-text.
 add_test(NAME script_hid_links_usb
     COMMAND deckpult-sim --board lcdwiki-es3c35p --layout "${SCRIPTS}/../layouts/hid.json"

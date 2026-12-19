@@ -151,7 +151,12 @@ export interface DeckOptions extends HelloOptions {
 
 const RULE_2 = new Set<Body["case"]>(["hello", "helloAck", "ping", "pong", "error"]);
 
+/** Reserved page id of the side strips' messages (docs/ARCHITECTURE.md, "Side strips"). */
+export const SIDE_PAGE = "@side";
+
 export class VirtualDeck {
+  /** What the strips beside the grid show; volume < 0 = none. */
+  readonly side = { volume: -1, muted: false, media: "" };
   layout: Layout | undefined;
   currentPageId = "";
   settings: Settings = {};
@@ -501,6 +506,18 @@ export class VirtualDeck {
         return this.commit(link, body.value.revision, seq);
       case "tileUpdate": {
         const u = body.value;
+        if (u.pageId === SIDE_PAGE) {
+          // Side strips (docs/ARCHITECTURE.md): the same rule as for tiles, absent = unchanged.
+          if (u.keyId === "volume") {
+            if (u.progress !== undefined) this.side.volume = u.progress;
+            if (u.toggleState !== undefined) this.side.muted = u.toggleState;
+          } else if (u.keyId === "media") {
+            if (u.valueText !== undefined) this.side.media = u.valueText;
+          } else {
+            this.fail(link, ErrorCode.UNKNOWN_TILE, `unknown side control ${u.keyId}`, seq);
+          }
+          return;
+        }
         if (!this.page(u.pageId)) return this.fail(link, ErrorCode.UNKNOWN_PAGE, `unknown page ${u.pageId}`, seq);
         if (!this.tile(u.pageId, u.keyId)) return this.fail(link, ErrorCode.UNKNOWN_TILE, `unknown tile ${u.keyId}`, seq);
         const live = this.liveState(u.pageId, u.keyId);
