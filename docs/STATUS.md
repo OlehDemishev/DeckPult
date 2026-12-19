@@ -7,7 +7,7 @@
 **Now:**
 - Smooth page swipes on the ES3C35P (`fix/smooth-swipes`), waiting for Oleh's look at the screen
 - Plugins run on macOS, review findings closed, texts in three languages, Matter devices (`fix/phase-5-plugins-run`, on top of
-  `fix/smooth-swipes`). pull/27 holds its state before texts and Matter; the rest is local, not pushed
+  `fix/smooth-swipes`). pull/27 holds its state before texts and Matter, pull/30 the texts; the joined state is local, not pushed
 
 **Next:**
 - Try the plugins in the running Mac app on a deck, with a live Claude Code session
