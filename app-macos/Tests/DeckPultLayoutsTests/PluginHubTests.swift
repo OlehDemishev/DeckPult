@@ -51,7 +51,7 @@ private final class PluginClient {
             store = InMemoryPluginSettingsStore(settings)
             let engine = ActionEngine(store: HostActionStore(root: root), registry: registry, executor: NoopHostActionExecutor())
             self.engine = engine
-            hub = PluginHub(storeRoot: root, registry: registry, settingsStore: store) { [weak engine] in
+            hub = PluginHub(storeRoot: root, registry: registry, settingsStore: store, language: "uk") { [weak engine] in
                 engine?.notifyAllPluginTilesAppear()
             }
             engine.plugins = hub
@@ -96,6 +96,7 @@ private final class PluginClient {
         await mail.register(rig.hub.token, ["mail"])
         #expect(await eventually { mail.events("registered").count == 1 })
         #expect(mail.events("registered")[0]["settings"] == ["mail": ["password": "mail-secret"]])
+        #expect(mail.events("registered")[0]["language"] == "uk")
 
         // A second connection cannot claim the first one's plugin.
         let other = PluginClient(port: port)
@@ -133,6 +134,36 @@ private final class PluginClient {
         #expect(await eventually { rig.hub.manifests.count == 1 })
     }
 
+    @Test func theEditorNeitherSeesNorChangesPrivateFields() async throws {
+        let rig = Rig(settings: ["smart-home": Data(#"{"_matter":"fabric-key","haUrl":"old","haToken":"t"}"#.utf8)])
+        defer { rig.stop() }
+        let plugin = PluginClient(port: try await rig.start())
+        await plugin.register(rig.hub.token, ["smart-home"])
+        #expect(await eventually { plugin.events("registered").count == 1 })
+        #expect(plugin.events("registered")[0]["settings"]?["smart-home"]?["_matter"] == "fabric-key")
+
+        #expect(await rig.hub.editorSettings(for: "smart-home") == ["haUrl": "old", "haToken": "t"])
+        try await rig.hub.saveEditorSettings(["haUrl": "new", "_matter": "from the page"], for: "smart-home")
+        // Fields left out stay, whoever saves.
+        await plugin.send(["event": "saveSettings", "pluginId": "smart-home", "settings": ["_matter": "newer-key"]])
+        let expected: [String: JSONValue] = ["_matter": "newer-key", "haUrl": "new", "haToken": "t"]
+        #expect(await eventually { plugin.events("settingsChanged").last?["settings"] == .object(expected) })
+        let stored = try #require(try rig.store.settings(for: "smart-home"))
+        #expect(try JSONValue.parse(stored).objectValue == expected)
+    }
+
+    @Test func savesAtTheSameTimeDoNotLoseEachOther() async throws {
+        let rig = Rig()
+        defer { rig.stop() }
+        await withTaskGroup(of: Void.self) { group in
+            for n in 0..<20 {
+                group.addTask { try? await rig.hub.saveSettings(["f\(n)": .number(Double(n))], for: "p") }
+            }
+        }
+        #expect(await rig.hub.settings(for: "p").count == 20)
+        #expect(try JSONValue.parse(#require(try rig.store.settings(for: "p"))).objectValue?.count == 20)
+    }
+
     @Test func aWrongTokenOrNoRegisterClosesTheConnection() async throws {
         let rig = Rig()
         defer { rig.stop() }
@@ -157,6 +188,10 @@ private final class PluginClient {
         #expect(await eventually { client.events("willAppear").count == 2 })
         await client.send(["event": "setTile", "deviceId": .string(rig.deck.deviceId), "pageId": "home", "keyId": "a", "valueText": "42"])
         #expect(await eventually { rig.shown("a") == "42" })
+        // The deck takes 31 bytes and drops a message with more: 8 + 1 + 8 letters are 33.
+        await client.send(["event": "setTile", "deviceId": .string(rig.deck.deviceId), "pageId": "home", "keyId": "a",
+                           "valueText": "Схвалити Схвалити"])
+        #expect(await eventually { rig.shown("a") == "Схвалити Схвалит" })
 
         // Only the tile that changed disappears.
         try rig.bind(["home/a": .switchPage(pageId: "home"), "home/b": .plugin(pluginId: "p", actionId: "x", params: [:])])
@@ -203,7 +238,7 @@ private final class PluginClient {
         defer { process.stop() }
         process.start(port: port, token: rig.hub.token)
 
-        #expect(await eventually(timeout: .seconds(20)) { rig.shown("status") == "Idle" },
+        #expect(await eventually(timeout: .seconds(20)) { rig.shown("status") == "Очікує" },
                 "host output: \(process.recentOutput)")
         #expect(rig.hub.manifests.compactMap { $0["id"]?.stringValue }
             == ["claude-code", "gemini", "system-media", "window-management", "mail", "smart-home"])
@@ -215,7 +250,7 @@ private final class PluginClient {
         request.setValue(String(secret[1]), forHTTPHeaderField: String(secret[0]))
         request.httpBody = Data(#"{"session_id":"s1","tool_name":"Bash"}"#.utf8)
         let answer = Task { [request] in try await URLSession.shared.data(for: request).0 }
-        #expect(await eventually { rig.shown("status") == "Approve Bash" })
+        #expect(await eventually { rig.shown("status") == "Дозвіл: Bash" })
         try await Task.sleep(for: .milliseconds(500))  // Confirm is ignored in the first 400 ms.
         rig.press("ok")
         let decision = try JSONValue.parse(try await answer.value)

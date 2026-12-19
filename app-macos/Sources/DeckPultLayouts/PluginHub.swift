@@ -22,6 +22,7 @@ public final class PluginHub {
     public var hostProblem: (@MainActor () -> String?)?
 
     private let registry: DeviceRegistry
+    private let language: String
     private let vault: PluginSettingsVault
     private let oldSettingsFolder: URL
     private var listener: NWListener?
@@ -33,12 +34,15 @@ public final class PluginHub {
 
     private static let log = Logger(subsystem: "org.deckpult.app", category: "plugins")
 
-    /// - Parameter storeRoot: the data folder; settings files from before the Keychain are in its `plugins` folder.
-    public init(storeRoot: URL, registry: DeviceRegistry, settingsStore: any PluginSettingsStore,
+    /// - Parameters:
+    ///   - storeRoot: the data folder; settings files from before the Keychain are in its `plugins` folder.
+    ///   - language: what the app shows its own texts in ("en", "de", "uk"); plugins use it for the texts on tiles.
+    public init(storeRoot: URL, registry: DeviceRegistry, settingsStore: any PluginSettingsStore, language: String,
                 onRegistered: (@MainActor () -> Void)? = nil) {
         oldSettingsFolder = storeRoot.appending(path: "plugins", directoryHint: .isDirectory)
         vault = PluginSettingsVault(store: settingsStore)
         self.registry = registry
+        self.language = language
         self.onRegistered = onRegistered
         var bytes = [UInt8](repeating: 0, count: 32)
         precondition(SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess, "no random numbers")
@@ -103,15 +107,32 @@ public final class PluginHub {
         return settingsCache[pluginId] ?? [:]
     }
 
-    public func saveSettings(_ settings: [String: JSONValue], for pluginId: String) async throws(DocumentStore.StoreError) {
+    /// What the editor may see. Fields whose name starts with `_` stay between the plugin and the store (Matter keys).
+    public func editorSettings(for pluginId: String) async -> [String: JSONValue] {
+        await settings(for: pluginId).filter { !Self.isPrivateField($0.key) }
+    }
+
+    /// Changes from the editor; private fields among them are ignored.
+    public func saveEditorSettings(_ changes: [String: JSONValue], for pluginId: String) async throws(DocumentStore.StoreError) {
+        try await saveSettings(changes.filter { !Self.isPrivateField($0.key) }, for: pluginId)
+    }
+
+    private nonisolated static func isPrivateField(_ name: String) -> Bool { name.hasPrefix("_") }
+
+    /// Fields that are not among the changes stay as they are: the editor and the plugin may save at the same time.
+    public func saveSettings(_ changes: [String: JSONValue], for pluginId: String) async throws(DocumentStore.StoreError) {
         guard Self.isValidPluginId(pluginId) else { throw .badId }
         await settingsLoaded()
+        let before = settingsCache[pluginId]
+        let settings = (before ?? [:]).merging(changes) { $1 }
+        // Before the store is done, so that a save that comes meanwhile builds on this one.
+        settingsCache[pluginId] = settings
         do {
             try await vault.save(settings, for: pluginId)
         } catch {
+            if settingsCache[pluginId] == settings { settingsCache[pluginId] = before }
             throw .io("cannot save plugin settings: \(error)")
         }
-        settingsCache[pluginId] = settings
         send([
             "event": .string("settingsChanged"),
             "pluginId": .string(pluginId),
@@ -192,6 +213,7 @@ public final class PluginHub {
             let devices = registry.devices.map { d -> JSONValue in ["deviceId": .string(d.id), "name": .string(d.id)] }
             session.sendText(JSONValue.object([
                 "event": .string("registered"),
+                "language": .string(language),
                 "devices": .array(devices),
                 "settings": .object(settings),
             ]).text())
@@ -216,10 +238,10 @@ public final class PluginHub {
             let update = DPTileUpdate.with {
                 $0.pageID = pageId
                 $0.keyID = keyId
-                if let s = obj["label"]?.stringValue { $0.label = String(s.prefix(47)) }
-                if let s = obj["iconId"]?.stringValue { $0.iconID = String(s.prefix(23)) }
+                if let s = obj["label"]?.stringValue { $0.label = s.prefix(utf8Bytes: LayoutDocument.Limits.maxTextBytes) }
+                if let s = obj["iconId"]?.stringValue { $0.iconID = s.prefix(utf8Bytes: LayoutDocument.Limits.maxIdBytes) }
                 if let c = obj["bgColor"]?.integer(UInt32.self) { $0.bgColor = c }
-                if let s = obj["valueText"]?.stringValue { $0.valueText = String(s.prefix(31)) }
+                if let s = obj["valueText"]?.stringValue { $0.valueText = s.prefix(utf8Bytes: 31) }
                 if case .number(let p)? = obj["progress"] { $0.progress = Float(max(0, min(1, p))) }
                 if let b = obj["toggleState"]?.boolValue { $0.toggleState = b }
             }
@@ -263,6 +285,18 @@ public final class PluginHub {
         })
         sessions[id] = socket
         socket.start()
+    }
+}
+
+extension String {
+    /// The start of the string that fits into `limit` UTF-8 bytes, cut between characters. The deck's fields are limited in
+    /// bytes (`proto/deckpult.options`), and it drops a message with a longer one; a Cyrillic letter takes two.
+    func prefix(utf8Bytes limit: Int) -> String {
+        var room = limit
+        return String(prefix { character in
+            room -= character.utf8.count
+            return room >= 0
+        })
     }
 }
 

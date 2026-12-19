@@ -43,6 +43,22 @@
     };
   });
 
+  // What the plugin reports (a device being added, say) changes while the dialog is open. Only these fields are read
+  // again: the others may hold what the user is typing.
+  $effect(() => {
+    const p = selected;
+    const reported = p?.settings.filter((f) => f.readOnly) ?? [];
+    if (!p || reported.length === 0) return;
+    const timer = setInterval(async () => {
+      const loaded = await ed.getPluginSettings(p.id);
+      if (selectedId !== p.id) return;
+      for (const f of reported) {
+        if (f.key in loaded && draft[f.key] !== loaded[f.key]) draft = { ...draft, [f.key]: loaded[f.key] };
+      }
+    }, 1500);
+    return () => clearInterval(timer);
+  });
+
   function setField(field: PluginField, value: unknown) {
     draft = { ...draft, [field.key]: value };
   }
@@ -51,7 +67,13 @@
     if (!selected) return;
     saving = true;
     try {
-      await ed.savePluginSettings(selected.id, draft);
+      const { settings, id } = selected;
+      const without = (drop: (f: PluginField) => boolean | undefined) => {
+        const keys = new Set(settings.filter(drop).map((f) => f.key));
+        return Object.fromEntries(Object.entries(draft).filter(([key]) => !keys.has(key)));
+      };
+      const saved = await ed.savePluginSettings(id, without((f) => f.readOnly));
+      if (saved) draft = without((f) => f.once);
     } finally {
       saving = false;
     }
@@ -99,7 +121,7 @@
             onclick={() => (selectedId = p.id)}
           >
             <div class="card-head">
-              <span class="name">{p.name}</span>
+              <span class="name">{ed.pluginText(p.name)}</span>
               <span class="ver">v{p.version}</span>
             </div>
             <span class="meta">{ed.t("editor.plugins.actions_count", { n: p.actions.length })}</span>
@@ -110,16 +132,16 @@
       {#if selected}
         <div class="detail">
           <div class="detail-head">
-            <h3>{selected.name}</h3>
+            <h3>{ed.pluginText(selected.name)}</h3>
             <span class="ver">v{selected.version}</span>
           </div>
-          <p class="desc">{selected.description}</p>
+          <p class="desc">{ed.pluginText(selected.description)}</p>
 
           <div class="section">
             <span class="sec-title">{ed.t("editor.plugins.actions_heading")}</span>
             <div class="chips">
               {#each selected.actions as act (act.id)}
-                <span class="chip" title={act.description}>{act.name}</span>
+                <span class="chip" title={ed.pluginText(act.description)}>{ed.pluginText(act.name)}</span>
               {/each}
             </div>
           </div>
@@ -141,10 +163,10 @@
                           checked={Boolean(val)}
                           onchange={(e) => setField(field, (e.currentTarget as HTMLInputElement).checked)}
                         />
-                        <span>{field.label}</span>
+                        <span>{ed.pluginText(field.label)}</span>
                       </label>
                     {:else}
-                      <label class="label" for="plugin-set-{field.key}">{field.label}</label>
+                      <label class="label" for="plugin-set-{field.key}">{ed.pluginText(field.label)}</label>
                       {#if field.type === "select"}
                         <select
                           id="plugin-set-{field.key}"
@@ -153,7 +175,7 @@
                           onchange={(e) => setField(field, (e.currentTarget as HTMLSelectElement).value)}
                         >
                           {#each field.options ?? [] as opt (opt.value)}
-                            <option value={opt.value}>{opt.label}</option>
+                            <option value={opt.value}>{ed.pluginText(opt.label)}</option>
                           {/each}
                         </select>
                       {:else if field.type === "number"}
@@ -162,7 +184,7 @@
                           class="input"
                           type="number"
                           value={String(val)}
-                          placeholder={field.placeholder ?? ""}
+                          placeholder={ed.pluginText(field.placeholder)}
                           oninput={(e) => setField(field, Number((e.currentTarget as HTMLInputElement).value))}
                         />
                       {:else if field.type === "textarea"}
@@ -171,7 +193,8 @@
                           class="input mono"
                           rows="3"
                           value={String(val)}
-                          placeholder={field.placeholder ?? ""}
+                          readonly={field.readOnly}
+                          placeholder={ed.pluginText(field.placeholder)}
                           oninput={(e) => setField(field, (e.currentTarget as HTMLTextAreaElement).value)}
                         ></textarea>
                       {:else if field.type === "password"}
@@ -180,7 +203,7 @@
                           class="input"
                           type="password"
                           value={String(val)}
-                          placeholder={field.placeholder ?? ""}
+                          placeholder={ed.pluginText(field.placeholder)}
                           oninput={(e) => setField(field, (e.currentTarget as HTMLInputElement).value)}
                         />
                       {:else}
@@ -189,7 +212,8 @@
                           class="input"
                           type="text"
                           value={String(val)}
-                          placeholder={field.placeholder ?? ""}
+                          readonly={field.readOnly}
+                          placeholder={ed.pluginText(field.placeholder)}
                           oninput={(e) => setField(field, (e.currentTarget as HTMLInputElement).value)}
                         />
                       {/if}
