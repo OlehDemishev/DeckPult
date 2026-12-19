@@ -20,7 +20,7 @@ import {
 import { commandHash } from "../host/sha256";
 import { type Rotation, type Screen, autoMode, pageGrid, screenOf, turned } from "../geometry/screen";
 import { type Platform } from "../hid/keys";
-import { CATALOGS, type Locale, type MessageKey, type Params, createTranslator } from "../i18n";
+import { CATALOGS, type Locale, type MessageKey, type Params, createTranslator, isMessageKey } from "../i18n";
 import { UPLOADED_ICON, decodeIcon, fromBase64, toBase64, toRgba } from "../icons/dpi";
 import {
   type Grid,
@@ -117,6 +117,8 @@ export class Editor {
   private iconRetries = 0;
 
   readonly t = (key: MessageKey, params?: Params) => createTranslator(this.locale)(key, params);
+  /** A text from a plugin's manifest: a key of the catalogs, or the plain text of a third-party plugin (docs/PLUGINS.md). */
+  readonly pluginText = (text = "") => (isMessageKey(text) ? this.t(text) : text);
 
   device = $derived(this.devices.find((d) => d.deviceId === this.deviceId) ?? null);
   private nativeScreen = $derived<Screen | null>(this.device ? screenOf(this.device) : null);

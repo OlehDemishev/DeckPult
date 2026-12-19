@@ -7,7 +7,7 @@ import { commandHash } from "../lib/host/sha256";
 import { actionKind, setActionKind } from "../lib/model/commands";
 import { isEditable } from "../lib/model/doc";
 import type { Tile } from "../lib/model/types";
-import type { Editor } from "../lib/store/editor.svelte";
+import { Editor } from "../lib/store/editor.svelte";
 import AppApproval from "./AppApproval.svelte";
 import HostActionEditor from "./HostActionEditor.svelte";
 import PluginsDialog from "./PluginsDialog.svelte";
@@ -132,6 +132,7 @@ test("HostActionEditor selects plugin action and updates parameters", () => {
 
   const ed = {
     t: (key: string) => key,
+    pluginText: (text = "") => text,
     page: { pageId: "home", name: "Home", tiles: [] },
     doc: { format: 1, pages: [{ pageId: "home", name: "Home", tiles: [] }] },
     installedApps: [],
@@ -200,6 +201,7 @@ test("PluginsDialog loads, displays Claude hook snippet, and saves plugin settin
 
   const ed = {
     t: (key: string) => key,
+    pluginText: (text = "") => text,
     plugins,
     pluginsConnected: true,
     refreshPlugins: async () => {},
@@ -232,6 +234,58 @@ test("PluginsDialog loads, displays Claude hook snippet, and saves plugin settin
   expect(saved["claude-code"]).toEqual({ hookPort: 48001 });
 });
 
+test("PluginsDialog sends a pairing code once and shows what the plugin reports", async () => {
+  vi.useFakeTimers();
+  const stored: Record<string, unknown> = { haUrl: "http://ha", matterStatus: "" };
+  const saves: Record<string, unknown>[] = [];
+  const ed = {
+    t: (key: string) => key,
+    pluginText: (text = "") => text,
+    plugins: [{
+      id: "smart-home", name: "Smart Home", version: "1", description: "", actions: [],
+      settings: [
+        { key: "haUrl", label: "URL", type: "text" },
+        { key: "matterPairingCode", label: "Code", type: "text", once: true },
+        { key: "matterStatus", label: "Status", type: "text", readOnly: true },
+      ],
+    }] satisfies PluginManifest[],
+    pluginsConnected: true,
+    refreshPlugins: async () => {},
+    getPluginSettings: async () => ({ ...stored }),
+    savePluginSettings: async (_id: string, data: Record<string, unknown>) => {
+      saves.push(data);
+      return true;
+    },
+  } as unknown as Editor;
+  app = mount(PluginsDialog, { target: document.body, props: { ed, onclose: () => {} } });
+  await vi.advanceTimersByTimeAsync(0);
+  flushSync();
+  const input = (key: string) => document.querySelector(`#plugin-set-${key}`) as HTMLInputElement;
+  const save = async () => {
+    [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("editor.plugins.save_settings"))!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    flushSync();
+  };
+  expect(input("matterStatus").readOnly).toBe(true);
+  input("matterPairingCode").value = "34970112332";
+  input("matterPairingCode").dispatchEvent(new Event("input", { bubbles: true }));
+  flushSync();
+  await save();
+  expect(saves).toEqual([{ haUrl: "http://ha", matterPairingCode: "34970112332" }]);
+  expect(input("matterPairingCode").value).toBe("");
+
+  // The plugin reports; what the user types meanwhile stays.
+  input("haUrl").value = "http://new";
+  input("haUrl").dispatchEvent(new Event("input", { bubbles: true }));
+  stored.matterStatus = "Added: Plug";
+  await vi.advanceTimersByTimeAsync(1600);
+  flushSync();
+  expect(input("matterStatus").value).toBe("Added: Plug");
+  expect(input("haUrl").value).toBe("http://new");
+  await save();
+  expect(saves[1]).toEqual({ haUrl: "http://new" });
+});
+
 test("an app outside the usual folders shows the approval box; an installed one does not", async () => {
   vi.useFakeTimers();
   const calls: string[] = [];
@@ -262,4 +316,32 @@ test("an app outside the usual folders shows the approval box; an installed one 
   expect(document.querySelector(".allow-box.approved")).toBeTruthy();
   expect(calls).toEqual(["apps.approval Claude", "apps.approval /tmp/Other.app", "apps.approve /tmp/Other.app"]);
   vi.useRealTimers();
+});
+
+test("manifest texts show in the editor's language, and the plain text of a third-party plugin as it is", async () => {
+  const ed = new Editor();
+  await ed.init({ language: "uk" });
+  ed.mock!.mockPlugins.push({
+    id: "acme",
+    name: "Acme Lights",
+    version: "1.0.0",
+    description: "Third-party plugin",
+    actions: [],
+    settings: [{ key: "host", label: "Bridge address", type: "text", placeholder: "10.0.0.2" }],
+  });
+  await ed.refreshPlugins();
+  app = mount(PluginsDialog, { target: document.body, props: { ed, onclose: () => {} } });
+  flushSync();
+  const cards = [...document.querySelectorAll<HTMLElement>(".plugin-card")];
+  expect(cards.map((c) => c.querySelector(".name")?.textContent)).toEqual(["Claude Code", "Керування вікнами", "Розумний дім", "Acme Lights"]);
+  expect(document.querySelector(".chips")?.textContent).toContain("Стан сеансу");
+  expect(document.querySelector('label[for="plugin-set-hookPort"]')?.textContent).toBe("Локальний порт для хуків");
+  // No key is left on the screen, whichever plugin is open.
+  for (const card of cards) {
+    card.click();
+    flushSync();
+    expect(document.body.innerHTML).not.toMatch(/plugin\.[a-z-]+\./);
+  }
+  expect(document.querySelector('label[for="plugin-set-host"]')?.textContent).toBe("Bridge address");
+  expect(document.querySelector<HTMLInputElement>("#plugin-set-host")?.placeholder).toBe("10.0.0.2");
 });

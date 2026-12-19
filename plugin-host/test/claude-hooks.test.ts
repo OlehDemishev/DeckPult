@@ -87,7 +87,8 @@ test("refuses requests without the secret, from web pages and for other host nam
 test("refuses a body over the limit, announced or not, and keeps running", async () => {
   const { port, token } = await start();
   const big = JSON.stringify({ x: "a".repeat(MAX_HOOK_BODY) });
-  expect((await post(port, "/hook/stop", { "x-deckpult-token": token, "content-length": big.length }, big)).status).toBe(413);
+  // Only the headers: the answer comes before the body, and a client still sending one may see a closed connection instead.
+  expect((await post(port, "/hook/stop", { "x-deckpult-token": token, "content-length": big.length })).status).toBe(413);
   const chunked = await post(port, "/hook/stop", { "x-deckpult-token": token, "transfer-encoding": "chunked" }, big).catch(() => null);
   expect(chunked?.status ?? 413).toBe(413);
   expect((await post(port, "/hook/stop", { "x-deckpult-token": token })).status).toBe(200);

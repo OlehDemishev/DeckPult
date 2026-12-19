@@ -330,7 +330,7 @@ public final class EditorBridge {
             return { [plugins] params in
                 try Self.check(params, required: ["pluginId"])
                 let pluginId = try Self.pluginId(params)
-                return ["settings": .object(await plugins?.settings(for: pluginId) ?? [:])]
+                return ["settings": .object(await plugins?.editorSettings(for: pluginId) ?? [:])]
             }
 
         case "plugins.saveSettings":
@@ -340,8 +340,8 @@ public final class EditorBridge {
                 guard let settings = params["settings"]?.objectValue else {
                     throw Failure(.badRequest, "settings is not an object")
                 }
-                try await plugins?.saveSettings(settings, for: pluginId)
-                return ["settings": .object(settings)]
+                try await plugins?.saveEditorSettings(settings, for: pluginId)
+                return ["settings": .object(await plugins?.editorSettings(for: pluginId) ?? settings)]
             }
 
         case "apps.approval", "apps.approve", "apps.revoke":

@@ -473,7 +473,7 @@
           onchange={(e) => selectPlugin((e.currentTarget as HTMLSelectElement).value)}
         >
           {#each plugins as p (p.id)}
-            <option value={p.id}>{p.name}</option>
+            <option value={p.id}>{ed.pluginText(p.name)}</option>
           {/each}
         </select>
       </div>
@@ -488,11 +488,11 @@
             onchange={(e) => selectPluginAction((e.currentTarget as HTMLSelectElement).value)}
           >
             {#each selectedPlugin.actions as act (act.id)}
-              <option value={act.id}>{act.name}</option>
+              <option value={act.id}>{ed.pluginText(act.name)}</option>
             {/each}
           </select>
           {#if selectedPluginAction?.description}
-            <p class="hint">{selectedPluginAction.description}</p>
+            <p class="hint">{ed.pluginText(selectedPluginAction.description)}</p>
           {/if}
         </div>
       {/if}
@@ -509,10 +509,10 @@
                   checked={Boolean(currentVal)}
                   onchange={(e) => setPluginParam(field, (e.currentTarget as HTMLInputElement).checked)}
                 />
-                <span>{field.label}</span>
+                <span>{ed.pluginText(field.label)}</span>
               </label>
             {:else}
-              <label class="label" for="plugin-param-{field.key}">{field.label}</label>
+              <label class="label" for="plugin-param-{field.key}">{ed.pluginText(field.label)}</label>
               {#if field.type === "select"}
                 <select
                   id="plugin-param-{field.key}"
@@ -521,7 +521,7 @@
                   onchange={(e) => setPluginParam(field, (e.currentTarget as HTMLSelectElement).value)}
                 >
                   {#each field.options ?? [] as opt (opt.value)}
-                    <option value={opt.value}>{opt.label}</option>
+                    <option value={opt.value}>{ed.pluginText(opt.label)}</option>
                   {/each}
                 </select>
               {:else if field.type === "number"}
@@ -530,7 +530,7 @@
                   class="input"
                   type="number"
                   value={String(currentVal)}
-                  placeholder={field.placeholder ?? ""}
+                  placeholder={ed.pluginText(field.placeholder)}
                   oninput={(e) => setPluginParam(field, Number((e.currentTarget as HTMLInputElement).value))}
                 />
               {:else if field.type === "textarea"}
@@ -539,7 +539,7 @@
                   class="input"
                   rows="3"
                   value={String(currentVal)}
-                  placeholder={field.placeholder ?? ""}
+                  placeholder={ed.pluginText(field.placeholder)}
                   oninput={(e) => setPluginParam(field, (e.currentTarget as HTMLTextAreaElement).value)}
                 ></textarea>
               {:else if field.type === "password"}
@@ -548,7 +548,7 @@
                   class="input"
                   type="password"
                   value={String(currentVal)}
-                  placeholder={field.placeholder ?? ""}
+                  placeholder={ed.pluginText(field.placeholder)}
                   oninput={(e) => setPluginParam(field, (e.currentTarget as HTMLInputElement).value)}
                 />
               {:else}
@@ -557,7 +557,7 @@
                   class="input"
                   type="text"
                   value={String(currentVal)}
-                  placeholder={field.placeholder ?? ""}
+                  placeholder={ed.pluginText(field.placeholder)}
                   oninput={(e) => setPluginParam(field, (e.currentTarget as HTMLInputElement).value)}
                 />
               {/if}
