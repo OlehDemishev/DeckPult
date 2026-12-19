@@ -43,7 +43,9 @@ use the reserved page id `@side`, the protocol itself is unchanged. The Mac app 
 players' own announcements, so it asks for no new permission.
 Checked: 117 of 117 simulator tests (new: core test and a script for the strips), firmware builds for all three boards, all
 Swift tests, 130 virtual deck tests, i18n and board checks.
-Left: not yet on a board, and the Mac's volume, lock and music code has only run against fakes. Music in a browser is not
+On the ES3C35P on 2026-12-20: home, lock and screen off work (Oleh). The slider changed the Mac's volume (macOS log), but in
+silence nobody could tell, so the deck now shows the level in percent and the Mac plays its volume sound after a turn.
+Left: Oleh has not confirmed volume and music yet. Music in a browser is not
 noticed. The lock uses a private macOS call. Windows does not send volume or music yet, so there only home and screen off show.
 
 ## 2026-12-20 — One tap fires once (branch `fix/touch-double-press`)

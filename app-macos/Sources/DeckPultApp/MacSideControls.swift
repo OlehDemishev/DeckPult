@@ -25,6 +25,10 @@ final class MacSideControls: SideControls {
     private var media = MediaTracker()
     private var tokens: [(center: NotificationCenter, token: any NSObjectProtocol)] = []
     private var pauseTask: Task<Void, Never>?
+    private var tickTask: Task<Void, Never>?
+    /// The sound of the Mac's own volume keys; nil where this macOS has none.
+    private lazy var tickSound = NSSound(
+        contentsOfFile: "/System/Library/LoginPlugins/BezelServices.loginPlugin/Contents/Resources/volume.aiff", byReference: true)
 
     func start() {
         guard listener == nil else { return }
@@ -64,6 +68,7 @@ final class MacSideControls: SideControls {
         for (center, token) in tokens { center.removeObserver(token) }
         tokens.removeAll()
         pauseTask?.cancel()
+        tickTask?.cancel()
     }
 
     // MARK: - SideControls
@@ -77,11 +82,25 @@ final class MacSideControls: SideControls {
         if state.muted { try set(Self.mute, UInt32(0)) }
         try set(Self.volume, Float32(percent) / 100)
         audioChanged()
+        tick()
     }
 
     func toggleMute() throws {
         try set(Self.mute, UInt32(state.muted ? 0 : 1))
         audioChanged()
+        if !state.muted { tick() }
+    }
+
+    /// Once the finger rests, as after the volume keys, and only if "Play feedback when volume is changed" is on in the
+    /// Sound settings. Without it a turn cannot be noticed while nothing plays: macOS shows its volume picture for keys only.
+    private func tick() {
+        tickTask?.cancel()
+        tickTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(200))
+            guard !Task.isCancelled, UserDefaults.standard.integer(forKey: "com.apple.sound.beep.feedback") == 1 else { return }
+            self?.tickSound?.stop()
+            self?.tickSound?.play()
+        }
     }
 
     /// There is no public call for it. This one is what the Lock Screen menu item uses; it needs no permission.
@@ -162,7 +181,7 @@ final class MacSideControls: SideControls {
             && AudioObjectIsPropertySettable(device, &address, &can) == noErr && can.boolValue
     }
 
-    private static func get<T>(_ object: AudioObjectID, _ property: AudioObjectPropertyAddress, _ initial: T) -> T? {
+    private static func get<T: BitwiseCopyable>(_ object: AudioObjectID, _ property: AudioObjectPropertyAddress, _ initial: T) -> T? {
         var address = property
         var value = initial
         var size = UInt32(MemoryLayout<T>.size)
@@ -170,7 +189,7 @@ final class MacSideControls: SideControls {
         return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr ? value : nil
     }
 
-    private func set<T>(_ property: AudioObjectPropertyAddress, _ value: T) throws {
+    private func set<T: BitwiseCopyable>(_ property: AudioObjectPropertyAddress, _ value: T) throws {
         guard settable(property) else { throw HostActionError.executionFailed("this output does not allow it") }
         var address = property
         var value = value

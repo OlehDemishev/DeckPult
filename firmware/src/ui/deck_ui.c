@@ -761,6 +761,12 @@ static void side_button_event(lv_event_t *e) {
     }
 }
 
+static void side_refresh(void);
+
+static const lv_font_t *side_icon_font(lv_obj_t *button) {
+    return lv_font_get_line_height(ui.m.icon) <= lv_obj_get_style_width(button, 0) ? ui.m.icon : ui.m.status;
+}
+
 static void side_fill(lv_obj_t *fill, int32_t percent, bool muted) {
     lv_obj_set_height(fill, lv_pct(percent));
     lv_obj_set_style_bg_color(fill, muted ? COLOR_MUTED : lv_color_hex(k_accents[0]), 0);
@@ -798,13 +804,18 @@ static void side_track_event(lv_event_t *e) {
             deck_side_volume(ui.deck, delta);
         }
         side_fill(ui.side.fill, want, false);
+        lv_obj_t *number = lv_obj_get_child(ui.side.mute, 0);  // the level as a number, in place of the loudspeaker
+        lv_obj_set_style_text_font(number, ui.m.text, 0);
+        lv_label_set_text_fmt(number, "%d%%", (int)want);
     } else if (code == LV_EVENT_PRESSING) {
         swipe_update(NULL);
     }
     if (code != LV_EVENT_PRESSING) {
         ui.side.pressed = false;
         if (!ui.side.sliding) swipe_end(code == LV_EVENT_PRESS_LOST);
+        if (ui.side.sliding) lv_obj_set_style_text_font(lv_obj_get_child(ui.side.mute, 0), side_icon_font(ui.side.mute), 0);
         ui.side.sliding = false;
+        side_refresh();
     }
 }
 
@@ -825,8 +836,7 @@ static lv_obj_t *side_button(lv_obj_t *root, int32_t x, int32_t y, int32_t w, in
                              bool live) {
     lv_obj_t *o = side_box(root, x, y, w, h, ext);
     lv_obj_set_style_bg_color(o, lv_color_lighten(lv_color_hex(COLOR_TILE), LV_OPA_20), LV_STATE_PRESSED);
-    const lv_font_t *font = lv_font_get_line_height(ui.m.icon) <= w ? ui.m.icon : ui.m.status;
-    lv_obj_center(label(o, "", font, lv_color_hex(COLOR_TEXT_LIGHT)));
+    lv_obj_center(label(o, "", side_icon_font(o), lv_color_hex(COLOR_TEXT_LIGHT)));
     if (live) {
         lv_obj_set_clickable(o, true);
         lv_obj_add_event_cb(o, side_button_event, LV_EVENT_ALL, (void *)(intptr_t)action);
