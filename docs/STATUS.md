@@ -5,6 +5,7 @@
 **Updated:** 2026-12-20
 
 **Now:**
+- One tap fires once (`fix/touch-double-press`, pull/32): confirmed on the ES3C35P on 2026-12-20, ready to merge after pull/29
 - Smooth page swipes on the ES3C35P (`fix/smooth-swipes`, pull/26): "на экране ок" given on 2026-12-19, ready to merge in order
 - Host actions in the Windows app (`feat/windows-host-actions`, pull/28)
 - Plugins run on macOS, review findings closed, texts in three languages, Matter devices (`fix/phase-5-plugins-run`, pull/27, which
@@ -16,7 +17,6 @@
 - Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- 🔧 Flash the ES3C35P from `fix/touch-double-press` and confirm that one tap fires once ("на экране ок")
 - Merge the stacked pull requests in order, pull/21 to the newest
 - Try Matter with a real device (share one from Apple Home or Google Home, paste the code into the Smart Home settings)
 - Read the German and Ukrainian plugin texts
@@ -40,7 +40,8 @@ finger: the touch controller reports "no touch" for a moment and the firmware to
 moving finger is still released at once, so swipes keep their speed. All boards use it.
 Checked: new unit test (lost readings, slow lift, real double tap, swipe, second finger, clock wrap); 116 of 116 simulator tests;
 the firmware builds for all three boards.
-Left: not yet on a board (hardware gate). A tap acts up to 60 ms later than before. If doubles remain, the hold is too short.
+On the ES3C35P: flashed on 2026-12-20, Oleh confirmed that everything works.
+Left: not tried on the 7B and the ESP32-2424S012. A tap acts up to 60 ms later than before. If doubles return, the hold is too short.
 
 ## 2026-12-19 — Keep the macOS tests from stalling each other (branch `fix/mac-test-stalls`)
 
