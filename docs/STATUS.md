@@ -6,9 +6,9 @@
 
 **Now:**
 - Smooth page swipes on the ES3C35P (`fix/smooth-swipes`), waiting for Oleh's look at the screen
-- Plugins run on macOS, review findings closed (`fix/phase-5-plugins-run`, pull/27, on top of `fix/smooth-swipes`)
-- Matter devices: add, switch, dim, remove (`feat/phase-5-matter`, on top of `fix/plugin-i18n`; local, not pushed)
-- Plugin texts in English, German and Ukrainian (`fix/plugin-i18n`, pull/30, on top of `fix/phase-5-plugins-run`)
+- Plugins run on macOS, review findings closed (`fix/phase-5-plugins-run`, pull/27)
+- Plugin texts in English, German and Ukrainian (`fix/plugin-i18n`, pull/30, on top of pull/27)
+- Matter devices: add, switch, dim, remove (`feat/phase-5-matter`, pull/31, on top of pull/30)
 
 **Next:**
 - Try the plugins in the running Mac app on a deck, with a live Claude Code session
@@ -16,7 +16,7 @@
 - Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- Allow the push of `feat/phase-5-matter`
+- Merge the stacked pull requests in order; pull/30 comes after pull/27, pull/31 after pull/30
 - Try Matter with a real device (share one from Apple Home or Google Home, paste the code into the Smart Home settings)
 - 🔧 Swipe with a finger on the ES3C35P and confirm "на экране ок"; watch for coloured dots or stripes when the board is
   warm (the panel bus now runs at the vendor's 80 MHz, above the preliminary datasheet's 62.5 MHz)
