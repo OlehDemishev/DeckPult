@@ -24,7 +24,7 @@ import os
     func aCommandThatNeverEndsTimesOut(_ command: String) async throws {
         let start = ContinuousClock.now
         await #expect(throws: ProcessRunner.Failure.timedOut) { try await zsh(command, timeout: .milliseconds(400)) }
-        #expect(ContinuousClock.now - start < .seconds(5))
+        #expect(ContinuousClock.now - start < .seconds(30))
     }
 
     @Test func aTimeoutEndsWhatTheCommandStarted() async throws {

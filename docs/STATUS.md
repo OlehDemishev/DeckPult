@@ -29,6 +29,13 @@
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
 
+## 2026-12-19 — Stop the macOS tests from failing at random in CI (branch `fix/phase-5-plugins-run`)
+
+Done: the test changes of `fix/mac-test-stalls` (pull/29) taken over here. The virtual-deck test built the deck on the main actor and held
+up all other tests there, 6 s in the failed run of pull/27. No app code changed.
+Checked: with a build 7 s slower the old tests fail on the Mac and the new ones pass; all 204 macOS tests pass.
+Left: the run in CI.
+
 ## 2026-12-19 — Join plugin texts and Matter (branch `fix/phase-5-plugins-run`)
 
 Done: `fix/plugin-i18n` and `feat/phase-5-matter` (entries below) merged here. The Matter texts now come from the catalogs like all others
