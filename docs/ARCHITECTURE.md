@@ -42,13 +42,14 @@ when the tiles fill the width). No layout page can have the id `@side`, so these
 | Direction | Message | Meaning |
 |---|---|---|
 | host → device | `TileUpdate{@side, volume, progress, toggle_state}` | volume 0..1 (< 0 = the output has no volume control), muted |
-| host → device | `TileUpdate{@side, media, value_text}` | `playing`, `paused` (for 5 minutes after a pause) or empty. The Mac app counts Music, Spotify and browsers (a browser's pause shows about 10 s late) |
+| host → device | `TileUpdate{@side, media, value_text, toggle_state}` | `playing`, `paused` (for 5 minutes after a pause) or empty. The Mac app counts Music, Spotify and browsers (a browser's pause shows about 10 s late). `toggle_state`: the host takes the music keys |
 | device → host | `EncoderEvent{@side, volume, delta}` | turn by `delta` percent points, ends mute |
 | device → host | `EncoderEvent{@side, volume, pressed}` | mute on / off |
+| device → host | `KeyEvent{@side, play}`, `KeyEvent{@side, next}` | music keys, only while the host takes them. The Mac app does so for browsers: a media key would open Music when macOS knows no player, as with a muted video |
 | device → host | `KeyEvent{@side, lock}` | lock the computer's screen (on DOWN) |
 
 The host sends both updates after every `LayoutState` and on every change. Until the first one, and again when the link is
-lost, the deck hides volume, mute and lock. Home and screen off work on the device alone; play/pause and next are HID media
+lost, the deck hides volume, mute and lock. Home and screen off work on the device alone; play/pause and next otherwise are HID media
 keys. A firmware without strips answers `UNKNOWN_PAGE`, which the host ignores. The Windows app does not send them yet.
 
 ## Storage split (D-030)

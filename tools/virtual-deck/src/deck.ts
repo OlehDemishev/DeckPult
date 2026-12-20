@@ -156,7 +156,7 @@ export const SIDE_PAGE = "@side";
 
 export class VirtualDeck {
   /** What the strips beside the grid show; volume < 0 = none. */
-  readonly side = { volume: -1, muted: false, media: "" };
+  readonly side = { volume: -1, muted: false, media: "", mediaHost: false };
   layout: Layout | undefined;
   currentPageId = "";
   settings: Settings = {};
@@ -513,6 +513,7 @@ export class VirtualDeck {
             if (u.toggleState !== undefined) this.side.muted = u.toggleState;
           } else if (u.keyId === "media") {
             if (u.valueText !== undefined) this.side.media = u.valueText;
+            if (u.toggleState !== undefined) this.side.mediaHost = u.toggleState;
           } else {
             this.fail(link, ErrorCode.UNKNOWN_TILE, `unknown side control ${u.keyId}`, seq);
           }

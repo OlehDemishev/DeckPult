@@ -64,6 +64,7 @@ typedef struct {
     float volume;  // 0..1, < 0 = the computer's output has no volume control
     bool muted;
     deck_media_t media;
+    bool media_host;  // the computer takes the music keys itself; otherwise they are HID media keys
 } deck_side_t;
 
 typedef struct deck deck_t;

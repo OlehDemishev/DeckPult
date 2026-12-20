@@ -18,6 +18,8 @@ private final class FakeSide: SideControls {
 
     func toggleMute() throws { state.muted.toggle() }
     func lockScreen() throws { locks += 1 }
+    var pressed: [SideMediaKey] = []
+    func press(_ key: SideMediaKey) throws { pressed.append(key) }
 }
 
 @Suite("Side strips")
@@ -63,18 +65,22 @@ struct SideStripsTests {
         channel.deliver(turn(12, -10))
         #expect(await eventually { deck.received.count >= before + 2 && last("volume")?.progress == 0.75 })
 
-        for (seq, press) in [(UInt32(13), DPPressType.down), (14, .up)] {
+        for (seq, key, press) in [(UInt32(13), "lock", DPPressType.down), (14, "lock", .up), (15, "play", .down),
+                                  (16, "play", .up), (17, "next", .down), (18, "next", .up)] {
             channel.deliver(.with {
                 $0.seq = seq
                 $0.keyEvent = .with {
                     $0.pageID = "@side"
-                    $0.keyID = "lock"
+                    $0.keyID = key
                     $0.press = press
                 }
             })
         }
         side.state.media = .playing
-        #expect(await eventually { side.locks == 1 && last("media")?.valueText == "playing" })
+        #expect(await eventually { side.locks == 1 && side.pressed == [.play, .next] })
+        #expect(await eventually { last("media")?.valueText == "playing" && last("media")?.toggleState == false })
+        side.state.takesMediaKeys = true
+        #expect(await eventually { last("media")?.toggleState == true })
         side.state.volume = nil
         #expect(await eventually { last("volume")?.progress == -1 })
         #expect(side.locks == 1)
@@ -95,11 +101,14 @@ struct SideStripsTests {
         #expect(tick(100, ["safari"]) == .none)
         #expect(tick(102, ["safari"]) == .playing)
         #expect(tick(160, []) == .paused)
+        #expect(tracker.browserPlays(now: t + 160) && !tracker.otherPlays)
         #expect(tick(170, ["safari"]) == .paused)
         #expect(tick(172, ["safari"]) == .playing)
         #expect(tick(200, ["safari", "chrome"]) == .playing)
         #expect(tick(230, []) == .paused)
         #expect(tick(230 + MediaTracker.pausedFor, []) == .none)
+        tracker.update(player: "spotify", playerState: "Playing", now: t + 900)
+        #expect(!tracker.browserPlays(now: t + 900) && tracker.otherPlays)
     }
 
     @Test func aPauseKeepsTheMusicKeysForAWhile() {

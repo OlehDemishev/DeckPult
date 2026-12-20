@@ -19,6 +19,7 @@
 
 **Needs Oleh:**
 - Try "next" on the side strips (volume, home, lock, screen off and pausing YouTube in Safari are confirmed)
+- 🔧 Pause a muted YouTube video from the deck with the new firmware and Mac app ("на экране ок")
 - Merge the stacked pull requests in order, pull/21 to the newest
 - Try Matter with a real device (share one from Apple Home or Google Home, paste the code into the Smart Home settings)
 - Read the German and Ukrainian plugin texts
@@ -33,6 +34,16 @@
   Bluetooth), or have the app call Windows without that library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-20 — Music keys for a browser go through the Mac app (branch `feat/side-media-host`)
+
+Done: play/pause on a muted YouTube video opened the Music app, because Safari is no player for macOS then. While a browser
+plays, the deck now sends play/pause and next to the host (`toggle_state` of the `media` update). The Mac app passes them to
+the player macOS knows, or else presses YouTube's own button in a Safari window. It never opens Music.
+Checked: 117 simulator tests, firmware for all three boards, all Swift tests, 131 virtual deck tests. A page with a test
+tone was paused this way, and the app's search finds YouTube's play button in Safari.
+Left: not confirmed on the board. YouTube offers no "next" button for some videos; then the key does nothing. A muted video
+in Chrome cannot be paused. Finding the player uses a private macOS framework through `osascript`.
 
 ## 2026-12-20 — Side strips beside the grid (branch `feat/side-strips`)
 

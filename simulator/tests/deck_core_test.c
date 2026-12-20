@@ -693,10 +693,11 @@ static bool side(env_t *e, const char *key, float progress, int muted, const cha
         u.has_value_text = true;
         snprintf(u.value_text, sizeof(u.value_text), "%s", text);
     } else {
-        u.has_progress = u.has_toggle_state = true;
+        u.has_progress = true;
         u.progress = progress;
-        u.toggle_state = muted != 0;
     }
+    u.has_toggle_state = true;
+    u.toggle_state = muted != 0;
     return deck_tile_update(e->deck, &u, &e->error);
 }
 
@@ -733,6 +734,13 @@ static void test_side_strips(void) {
     CHECK(g_keys[1].press == deckpult_v0_PressType_PRESS_TYPE_UP);
     deck_side_media(e.deck, deckpult_v0_MediaKey_MEDIA_KEY_NEXT);
     CHECK(g_hid_count == 1 && g_hid[0].first.kind.media == deckpult_v0_MediaKey_MEDIA_KEY_NEXT);
+    CHECK(side(&e, "media", 0, true, "playing") && s->media_host);  // the host takes the music keys
+    g_key_count = 0;
+    deck_side_media(e.deck, deckpult_v0_MediaKey_MEDIA_KEY_PLAY_PAUSE);
+    deck_side_media(e.deck, deckpult_v0_MediaKey_MEDIA_KEY_NEXT);
+    CHECK(g_hid_count == 1 && g_key_count == 4);
+    CHECK(strcmp(g_keys[0].key_id, "play") == 0 && strcmp(g_keys[2].key_id, "next") == 0);
+    CHECK(strcmp(g_keys[2].page_id, "@side") == 0);
 
     deckpult_v0_ActivePage ap = deckpult_v0_ActivePage_init_zero;
     snprintf(ap.page_id, sizeof(ap.page_id), "claude");

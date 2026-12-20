@@ -252,7 +252,11 @@ public final class ActionEngine {
             let pageId = event.pageID
             let keyId = event.keyID
             if pageId == SideStrips.pageId {
-                if keyId == "lock" { runSide { try $0.lockScreen() } }
+                if keyId == "lock" {
+                    runSide { try $0.lockScreen() }
+                } else if let key = SideMediaKey(rawValue: keyId) {
+                    runSide { try $0.press(key) }
+                }
                 return
             }
             Task { [weak self] in
