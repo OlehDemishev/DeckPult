@@ -18,7 +18,7 @@
 - Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- Try the music keys of the side strips with YouTube, Spotify or Music (volume, home, lock and screen off are confirmed)
+- Try "next" on the side strips (volume, home, lock, screen off and pausing YouTube in Safari are confirmed)
 - Merge the stacked pull requests in order, pull/21 to the newest
 - Try Matter with a real device (share one from Apple Home or Google Home, paste the code into the Smart Home settings)
 - Read the German and Ukrainian plugin texts
@@ -46,7 +46,9 @@ Swift tests, 130 virtual deck tests, i18n and board checks.
 On the ES3C35P on 2026-12-20: home, lock and screen off work (Oleh). The slider changed the Mac's volume (macOS log), but in
 silence nobody could tell, so the deck now shows the level in percent and the Mac plays its volume sound after a turn.
 With that, Oleh confirmed the volume too.
-Left: the music keys are not confirmed on the board. YouTube and other sound from a
+Oleh also confirmed that play/pause stops YouTube in Safari.
+Left: "next" is not confirmed on the board. Safari does not offer a muted video to macOS as a player, but the deck shows
+the music keys for it; play/pause then opens the Music app. YouTube and other sound from a
 browser counts as music too (Safari's engine and Chrome tried with a test tone), but macOS shows its pause only about 10 s
 late. The lock uses a private macOS call. Windows does not send volume or music yet, so there only home and screen off show.
 
