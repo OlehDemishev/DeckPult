@@ -42,9 +42,13 @@
 Done: a swipe down opens the weather (now, the next five hours, tomorrow), a swipe up an overview of all pages; a tap there
 opens the page. A page's own up/down swipe wins (D-052, proposed). The Mac app has a new menu item "Weather…" to search for a
 city and gets the forecast from Open-Meteo every 30 minutes. New reserved page id `@weather`; `deckpult.proto` is unchanged.
-Checked: 119 simulator tests (the panels on the ES3C35P and the ESP32-2424S012), screenshots on three screens with the real
+On the ES3C35P on 2026-12-20 (Oleh): swipes look clean, but pulled back in one drag the finger slid through the page into the
+opposite panel. Fixed: a vertical drag now stops at the page. The simulator has `--presenter`, which runs the board's swipe code.
+Checked: 122 simulator tests (the panels on the ES3C35P and the ESP32-2424S012), screenshots on three screens with the real
 nine-page layout, firmware for all three boards, all Swift tests, 132 virtual deck tests.
-Left: not confirmed on the board. Without PSRAM (ESP32-2424S012) long page names are cut on the overview. The Windows app has
+Left: "на экране ок" for the fixed version. Before this firmware the board froze during a reset for flashing, and Oleh once saw
+the picture fall apart while swiping; neither came back, cause unknown (the panel bus runs at 80 MHz, above the datasheet's
+62.5). Without PSRAM (ESP32-2424S012) long page names are cut on the overview. The Windows app has
 no weather yet. The editor does not mention the panels when up/down is not configured.
 
 ## 2026-12-20 — Music keys for a browser go through the Mac app (branch `feat/side-media-host`)

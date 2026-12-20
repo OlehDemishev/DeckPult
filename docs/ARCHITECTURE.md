@@ -55,7 +55,8 @@ keys. A firmware without strips answers `UNKNOWN_PAGE`, which the host ignores. 
 ## Panels (D-052)
 Two panels lie over the page (firmware: `deck_ui.c`, "Panels"): a swipe down opens the weather, a swipe up all pages of the
 layout with their names and the icon of their first tile that is no folder. For the swipe and picture code a panel is one
-more page with an index no layout page has. The opposite swipe closes it, as does a tap (on the pages panel: next to the
+more page with an index no layout page has. One drag never passes the page into the opposite panel.
+The opposite swipe closes it, as does a tap (on the pages panel: next to the
 buttons, or on the current page). Opening a page there clears the way back. Any page switch by the host closes a panel.
 A page that binds up or down itself (`Page.swipes`) keeps its binding and has no panel in that direction.
 

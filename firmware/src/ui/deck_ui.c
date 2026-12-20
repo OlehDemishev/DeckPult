@@ -345,6 +345,7 @@ static struct {
     pagecache_t pc;
     bool pres_on;                 // the presenter owns the panel (drag or settle)
     bool pres_committing;         // the settle ends on another page
+    bool drag_down;            // a vertical drag began downwards
     deckpult_v0_SwipeDirection pres_pending_dir;  // page switch decided by the swipe, applied once the settle is over
     int pres_old_slot, pres_new_slot;
     int32_t pres_new_page;        // page whose picture sits in pres_new_slot
@@ -2257,6 +2258,7 @@ static void swipe_update(lv_obj_t *target) {
         ui.swipe_fired = true;
         ui.drag_active = true;
         ui.drag_horiz = horiz;
+        ui.drag_down = dy > 0;
         ui.drag_origin = p;  // the drag starts here, so the picture does not jump by the slop
         if (target) lv_obj_remove_state(target, LV_STATE_PRESSED);
         deck_press_cancel(ui.deck);
@@ -2270,6 +2272,9 @@ static void swipe_update(lv_obj_t *target) {
     int32_t pos = ui.drag_horiz ? p.x : p.y;
     int32_t origin = ui.drag_horiz ? ui.drag_origin.x : ui.drag_origin.y;
     int32_t off = pos - origin;
+    // Above and below lie different panels. Pulled back, the page stops where it belongs instead of sliding on into the
+    // opposite one: that takes a new swipe.
+    if (!ui.drag_horiz && (ui.drag_down ? off < 0 : off > 0)) off = 0;
 
     uint32_t now = lv_tick_get();
     uint32_t dt = lv_tick_elaps(ui.drag_last_ms);

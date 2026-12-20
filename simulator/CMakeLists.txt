@@ -293,6 +293,20 @@ add_test(NAME script_panels
 add_test(NAME script_panels_small
     COMMAND deckpult-sim --board esp32-2424s012 --layout "${SCRIPTS}/../layouts/showcase.json"
             --script "${SCRIPTS}/panels_small.json" --screenshot "${SHOTS}/panels-small.png")
+# One drag never goes from one panel through the page into the other; with both swipe paths of the firmware.
+foreach(path overlay presenter)
+    if(path STREQUAL presenter)
+        set(PATH_ARG --presenter)
+    else()
+        set(PATH_ARG)
+    endif()
+    add_test(NAME script_panels_pull_back_${path}
+        COMMAND deckpult-sim --board lcdwiki-es3c35p ${PATH_ARG} --layout "${SCRIPTS}/../layouts/showcase.json"
+                --script "${SCRIPTS}/panels_pull_back.json" --screenshot "${SHOTS}/panels-pull-back-${path}.png")
+endforeach()
+add_test(NAME script_panels_presenter
+    COMMAND deckpult-sim --board lcdwiki-es3c35p --presenter --layout "${SCRIPTS}/../layouts/showcase.json"
+            --script "${SCRIPTS}/panels.json" --screenshot "${SHOTS}/panels-presenter.png")
 # Link choice and stuck-key safety with the deck: USB before BLE, hint without a computer, link lost mid-text.
 add_test(NAME script_hid_links_usb
     COMMAND deckpult-sim --board lcdwiki-es3c35p --layout "${SCRIPTS}/../layouts/hid.json"

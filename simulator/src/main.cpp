@@ -39,6 +39,8 @@
 #include "pb_decode.h"
 #include "png_write.h"
 #include "sim_link.h"
+#include "ui/deck_curve.h"
+#include "ui/deck_presenter.h"
 #include "ui/deck_ui.h"
 #include "ui/link_ui.h"
 #include "hw/hw_logic.h"
@@ -249,6 +251,63 @@ void advance(uint32_t ms) {
         sim_link_poll(g_ms);
         lv_timer_handler();
     }
+}
+
+// ---- Page presenter (--presenter) -------------------------------------------------------------------------------------
+// The timing of the ES3C35P's presenter (firmware/src/hw/display_spi.cpp) without its pictures, so that scripts run the
+// same swipe code as that board. Frames are not shown: take screenshots only after a swipe has settled.
+struct {
+    bool active;
+    deck_pres_phase_t phase;
+    int32_t off;
+    deck_settle_t settle;
+    uint32_t t0;
+} g_pres;
+
+void pres_start_settle(int32_t x0, int32_t x1, int32_t v0, uint32_t min_ms, uint32_t max_ms) {
+    deck_settle_init(&g_pres.settle, x0, x1, v0, min_ms, max_ms);
+    g_pres.t0 = g_ms;
+    g_pres.phase = DECK_PRES_PHASE_SETTLE;
+}
+
+deck_pres_phase_t pres_state(int32_t *off, int32_t *vel) {
+    if (vel) *vel = 0;
+    if (g_pres.phase == DECK_PRES_PHASE_SETTLE) {
+        uint32_t t = g_ms - g_pres.t0;
+        g_pres.off = deck_settle_pos(&g_pres.settle, t);
+        if (vel) *vel = deck_settle_vel(&g_pres.settle, t);
+        if (t >= g_pres.settle.dur_ms) g_pres.phase = DECK_PRES_PHASE_HOLD;
+    }
+    if (off) *off = g_pres.off;
+    return g_pres.phase;
+}
+
+const deck_presenter_ops_t *sim_presenter(int32_t panel_w, int32_t panel_h) {
+    static deck_presenter_ops_t ops;
+    ops.pic_slots = 5;
+    ops.panel_w = panel_w;
+    ops.panel_h = panel_h;
+    ops.screen_clean = [] { return true; };
+    ops.pic_put = [](int, const lv_area_t *, uint8_t *, int32_t) {};
+    ops.pic_from_screen = [](int, int, int) {};
+    ops.start = [](int, const deck_pres_view_t *v) { g_pres = {true, DECK_PRES_PHASE_DRAG, v->off, {}, 0}; };
+    ops.set_view = [](const deck_pres_view_t *v, int) {
+        if (g_pres.phase == DECK_PRES_PHASE_DRAG) g_pres.off = v->off;
+    };
+    ops.settle = [](int32_t x1, int32_t v0, uint32_t min_ms, uint32_t max_ms) {
+        pres_start_settle(g_pres.off, x1, v0, min_ms, max_ms);
+    };
+    ops.settle_fast = [] {
+        int32_t off, vel;
+        if (pres_state(&off, &vel) == DECK_PRES_PHASE_SETTLE && g_pres.settle.dur_ms > g_ms - g_pres.t0 + 70)
+            pres_start_settle(off, g_pres.settle.x1, vel, 40, 60);
+    };
+    ops.rebase = [](int, const deck_pres_view_t *v) {
+        if (g_pres.active) g_pres.phase = DECK_PRES_PHASE_DRAG, g_pres.off = v->off;
+    };
+    ops.state = pres_state;
+    ops.finish = [] { g_pres = {}; };
+    return &ops;
 }
 
 // ---- Host messages ----------------------------------------------------------------------------------------------------
@@ -596,19 +655,31 @@ int run_script(const json &steps, const deck_ui_config_t &cfg, bool headless, co
             point_of(step["long"], &x, &y);
             touch(x, y, 800);
         } else if (step.contains("drag")) {  // {"from": key or [x, y], "by": [dx, dy]} over 300 ms
+            // Optional: "ms" (duration), "then": [[dx, dy], ...] (further places, same duration each, finger stays
+            // down), "after" (ms to wait once it is lifted).
             const json &d = step["drag"];
             int32_t x1, y1;
             point_of(d.at("from"), &x1, &y1);
             int32_t x2 = x1 + d.at("by").at(0).get<int32_t>(), y2 = y1 + d.at("by").at(1).get<int32_t>();
+            int steps = std::max(1, d.value("ms", 300) / 20);
             g_touch = {x1, y1, true};
             advance(20);
-            for (int i = 1; i <= 15; i++) {
-                g_touch.x = x1 + (x2 - x1) * i / 15;
-                g_touch.y = y1 + (y2 - y1) * i / 15;
-                advance(20);
+            auto move = [&](int32_t xa, int32_t ya, int32_t xb, int32_t yb) {
+                for (int i = 1; i <= steps; i++) {
+                    g_touch.x = xa + (xb - xa) * i / steps;
+                    g_touch.y = ya + (yb - ya) * i / steps;
+                    advance(20);
+                }
+            };
+            move(x1, y1, x2, y2);
+            for (const json &by : d.value("then", json::array())) {
+                int32_t x3 = x1 + by.at(0).get<int32_t>(), y3 = y1 + by.at(1).get<int32_t>();
+                move(x2, y2, x3, y3);
+                x2 = x3;
+                y2 = y3;
             }
             g_touch.pressed = false;
-            advance(600);  // let the scroll settle
+            advance(d.value("after", 600));  // let the scroll settle
         } else if (step.contains("down")) {  // finger stays on the screen until {"up": true}
             point_of(step["down"], &x, &y);
             g_touch = {x, y, true};
@@ -770,10 +841,15 @@ int main(int argc, char **argv) {
     std::string board, out, geometry, flash_dir, layout_path, script_path, boards_dir = std::string(DECKPULT_REPO_DIR) + "/boards";
     std::vector<std::string> host_files, connect, icon_files;
     bool test_screen = false, pty = false;
+    bool presenter = false;  // swipes as on boards with the page presenter
     for (int i = 1; i < argc; i++) {
         std::string arg = argv[i];
         if (arg == "--test-screen") {
             test_screen = true;
+            continue;
+        }
+        if (arg == "--presenter") {
+            presenter = true;
             continue;
         }
         if (arg == "--pty") {
@@ -898,6 +974,7 @@ int main(int argc, char **argv) {
     if (!g_deck) return 1;
 
     if (!test_screen) {
+        if (presenter) deck_ui_set_presenter(sim_presenter(cfg.width, cfg.height));
         deck_ui_build(lv_display_get_screen_active(display), &cfg, g_deck, backlight);
         g_ui_ready = true;
         // The USB port exists on every board (CDC next to HID on the S3, USB Serial/JTAG on the C3): listening.
