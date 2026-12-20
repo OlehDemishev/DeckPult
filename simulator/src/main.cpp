@@ -509,6 +509,10 @@ void point_of(const json &target, int32_t *x, int32_t *y) {
             if (!deck_ui_side_center(key.c_str() + 5, x, y)) throw std::runtime_error("no side control '" + key + "'");
             return;
         }
+        if (key.rfind("panel:", 0) == 0) {  // "panel:<page id>": a button of the pages panel
+            if (!deck_ui_panel_center(key.c_str() + 6, x, y)) throw std::runtime_error("no page button '" + key + "'");
+            return;
+        }
         if (!deck_ui_tile_center(key.c_str(), x, y)) throw std::runtime_error("no tile '" + key + "' on screen");
     } else {
         *x = target.at(0).get<int32_t>();
@@ -543,6 +547,7 @@ int check(const json &want) {
             if (deck_ui_side_center(name, &x, &y)) side.push_back(name);
         }
         expect("side", side);
+        expect("panel", deck_ui_panel());
     }
     expect("hid", g_hid_count);
     expect("keyEvents", g_key_count);

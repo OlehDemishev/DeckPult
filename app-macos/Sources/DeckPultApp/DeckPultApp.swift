@@ -64,6 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Before the links start, so the first LayoutState and KeyEvent of every deck are seen.
         model.layouts.start()
         model.side.start()
+        model.weather.start()
         model.actions.start()
         model.appWatcher.start()
         model.startPlugins()
@@ -80,12 +81,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.appWatcher.stop()
         model.actions.stop()
         model.side.stop()
+        model.weather.stop()
         model.layouts.stop()
         model.links.stop()
     }
 
     @objc private func didWake(_ notification: Notification) {
         model.links.systemDidWake()
+        model.weather.systemDidWake()
     }
 }
 
@@ -99,6 +102,8 @@ final class AppModel {
     let pluginLauncher = PluginHostProcess()
     let appWatcher: ActiveAppWatcher
     let side = MacSideControls()
+    let weather: WeatherService
+    private var weatherWindow: NSWindow?
     private var editor: EditorWindowController?
     private var wifiWindows: [String: NSWindow] = [:]
     private var closeHandlers: [String: WindowCloseHandler] = [:]
@@ -144,6 +149,8 @@ final class AppModel {
         hub.hostProblem = { [pluginLauncher] in pluginLauncher.problem?.rawValue }
         engine.plugins = hub
         engine.side = side
+        weather = WeatherService(root: root, language: strings.language) { strings[$0, $1] }
+        engine.weather = weather
         actions = engine
         plugins = hub
         appWatcher = ActiveAppWatcher { bundleId, appName in
@@ -211,6 +218,19 @@ final class AppModel {
         editor?.close()
     }
 
+    func openWeather() {
+        weatherWindow?.close()
+        let view = WeatherView(service: weather, strings: strings) { [weak self] in self?.weatherWindow?.close() }
+        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+        window.title = strings["weather.title"]
+        window.styleMask = [.titled, .closable]
+        window.isReleasedWhenClosed = false
+        window.center()
+        weatherWindow = window
+        window.makeKeyAndOrderFront(nil)
+        NSApplication.shared.activate()
+    }
+
     func openWifiSetup(for deviceId: String) {
         if let window = wifiWindows[deviceId] {
             window.makeKeyAndOrderFront(nil)
@@ -266,6 +286,7 @@ struct DeckMenu: View {
         }
         Divider()
         Button(strings["shell.editor.open"]) { model.openEditor() }
+        Button(strings["weather.menu"]) { model.openWeather() }
         Divider()
         Button(strings["menu.quit"]) { NSApplication.shared.terminate(nil) }
             .keyboardShortcut("q")

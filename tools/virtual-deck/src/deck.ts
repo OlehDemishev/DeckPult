@@ -153,10 +153,15 @@ const RULE_2 = new Set<Body["case"]>(["hello", "helloAck", "ping", "pong", "erro
 
 /** Reserved page id of the side strips' messages (docs/ARCHITECTURE.md, "Side strips"). */
 export const SIDE_PAGE = "@side";
+/** Reserved page id of the weather panel (docs/ARCHITECTURE.md, "Panels"). */
+export const WEATHER_PAGE = "@weather";
+const WEATHER_KEYS = new Set(["now", "text", "feel", "h1", "h2", "h3", "h4", "h5", "tomorrow", "time"]);
 
 export class VirtualDeck {
   /** What the strips beside the grid show; volume < 0 = none. */
   readonly side = { volume: -1, muted: false, media: "", mediaHost: false };
+  /** The weather report last received, by field. */
+  readonly weather = new Map<string, { label: string; value: string; icon: string }>();
   layout: Layout | undefined;
   currentPageId = "";
   settings: Settings = {};
@@ -517,6 +522,17 @@ export class VirtualDeck {
           } else {
             this.fail(link, ErrorCode.UNKNOWN_TILE, `unknown side control ${u.keyId}`, seq);
           }
+          return;
+        }
+        if (u.pageId === WEATHER_PAGE) {
+          if (!WEATHER_KEYS.has(u.keyId))
+            return this.fail(link, ErrorCode.UNKNOWN_TILE, `unknown weather field ${u.keyId}`, seq);
+          const old = this.weather.get(u.keyId);
+          this.weather.set(u.keyId, {
+            label: u.label ?? old?.label ?? "",
+            value: u.valueText ?? old?.value ?? "",
+            icon: u.iconId ?? old?.icon ?? "",
+          });
           return;
         }
         if (!this.page(u.pageId)) return this.fail(link, ErrorCode.UNKNOWN_PAGE, `unknown page ${u.pageId}`, seq);

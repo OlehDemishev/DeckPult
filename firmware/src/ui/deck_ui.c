@@ -10,6 +10,7 @@
 #include "deck_curve.h"
 #include "deck_pagecache.h"
 #include "deck_presenter.h"
+#include "deck_strings.h"  // generated from i18n/en.json (scripts/gen_strings.py)
 #include "deck_wallpaper.h"
 #include "fonts/deck_fonts.h"
 #include "hw/log.h"
@@ -328,6 +329,17 @@ static struct {
     deckpult_v0_SwipeAction drag_action;
     int32_t drag_target_page;  // target page index (>= 0) or -1 for rubber-band / HID / none
     bool rebuild_pending;
+    int32_t panel;             // PANEL_WEATHER or PANEL_PAGES lies over the current page; 0 = none
+    deck_trans_dir_t panel_dir;  // how the page comes back after a tap on the panel
+    bool panel_change;         // the rebuild asked for is the panel's own, not another page
+    struct {                   // pages panel: what the pages of the layout are called, read once per layout
+        char name[48], icon[24];
+    } *pages;
+    uint16_t pages_count;
+    char pages_layout[40];
+    uint32_t pages_rev;
+    int32_t pages_current;     // the page that panel's picture marks as the current one
+    lv_obj_t *page_buttons[DECK_MAX_PAGES];
     // Page presenter (deck_presenter.h): pictures of pages in PSRAM, moved by a task of the display driver
     const deck_presenter_ops_t *pres;  // NULL = LVGL overlay path
     pagecache_t pc;
@@ -359,6 +371,49 @@ static struct {
     char built_layout_id[40];          // layout whose icons are cached in s_icons[]
     uint32_t built_layout_rev;
 } ui;
+
+// ---- Panels (D-052) -------------------------------------------------------------------------------------------------
+// A swipe down opens the weather, a swipe up all pages, unless the page binds that direction itself. For the swipe and
+// picture code below a panel is one more page, with an index no layout page can have.
+enum { PANEL_WEATHER = PC_MAX_PAGES - 2, PANEL_PAGES = PC_MAX_PAGES - 1 };
+_Static_assert(DECK_MAX_PAGES <= PC_MAX_PAGES - 2, "panel indexes collide with pages");
+
+static bool is_panel(int32_t index) { return index == PANEL_WEATHER || index == PANEL_PAGES; }
+static uint16_t shown_index(void) { return ui.panel ? (uint16_t)ui.panel : deck_current_page_index(ui.deck); }
+
+static void panel_set(int32_t panel, deck_trans_dir_t dir) {
+    ui.panel = panel;
+    ui.panel_dir = dir;
+    ui.panel_change = true;
+    deck_ui_changed(DECK_CHANGED_PAGE, NULL);
+}
+
+// deck_swipe_preview() and deck_swipe(), with the panels.
+static deckpult_v0_SwipeAction swipe_preview(deckpult_v0_SwipeDirection dir, int32_t *target) {
+    const deckpult_v0_SwipeDirection up = deckpult_v0_SwipeDirection_SWIPE_DIRECTION_UP,
+                                     down = deckpult_v0_SwipeDirection_SWIPE_DIRECTION_DOWN;
+    *target = -1;
+    if (ui.panel) {  // closes the way it came; the other directions do nothing
+        if (dir != (ui.panel == PANEL_WEATHER ? up : down)) return deckpult_v0_SwipeAction_SWIPE_ACTION_NONE;
+        *target = deck_current_page_index(ui.deck);
+        return deckpult_v0_SwipeAction_SWIPE_ACTION_BACK;
+    }
+    if ((dir == up || dir == down) && !deck_swipe_bound(ui.deck, dir)) {
+        if (dir == up && deck_manifest(ui.deck)->page_count < 2) return deckpult_v0_SwipeAction_SWIPE_ACTION_NONE;
+        *target = dir == down ? PANEL_WEATHER : PANEL_PAGES;
+        return deckpult_v0_SwipeAction_SWIPE_ACTION_OPEN_PAGE;
+    }
+    return deck_swipe_preview(ui.deck, dir, target);
+}
+
+static bool swipe_commit(deckpult_v0_SwipeDirection dir) {
+    int32_t target;
+    swipe_preview(dir, &target);
+    if (!ui.panel && !is_panel(target)) return deck_swipe(ui.deck, dir);
+    if (target < 0) return false;
+    panel_set(is_panel(target) ? target : 0, DECK_TRANS_NONE);
+    return true;
+}
 
 static const deck_presenter_ops_t *s_pres_ops;  // set before deck_ui_build(); survives its memset
 #define PRES_OPS (ui.pres)
@@ -516,7 +571,7 @@ static void tile_refresh_with(lv_obj_t *obj, const deckpult_v0_Tile *t, uint16_t
 }
 
 static void tile_refresh(lv_obj_t *obj) {
-    tile_refresh_with(obj, tile_of(obj), deck_current_page_index(ui.deck), (uintptr_t)lv_obj_get_user_data(obj));
+    tile_refresh_with(obj, tile_of(obj), shown_index(), (uintptr_t)lv_obj_get_user_data(obj));
 }
 
 // Forward declarations for interactive drag (implemented below with the snapshot compositor).
@@ -529,7 +584,12 @@ static void page_swipe_event(lv_event_t *e) {
     switch (lv_event_get_code(e)) {
         case LV_EVENT_PRESSED: swipe_begin(); break;
         case LV_EVENT_PRESSING: swipe_update(NULL); break;
-        case LV_EVENT_RELEASED: swipe_end(false); break;
+        case LV_EVENT_RELEASED: {
+            bool tap = ui.swipe_tracking && !ui.swipe_fired;
+            swipe_end(false);
+            if (tap && ui.panel) panel_set(0, ui.panel == PANEL_WEATHER ? DECK_TRANS_UP : DECK_TRANS_DOWN);
+            break;
+        }
         case LV_EVENT_PRESS_LOST: swipe_end(true); break;
         default: break;
     }
@@ -1096,7 +1156,263 @@ static void build_single_in(lv_obj_t *root, const deckpult_v0_Page *page, uint16
     }
 }
 
+// ---- Panels: what they show ------------------------------------------------------------------------------------------
+
+static lv_obj_t *shape(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h, int32_t radius, uint32_t color) {
+    lv_obj_t *o = plain_obj(parent);
+    lv_obj_set_pos(o, x, y);
+    lv_obj_set_size(o, LV_MAX(1, w), LV_MAX(1, h));
+    lv_obj_set_style_radius(o, radius, 0);
+    lv_obj_set_style_bg_color(o, lv_color_hex(color), 0);
+    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+    return o;
+}
+
+// Weather signs are drawn from shapes: the symbol fonts have none. `s` is the side of the square they fill; the moon
+// needs a background of COLOR_TILE.
+static lv_obj_t *weather_icon(lv_obj_t *parent, const char *kind, int32_t s) {
+    enum { SUN = 0xFFB547, MOON = 0xD8DEE9, CLOUD = 0xAEBBCB, DROP = 0x4C9AFF, FLAKE = 0xE8EDF2 };
+    lv_obj_t *o = plain_obj(parent);
+    lv_obj_set_size(o, s, s);
+    if (!kind[0]) return o;
+#define P(v) ((int32_t)(v) * s / 100)
+    bool partly = strncmp(kind, "partly", 6) == 0, night = strstr(kind, "night") != NULL;
+    bool clear = strcmp(kind, "clear") == 0 || strcmp(kind, "night") == 0;
+    if (clear || partly) {
+        int32_t d = clear ? P(52) : P(40), cx = clear ? P(50) : P(64), cy = clear ? P(50) : P(34);
+        if (night) {
+            d = d * 4 / 3;
+            shape(o, cx - d / 2, cy - d / 2, d, d, LV_RADIUS_CIRCLE, MOON);
+            shape(o, cx - d / 5, cy - d * 3 / 5, d, d, LV_RADIUS_CIRCLE, COLOR_TILE);
+        } else {
+            static const int8_t ray[8][2] = {{100, 0}, {71, 71}, {0, 100}, {-71, 71}, {-100, 0}, {-71, -71}, {0, -100}, {71, -71}};
+            int32_t r = d * 4 / 5, dot = LV_MAX(2, d / 6);
+            shape(o, cx - d / 2, cy - d / 2, d, d, LV_RADIUS_CIRCLE, SUN);
+            for (int i = 0; i < 8; i++)
+                shape(o, cx + r * ray[i][0] / 100 - dot / 2, cy + r * ray[i][1] / 100 - dot / 2, dot, dot, LV_RADIUS_CIRCLE, SUN);
+        }
+        if (clear) return o;
+    }
+    int32_t y = partly ? P(20) : strcmp(kind, "cloud") == 0 ? P(6) : -P(6);
+    shape(o, P(10), y + P(32), P(36), P(36), LV_RADIUS_CIRCLE, CLOUD);
+    shape(o, P(28), y + P(16), P(44), P(44), LV_RADIUS_CIRCLE, CLOUD);
+    shape(o, P(56), y + P(32), P(36), P(36), LV_RADIUS_CIRCLE, CLOUD);
+    shape(o, P(26), y + P(44), P(50), P(24), 0, CLOUD);
+    if (strcmp(kind, "rain") == 0) {
+        for (int i = 0; i < 3; i++) shape(o, P(26 + 20 * i), P(i == 1 ? 74 : 68), P(7), P(20), LV_RADIUS_CIRCLE, DROP);
+    } else if (strcmp(kind, "snow") == 0) {
+        for (int i = 0; i < 3; i++) shape(o, P(24 + 20 * i), P(i == 1 ? 82 : 70), P(11), P(11), LV_RADIUS_CIRCLE, FLAKE);
+    } else if (strcmp(kind, "fog") == 0) {
+        shape(o, P(14), P(70), P(72), P(7), LV_RADIUS_CIRCLE, FLAKE);
+        shape(o, P(24), P(84), P(52), P(7), LV_RADIUS_CIRCLE, FLAKE);
+    } else if (strcmp(kind, "storm") == 0) {
+        shape(o, P(48), P(60), P(10), P(20), 0, SUN);
+        shape(o, P(38), P(72), P(20), P(8), 0, SUN);
+        shape(o, P(38), P(74), P(9), P(24), 0, SUN);
+    }
+#undef P
+    return o;
+}
+
+static lv_obj_t *panel_card(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h) {
+    lv_obj_t *o = shape(parent, x, y, w, h, ui.m.gap, COLOR_TILE);
+    lv_obj_set_style_border_color(o, COLOR_TILE_BORDER, 0);
+    lv_obj_set_style_border_width(o, 1, 0);
+    return o;
+}
+
+static lv_obj_t *line_of(lv_obj_t *parent, const char *text, const lv_font_t *font, lv_color_t color, int32_t w) {
+    lv_obj_t *l = label(parent, text, font, color);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_size(l, w, lv_font_get_line_height(font));
+    return l;
+}
+
+static void build_weather(lv_obj_t *root, int32_t x, int32_t y, int32_t w, int32_t h) {
+    const deck_weather_t *we = deck_weather(ui.deck);
+    const lv_font_t *font = ui.m.text;
+    lv_color_t light = lv_color_hex(COLOR_TEXT_LIGHT);
+    int32_t lh = lv_font_get_line_height(font), gap = ui.m.gap;
+    if (!we->now.value[0]) {
+        lv_obj_t *card = panel_card(root, x, y, w, h);
+        lv_obj_center(weather_icon(card, "partly", LV_MIN(w, h) / 4));
+        lv_obj_align(lv_obj_get_child(card, 0), LV_ALIGN_CENTER, 0, -h / 5);
+        lv_obj_t *l = label(card, DECK_STR_WEATHER_NONE, font, light);
+        lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+        lv_obj_set_width(l, w - 4 * gap);
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_align(l, LV_ALIGN_CENTER, 0, h / 8);
+        return;
+    }
+    bool small = w < 260 || h < 200;  // a round screen: no hours, no time
+    int32_t row = lh + 2 * gap;                                // tomorrow
+    int32_t hours_h = small ? 0 : LV_MIN(h * 34 / 100, 4 * lh + 4 * gap);
+    int32_t main_h = h - row - gap - (small ? 0 : hours_h + gap);
+
+    lv_obj_t *card = panel_card(root, x, y, w, main_h);
+    int32_t in = small ? gap : gap + 4, cw = w - 2 * in;
+    lv_obj_set_pos(line_of(card, we->now.label, font, COLOR_MUTED, small ? cw : cw / 2), in, in);
+    if (!small) {
+        lv_obj_t *t = line_of(card, we->time.label, font, COLOR_MUTED, cw / 2);
+        lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_RIGHT, 0);
+        lv_obj_set_pos(t, in + cw - cw / 2, in);
+    }
+    int32_t top = in + lh, room = main_h - top - (small ? lh + gap : 0);
+    int32_t s = LV_MIN(room - gap, w / 4);
+    lv_obj_t *icon = weather_icon(card, we->now.icon, s);
+    lv_obj_set_pos(icon, in, top + (room - s) / 2);
+    lv_obj_t *temp = label(card, we->now.value, ui.m.icon, light);
+    int32_t temp_h = lv_font_get_line_height(ui.m.icon);
+    lv_obj_update_layout(temp);
+    int32_t tx = in + s + gap * 3 / 2;
+    if (small) {
+        lv_obj_set_pos(temp, tx, top + (room - temp_h) / 2);
+        lv_obj_set_pos(line_of(card, we->text.label, font, light, cw), in, main_h - lh - gap / 2);
+    } else {
+        int32_t block = temp_h + 2 * lh, ty = top + (room - block) / 2;
+        lv_obj_set_pos(temp, tx, ty);
+        lv_obj_set_pos(line_of(card, we->text.label, font, light, w - tx - in), tx, ty + temp_h);
+        lv_obj_set_pos(line_of(card, we->feel.label, font, COLOR_MUTED, w - tx - in), tx, ty + temp_h + lh);
+        int32_t hw = (w - (DECK_WEATHER_HOURS - 1) * gap) / DECK_WEATHER_HOURS;
+        for (int i = 0; i < DECK_WEATHER_HOURS; i++) {
+            const deck_weather_item_t *it = &we->hours[i];
+            lv_obj_t *c = panel_card(root, x + i * (hw + gap), y + main_h + gap, hw, hours_h);
+            int32_t is = LV_MIN(hours_h - 2 * lh - gap, hw * 6 / 10);
+            lv_obj_align(label(c, it->label, font, COLOR_MUTED), LV_ALIGN_TOP_MID, 0, gap / 2);
+            lv_obj_align(weather_icon(c, it->icon, is), LV_ALIGN_CENTER, 0, 0);
+            lv_obj_align(label(c, it->value, font, light), LV_ALIGN_BOTTOM_MID, 0, -gap / 2);
+        }
+    }
+    lv_obj_t *next = panel_card(root, x, y + h - row, w, row);
+    lv_obj_align(label(next, we->tomorrow.label, font, COLOR_MUTED), LV_ALIGN_LEFT_MID, in, 0);
+    lv_obj_t *range = label(next, we->tomorrow.value, font, light);
+    lv_obj_align(range, LV_ALIGN_RIGHT_MID, -in, 0);
+    lv_obj_update_layout(range);
+    if (!small) lv_obj_align(weather_icon(next, we->tomorrow.icon, row - 6), LV_ALIGN_RIGHT_MID, -in - lv_obj_get_width(range) - gap, 0);
+}
+
+// Names and icons of all pages; a page's icon is that of its first tile with one.
+static bool pages_load(void) {
+    const deck_manifest_t *man = deck_manifest(ui.deck);
+    if (ui.pages && ui.pages_count == man->page_count && ui.pages_rev == man->revision && strcmp(ui.pages_layout, man->layout_id) == 0)
+        return true;
+    free(ui.pages);
+    ui.pages_count = 0;
+    ui.pages = calloc(man->page_count, sizeof(*ui.pages));
+    deckpult_v0_Page *page = (deckpult_v0_Page *)malloc(sizeof(*page));
+    if (!ui.pages || !page) {
+        free(page);
+        return false;
+    }
+    for (uint16_t i = 0; i < man->page_count; i++) {
+        if (deck_load_page_preview(ui.deck, i, page)) {
+            snprintf(ui.pages[i].name, sizeof(ui.pages[i].name), "%s", page->name);
+            for (pb_size_t k = 0; k < page->tiles_count && !ui.pages[i].icon[0]; k++)
+                if (page->tiles[k].kind != deckpult_v0_TileKind_TILE_KIND_FOLDER)  // "back" says nothing about a page
+                    snprintf(ui.pages[i].icon, sizeof(ui.pages[i].icon), "%s", page->tiles[k].icon_id);
+        }
+        pb_release(deckpult_v0_Page_fields, page);
+    }
+    free(page);
+    ui.pages_count = man->page_count;
+    ui.pages_rev = man->revision;
+    snprintf(ui.pages_layout, sizeof(ui.pages_layout), "%s", man->layout_id);
+    return true;
+}
+
+static void page_button_event(lv_event_t *e) {
+    switch (lv_event_get_code(e)) {
+        case LV_EVENT_PRESSED: swipe_begin(); break;
+        case LV_EVENT_PRESSING: swipe_update(lv_event_get_target_obj(e)); break;
+        case LV_EVENT_PRESS_LOST: swipe_end(true); break;
+        case LV_EVENT_RELEASED: {
+            bool tap = ui.swipe_tracking && !ui.swipe_fired;
+            swipe_end(false);
+            if (!tap) break;
+            if (deck_open_page(ui.deck, (uint16_t)(uintptr_t)lv_event_get_user_data(e))) ui.panel_dir = DECK_TRANS_DOWN;
+            else panel_set(0, DECK_TRANS_DOWN);  // the page it came from
+            break;
+        }
+        default: break;
+    }
+}
+
+static void build_pages(lv_obj_t *root, int32_t x, int32_t y, int32_t w, int32_t h, bool live) {
+    if (!pages_load()) return;
+    int32_t n = ui.pages_count, gap = ui.m.gap, cols = 1, best = 0;
+    for (int32_t c = 1; c <= n; c++) {  // the widest tiles that are not taller than wide
+        int32_t r = (n + c - 1) / c, tw = (w - (c - 1) * gap) / c, th = (h - (r - 1) * gap) / r;
+        int32_t fit = LV_MIN(tw, th * 3 / 2);
+        if (fit > best) best = fit, cols = c;
+    }
+    int32_t rows = (n + cols - 1) / cols, tw = (w - (cols - 1) * gap) / cols, th = (h - (rows - 1) * gap) / rows;
+    int32_t lh = lv_font_get_line_height(ui.m.text), sh = lv_font_get_line_height(ui.m.icon);
+    for (int32_t i = 0; i < n; i++) {
+        lv_obj_t *o = panel_card(root, x + i % cols * (tw + gap), y + i / cols * (th + gap), tw, th);
+        lv_color_t accent = lv_color_hex(k_accents[i % ACCENT_COUNT]);
+        bool current = i == deck_current_page_index(ui.deck);
+        if (current) {
+            lv_obj_set_style_border_color(o, COLOR_ON, 0);
+            lv_obj_set_style_border_width(o, ui.m.outline, 0);
+        }
+        bool name = th >= lh + 4 && tw >= 2 * lh, picture = ui.pages[i].icon[0] && (!name || th >= lh + sh + 6);
+        int32_t room = name ? th - lh - 6 : th;
+        if (picture) {
+            const char *symbol = deck_ui_symbol(ui.pages[i].icon);
+            const lv_image_dsc_t *img =
+                !symbol && is_uploaded_icon(ui.pages[i].icon) ? icon_image(ui.pages[i].icon, tw * 7 / 10, LV_MIN(room - 4, sh * 3 / 2)) : NULL;
+            lv_obj_t *pic = NULL;
+            if (symbol) pic = label(o, symbol, ui.m.icon, accent);
+            else if (img) {
+                pic = lv_image_create(o);
+                lv_obj_set_clickable(pic, false);
+                lv_image_set_src(pic, img);
+            }
+            if (pic) lv_obj_align(pic, LV_ALIGN_CENTER, 0, name ? -(lh + 2) / 2 : 0);
+            picture = pic != NULL;
+        }
+        if (name) {
+            lv_obj_t *l = line_of(o, ui.pages[i].name, ui.m.text, lv_color_hex(COLOR_TEXT_LIGHT), tw - 8);
+            lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+            lv_obj_align(l, LV_ALIGN_CENTER, 0, picture ? (sh + 2) / 2 : 0);
+        }
+        if (!live) continue;
+        lv_obj_set_style_bg_color(o, lv_color_lighten(lv_color_hex(COLOR_TILE), LV_OPA_20), LV_STATE_PRESSED);
+        lv_obj_set_clickable(o, true);
+        lv_obj_add_event_cb(o, page_button_event, LV_EVENT_ALL, (void *)(uintptr_t)i);
+        ui.page_buttons[i] = o;
+    }
+}
+
+static void build_panel_in(lv_obj_t *root, int32_t panel, bool live) {
+    int32_t w = ui.cfg.width - 2 * ui.m.pad, h = ui.cfg.height - 2 * ui.m.pad;
+    if (ui.cfg.round) w = h = LV_MIN(ui.cfg.width, ui.cfg.height) * 7 / 10;  // the inscribed square
+    int32_t x = (ui.cfg.width - w) / 2, y = (ui.cfg.height - h) / 2;
+    if (panel == PANEL_WEATHER) build_weather(root, x, y, w, h);
+    else build_pages(root, x, y, w, h, live);
+}
+
+const char *deck_ui_panel(void) { return ui.panel == PANEL_WEATHER ? "weather" : ui.panel == PANEL_PAGES ? "pages" : ""; }
+
+bool deck_ui_panel_center(const char *page_id, int32_t *x, int32_t *y) {
+    const deck_manifest_t *man = deck_manifest(ui.deck);
+    for (uint16_t i = 0; i < man->page_count && i < DECK_MAX_PAGES; i++) {
+        if (!ui.page_buttons[i] || strcmp(man->page_ids[i], page_id) != 0) continue;
+        lv_obj_update_layout(ui.screen);
+        lv_area_t a;
+        lv_obj_get_coords(ui.page_buttons[i], &a);
+        *x = (a.x1 + a.x2) / 2;
+        *y = (a.y1 + a.y2) / 2;
+        return true;
+    }
+    return false;
+}
+
 static void build_page_contents(lv_obj_t *root, const deckpult_v0_Page *page, uint16_t page_index, bool live) {
+    if (is_panel(page_index)) {
+        build_panel_in(root, page_index, live);
+        return;
+    }
     switch (deck_page_mode(ui.deck, page)) {
         case deckpult_v0_PageMode_PAGE_MODE_RING: build_ring_in(root, page, page_index, live); break;
         case deckpult_v0_PageMode_PAGE_MODE_CAROUSEL: build_carousel_in(root, page, page_index, live); break;
@@ -1226,7 +1542,7 @@ static bool snap_capture_screen(page_snap_t *s) {
     if (overlay_vis) lv_obj_set_hidden(ui.trans_overlay, true);
     if (ui.wallpaper_layer) lv_obj_set_hidden(ui.wallpaper_layer, false);
     if (ui.page_root) lv_obj_set_hidden(ui.page_root, false);
-    bool ok = snap_capture_obj(s, ui.screen, (int32_t)deck_current_page_index(ui.deck));
+    bool ok = snap_capture_obj(s, ui.screen, (int32_t)shown_index());
     if (overlay_vis) lv_obj_set_hidden(ui.trans_overlay, false);
     return ok;
 }
@@ -1235,7 +1551,7 @@ static bool snap_capture_preview_page(page_snap_t *s, uint16_t page_index) {
 #if LV_USE_SNAPSHOT
     if (s->valid && s->w == ui.cfg.width && s->h == ui.cfg.height && s->page_idx == (int32_t)page_index) return true;
     deckpult_v0_Page preview = deckpult_v0_Page_init_zero;
-    if (!deck_load_page_preview(ui.deck, page_index, &preview)) return false;
+    if (!is_panel(page_index) && !deck_load_page_preview(ui.deck, page_index, &preview)) return false;
 
     lv_obj_t *wrap = plain_obj(ui.screen);
     lv_obj_set_size(wrap, ui.cfg.width, ui.cfg.height);
@@ -1306,7 +1622,7 @@ static void pres_apply_pending(void) {
     deckpult_v0_SwipeDirection dir = ui.pres_pending_dir;
     ui.pres_pending_dir = deckpult_v0_SwipeDirection_SWIPE_DIRECTION_UNSPECIFIED;
     ui.suppress_next_anim = true;
-    (void)deck_swipe(ui.deck, dir);
+    (void)swipe_commit(dir);
     (void)deck_take_trans_dir(ui.deck);
 }
 
@@ -1335,7 +1651,7 @@ static void pic_drop_all(void) {
     pc_invalidate_all(&ui.pc);
 }
 
-static void pic_drop_shown(void) { pic_drop((int32_t)deck_current_page_index(ui.deck)); }
+static void pic_drop_shown(void) { pic_drop((int32_t)shown_index()); }
 
 // The carousel came to rest at another card: the page looks different without the deck having changed.
 static void carousel_scrolled(lv_event_t *e) {
@@ -1348,16 +1664,16 @@ static int prep_bands(void) { return (ui.cfg.height + PREP_BAND_ROWS - 1) / PREP
 // Pages worth having a picture of, most important first: this one, then where a swipe goes, then folders.
 static int prep_want(int16_t *want, int max) {
     int n = 0;
-    int16_t cur = (int16_t)deck_current_page_index(ui.deck);
+    int16_t cur = (int16_t)shown_index();
     want[n++] = cur;
     for (int d = deckpult_v0_SwipeDirection_SWIPE_DIRECTION_LEFT; d <= deckpult_v0_SwipeDirection_SWIPE_DIRECTION_DOWN; d++) {
         int32_t t = -1;
-        deck_swipe_preview(ui.deck, (deckpult_v0_SwipeDirection)d, &t);
+        swipe_preview((deckpult_v0_SwipeDirection)d, &t);
         bool dup = false;
         for (int i = 0; i < n; i++) dup |= want[i] == t;
         if (t >= 0 && t < PC_MAX_PAGES && !dup && n < max) want[n++] = (int16_t)t;
     }
-    const deckpult_v0_Page *pg = deck_current_page(ui.deck);
+    const deckpult_v0_Page *pg = ui.panel ? NULL : deck_current_page(ui.deck);
     const deck_manifest_t *man = deck_manifest(ui.deck);
     for (pb_size_t i = 0; pg && i < pg->tiles_count && n < max; i++) {
         const deckpult_v0_Tile *t = &pg->tiles[i];
@@ -1381,7 +1697,7 @@ static bool prep_start(int32_t page) {
     ui.prep.page = page;
     ui.prep.slot = slot;
     ui.prep.step = 0;
-    if (page == (int32_t)deck_current_page_index(ui.deck)) {
+    if (page == (int32_t)shown_index()) {
         ui.prep.kind = PREP_SCREEN;
         ui.prep.pieces = PREP_SCREEN_PIECES;
     } else {
@@ -1403,7 +1719,7 @@ static bool prep_build_preview(void) {
     }
     ui.prep.preview = (deckpult_v0_Page *)calloc(1, sizeof(deckpult_v0_Page));
     if (!ui.prep.preview) return false;
-    if (!deck_load_page_preview(ui.deck, (uint16_t)ui.prep.page, ui.prep.preview)) return false;
+    if (!is_panel(ui.prep.page) && !deck_load_page_preview(ui.deck, (uint16_t)ui.prep.page, ui.prep.preview)) return false;
     ui.prep.scr = lv_obj_create(NULL);
     lv_obj_set_size(ui.prep.scr, w, h);
     ui.prep.clip = plain_obj(ui.prep.scr);
@@ -1523,7 +1839,7 @@ static void pres_finish_now(void) {
     }
     ui.pres_committing = false;
     // The picture of the page now shown may have come from its preview; take the real one from the screen when idle.
-    int16_t cur = (int16_t)deck_current_page_index(ui.deck);
+    int16_t cur = (int16_t)shown_index();
     pic_drop(cur);
     if (cur >= 0 && cur < PC_MAX_PAGES) ui.pc.retry_at_ms[cur] = 0;
 }
@@ -1587,7 +1903,7 @@ static void pres_set_mode(void) {
 // A new drag while the presenter still shows the end of the last swipe: continue from the current page's picture.
 static bool pres_rebase(void) {
     pres_apply_pending();  // the page the new drag starts from is the one the last swipe went to
-    int slot = pc_get(&ui.pc, (int16_t)deck_current_page_index(ui.deck));
+    int slot = pc_get(&ui.pc, (int16_t)shown_index());
     if (slot < 0) return false;
     pres_set_mode();
     ui.pres_old_slot = slot;
@@ -1606,7 +1922,7 @@ static bool drag_start_presenter(void) {
         lv_timer_delete(ui.snap_timer);
         ui.snap_timer = NULL;
     }
-    int16_t cur = (int16_t)deck_current_page_index(ui.deck);
+    int16_t cur = (int16_t)shown_index();
     int slot = pc_get(&ui.pc, cur);
     if (slot < 0) {
         // No picture of the screen yet (touched soon after a page change or a live value changed): copy the frame
@@ -1641,7 +1957,7 @@ static void pres_push_view(int32_t offset) {
 // Programmatic page change (a tile opened a page, the host switched): move the pictures if both exist.
 static bool start_presenter_transition(deck_trans_dir_t dir, deckpult_v0_PageTransition mode) {
     if (!ui.pres || ui.pres_on || ui.prev_page_idx < 0) return false;
-    int16_t cur = (int16_t)deck_current_page_index(ui.deck);
+    int16_t cur = (int16_t)shown_index();
     int os = pc_get(&ui.pc, (int16_t)ui.prev_page_idx), ns = pc_get(&ui.pc, cur);
     if (os < 0 || ns < 0 || os == ns) return false;
     ui.pres_mode = pres_mode_of(mode);
@@ -1819,7 +2135,7 @@ static void drag_set_direction(deckpult_v0_SwipeDirection dir) {
     if (dir == ui.drag_dir) return;
     ui.drag_dir = dir;
     int32_t target = -1;
-    ui.drag_action = deck_swipe_preview(ui.deck, dir, &target);
+    ui.drag_action = swipe_preview(dir, &target);
     ui.drag_target_page = target;
     if (ui.pres_on) {
         ui.pres_new_slot = -1;
@@ -1854,7 +2170,7 @@ static bool drag_start_overlay(void) {
     if (ui.trans_overlay) trans_overlay_finish();
 
     page_snap_t *cur = &s_snaps[s_snap_cur];
-    int32_t cur_idx = (int32_t)deck_current_page_index(ui.deck);
+    int32_t cur_idx = (int32_t)shown_index();
     if (!cur->valid || cur->w != ui.cfg.width || cur->h != ui.cfg.height || cur->page_idx != cur_idx) {
         if (!snap_capture_screen(cur)) return false;
     }
@@ -2039,7 +2355,7 @@ static void swipe_end(bool cancelled) {
 
     // Commit HID swipe action (visual rubber-band still springs cleanly back to 0).
     if (commit && has_hid) {
-        deck_swipe(ui.deck, ui.drag_dir);
+        swipe_commit(ui.drag_dir);
     }
 
     if (ui.pres_on) {
@@ -2053,12 +2369,12 @@ static void swipe_end(bool cancelled) {
             if (ui.trans_mode == deckpult_v0_PageTransition_PAGE_TRANSITION_NONE) {
                 ui.trans_committing = true;
                 trans_overlay_finish();
-                deck_swipe(ui.deck, ui.drag_dir);
+                swipe_commit(ui.drag_dir);
                 (void)deck_take_trans_dir(ui.deck);
                 return;
             }
             ui.suppress_next_anim = true;
-            bool switched = deck_swipe(ui.deck, ui.drag_dir);
+            bool switched = swipe_commit(ui.drag_dir);
             (void)deck_take_trans_dir(ui.deck);
             if (switched) {
                 ui.trans_committing = true;
@@ -2087,7 +2403,7 @@ static void swipe_end(bool cancelled) {
             }
             ui.suppress_next_anim = false;
         } else {
-            if (deck_swipe(ui.deck, ui.drag_dir)) return;
+            if (swipe_commit(ui.drag_dir)) return;
         }
     }
 
@@ -2330,7 +2646,7 @@ static void build_page_impl(void) {
     if (ui.pres_on && !quiet_under_pres) pres_finish_now();  // something else changed the page: no animation to protect
     if (ui.prep.page >= 0) prep_reset();                       // it may be preparing the page that is shown now
     ui.prev_page_idx = ui.built_page_idx;
-    if (ui.built_page_idx == (int32_t)deck_current_page_index(ui.deck)) pic_drop(ui.built_page_idx);  // e.g. next part of a ring
+    if (ui.built_page_idx == (int32_t)shown_index()) pic_drop(ui.built_page_idx);  // e.g. next part of a ring
     if (!quiet_under_overlay && ui.trans_overlay) trans_overlay_finish();
     int32_t prev_w = ui.cfg.width, prev_h = ui.cfg.height;
     apply_rotation();
@@ -2342,6 +2658,8 @@ static void build_page_impl(void) {
         pic_drop_all();
     }
     deck_trans_dir_t trans_dir = deck_take_trans_dir(ui.deck);
+    if (ui.panel_dir != DECK_TRANS_NONE) trans_dir = ui.panel_dir;
+    ui.panel_dir = DECK_TRANS_NONE;
     // Capture the departing page only if the idle capture has not already taken it (0 ms in the common case).
     if (!quiet_under_overlay && !resized && trans_dir != DECK_TRANS_NONE && ui.page_root &&
         deck_transition(ui.deck) != deckpult_v0_PageTransition_PAGE_TRANSITION_NONE) {
@@ -2370,6 +2688,7 @@ static void build_page_impl(void) {
 
     memset(ui.tiles, 0, sizeof(ui.tiles));
     memset(&ui.side, 0, sizeof(ui.side));
+    memset(ui.page_buttons, 0, sizeof(ui.page_buttons));
     ui.bar = ui.bar_title = ui.bar_icons = ui.ring_centre = NULL;
     ui.ring_pages = 1;
     ui.deferred = false;
@@ -2384,8 +2703,10 @@ static void build_page_impl(void) {
     const deckpult_v0_Page *page = deck_current_page(ui.deck);
     if (strcmp(ui.built_page_id, page->page_id) != 0) ui.ring_page = 0;
     snprintf(ui.built_page_id, sizeof(ui.built_page_id), "%s", page->page_id);
-    build_page_contents(ui.page_root, page, deck_current_page_index(ui.deck), true);
-    ui.built_page_idx = (int32_t)deck_current_page_index(ui.deck);
+    build_page_contents(ui.page_root, page, shown_index(), true);
+    ui.built_page_idx = (int32_t)shown_index();
+    if (ui.pages_current != (int32_t)deck_current_page_index(ui.deck)) pic_drop(PANEL_PAGES);
+    ui.pages_current = (int32_t)deck_current_page_index(ui.deck);
     if (quiet_under_pres) {
         // The presenter keeps showing its pictures; LVGL draws the real page into the frame buffer meanwhile.
     } else if (quiet_under_overlay && ui.trans_overlay) {
@@ -2504,6 +2825,8 @@ void deck_ui_changed(deck_change_t what, const char *key_id) {
     if (!ui.deck) return;
     switch (what) {
         case DECK_CHANGED_PAGE:
+            if (!ui.panel_change) ui.panel = 0;  // another page: show it
+            ui.panel_change = false;
             // Possibly called from a tile's own event handler: rebuild once the event is over.
             if (!ui.rebuild_pending) {
                 ui.rebuild_pending = true;
@@ -2517,7 +2840,8 @@ void deck_ui_changed(deck_change_t what, const char *key_id) {
             break;
         }
         case DECK_CHANGED_TILE:
-            pic_drop_shown();
+            pic_drop((int32_t)deck_current_page_index(ui.deck));  // also while a panel lies over it
+            if (ui.panel) snaps_invalidate();
             for (size_t i = 0; i < MAX_TILES; i++) {
                 const deckpult_v0_Tile *t = ui.tiles[i] ? tile_of(ui.tiles[i]) : NULL;
                 if (t && strcmp(t->key_id, key_id) == 0) tile_refresh(ui.tiles[i]);
@@ -2538,6 +2862,10 @@ void deck_ui_changed(deck_change_t what, const char *key_id) {
                 s_snaps[s_snap_cur].page_idx = -1;
             }
             if (!ui.side.pressed) schedule_snap_capture();
+            break;
+        case DECK_CHANGED_WEATHER:
+            pic_drop(PANEL_WEATHER);
+            if (ui.panel == PANEL_WEATHER) panel_set(ui.panel, DECK_TRANS_NONE);
             break;
         case DECK_CHANGED_SETTINGS:
             pic_drop_all();
