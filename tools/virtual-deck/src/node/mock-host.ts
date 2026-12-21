@@ -13,9 +13,14 @@ import {
   ErrorSchema,
   type Hello,
   HelloAckSchema,
+  IconChunkSchema,
+  IconRequestSchema,
   LayoutBeginSchema,
   LayoutCommitSchema,
+  LayoutPageRequestSchema,
   LayoutPageSchema,
+  type LayoutState,
+  type Page,
   PingSchema,
   PongSchema,
   ProtocolVersion,
@@ -23,6 +28,7 @@ import {
   WifiConfigSchema,
 } from "../gen/deckpult_pb.js";
 import type { Body, Layout } from "../deck.js";
+import { ICON_CHUNK_BYTES } from "../icon.js";
 import { SerialQueue } from "../link/bytes.js";
 import { type LinkTiming, linkTiming, MAX_UNAUTHENTICATED_WIFI } from "../link/timing.js";
 import { encodeUsbFrame, UsbFrameReader } from "../link/usb.js";
@@ -166,12 +172,56 @@ export class MockHost {
    * Resolves when the deck has handled the commit (an Error from it is in `received`).
    */
   async sendLayout(layout: Layout, link: HostLink | undefined = this.bestLink): Promise<void> {
-    const { layoutId, revision, startPageId, pages } = layout;
-    this.send({ case: "layoutBegin", value: create(LayoutBeginSchema, { layoutId, revision, startPageId, pageCount: pages.length }) }, link);
+    const { layoutId, revision, startPageId, rotation, wallpaper, transition, pages } = layout;
+    this.send({
+      case: "layoutBegin",
+      value: create(LayoutBeginSchema, { layoutId, revision, startPageId, rotation, wallpaper, transition, pageCount: pages.length }),
+    }, link);
     for (const [index, page] of pages.entries()) {
       await this.sendConfirmed({ case: "layoutPage", value: create(LayoutPageSchema, { revision, index, page }) }, link!);
     }
     await this.sendConfirmed({ case: "layoutCommit", value: create(LayoutCommitSchema, { revision }) }, link!);
+  }
+
+  /** Uploads one icon in chunks, each confirmed like a layout page. */
+  async sendIcon(iconId: string, file: Uint8Array, link: HostLink | undefined = this.bestLink): Promise<void> {
+    for (let offset = 0; offset < file.length; offset += ICON_CHUNK_BYTES) {
+      const data = file.slice(offset, offset + ICON_CHUNK_BYTES);
+      await this.sendConfirmed({ case: "iconChunk", value: create(IconChunkSchema, { iconId, offset, totalSize: file.length, data }) }, link!);
+    }
+  }
+
+  /** Reads the deck's active layout back (docs/EDITOR.md, "Pull"). `state` is the deck's latest LayoutState. */
+  async readLayout(state: LayoutState): Promise<Layout> {
+    const { layoutId, revision, startPageId, rotation, wallpaper, transition, pageCount } = state;
+    const pages: Page[] = [];
+    for (let index = 0; index < pageCount; index++) {
+      this.send({ case: "layoutPageRequest", value: create(LayoutPageRequestSchema, { revision, index }) });
+      pages.push((await this.take("layoutPage")).body.value.page!);
+    }
+    return {
+      layoutId,
+      revision,
+      startPageId,
+      rotation,
+      ...(wallpaper ? { wallpaper } : {}),
+      ...(transition ? { transition } : {}),
+      pages,
+    };
+  }
+
+  /** Reads a stored icon back, chunk by chunk. */
+  async readIcon(iconId: string): Promise<Uint8Array> {
+    const chunks: Uint8Array[] = [];
+    for (let offset = 0, total = 1; offset < total; ) {
+      this.send({ case: "iconRequest", value: create(IconRequestSchema, { iconId, offset }) });
+      const chunk = (await this.take("iconChunk")).body.value;
+      if (chunk.offset !== offset || chunk.data.length === 0) throw new Error(`bad chunk for ${iconId} at ${offset}`);
+      chunks.push(chunk.data);
+      offset += chunk.data.length;
+      total = chunk.totalSize;
+    }
+    return new Uint8Array(Buffer.concat(chunks));
   }
 
   private async sendConfirmed(body: Body, link: HostLink): Promise<void> {

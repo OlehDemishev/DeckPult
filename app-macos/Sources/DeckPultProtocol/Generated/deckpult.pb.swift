@@ -414,6 +414,176 @@ public nonisolated enum DPPageMode: SwiftProtobuf.Enum, Swift.CaseIterable {
 
 }
 
+public nonisolated enum DPSwipeDirection: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+
+  /// finger moves right -> left
+  case left // = 1
+
+  /// finger moves left -> right
+  case right // = 2
+
+  /// finger moves bottom -> top
+  case up // = 3
+
+  /// finger moves top -> bottom
+  case down // = 4
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .left
+    case 2: self = .right
+    case 3: self = .up
+    case 4: self = .down
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .left: return 1
+    case .right: return 2
+    case .up: return 3
+    case .down: return 4
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [DPSwipeDirection] = [
+    .unspecified,
+    .left,
+    .right,
+    .up,
+    .down,
+  ]
+
+}
+
+public nonisolated enum DPSwipeAction: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+
+  /// default: LEFT -> next page, RIGHT -> previous page, UP/DOWN -> none
+  case unspecified // = 0
+
+  /// explicitly disabled
+  case none // = 1
+  case nextPage // = 2
+  case prevPage // = 3
+
+  /// returns from a folder, or to the start page
+  case back // = 4
+
+  /// opens target_page_id
+  case openPage // = 5
+
+  /// runs hid_actions (+ delays_ms) on the device
+  case hid // = 6
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .none
+    case 2: self = .nextPage
+    case 3: self = .prevPage
+    case 4: self = .back
+    case 5: self = .openPage
+    case 6: self = .hid
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .none: return 1
+    case .nextPage: return 2
+    case .prevPage: return 3
+    case .back: return 4
+    case .openPage: return 5
+    case .hid: return 6
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [DPSwipeAction] = [
+    .unspecified,
+    .none,
+    .nextPage,
+    .prevPage,
+    .back,
+    .openPage,
+    .hid,
+  ]
+
+}
+
+public nonisolated enum DPPageTransition: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+
+  /// default: smooth directional slide + fade
+  case unspecified // = 0
+  case slide // = 1
+  case fade // = 2
+
+  /// subtle lift + fade
+  case zoom // = 3
+
+  /// instant switch
+  case none // = 4
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .slide
+    case 2: self = .fade
+    case 3: self = .zoom
+    case 4: self = .none
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .slide: return 1
+    case .fade: return 2
+    case .zoom: return 3
+    case .none: return 4
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [DPPageTransition] = [
+    .unspecified,
+    .slide,
+    .fade,
+    .zoom,
+    .none,
+  ]
+
+}
+
 public nonisolated enum DPErrorCode: SwiftProtobuf.Enum, Swift.CaseIterable {
   public typealias RawValue = Int
   case unspecified // = 0
@@ -424,6 +594,10 @@ public nonisolated enum DPErrorCode: SwiftProtobuf.Enum, Swift.CaseIterable {
   case unknownTile // = 3
   case badIconChunk // = 4
   case badLayout // = 5
+
+  /// a valid page or icon could not be written
+  case storageFull // = 6
+  case unknownIcon // = 7
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -438,6 +612,8 @@ public nonisolated enum DPErrorCode: SwiftProtobuf.Enum, Swift.CaseIterable {
     case 3: self = .unknownTile
     case 4: self = .badIconChunk
     case 5: self = .badLayout
+    case 6: self = .storageFull
+    case 7: self = .unknownIcon
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -450,6 +626,8 @@ public nonisolated enum DPErrorCode: SwiftProtobuf.Enum, Swift.CaseIterable {
     case .unknownTile: return 3
     case .badIconChunk: return 4
     case .badLayout: return 5
+    case .storageFull: return 6
+    case .unknownIcon: return 7
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -462,6 +640,8 @@ public nonisolated enum DPErrorCode: SwiftProtobuf.Enum, Swift.CaseIterable {
     .unknownTile,
     .badIconChunk,
     .badLayout,
+    .storageFull,
+    .unknownIcon,
   ]
 
 }
@@ -535,6 +715,14 @@ public nonisolated struct DPEnvelope: Sendable {
     set {body = .wifiStatus(newValue)}
   }
 
+  public var layoutState: DPLayoutState {
+    get {
+      if case .layoutState(let v)? = body {return v}
+      return DPLayoutState()
+    }
+    set {body = .layoutState(newValue)}
+  }
+
   public var layoutBegin: DPLayoutBegin {
     get {
       if case .layoutBegin(let v)? = body {return v}
@@ -599,6 +787,22 @@ public nonisolated struct DPEnvelope: Sendable {
     set {body = .wifiConfig(newValue)}
   }
 
+  public var layoutPageRequest: DPLayoutPageRequest {
+    get {
+      if case .layoutPageRequest(let v)? = body {return v}
+      return DPLayoutPageRequest()
+    }
+    set {body = .layoutPageRequest(newValue)}
+  }
+
+  public var iconRequest: DPIconRequest {
+    get {
+      if case .iconRequest(let v)? = body {return v}
+      return DPIconRequest()
+    }
+    set {body = .iconRequest(newValue)}
+  }
+
   public var error: DPError {
     get {
       if case .error(let v)? = body {return v}
@@ -617,6 +821,7 @@ public nonisolated struct DPEnvelope: Sendable {
     case keyEvent(DPKeyEvent)
     case encoderEvent(DPEncoderEvent)
     case wifiStatus(DPWifiStatus)
+    case layoutState(DPLayoutState)
     case layoutBegin(DPLayoutBegin)
     case tileUpdate(DPTileUpdate)
     case iconChunk(DPIconChunk)
@@ -625,6 +830,8 @@ public nonisolated struct DPEnvelope: Sendable {
     case layoutPage(DPLayoutPage)
     case layoutCommit(DPLayoutCommit)
     case wifiConfig(DPWifiConfig)
+    case layoutPageRequest(DPLayoutPageRequest)
+    case iconRequest(DPIconRequest)
     case error(DPError)
 
   }
@@ -1003,6 +1210,29 @@ public nonisolated struct DPToggleOn: Sendable {
   public init() {}
 }
 
+public nonisolated struct DPSwipeBinding: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var direction: DPSwipeDirection = .unspecified
+
+  public var action: DPSwipeAction = .unspecified
+
+  /// OPEN_PAGE
+  public var targetPageID: String = String()
+
+  /// HID
+  public var hidActions: [DPHidAction] = []
+
+  /// delay after each hid_action
+  public var delaysMs: [UInt32] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 public nonisolated struct DPPage: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -1019,6 +1249,9 @@ public nonisolated struct DPPage: Sendable {
   public var rows: UInt32 = 0
 
   public var tiles: [DPTile] = []
+
+  /// optional per-direction overrides (at most 4, unique direction)
+  public var swipes: [DPSwipeBinding] = []
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -1043,6 +1276,15 @@ public nonisolated struct DPLayoutBegin: Sendable {
   public var pageCount: UInt32 = 0
 
   public var startPageID: String = String()
+
+  /// how far the deck is turned clockwise: 0, 90, 180 or 270 degrees, others BAD_LAYOUT
+  public var rotation: UInt32 = 0
+
+  /// "" = solid dark, or "wp:<name>" built-in abstract wallpaper
+  public var wallpaper: String = String()
+
+  /// page switch animation
+  public var transition: DPPageTransition = .unspecified
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -1082,6 +1324,70 @@ public nonisolated struct DPLayoutCommit: Sendable {
   // methods supported on all messages.
 
   public var revision: UInt32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// device -> host: which layout is active and which of its icons are not stored. Sent on the best link after its HelloAck,
+/// when another link becomes the best one, after every LayoutCommit that took effect and after every icon that was stored. How the host uses it: docs/EDITOR.md.
+public nonisolated struct DPLayoutState: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// "default" = the firmware's first-boot layout, empty = none
+  public var layoutID: String = String()
+
+  public var revision: UInt32 = 0
+
+  public var pageCount: UInt32 = 0
+
+  public var startPageID: String = String()
+
+  /// uploaded-icon ids the layout uses, without duplicates, at most 64
+  public var missingIcons: [String] = []
+
+  /// as in LayoutBegin
+  public var rotation: UInt32 = 0
+
+  /// as in LayoutBegin
+  public var wallpaper: String = String()
+
+  /// as in LayoutBegin
+  public var transition: DPPageTransition = .unspecified
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// host -> device: read the active layout back, one page at a time. The answer is LayoutPage with the same index, or Error
+/// UNKNOWN_PAGE (no such index) or BAD_LAYOUT (another revision is active).
+public nonisolated struct DPLayoutPageRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var revision: UInt32 = 0
+
+  public var index: UInt32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// host -> device: read a stored icon back. The answer is one IconChunk that starts at offset, or Error UNKNOWN_ICON.
+public nonisolated struct DPIconRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var iconID: String = String()
+
+  public var offset: UInt32 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -1168,7 +1474,8 @@ public nonisolated struct DPTileUpdate: Sendable {
   fileprivate var _toggleState: Bool? = nil
 }
 
-/// Chunks of one icon arrive in order; offset 0 (re)starts it. Stored once total_size bytes have arrived.
+/// Chunks of one icon arrive in order; offset 0 (re)starts it. Stored once total_size bytes have arrived and icon_id fits the
+/// content. Image format, ids and limits: docs/EDITOR.md, "Icons".
 public nonisolated struct DPIconChunk: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -1180,7 +1487,7 @@ public nonisolated struct DPIconChunk: Sendable {
 
   public var totalSize: UInt32 = 0
 
-  /// image format decided in Phase 3
+  /// 1..4096 bytes
   public var data: Data = Data()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -1321,13 +1628,25 @@ nonisolated extension DPPageMode: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0PAGE_MODE_UNSPECIFIED\0\u{1}PAGE_MODE_GRID\0\u{1}PAGE_MODE_RING\0\u{1}PAGE_MODE_CAROUSEL\0\u{1}PAGE_MODE_SINGLE_WIDGET\0")
 }
 
+nonisolated extension DPSwipeDirection: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SWIPE_DIRECTION_UNSPECIFIED\0\u{1}SWIPE_DIRECTION_LEFT\0\u{1}SWIPE_DIRECTION_RIGHT\0\u{1}SWIPE_DIRECTION_UP\0\u{1}SWIPE_DIRECTION_DOWN\0")
+}
+
+nonisolated extension DPSwipeAction: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SWIPE_ACTION_UNSPECIFIED\0\u{1}SWIPE_ACTION_NONE\0\u{1}SWIPE_ACTION_NEXT_PAGE\0\u{1}SWIPE_ACTION_PREV_PAGE\0\u{1}SWIPE_ACTION_BACK\0\u{1}SWIPE_ACTION_OPEN_PAGE\0\u{1}SWIPE_ACTION_HID\0")
+}
+
+nonisolated extension DPPageTransition: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0PAGE_TRANSITION_UNSPECIFIED\0\u{1}PAGE_TRANSITION_SLIDE\0\u{1}PAGE_TRANSITION_FADE\0\u{1}PAGE_TRANSITION_ZOOM\0\u{1}PAGE_TRANSITION_NONE\0")
+}
+
 nonisolated extension DPErrorCode: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0ERROR_CODE_UNSPECIFIED\0\u{1}ERROR_CODE_UNEXPECTED_MESSAGE\0\u{1}ERROR_CODE_UNKNOWN_PAGE\0\u{1}ERROR_CODE_UNKNOWN_TILE\0\u{1}ERROR_CODE_BAD_ICON_CHUNK\0\u{1}ERROR_CODE_BAD_LAYOUT\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0ERROR_CODE_UNSPECIFIED\0\u{1}ERROR_CODE_UNEXPECTED_MESSAGE\0\u{1}ERROR_CODE_UNKNOWN_PAGE\0\u{1}ERROR_CODE_UNKNOWN_TILE\0\u{1}ERROR_CODE_BAD_ICON_CHUNK\0\u{1}ERROR_CODE_BAD_LAYOUT\0\u{1}ERROR_CODE_STORAGE_FULL\0\u{1}ERROR_CODE_UNKNOWN_ICON\0")
 }
 
 nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Envelope"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}seq\0\u{1}ack\0\u{2}\u{8}hello\0\u{3}hello_ack\0\u{1}ping\0\u{1}pong\0\u{4}\u{7}key_event\0\u{3}encoder_event\0\u{3}wifi_status\0\u{4}\u{8}layout_begin\0\u{3}tile_update\0\u{3}icon_chunk\0\u{3}settings_update\0\u{3}active_page\0\u{3}layout_page\0\u{3}layout_commit\0\u{3}wifi_config\0\u{2}5error\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}seq\0\u{1}ack\0\u{2}\u{8}hello\0\u{3}hello_ack\0\u{1}ping\0\u{1}pong\0\u{4}\u{7}key_event\0\u{3}encoder_event\0\u{3}wifi_status\0\u{3}layout_state\0\u{4}\u{7}layout_begin\0\u{3}tile_update\0\u{3}icon_chunk\0\u{3}settings_update\0\u{3}active_page\0\u{3}layout_page\0\u{3}layout_commit\0\u{3}wifi_config\0\u{3}layout_page_request\0\u{3}icon_request\0\u{2}3error\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1426,6 +1745,19 @@ nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageI
         if let v = v {
           if hadOneofValue {try decoder.handleConflictingOneOf()}
           self.body = .wifiStatus(v)
+        }
+      }()
+      case 23: try {
+        var v: DPLayoutState?
+        var hadOneofValue = false
+        if let current = self.body {
+          hadOneofValue = true
+          if case .layoutState(let m) = current {v = m; self.body = nil}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.body = .layoutState(v)
         }
       }()
       case 30: try {
@@ -1532,6 +1864,32 @@ nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageI
           self.body = .wifiConfig(v)
         }
       }()
+      case 38: try {
+        var v: DPLayoutPageRequest?
+        var hadOneofValue = false
+        if let current = self.body {
+          hadOneofValue = true
+          if case .layoutPageRequest(let m) = current {v = m; self.body = nil}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.body = .layoutPageRequest(v)
+        }
+      }()
+      case 39: try {
+        var v: DPIconRequest?
+        var hadOneofValue = false
+        if let current = self.body {
+          hadOneofValue = true
+          if case .iconRequest(let m) = current {v = m; self.body = nil}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.body = .iconRequest(v)
+        }
+      }()
       case 90: try {
         var v: DPError?
         var hadOneofValue = false
@@ -1590,6 +1948,10 @@ nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageI
       guard case .wifiStatus(let v)? = self.body else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 22)
     }()
+    case .layoutState?: try {
+      guard case .layoutState(let v)? = self.body else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 23)
+    }()
     case .layoutBegin?: try {
       guard case .layoutBegin(let v)? = self.body else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 30)
@@ -1621,6 +1983,14 @@ nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageI
     case .wifiConfig?: try {
       guard case .wifiConfig(let v)? = self.body else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 37)
+    }()
+    case .layoutPageRequest?: try {
+      guard case .layoutPageRequest(let v)? = self.body else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 38)
+    }()
+    case .iconRequest?: try {
+      guard case .iconRequest(let v)? = self.body else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 39)
     }()
     case .error?: try {
       guard case .error(let v)? = self.body else { preconditionFailure() }
@@ -2377,9 +2747,59 @@ nonisolated extension DPToggleOn: SwiftProtobuf.Message, SwiftProtobuf._MessageI
   }
 }
 
+nonisolated extension DPSwipeBinding: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SwipeBinding"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}direction\0\u{1}action\0\u{3}target_page_id\0\u{3}hid_actions\0\u{3}delays_ms\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.direction) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self.action) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.targetPageID) }()
+      case 4: try { try decoder.decodeRepeatedMessageField(value: &self.hidActions) }()
+      case 5: try { try decoder.decodeRepeatedUInt32Field(value: &self.delaysMs) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.direction != .unspecified {
+      try visitor.visitSingularEnumField(value: self.direction, fieldNumber: 1)
+    }
+    if self.action != .unspecified {
+      try visitor.visitSingularEnumField(value: self.action, fieldNumber: 2)
+    }
+    if !self.targetPageID.isEmpty {
+      try visitor.visitSingularStringField(value: self.targetPageID, fieldNumber: 3)
+    }
+    if !self.hidActions.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.hidActions, fieldNumber: 4)
+    }
+    if !self.delaysMs.isEmpty {
+      try visitor.visitPackedUInt32Field(value: self.delaysMs, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: DPSwipeBinding, rhs: DPSwipeBinding) -> Bool {
+    if lhs.direction != rhs.direction {return false}
+    if lhs.action != rhs.action {return false}
+    if lhs.targetPageID != rhs.targetPageID {return false}
+    if lhs.hidActions != rhs.hidActions {return false}
+    if lhs.delaysMs != rhs.delaysMs {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 nonisolated extension DPPage: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Page"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}page_id\0\u{1}name\0\u{1}mode\0\u{1}cols\0\u{1}rows\0\u{1}tiles\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}page_id\0\u{1}name\0\u{1}mode\0\u{1}cols\0\u{1}rows\0\u{1}tiles\0\u{1}swipes\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2393,6 +2813,7 @@ nonisolated extension DPPage: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
       case 4: try { try decoder.decodeSingularUInt32Field(value: &self.cols) }()
       case 5: try { try decoder.decodeSingularUInt32Field(value: &self.rows) }()
       case 6: try { try decoder.decodeRepeatedMessageField(value: &self.tiles) }()
+      case 7: try { try decoder.decodeRepeatedMessageField(value: &self.swipes) }()
       default: break
       }
     }
@@ -2417,6 +2838,9 @@ nonisolated extension DPPage: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
     if !self.tiles.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.tiles, fieldNumber: 6)
     }
+    if !self.swipes.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.swipes, fieldNumber: 7)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2427,6 +2851,7 @@ nonisolated extension DPPage: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
     if lhs.cols != rhs.cols {return false}
     if lhs.rows != rhs.rows {return false}
     if lhs.tiles != rhs.tiles {return false}
+    if lhs.swipes != rhs.swipes {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2434,7 +2859,7 @@ nonisolated extension DPPage: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
 
 nonisolated extension DPLayoutBegin: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".LayoutBegin"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}layout_id\0\u{1}revision\0\u{3}page_count\0\u{3}start_page_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}layout_id\0\u{1}revision\0\u{3}page_count\0\u{3}start_page_id\0\u{1}rotation\0\u{1}wallpaper\0\u{1}transition\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2446,6 +2871,9 @@ nonisolated extension DPLayoutBegin: SwiftProtobuf.Message, SwiftProtobuf._Messa
       case 2: try { try decoder.decodeSingularUInt32Field(value: &self.revision) }()
       case 3: try { try decoder.decodeSingularUInt32Field(value: &self.pageCount) }()
       case 4: try { try decoder.decodeSingularStringField(value: &self.startPageID) }()
+      case 5: try { try decoder.decodeSingularUInt32Field(value: &self.rotation) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.wallpaper) }()
+      case 7: try { try decoder.decodeSingularEnumField(value: &self.transition) }()
       default: break
       }
     }
@@ -2464,6 +2892,15 @@ nonisolated extension DPLayoutBegin: SwiftProtobuf.Message, SwiftProtobuf._Messa
     if !self.startPageID.isEmpty {
       try visitor.visitSingularStringField(value: self.startPageID, fieldNumber: 4)
     }
+    if self.rotation != 0 {
+      try visitor.visitSingularUInt32Field(value: self.rotation, fieldNumber: 5)
+    }
+    if !self.wallpaper.isEmpty {
+      try visitor.visitSingularStringField(value: self.wallpaper, fieldNumber: 6)
+    }
+    if self.transition != .unspecified {
+      try visitor.visitSingularEnumField(value: self.transition, fieldNumber: 7)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2472,6 +2909,9 @@ nonisolated extension DPLayoutBegin: SwiftProtobuf.Message, SwiftProtobuf._Messa
     if lhs.revision != rhs.revision {return false}
     if lhs.pageCount != rhs.pageCount {return false}
     if lhs.startPageID != rhs.startPageID {return false}
+    if lhs.rotation != rhs.rotation {return false}
+    if lhs.wallpaper != rhs.wallpaper {return false}
+    if lhs.transition != rhs.transition {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2546,6 +2986,141 @@ nonisolated extension DPLayoutCommit: SwiftProtobuf.Message, SwiftProtobuf._Mess
 
   public static func ==(lhs: DPLayoutCommit, rhs: DPLayoutCommit) -> Bool {
     if lhs.revision != rhs.revision {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension DPLayoutState: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".LayoutState"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}layout_id\0\u{1}revision\0\u{3}page_count\0\u{3}start_page_id\0\u{3}missing_icons\0\u{1}rotation\0\u{1}wallpaper\0\u{1}transition\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.layoutID) }()
+      case 2: try { try decoder.decodeSingularUInt32Field(value: &self.revision) }()
+      case 3: try { try decoder.decodeSingularUInt32Field(value: &self.pageCount) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.startPageID) }()
+      case 5: try { try decoder.decodeRepeatedStringField(value: &self.missingIcons) }()
+      case 6: try { try decoder.decodeSingularUInt32Field(value: &self.rotation) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.wallpaper) }()
+      case 8: try { try decoder.decodeSingularEnumField(value: &self.transition) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.layoutID.isEmpty {
+      try visitor.visitSingularStringField(value: self.layoutID, fieldNumber: 1)
+    }
+    if self.revision != 0 {
+      try visitor.visitSingularUInt32Field(value: self.revision, fieldNumber: 2)
+    }
+    if self.pageCount != 0 {
+      try visitor.visitSingularUInt32Field(value: self.pageCount, fieldNumber: 3)
+    }
+    if !self.startPageID.isEmpty {
+      try visitor.visitSingularStringField(value: self.startPageID, fieldNumber: 4)
+    }
+    if !self.missingIcons.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.missingIcons, fieldNumber: 5)
+    }
+    if self.rotation != 0 {
+      try visitor.visitSingularUInt32Field(value: self.rotation, fieldNumber: 6)
+    }
+    if !self.wallpaper.isEmpty {
+      try visitor.visitSingularStringField(value: self.wallpaper, fieldNumber: 7)
+    }
+    if self.transition != .unspecified {
+      try visitor.visitSingularEnumField(value: self.transition, fieldNumber: 8)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: DPLayoutState, rhs: DPLayoutState) -> Bool {
+    if lhs.layoutID != rhs.layoutID {return false}
+    if lhs.revision != rhs.revision {return false}
+    if lhs.pageCount != rhs.pageCount {return false}
+    if lhs.startPageID != rhs.startPageID {return false}
+    if lhs.missingIcons != rhs.missingIcons {return false}
+    if lhs.rotation != rhs.rotation {return false}
+    if lhs.wallpaper != rhs.wallpaper {return false}
+    if lhs.transition != rhs.transition {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension DPLayoutPageRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".LayoutPageRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}revision\0\u{1}index\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt32Field(value: &self.revision) }()
+      case 2: try { try decoder.decodeSingularUInt32Field(value: &self.index) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.revision != 0 {
+      try visitor.visitSingularUInt32Field(value: self.revision, fieldNumber: 1)
+    }
+    if self.index != 0 {
+      try visitor.visitSingularUInt32Field(value: self.index, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: DPLayoutPageRequest, rhs: DPLayoutPageRequest) -> Bool {
+    if lhs.revision != rhs.revision {return false}
+    if lhs.index != rhs.index {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension DPIconRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".IconRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}icon_id\0\u{1}offset\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.iconID) }()
+      case 2: try { try decoder.decodeSingularUInt32Field(value: &self.offset) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.iconID.isEmpty {
+      try visitor.visitSingularStringField(value: self.iconID, fieldNumber: 1)
+    }
+    if self.offset != 0 {
+      try visitor.visitSingularUInt32Field(value: self.offset, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: DPIconRequest, rhs: DPIconRequest) -> Bool {
+    if lhs.iconID != rhs.iconID {return false}
+    if lhs.offset != rhs.offset {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

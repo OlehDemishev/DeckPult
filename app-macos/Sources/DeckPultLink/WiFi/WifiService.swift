@@ -169,6 +169,17 @@ public final class WifiService {
         if let sendError { throw .send(sendError) }
     }
 
+    /// The deck is forgotten in the app: deletes its key, so it can no longer connect over Wi-Fi.
+    public func forget(deviceId: String) async throws(SetupError) {
+        registry.disconnect(deviceId: deviceId, kinds: [.wifi])
+        do {
+            try await vault.removeKey(for: deviceId)
+        } catch {
+            throw .keyStore
+        }
+        await refresh()
+    }
+
     /// Stops the server (app quits).
     public func stop() {
         retry?.cancel()

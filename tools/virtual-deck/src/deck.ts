@@ -9,9 +9,13 @@ import {
   ErrorSchema,
   type HelloAck,
   type HidAction,
+  IconChunkSchema,
   KeyEventSchema,
   type LayoutBegin,
+  LayoutPageSchema,
+  LayoutStateSchema,
   type Page,
+  PageTransition,
   PongSchema,
   PressType,
   ProtocolVersion,
@@ -27,6 +31,7 @@ import { encodeUsbFrame, UsbFrameReader } from "./link/usb.js";
 import { type LinkTiming, linkTiming } from "./link/timing.js";
 import { WifiClient } from "./link/wifi-client.js";
 import { WIFI_PATH } from "./link/wifi.js";
+import { checkIcon, ICON_CHUNK_BYTES, isUploadedIconId, MAX_ICON_BYTES } from "./icon.js";
 
 export type Body = Envelope["body"];
 
@@ -34,6 +39,9 @@ export interface Layout {
   layoutId: string;
   revision: number;
   startPageId: string;
+  rotation: number; // 0, 90, 180 or 270: how far the deck is turned clockwise
+  wallpaper?: string;
+  transition?: PageTransition;
   pages: Page[];
 }
 
@@ -127,6 +135,8 @@ export interface DeckOptions extends HelloOptions {
   linkKey?: Uint8Array;
   /** Wi-Fi: plain envelopes without encryption, a test mode refused for anything but loopback URLs. */
   insecure?: boolean;
+  /** Bytes of icons the deck can store; more answers STORAGE_FULL. Default: no limit. */
+  iconSpace?: number;
   /** WebSocket constructor; defaults to the global one (browsers, Node >= 22). */
   webSocket?: typeof WebSocket;
   /** After a WifiConfig over USB, join the host at host_address:port like a real board (no mDNS here). */
@@ -141,7 +151,17 @@ export interface DeckOptions extends HelloOptions {
 
 const RULE_2 = new Set<Body["case"]>(["hello", "helloAck", "ping", "pong", "error"]);
 
+/** Reserved page id of the side strips' messages (docs/ARCHITECTURE.md, "Side strips"). */
+export const SIDE_PAGE = "@side";
+/** Reserved page id of the weather panel (docs/ARCHITECTURE.md, "Panels"). */
+export const WEATHER_PAGE = "@weather";
+const WEATHER_KEYS = new Set(["now", "text", "feel", "h1", "h2", "h3", "h4", "h5", "tomorrow", "time"]);
+
 export class VirtualDeck {
+  /** What the strips beside the grid show; volume < 0 = none. */
+  readonly side = { volume: -1, muted: false, media: "", mediaHost: false };
+  /** The weather report last received, by field. */
+  readonly weather = new Map<string, { label: string; value: string; icon: string }>();
   layout: Layout | undefined;
   currentPageId = "";
   settings: Settings = {};
@@ -299,11 +319,13 @@ export class VirtualDeck {
   /** The transport under `link` is gone. */
   linkLost(link: DeckLink): void {
     if (link.closed) return;
+    const wasBest = link === this.bestLink;
     this.resetSession(link);
     link.closed = true;
     this.links.splice(this.links.indexOf(link), 1);
     this.log(`link ${transportName(link.transport)} lost`);
     this.reportWifi();
+    if (wasBest && this.bestLink) this.sendLayoutState(this.bestLink);
   }
 
   /** Ends every link and stops joining Wi-Fi. */
@@ -420,8 +442,10 @@ export class VirtualDeck {
     link.idleTimer = setTimeout(() => {
       this.log(`link ${transportName(link.transport)}: nothing from the host for ${this.timing.idleTimeoutMs} ms`);
       if (link.transport === Transport.USB) {
+        const wasBest = link === this.bestLink;
         this.resetSession(link); // the port stays; wait for the host to open a new session
         this.reportWifi();
+        if (wasBest && this.bestLink) this.sendLayoutState(this.bestLink);
       } else {
         link.port.close();
         this.linkLost(link);
@@ -459,6 +483,7 @@ export class VirtualDeck {
         if (link.transport === Transport.WIFI) this.autoWifiDelay = 0;
         link.onHelloAck?.();
         this.reportWifi(link === this.bestLink);
+        if (link === this.bestLink) this.sendLayoutState(link);
         return;
       }
       case "ping":
@@ -486,6 +511,30 @@ export class VirtualDeck {
         return this.commit(link, body.value.revision, seq);
       case "tileUpdate": {
         const u = body.value;
+        if (u.pageId === SIDE_PAGE) {
+          // Side strips (docs/ARCHITECTURE.md): the same rule as for tiles, absent = unchanged.
+          if (u.keyId === "volume") {
+            if (u.progress !== undefined) this.side.volume = u.progress;
+            if (u.toggleState !== undefined) this.side.muted = u.toggleState;
+          } else if (u.keyId === "media") {
+            if (u.valueText !== undefined) this.side.media = u.valueText;
+            if (u.toggleState !== undefined) this.side.mediaHost = u.toggleState;
+          } else {
+            this.fail(link, ErrorCode.UNKNOWN_TILE, `unknown side control ${u.keyId}`, seq);
+          }
+          return;
+        }
+        if (u.pageId === WEATHER_PAGE) {
+          if (!WEATHER_KEYS.has(u.keyId))
+            return this.fail(link, ErrorCode.UNKNOWN_TILE, `unknown weather field ${u.keyId}`, seq);
+          const old = this.weather.get(u.keyId);
+          this.weather.set(u.keyId, {
+            label: u.label ?? old?.label ?? "",
+            value: u.valueText ?? old?.value ?? "",
+            icon: u.iconId ?? old?.icon ?? "",
+          });
+          return;
+        }
         if (!this.page(u.pageId)) return this.fail(link, ErrorCode.UNKNOWN_PAGE, `unknown page ${u.pageId}`, seq);
         if (!this.tile(u.pageId, u.keyId)) return this.fail(link, ErrorCode.UNKNOWN_TILE, `unknown tile ${u.keyId}`, seq);
         const live = this.liveState(u.pageId, u.keyId);
@@ -509,6 +558,24 @@ export class VirtualDeck {
       }
       case "iconChunk":
         return this.iconChunk(link, body.value.iconId, body.value.offset, body.value.totalSize, body.value.data, seq);
+      case "layoutPageRequest": {
+        const { revision, index } = body.value;
+        if (revision !== (this.layout?.revision ?? 0)) {
+          return this.fail(link, ErrorCode.BAD_LAYOUT, `revision ${this.layout?.revision ?? 0} is active, not ${revision}`, seq);
+        }
+        const page = this.layout?.pages[index];
+        if (!page) return this.fail(link, ErrorCode.UNKNOWN_PAGE, `no page ${index}`, seq);
+        this.sendOn(link, { case: "layoutPage", value: create(LayoutPageSchema, { revision, index, page }) });
+        return;
+      }
+      case "iconRequest": {
+        const { iconId, offset } = body.value;
+        const icon = this.icons.get(iconId);
+        if (!icon || offset >= icon.length) return this.fail(link, ErrorCode.UNKNOWN_ICON, `no icon ${iconId} at ${offset}`, seq);
+        const data = icon.slice(offset, offset + ICON_CHUNK_BYTES);
+        this.sendOn(link, { case: "iconChunk", value: create(IconChunkSchema, { iconId, offset, totalSize: icon.length, data }) });
+        return;
+      }
       case "activePage":
         if (!this.page(body.value.pageId)) return this.fail(link, ErrorCode.UNKNOWN_PAGE, `unknown page ${body.value.pageId}`, seq);
         this.currentPageId = body.value.pageId;
@@ -535,19 +602,54 @@ export class VirtualDeck {
     if (new Set(pages.map((p) => p.pageId)).size !== pages.length) {
       return this.fail(link, ErrorCode.BAD_LAYOUT, "duplicate page ids", seq);
     }
-    const { layoutId, startPageId } = staged.begin;
+    const { layoutId, startPageId, rotation, wallpaper, transition } = staged.begin;
     if (startPageId && !pages.some((p) => p.pageId === startPageId)) {
       return this.fail(link, ErrorCode.BAD_LAYOUT, `unknown start page ${startPageId}`, seq);
     }
-    this.layout = { layoutId, revision, startPageId, pages };
+    if (![0, 90, 180, 270].includes(rotation)) return this.fail(link, ErrorCode.BAD_LAYOUT, `rotation ${rotation}`, seq);
+    this.layout = { layoutId, revision, startPageId, rotation, wallpaper, transition, pages };
     this.currentPageId = startPageId || pages[0]!.pageId;
     this.openedFrom = [];
     this.live.clear();
+    const used = this.usedIcons();
+    for (const id of this.icons.keys()) if (!used.has(id)) this.icons.delete(id);
     this.log(`layout ${layoutId} revision ${revision} active (${pages.length} pages)`);
+    this.sendLayoutState(link);
+  }
+
+  /** Uploaded icons the layout uses, in the order of their first use. */
+  private usedIcons(): Set<string> {
+    const tiles = (this.layout?.pages ?? []).flatMap((p) => p.tiles);
+    return new Set(tiles.flatMap((t) => [t.iconId, t.toggleOn?.iconId ?? ""]).filter(isUploadedIconId));
+  }
+
+  /** Ids of uploaded icons the layout uses and the deck does not have. */
+  missingIcons(): string[] {
+    return [...this.usedIcons()].filter((id) => !this.icons.has(id));
+  }
+
+  private sendLayoutState(link: DeckLink): void {
+    this.sendOn(link, {
+      case: "layoutState",
+      value: create(LayoutStateSchema, {
+        layoutId: this.layout?.layoutId ?? "",
+        revision: this.layout?.revision ?? 0,
+        pageCount: this.layout?.pages.length ?? 0,
+        startPageId: this.layout?.startPageId ?? "",
+        rotation: this.layout?.rotation ?? 0,
+        wallpaper: this.layout?.wallpaper ?? "",
+        transition: this.layout?.transition ?? PageTransition.UNSPECIFIED,
+        missingIcons: this.missingIcons().slice(0, 64),
+      }),
+    });
   }
 
   private iconChunk(link: DeckLink, iconId: string, offset: number, totalSize: number, data: Uint8Array, seq: number): void {
     let pending = link.pendingIcons.get(iconId);
+    if (!isUploadedIconId(iconId) || data.length === 0 || data.length > ICON_CHUNK_BYTES || totalSize > MAX_ICON_BYTES) {
+      link.pendingIcons.delete(iconId);
+      return this.fail(link, ErrorCode.BAD_ICON_CHUNK, `bad chunk for ${iconId}: id or size`, seq);
+    }
     if (offset === 0) {
       pending = { data: new Uint8Array(totalSize), received: 0 };
       link.pendingIcons.set(iconId, pending);
@@ -559,8 +661,15 @@ export class VirtualDeck {
     pending.data.set(data, offset);
     pending.received += data.length;
     if (pending.received === totalSize) {
-      this.icons.set(iconId, pending.data);
       link.pendingIcons.delete(iconId);
+      const problem = checkIcon(iconId, pending.data);
+      if (problem) return this.fail(link, ErrorCode.BAD_ICON_CHUNK, `${iconId}: ${problem}`, seq);
+      const stored = [...this.icons].reduce((sum, [id, icon]) => (id === iconId ? sum : sum + icon.length), 0);
+      if (stored + totalSize > (this.options.iconSpace ?? Infinity)) {
+        return this.fail(link, ErrorCode.STORAGE_FULL, `no room for ${iconId}`, seq);
+      }
+      this.icons.set(iconId, pending.data);
+      this.sendLayoutState(link);
     }
   }
 

@@ -1,0 +1,38 @@
+{
+ "layoutId": "geometry-single",
+ "revision": 1,
+ "startPageId": "single",
+ "pages": [
+  {
+   "pageId": "single",
+   "name": "Single widget",
+   "mode": "PAGE_MODE_SINGLE_WIDGET",
+   "tiles": [
+    {
+     "keyId": "w",
+     "kind": "TILE_KIND_HOST",
+     "label": "Widget",
+     "iconId": "sym:charge"
+    },
+    {
+     "keyId": "ignored",
+     "kind": "TILE_KIND_HOST",
+     "label": "Not shown",
+     "iconId": "sym:ok"
+    }
+   ]
+  },
+  {
+   "pageId": "single2",
+   "name": "Label only",
+   "mode": "PAGE_MODE_SINGLE_WIDGET",
+   "tiles": [
+    {
+     "keyId": "w2",
+     "kind": "TILE_KIND_HOST",
+     "label": "Only a label"
+    }
+   ]
+  }
+ ]
+}

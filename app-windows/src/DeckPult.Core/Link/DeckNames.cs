@@ -1,18 +1,19 @@
 namespace DeckPult.Core.Link;
 
 /// <summary>
-/// The name shown for a deck. Hello has no user-chosen name yet, so it is the board id, with the end of the device id
-/// added when two connected decks share a board.
+/// The default name of a deck, used until the user gives it one (docs/EDITOR.md): "DeckPult " and the last four digits
+/// of its device id in upper case, e.g. "DeckPult 3F2A" for dp-0c1d2e4f3f2a. The format is the i18n string
+/// <c>shell.deck.default_name</c>; "DeckPult {suffix}" in every language today.
 /// </summary>
 public static class DeckNames
 {
-    public static string Display(DeckSnapshot deck, IReadOnlyCollection<DeckSnapshot> all)
-    {
-        var board = deck.Hello.BoardId;
-        if (string.IsNullOrWhiteSpace(board)) return deck.DeviceId;
-        var shared = all.Count(d => d.Hello.BoardId == board) > 1;
-        return shared ? $"{board} ({Tail(deck.DeviceId)})" : board;
-    }
+    public const string DefaultFormat = "DeckPult {suffix}";
 
-    private static string Tail(string deviceId) => deviceId.Length <= 4 ? deviceId : deviceId[^4..];
+    public static string Display(DeckSnapshot deck) => Default(deck.DeviceId);
+
+    public static string Default(string deviceId, string format = DefaultFormat) =>
+        Strings.Substitute(format, new Dictionary<string, string> { ["suffix"] = Suffix(deviceId) });
+
+    private static string Suffix(string deviceId) =>
+        (deviceId.Length <= 4 ? deviceId : deviceId[^4..]).ToUpperInvariant();
 }

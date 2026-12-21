@@ -6,11 +6,11 @@
 #include "fonts/deck_fonts.h"
 #include "proto/deckpult.pb.h"  // WifiState
 
-#define COLOR_BG lv_color_hex(0x0F1318)
+#define COLOR_BG lv_color_hex(0x0D0F12)
 #define COLOR_TEXT lv_color_hex(0xE6EBF0)
 #define COLOR_MUTED lv_color_hex(0x7D8994)
 #define COLOR_ACCENT lv_color_hex(0x4C9AFF)
-#define COLOR_HINT_BG lv_color_hex(0x2B3540)
+#define COLOR_HINT_BG lv_color_hex(0x242B36)
 #define COLOR_WARN lv_color_hex(0xFFB020)
 #define HINT_MS 2000
 
@@ -53,14 +53,22 @@ static struct {
     deck_ui_config_t cfg;
     fonts_t f;
     void (*wake)(void);
+    void (*changed)(void);
     bool usb, ble, usb_data;
     int wifi;                                  // deckpult_v0_WifiState
     lv_obj_t *usb_icon, *ble_icon, *wifi_icon;  // of the status row on screen (NULL once deleted)
     lv_obj_t *pairing;              // overlay with the code
+    uint32_t code;                  // the code it shows
     lv_timer_t *awake_timer;        // keeps the screen from sleeping while the code is shown
     lv_obj_t *hint;
     lv_timer_t *hint_timer;
 } s;
+
+static void hint_hide(lv_timer_t *t);
+
+static void changed(void) {
+    if (s.changed) s.changed();
+}
 
 // Width of the text area: most of the screen, or the part of a round screen where text lines are wide enough.
 static int32_t text_width(void) {
@@ -90,6 +98,16 @@ void link_ui_init(const deck_ui_config_t *cfg, void (*wake)(void)) {
     s.cfg = *cfg;
     s.f = fonts_for(cfg->screen_class);
     s.wake = wake;
+}
+
+void link_ui_on_change(void (*cb)(void)) { s.changed = cb; }
+
+void link_ui_resized(int32_t width, int32_t height) {
+    if (width == s.cfg.width && height == s.cfg.height) return;
+    s.cfg.width = width;
+    s.cfg.height = height;
+    if (s.hint) hint_hide(NULL);
+    if (s.pairing) link_ui_pairing_show(s.code);  // the code stays readable
 }
 
 // ---- Status icons -------------------------------------------------------------------------------------------------
@@ -127,7 +145,7 @@ static lv_obj_t *icon(lv_obj_t *row, const char *symbol, const lv_font_t *font, 
     return l;
 }
 
-lv_obj_t *link_ui_status_icons(lv_obj_t *parent, const lv_font_t *font) {
+static lv_obj_t *build_status_icons(lv_obj_t *parent, const lv_font_t *font, bool track) {
     lv_obj_t *row = lv_obj_create(parent);
     lv_obj_remove_style_all(row);
     lv_obj_set_scrollable(row, false);
@@ -135,27 +153,43 @@ lv_obj_t *link_ui_status_icons(lv_obj_t *parent, const lv_font_t *font) {
     lv_obj_set_size(row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(row, lv_font_get_line_height(font) / 2, 0);
-    icon(row, LV_SYMBOL_USB, font, &s.usb_icon);  // every board: USB HID (S3) and/or the app's data link
-    icon(row, LV_SYMBOL_BLUETOOTH, font, &s.ble_icon);
-    icon(row, LV_SYMBOL_WIFI, font, &s.wifi_icon);
-    refresh_icons();
+    lv_obj_t *u = icon(row, LV_SYMBOL_USB, font, track ? &s.usb_icon : NULL);
+    lv_obj_t *b = icon(row, LV_SYMBOL_BLUETOOTH, font, track ? &s.ble_icon : NULL);
+    lv_obj_t *w = icon(row, LV_SYMBOL_WIFI, font, track ? &s.wifi_icon : NULL);
+    lv_obj_set_style_text_color(u, s.usb || s.usb_data ? COLOR_TEXT : COLOR_MUTED, 0);
+    lv_obj_set_style_text_color(b, s.ble ? COLOR_TEXT : COLOR_MUTED, 0);
+    lv_obj_set_style_text_color(w, wifi_color(), 0);
     return row;
 }
 
+lv_obj_t *link_ui_status_icons(lv_obj_t *parent, const lv_font_t *font) {
+    return build_status_icons(parent, font, true);
+}
+
+lv_obj_t *link_ui_status_icons_preview(lv_obj_t *parent, const lv_font_t *font) {
+    return build_status_icons(parent, font, false);
+}
+
 void link_ui_set_links(bool usb, bool ble) {
+    if (usb == s.usb && ble == s.ble) return;
     s.usb = usb;
     s.ble = ble;
     refresh_icons();
+    changed();
 }
 
 void link_ui_set_usb_data(bool connected) {
+    if (connected == s.usb_data) return;
     s.usb_data = connected;
     refresh_icons();
+    changed();
 }
 
 void link_ui_set_wifi(int wifi_state) {
+    if (wifi_state == s.wifi) return;
     s.wifi = wifi_state;
     refresh_icons();
+    changed();
 }
 
 // ---- Hint ---------------------------------------------------------------------------------------------------------
@@ -163,8 +197,10 @@ void link_ui_set_wifi(int wifi_state) {
 static void hint_hide(lv_timer_t *t) {
     if (!t && s.hint_timer) lv_timer_delete(s.hint_timer);  // the timer deletes itself after it has run
     s.hint_timer = NULL;
-    if (s.hint) lv_obj_delete(s.hint);
+    if (!s.hint) return;
+    lv_obj_delete(s.hint);
     s.hint = NULL;
+    changed();
 }
 
 static void hint_show(const char *message) {
@@ -188,6 +224,7 @@ static void hint_show(const char *message) {
     if (s.hint_timer) lv_timer_delete(s.hint_timer);
     s.hint_timer = lv_timer_create(hint_hide, HINT_MS, NULL);
     lv_timer_set_repeat_count(s.hint_timer, 1);
+    changed();
 }
 
 void link_ui_hint_no_computer(void) {
@@ -211,6 +248,7 @@ void link_ui_pairing_show(uint32_t code) {
     if (s.wake) s.wake();
     lv_display_trigger_activity(NULL);
     if (s.pairing) lv_obj_delete(s.pairing);
+    s.code = code;
     if (s.hint) hint_hide(NULL);
 
     // Covers the page and takes its touches: the page must not get presses meant for the code screen.
@@ -240,6 +278,7 @@ void link_ui_pairing_show(uint32_t code) {
     lv_obj_set_width(hint, text_width());
 
     if (!s.awake_timer) s.awake_timer = lv_timer_create(keep_awake, 1000, NULL);
+    changed();
 }
 
 void link_ui_pairing_hide(bool failed) {
@@ -248,6 +287,7 @@ void link_ui_pairing_hide(bool failed) {
     if (!s.pairing) return;
     lv_obj_delete(s.pairing);
     s.pairing = NULL;
+    changed();
     if (failed) hint_show(DECK_STR_PAIRING_FAILED);
 }
 

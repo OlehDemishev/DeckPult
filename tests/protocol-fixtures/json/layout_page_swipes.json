@@ -1,0 +1,39 @@
+{
+  "seq": 31,
+  "ack": 30,
+  "layoutPage": {
+    "revision": 2,
+    "page": {
+      "pageId": "main",
+      "name": "Main",
+      "mode": "PAGE_MODE_GRID",
+      "cols": 3,
+      "rows": 2,
+      "swipes": [
+        {
+          "direction": "SWIPE_DIRECTION_UP",
+          "action": "SWIPE_ACTION_HID",
+          "hidActions": [
+            {
+              "hotkey": {
+                "modifiers": 8,
+                "keycodes": [
+                  44
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "direction": "SWIPE_DIRECTION_DOWN",
+          "action": "SWIPE_ACTION_OPEN_PAGE",
+          "targetPageId": "tools"
+        },
+        {
+          "direction": "SWIPE_DIRECTION_LEFT",
+          "action": "SWIPE_ACTION_NONE"
+        }
+      ]
+    }
+  }
+}

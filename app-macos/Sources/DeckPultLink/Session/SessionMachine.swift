@@ -53,6 +53,8 @@ public enum LinkError: Error, Sendable, Equatable {
     case firmwareMismatch
     /// The encoded envelope is longer than `LinkLimits.maxEnvelopeSize`.
     case tooLarge
+    /// The deck's best link is no longer the one a transfer started on (`DeviceRegistry.sendTracked(on:)`).
+    case linkChanged
 }
 
 /// The host side of one link's session (docs/LINK.md, "Session"), the same for every transport.
@@ -163,9 +165,10 @@ public struct SessionMachine: Sendable {
                 return []
             case .ping(let ping):
                 return [.send(make(.pong(.with { $0.timestampMs = ping.timestampMs })))]
-            case .pong, .helloAck:
+            case .helloAck:
                 return []
-            case .error:
+            case .pong, .error:
+                // Pong is delivered for its `ack`: it confirms a large message (docs/LINK.md, Session rule 7).
                 return [.deliver(envelope)]
             default:
                 guard compatible else {

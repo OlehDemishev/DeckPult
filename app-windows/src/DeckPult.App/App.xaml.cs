@@ -8,7 +8,10 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Forms;
 using DeckPult.Core;
+using DeckPult.Core.Actions;
 using DeckPult.Core.Bluetooth;
+using DeckPult.Core.Editor;
+using DeckPult.Core.Layouts;
 using DeckPult.Core.Link;
 using DeckPult.Core.Usb;
 using DeckPult.Core.Wifi;
@@ -35,6 +38,13 @@ public partial class App : System.Windows.Application
     private DnsSdAdvertiser? _advertiser;
     private WifiHost? _wifi;
     private WifiSetup? _wifiSetup;
+    private LayoutSync? _layouts;
+    private EditorWindow? _editor;
+    private ActionEngine? _actions;
+    private WindowsActions? _windowsActions;
+    private ForegroundAppWatcher? _foreground;
+    private string _dataDirectory = "";
+    private string _version = "0.0.0";
     private readonly Dictionary<string, WifiSetupWindow> _setupWindows = new(StringComparer.Ordinal);
 
     protected override void OnStartup(StartupEventArgs e)
@@ -58,14 +68,38 @@ public partial class App : System.Windows.Application
     private void StartLinks()
     {
         var dataDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeckPult");
+        _dataDirectory = dataDirectory;
         var time = TimeProvider.System;
         _log = new FileLinkLog(Path.Combine(dataDirectory, "logs", "deckpult.log"), time);
         var version = typeof(App).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+        _version = version;
         var host = new HostIdentity(HostIdFile.LoadOrCreate(Path.Combine(dataDirectory, "host-id")), Environment.MachineName, version);
         _log.Write(LogLevel.Info, $"DeckPult {version} starting");
 
         _registry = new DeckRegistry(_log);
         _registry.Changed += () => Dispatcher.InvokeAsync(RebuildMenu);
+        var keys = new FileLinkKeyStore(Path.Combine(dataDirectory, "link-keys.json"), new DpapiProtector(), _log);
+
+        // Layouts and icons live in the roaming data folder (docs/EDITOR.md, "App side"). Started before any link, so
+        // no LayoutState is missed.
+        var layoutDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DeckPult");
+        try
+        {
+            _layouts = new LayoutSync(_registry, new LayoutStore(layoutDirectory, _log), keys, time, _log)
+            {
+                DefaultNameFormat = _strings["shell.deck.default_name"],
+            };
+            _layouts.DevicesChanged += () => Dispatcher.InvokeAsync(RebuildMenu);
+            _layouts.Start();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Without its data folder the app still links decks; it only cannot edit layouts.
+            _log.Write(LogLevel.Error, $"layouts disabled: data folder not usable ({ex.GetType().Name})");
+            _layouts = null;
+        }
+
+        StartActions(dataDirectory);
 
         _serialPorts = new WindowsSerialPorts(_log);
         _usb = new UsbLinkManager(_serialPorts, _registry, host, time, _log);
@@ -74,13 +108,33 @@ public partial class App : System.Windows.Application
 
         StartBluetooth(host, time);
 
-        var keys = new FileLinkKeyStore(Path.Combine(dataDirectory, "link-keys.json"), new DpapiProtector(), _log);
         _advertiser = new DnsSdAdvertiser(_log);
         _wifi = new WifiHost(keys, _registry, host, _advertiser, LocalAddress.ChooseForThisComputer, new WifiServerOptions(), time, _log);
         _wifi.Start();
         _wifiSetup = new WifiSetup(_registry, keys, _wifi, host, LocalAddress.ChooseForThisComputer, _log);
 
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
+    }
+
+    /// <summary>
+    /// What keys do on this computer: open an application or link, run an approved command, switch pages. Stored in the
+    /// local data folder, not the roaming one: an approval is for this computer only (D-034). Started before any link.
+    /// </summary>
+    private void StartActions(string dataDirectory)
+    {
+        try
+        {
+            _windowsActions = new WindowsActions(_log!);
+            _actions = new ActionEngine(new HostActionStore(dataDirectory), _registry!, _windowsActions);
+            var actions = _actions;
+            // The watcher calls on this (UI) thread; the engine only looks up a rule and queues a message.
+            _foreground = new ForegroundAppWatcher(_log!, (program, name) => actions.HandleActiveAppChanged(program, name));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _log!.Write(LogLevel.Error, $"host actions disabled: data folder not usable ({ex.GetType().Name})");
+            _actions = null;
+        }
     }
 
     /// <summary>Bluetooth is optional: missing, off or failing, USB and Wi-Fi carry on without it.</summary>
@@ -140,11 +194,13 @@ public partial class App : System.Windows.Application
         _menu.Items.Clear();
         _menu.Items.Add(new ToolStripLabel(_strings["app.name"]) { Font = new Font(_menu.Font, System.Drawing.FontStyle.Bold) });
 
+        if (_layouts is not null) _menu.Items.Add(_strings["shell.editor.open"], null, (_, _) => OpenEditor(null));
+
         var decks = _registry?.Decks ?? Array.Empty<DeckSnapshot>();
         if (decks.Count == 0) _menu.Items.Add(new ToolStripLabel(_strings["menu.no_device"]));
         foreach (var deck in decks)
         {
-            var name = DeckNames.Display(deck, decks);
+            var name = _layouts?.NameOf(deck.DeviceId) ?? DeckNames.Default(deck.DeviceId, _strings["shell.deck.default_name"]);
             var item = new ToolStripMenuItem(_strings.Get("device.linked", new Dictionary<string, string>
             {
                 ["name"] = name,
@@ -152,6 +208,12 @@ public partial class App : System.Windows.Application
             }));
             var setup = new ToolStripMenuItem(_strings["wifi.menu"]) { Enabled = WifiSetup.CanSetUp(deck) };
             var deviceId = deck.DeviceId;
+            if (_layouts is not null)
+            {
+                var edit = new ToolStripMenuItem(_strings["shell.editor.edit_deck"]);
+                edit.Click += (_, _) => OpenEditor(deviceId);
+                item.DropDownItems.Add(edit);
+            }
             setup.Click += (_, _) => OpenWifiSetup(deviceId, name);
             item.DropDownItems.Add(setup);
             _menu.Items.Add(item);
@@ -161,6 +223,20 @@ public partial class App : System.Windows.Application
 
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(_strings["menu.quit"], null, (_, _) => Shutdown());
+    }
+
+    /// <summary>One editor window; the menu opens it, with the chosen deck selected.</summary>
+    private void OpenEditor(string? deviceId)
+    {
+        if (_layouts is null || _log is null) return;
+        if (_editor is null)
+        {
+            var info = new AppInfo("windows", _version, _strings.Language);
+            _editor = new EditorWindow(_strings, _layouts, info, Path.Combine(_dataDirectory, "WebView2"), _log, _actions,
+                _windowsActions is { } windowsActions ? windowsActions.ListApps : null);
+            _editor.Closed += (_, _) => _editor = null;
+        }
+        _editor.ShowFor(deviceId);
     }
 
     private void OpenWifiSetup(string deviceId, string name)
@@ -181,6 +257,8 @@ public partial class App : System.Windows.Application
     protected override void OnExit(ExitEventArgs e)
     {
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        _foreground?.Dispose();
+        _actions?.Dispose();
         _tray?.Dispose(); // removes the icon from the tray immediately
         // Close links cleanly, but never hang the exit on a stuck driver.
         var shutdown = Task.Run(async () =>
@@ -188,6 +266,7 @@ public partial class App : System.Windows.Application
             if (_usb is not null) await _usb.DisposeAsync();
             if (_bluetooth is not null) await _bluetooth.DisposeAsync(); // unsubscribes and releases every GATT object
             if (_wifi is not null) await _wifi.DisposeAsync();
+            if (_layouts is not null) await _layouts.DisposeAsync();
         });
         try
         {

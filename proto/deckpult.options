@@ -27,6 +27,10 @@ deckpult.v0.Tile.target_page_id          max_size:24
 deckpult.v0.Page.page_id                 max_size:24
 deckpult.v0.Page.name                    max_size:48
 deckpult.v0.Page.tiles                   type:FT_POINTER
+deckpult.v0.Page.swipes                  type:FT_POINTER
+deckpult.v0.SwipeBinding.target_page_id  max_size:24
+deckpult.v0.SwipeBinding.hid_actions     type:FT_POINTER
+deckpult.v0.SwipeBinding.delays_ms       type:FT_POINTER
 deckpult.v0.ToggleOn.label               max_size:48
 deckpult.v0.ToggleOn.icon_id             max_size:24
 deckpult.v0.ToggleOn.hid_actions         type:FT_POINTER
@@ -34,11 +38,17 @@ deckpult.v0.ToggleOn.delays_ms           type:FT_POINTER
 deckpult.v0.Tile.toggle_on               type:FT_POINTER
 deckpult.v0.LayoutBegin.layout_id        max_size:40
 deckpult.v0.LayoutBegin.start_page_id    max_size:24
+deckpult.v0.LayoutBegin.wallpaper        max_size:24
 deckpult.v0.TileUpdate.page_id           max_size:24
 deckpult.v0.TileUpdate.key_id            max_size:24
 deckpult.v0.TileUpdate.label             max_size:48
 deckpult.v0.TileUpdate.value_text        max_size:32
 deckpult.v0.TileUpdate.icon_id           max_size:24
+deckpult.v0.LayoutState.layout_id        max_size:40
+deckpult.v0.LayoutState.start_page_id    max_size:24
+deckpult.v0.LayoutState.wallpaper        max_size:24
+deckpult.v0.LayoutState.missing_icons    type:FT_POINTER max_size:24
+deckpult.v0.IconRequest.icon_id          max_size:24
 deckpult.v0.IconChunk.icon_id            max_size:24
 deckpult.v0.IconChunk.data               type:FT_POINTER
 deckpult.v0.SettingsUpdate.screensaver       max_size:16

@@ -1,0 +1,152 @@
+{
+ "format": 1,
+ "board": {
+  "id": "lcdwiki-es3c35p",
+  "width": 320,
+  "height": 480,
+  "shape": "rect",
+  "screenClass": "medium"
+ },
+ "layout": {
+  "layoutId": "geometry-auto",
+  "revision": 1,
+  "startPageId": "auto",
+  "pages": [
+   {
+    "pageId": "auto",
+    "name": "Auto",
+    "tiles": [
+     {
+      "keyId": "a",
+      "kind": "TILE_KIND_HOST",
+      "label": "Play",
+      "iconId": "sym:play"
+     },
+     {
+      "keyId": "b",
+      "col": 1,
+      "kind": "TILE_KIND_HOST",
+      "label": "Home",
+      "iconId": "sym:home"
+     },
+     {
+      "keyId": "c",
+      "col": 2,
+      "kind": "TILE_KIND_HOST",
+      "label": "Settings",
+      "iconId": "sym:settings"
+     },
+     {
+      "keyId": "d",
+      "row": 1,
+      "kind": "TILE_KIND_HOST",
+      "label": "Sound",
+      "iconId": "sym:audio"
+     },
+     {
+      "keyId": "e",
+      "col": 1,
+      "row": 1,
+      "kind": "TILE_KIND_HOST",
+      "label": "Wi-Fi",
+      "iconId": "sym:wifi"
+     },
+     {
+      "keyId": "f",
+      "col": 2,
+      "row": 1,
+      "kind": "TILE_KIND_HOST",
+      "label": "Edit",
+      "iconId": "sym:edit"
+     },
+     {
+      "keyId": "g",
+      "col": 4,
+      "row": 2,
+      "kind": "TILE_KIND_HOST",
+      "label": "Far corner",
+      "iconId": "sym:save"
+     }
+    ]
+   }
+  ]
+ },
+ "pages": [
+  {
+   "pageId": "auto",
+   "mode": "PAGE_MODE_GRID",
+   "cols": 3,
+   "rows": 4,
+   "statusBar": {
+    "rect": {"x": 0, "y": 0, "w": 320, "h": 40},
+    "title": {"x": 12, "y": 8, "w": 222, "h": 25},
+    "icons": {"x": 244, "y": 12, "w": 64, "h": 16}
+   },
+   "tiles": [
+    {
+     "keyId": "a",
+     "rect": {"x": 12, "y": 55, "w": 92, "h": 92},
+     "shape": "rect",
+     "icon": {"x": 45, "y": 75, "w": 25, "h": 30},
+     "label": {
+      "rect": {"x": 20, "y": 108, "w": 76, "h": 18},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "b",
+     "rect": {"x": 114, "y": 55, "w": 92, "h": 92},
+     "shape": "rect",
+     "icon": {"x": 144, "y": 75, "w": 32, "h": 30},
+     "label": {
+      "rect": {"x": 122, "y": 108, "w": 76, "h": 18},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "c",
+     "rect": {"x": 216, "y": 55, "w": 92, "h": 92},
+     "shape": "rect",
+     "icon": {"x": 248, "y": 75, "w": 28, "h": 30},
+     "label": {
+      "rect": {"x": 224, "y": 108, "w": 76, "h": 18},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "d",
+     "rect": {"x": 12, "y": 157, "w": 92, "h": 92},
+     "shape": "rect",
+     "icon": {"x": 44, "y": 177, "w": 28, "h": 30},
+     "label": {
+      "rect": {"x": 20, "y": 210, "w": 76, "h": 18},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "e",
+     "rect": {"x": 114, "y": 157, "w": 92, "h": 92},
+     "shape": "rect",
+     "icon": {"x": 142, "y": 177, "w": 35, "h": 30},
+     "label": {
+      "rect": {"x": 122, "y": 210, "w": 76, "h": 18},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "f",
+     "rect": {"x": 216, "y": 157, "w": 92, "h": 92},
+     "shape": "rect",
+     "icon": {"x": 248, "y": 177, "w": 28, "h": 30},
+     "label": {
+      "rect": {"x": 224, "y": 210, "w": 76, "h": 18},
+      "lines": 1
+     }
+    }
+   ],
+   "hidden": [
+    "g"
+   ]
+  }
+ ]
+}

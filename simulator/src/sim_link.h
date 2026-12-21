@@ -33,10 +33,13 @@ void sim_link_poll(uint32_t now_ms);
 
 // deck_sinks_t.send_key_event; false = no link took it.
 bool sim_link_key_event(const deckpult_v0_KeyEvent *event);
+bool sim_link_encoder_event(const deckpult_v0_EncoderEvent *event);
 
 // What the deck sent since the last clear, one line each: "<link> <summary>" (json_proto.h envelope_summary).
 const std::vector<std::string> &sim_link_sent();
 void sim_link_clear_sent();
+// Encoded envelopes the host got on `link` since the last clear (read-back checks).
+const std::vector<std::vector<uint8_t>> &sim_link_received(link_id_t link);
 std::vector<std::string> sim_link_ready();  // names of READY links, best first
 // Everything the deck wrote on the fake USB port decoded cleanly: frames and log lines never interleaved.
 bool sim_link_usb_clean();

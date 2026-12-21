@@ -12,7 +12,6 @@ import {
   EnvelopeSchema,
   ErrorCode,
   HelloAckSchema,
-  IconChunkSchema,
   LayoutBeginSchema,
   LayoutCommitSchema,
   LayoutPageSchema,
@@ -44,6 +43,7 @@ const LAYOUT: Layout = {
   layoutId: "desk",
   revision: 42,
   startPageId: "main",
+  rotation: 0,
   pages: [pageOf("layout_page_first"), pageOf("layout_page_toggles")],
 };
 
@@ -116,7 +116,7 @@ describe("handshake", () => {
     const pingSeq = host.send({ case: "ping", value: create(PingSchema, { timestampMs: 1797480000123n }) });
     const pong = await host.take("pong");
     expect(pong.body.value.timestampMs).toBe(1797480000123n);
-    expect(pong.seq).toBe(3); // Hello was 1, WifiStatus after the HelloAck 2
+    expect(pong.seq).toBe(4); // Hello was 1, WifiStatus after the HelloAck 2
     expect(pong.ack).toBe(pingSeq);
     expect(deck.hostAck).toBe(2); // host has seen our Hello and WifiStatus
   });
@@ -143,6 +143,7 @@ describe("handshake", () => {
       ["hello", 0],
       ["error", 1],
       ["wifiStatus", 0],
+      ["layoutState", 0],
     ]);
     await deck.close();
     server.close();
@@ -154,7 +155,7 @@ describe("layout upload", () => {
     await setup();
     expect(deck.layout?.pages.map((p) => p.pageId)).toEqual(["main", "claude"]);
     expect(deck.currentPageId).toBe("main");
-    expect(host.pending().filter((kind) => kind !== "pong")).toEqual(["hello", "wifiStatus"]); // no errors
+    expect(host.pending().filter((kind) => kind !== "pong")).toEqual(["hello", "wifiStatus", "layoutState", "layoutState"]); // no errors
   });
 
   it("sends the next page only after the deck has handled the last one", async () => {
@@ -337,10 +338,29 @@ describe("host updates", () => {
     await waitFor(deck, { tile: { key: "k1", label: "", valueText: "", progress: -1, bgColor: 0, iconId: "" } });
   });
 
+  it("keeps the weather report", async () => {
+    await setup();
+    const send = (fields: object) =>
+      host.send({ case: "tileUpdate", value: create(TileUpdateSchema, { pageId: "@weather", ...fields }) });
+    send({ keyId: "now", label: "Berlin", valueText: "5°", iconId: "rain" });
+    send({ keyId: "now", valueText: "6°" });
+    await expect.poll(() => deck.weather.get("now")).toEqual({ label: "Berlin", value: "6°", icon: "rain" });
+  });
+
+  it("keeps the state of the side strips", async () => {
+    await setup();
+    const update = (fields: object) =>
+      host.send({ case: "tileUpdate", value: create(TileUpdateSchema, { pageId: "@side", ...fields }) });
+    update({ keyId: "volume", progress: 0.5, toggleState: true });
+    update({ keyId: "media", valueText: "playing", toggleState: true });
+    await expect.poll(() => deck.side).toEqual({ volume: 0.5, muted: true, media: "playing", mediaHost: true });
+  });
+
   it("answers an unknown page or tile with Error", async () => {
     await setup();
     await expectError({ case: "tileUpdate", value: create(TileUpdateSchema, { pageId: "nope", keyId: "k1" }) }, ErrorCode.UNKNOWN_PAGE);
     await expectError({ case: "tileUpdate", value: create(TileUpdateSchema, { pageId: "main", keyId: "nope" }) }, ErrorCode.UNKNOWN_TILE);
+    await expectError({ case: "tileUpdate", value: create(TileUpdateSchema, { pageId: "@side", keyId: "nope" }) }, ErrorCode.UNKNOWN_TILE);
     await expectError({ case: "activePage", value: create(ActivePageSchema, { pageId: "nope" }) }, ErrorCode.UNKNOWN_PAGE);
   });
 
@@ -357,20 +377,6 @@ describe("host updates", () => {
     host.send({ case: "settingsUpdate", value: create(SettingsUpdateSchema, { brightness: 80 }) });
     await waitFor(deck, { settings: { brightness: 80, screensaver: "clock", language: "uk" } });
     expect(deck.settings.sleepAfterS).toBeUndefined();
-  });
-
-  it("reassembles IconChunks and rejects a gap", async () => {
-    await setup();
-    const chunk = (iconId: string, offset: number, data: number[]) =>
-      ({ case: "iconChunk", value: create(IconChunkSchema, { iconId, offset, totalSize: 6, data: new Uint8Array(data) }) }) as const;
-    host.send(chunk("ic-a", 0, [1, 2, 3, 4]));
-    host.send(chunk("ic-a", 4, [5, 6]));
-    await waitFor(deck, { icon: { id: "ic-a", size: 6 } });
-    expect([...deck.icons.get("ic-a")!]).toEqual([1, 2, 3, 4, 5, 6]);
-
-    host.send(chunk("ic-b", 0, [1, 2]));
-    await expectError(chunk("ic-b", 4, [5, 6]), ErrorCode.BAD_ICON_CHUNK);
-    expect(deck.icons.has("ic-b")).toBe(false);
   });
 });
 

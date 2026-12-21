@@ -78,6 +78,21 @@ Each env has a `-test` twin (`waveshare-7b-test`, …) that shows the hardware t
   interrupted upload are removed; a corrupt manifest, page or settings file is logged (`store: …`), removed,
   and the default layout / settings are used. Unchanged settings are not rewritten. If LittleFS cannot be mounted it
   is formatted; if that fails too the deck runs on the default layout and uploads fail with an error.
+- **Uploaded icons** (docs/EDITOR.md "Icons"): `icons/<id>` (the icon file + CRC-32). An `IconChunk` is checked byte by
+  byte as it arrives (header, length, palette indexes; id, chunk size 1 to 4 096 and total size before anything is
+  allocated or written) and appended to `icons/upload.tmp`, never collected in RAM; after the last chunk the SHA-256
+  (mbedTLS from the core) must give the id, then the CRC is appended and the file renamed into place. Offset 0
+  (re)starts an upload; a gap, another total or a lost link drops it. Errors: `BAD_ICON_CHUNK`, `STORAGE_FULL` when
+  the flash is full (the deck keeps running). At boot `upload.tmp` and icons with a bad CRC are removed.
+- **Icons the layout uses** are listed once at boot and after a commit (one page decoded at a time, the list grows as
+  needed); `LayoutState.missing_icons` comes from that list. Then every stored icon the active layout does not use is
+  deleted. Power loss during that is harmless: the next boot repeats it for the layout that is active on flash.
+- **Read-back**: `LayoutPageRequest` answers with the stored page bytes as they are (no decoding; the envelope header
+  is written in front of them in the same buffer), the default layout too (revision 0); `IconRequest` with up to
+  4 096 bytes read from flash at the offset.
+- **Memory on the S3 boards**: page and icon files read from flash, encoded answers, icon images and large Wi-Fi sends
+  are allocated in PSRAM (`deck_big_alloc`, falling back to the normal heap; the C3 has none). The internal heap is
+  short: about 38 KB free on the ES3C35P with Wi-Fi, Bluetooth and USB running.
 - **Default layout** (no layout on flash): Search (Cmd+Space: usage 0x2C + GUI), previous / play-pause / next, and a
   Volume folder with volume down, mute, volume up and Back. Labels come from `i18n/en.json` at build time.
 - **Settings**: brightness (backlight) and `sleep_after_s` (screen off; the first touch only wakes it) are applied;
@@ -96,6 +111,22 @@ The C3 table ends exactly at 4 MB, app offsets are 64 KB aligned; `gen_esp32part
 Core dumps go to flash on both chips (`CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH` in the core's sdkconfig), so both tables
 need the `coredump` partition. Changing a table needs a full flash (`pio run -t erase`, then upload): the old LittleFS
 contents are lost.
+
+## Page swipes: the presenter (boards with PSRAM and a TE line)
+
+On the ES3C35P a swipe does not go through LVGL. `ui/deck_ui.c` keeps *pictures* of the current page and of the pages a
+swipe can reach (`ui/deck_pagecache.c`: LRU of 5 slots, 300 KB each in PSRAM, panel orientation, bytes swapped). They are
+made one small piece per timer pass (24 rows of a hidden copy of the page, or a quarter of the frame buffer for the shown
+page) only while nothing is touched, so a drag never renders. During a drag and the settle animation the `present` task
+of `hw/display_spi.cpp` (core 0, priority 22, 2.3 KB stack) composes each 20-row strip straight from the pictures into
+half of `draw_buf[1]` while the other half is on its way to the panel, once per TE pulse (`ui/deck_present.c`: slide, zoom,
+fade, rubber band). The settle runs on the task's clock (`ui/deck_curve.c`: starts with the finger's speed, no overshoot).
+Ownership: from `start()` to `finish()` `flush_cb` only writes `panel_fb`; `finish()` sends `panel_fb` whole. The page
+switch itself (flash read, rebuild, redraw) happens after the animation, because a flash read stops the other core's cache.
+Without a presenter (simulator, 7B, C3) the LVGL overlay path is used. Details: comments in `ui/deck_presenter.h` and `ui/deck_ui.c` ("Page presenter glue").
+
+Measuring: `pio run -e es3c35p-perf` (`src/perf/perf.h`): one `PERF g=...` line per gesture, synthetic touches, HID /
+KeyEvent / EncoderEvent sinks that only count. `-D DECKPULT_PERF_SCRIPT=0` = real fingers only.
 
 ## Behaviour on errors
 Nothing reboots on a hardware error. Each failed step is logged with what failed and the ESP-IDF error name, e.g.
@@ -173,6 +204,16 @@ Build output goes to `firmware/.pio/` (gitignored).
 The deck talks to the DeckPult app as docs/LINK.md describes. The link code is plain C in `src/link/` (tested in the
 simulator); `src/hw/usb_link.cpp`, `src/hw/ble_hid.c` and `src/hw/wifi_link.cpp` run it on the device; `main.cpp` wires the link manager
 to the deck core (`deck_handle_host_message`, `deck_link_lost`, the `send_key_event` sink). Not in the `*-test` envs.
+
+**Answers for the editor** (docs/EDITOR.md). `LayoutState` goes to the best link after its `HelloAck` (after
+`WifiStatus`), to the next best link when the best one is lost or times out, and to the link that sent a
+`LayoutCommit` that took effect or the last chunk of a stored icon, before the `Pong` of the host's next `Ping`.
+`LayoutPageRequest` / `IconRequest` are answered on their link, errors with `in_reply_to`. Envelopes over 512 bytes
+(a `LayoutPage` of up to 33 KB, an `IconChunk` of 4 KB, a long `LayoutState`) are handed to the transport without a
+copy (`send_owned`) and framed while they are sent: USB keeps their place among the queued frames and log lines and
+streams the COBS frame from the USB task (at most 4 waiting); Bluetooth leaves a marker in its TX ring and sends the
+frame piece by piece from the pump (at most 4 waiting); Wi-Fi seals them into a buffer of their own on the Wi-Fi task.
+The loop task never waits for any of them; one large message at a time is what LINK.md rule 7 asks of the host.
 
 **Hello.** `device_id` = `dp-` + the Wi-Fi station MAC as 12 lowercase hex digits (the same on every link),
 `board_id` and screen from the board profile, capabilities from the profile (`usb_hid`, `ble`, `wifi`,
@@ -278,6 +319,22 @@ Bluetooth data link (this change), static RAM / flash before → after:
 | waveshare-7b-test | 74 644 → 75 588 (+944) | 1 293 909 → 1 294 705 (+796) |
 | es3c35p-test | 76 832 → 77 760 (+928) | 1 274 378 → 1 275 174 (+796) |
 | esp32-2424s012-test | 29 508 → 30 428 (+920) | 1 188 019 → 1 189 057 (+1 038) |
+
+Uploaded icons and read-back (Phase 3), static RAM / flash before → after:
+
+| Env | RAM | Flash |
+|---|---|---|
+| waveshare-7b | 105 580 → 107 396 (+1 816) | 1 943 289 → 1 954 845 (+11 556) |
+| es3c35p | 107 792 → 109 616 (+1 824) | 1 939 106 → 1 950 758 (+11 652) |
+| esp32-2424s012 | 34 468 → 36 284 (+1 816) | 1 226 475 → 1 238 671 (+12 196), 596 337 bytes left in the slot |
+| waveshare-7b-test | 75 588 → 75 996 (+408) | 1 294 705 → 1 295 329 (+624) |
+| es3c35p-test | 77 760 → 78 176 (+416) | 1 275 174 → 1 275 818 (+644) |
+| esp32-2424s012-test | 30 428 → 30 836 (+408) | 1 189 057 → 1 189 809 (+752) |
+
+Most of the static RAM is the UI's table of converted icon images (24 entries). At run time: a converted icon is 3 bytes
+a pixel at its shown size (RGB565 + alpha; 32 x 32 = 3 KB, 80 x 80 = 19 KB), shared by the tiles of a page and freed
+on a page change; an icon upload holds one SHA-256 state (~0.2 KB) and the chunk being decoded; a page answer holds
+the page once (up to 33 KB, PSRAM on the S3 boards); the list of used icons is 24 bytes an icon.
 
 The static RAM is the TX ring (4 KB S3, 2 KB C3) and the link state (~0.9 KB with the decoder and a frame buffer); the
 test envs keep only the state (the ring is never used there). At run time Bluetooth data adds nothing outside the

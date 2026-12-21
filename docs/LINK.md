@@ -12,8 +12,8 @@ The Bluetooth part is provisional until risk test R1 has been passed on a board.
 4. `Hello.protocol_version` differs: the link stays up for the messages of rule 2 only.
 5. An encoded `Envelope` is at most 33 024 bytes. A longer one is dropped; the receiver must not allocate for it first.
 6. `Hello` with a malformed `device_id` gets `Error` and no `HelloAck`. `WifiStatus` goes out on the best link, after its
-   `HelloAck` and on every change.
-7. One large message at a time: after an `Envelope` of more than 1 KB (a `LayoutPage`) the host sends `Ping` and waits until
+   `HelloAck` and on every change, `LayoutState` after it and whenever `proto/deckpult.proto` says.
+7. One large message at a time: after an `Envelope` of more than 1 KB (a `LayoutPage`, an `IconChunk`) the host sends `Ping` and waits until
    an `Envelope` with `ack` >= the large one's `seq` arrives before it sends another large one. The deck handles messages in
    order, so the `Pong` says that the page is stored (or follows its `Error`). Without this rule the deck's receive
    buffers overflow while it writes flash. After `LayoutCommit` the same `Ping` confirms the new layout. No answer within
@@ -70,7 +70,8 @@ lost piece costs the frame it belonged to (two, if it held their boundary): the 
 **Opening.** As on USB: after it subscribed to TX the host sends `Ping` with `seq` 1 once per second until `Hello`, and every
 `Envelope` with `seq` 1 restarts the session. The transport is gone when the connection ends or the host unsubscribes.
 No `Hello` within 5 s, or a service that cannot be opened: the app unsubscribes and tries again after 30 s, or at once when
-the deck reconnects. A link that worked and then died while the system kept its connection is retried after 5 s. Writing one
+the deck reconnects. A set-up that gets no answer from the system within 10 s is tried again after 5 s: while the user
+still types the pairing code the system holds it back. A link that worked and then died while the system kept its connection is retried after 5 s. Writing one
 envelope may take up to 15 s (33 KB at the smallest MTU are about 1 700 pieces).
 
 **Finding the deck.** The app never scans and never pairs: the user pairs the deck as a keyboard in the system's settings,

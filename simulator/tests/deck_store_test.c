@@ -305,6 +305,52 @@ static void test_leftovers_removed(void) {
     rm_tree(f.dir);
 }
 
+static void test_wallpaper_and_transition_persist(void) {
+    flash_t f;
+    flash_init(&f);
+    {
+        deck_store_t store;
+        deck_store_open(&store, &f.fs);
+        deck_t *deck = deck_create(&store, &k_screen, &k_no_sinks);
+        deckpult_v0_Error error;
+        deckpult_v0_LayoutBegin b = deckpult_v0_LayoutBegin_init_zero;
+        snprintf(b.layout_id, sizeof(b.layout_id), "wp-test");
+        b.revision = 3;
+        b.page_count = 2;
+        b.rotation = 90;
+        snprintf(b.wallpaper, sizeof(b.wallpaper), "wp:cyber_rings");
+        b.transition = deckpult_v0_PageTransition_PAGE_TRANSITION_ZOOM;
+        deckpult_v0_LayoutPage p0 = g_page_main.body.layout_page, p1 = g_page_claude.body.layout_page;
+        p0.revision = p1.revision = 3;
+        deckpult_v0_LayoutCommit c = {3};
+        CHECK(deck_layout_begin(deck, &b, &error));
+        CHECK(deck_layout_page(deck, &p0, &error));
+        CHECK(deck_layout_page(deck, &p1, &error));
+        CHECK(deck_layout_commit(deck, &c, &error));
+        CHECK_STR(deck_wallpaper(deck), "wp:cyber_rings");
+        CHECK(deck_transition(deck) == deckpult_v0_PageTransition_PAGE_TRANSITION_ZOOM);
+        deck_destroy(deck);
+        deck_store_close(&store);
+    }
+    // Reboot and verify wallpaper + transition survived flash persistence and appear in LayoutState.
+    {
+        deck_store_t store;
+        deck_store_open(&store, &f.fs);
+        deck_t *deck = deck_create(&store, &k_screen, &k_no_sinks);
+        deckpult_v0_LayoutState st;
+        deck_layout_state(deck, &st);
+        CHECK_STR(st.layout_id, "wp-test");
+        CHECK(st.rotation == 90);
+        CHECK_STR(st.wallpaper, "wp:cyber_rings");
+        CHECK(st.transition == deckpult_v0_PageTransition_PAGE_TRANSITION_ZOOM);
+        CHECK_STR(deck_wallpaper(deck), "wp:cyber_rings");
+        CHECK(deck_transition(deck) == deckpult_v0_PageTransition_PAGE_TRANSITION_ZOOM);
+        deck_destroy(deck);
+        deck_store_close(&store);
+    }
+    rm_tree(f.dir);
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) {
         fprintf(stderr, "usage: deck_store_test <tests/protocol-fixtures/pb>\n");
@@ -319,6 +365,7 @@ int main(int argc, char **argv) {
     test_write_failure_without_reboot();
     test_corrupt_files();
     test_leftovers_removed();
+    test_wallpaper_and_transition_persist();
 
     pb_release(deckpult_v0_Envelope_fields, &g_page_main);
     pb_release(deckpult_v0_Envelope_fields, &g_page_claude);

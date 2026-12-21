@@ -15,6 +15,7 @@ let package = Package(
     products: [
         .library(name: "DeckPultProtocol", targets: ["DeckPultProtocol"]),
         .library(name: "DeckPultLink", targets: ["DeckPultLink"]),
+        .library(name: "DeckPultLayouts", targets: ["DeckPultLayouts"]),
         .executable(name: "DeckPult", targets: ["DeckPultApp"]),
     ],
     dependencies: [
@@ -41,15 +42,33 @@ let package = Package(
             ],
             linkerSettings: [.linkedFramework("IOKit"), .linkedFramework("CoreBluetooth")]
         ),
+        // Layouts and icons: the files, the sync with decks (docs/EDITOR.md) and the editor bridge. No UI, no WebKit.
+        .target(
+            name: "DeckPultLayouts",
+            dependencies: [
+                "DeckPultLink",
+                "DeckPultProtocol",
+                .product(name: "SwiftProtobuf", package: "swift-protobuf"),
+            ]
+        ),
+        // The editor window: WKWebView, the deckpult://editor/ scheme and the bundled editor (editor/dist, copied in by
+        // the BundleEditor plugin when it was built).
+        .target(
+            name: "DeckPultEditorHost",
+            dependencies: ["DeckPultLayouts"],
+            linkerSettings: [.linkedFramework("WebKit")],
+            plugins: ["BundleEditor"]
+        ),
         .executableTarget(
             name: "DeckPultApp",
-            dependencies: ["DeckPultCore", "DeckPultLink", "DeckPultProtocol"],
+            dependencies: ["DeckPultCore", "DeckPultLink", "DeckPultLayouts", "DeckPultEditorHost", "DeckPultProtocol"],
             linkerSettings: [
                 .unsafeFlags(["-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__info_plist",
                               "-Xlinker", infoPlist]),
             ]
         ),
         .plugin(name: "BundleI18n", capability: .buildTool()),
+        .plugin(name: "BundleEditor", capability: .buildTool()),
         .testTarget(
             name: "DeckPultTests",
             dependencies: [
@@ -57,6 +76,19 @@ let package = Package(
                 "DeckPultProtocol",
                 .product(name: "SwiftProtobuf", package: "swift-protobuf"),
             ]
+        ),
+        .testTarget(
+            name: "DeckPultLayoutsTests",
+            dependencies: [
+                "DeckPultLayouts",
+                "DeckPultLink",
+                "DeckPultProtocol",
+                .product(name: "SwiftProtobuf", package: "swift-protobuf"),
+            ]
+        ),
+        .testTarget(
+            name: "DeckPultEditorHostTests",
+            dependencies: ["DeckPultEditorHost", "DeckPultLayouts", "DeckPultLink", "DeckPultProtocol"]
         ),
         .testTarget(
             name: "DeckPultLinkTests",
