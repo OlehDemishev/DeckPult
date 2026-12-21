@@ -89,7 +89,9 @@ describe("actions", () => {
   });
   test("unknown kinds and fields are not editable", () => {
     expect(isEditable(tile("a", 0, 0))).toBe(true);
-    expect(isEditable(tile("a", 0, 0, { kind: "TILE_KIND_WIDGET" }))).toBe(false);
+    expect(isEditable(tile("a", 0, 0, { kind: "TILE_KIND_WIDGET" }))).toBe(true);
+    expect(isEditable(tile("a", 0, 0, { kind: "TILE_KIND_ENCODER" }))).toBe(true);
+    expect(isEditable(tile("a", 0, 0, { kind: 99 }))).toBe(false);
     expect(isEditable(tile("a", 0, 0, { future: 1 }))).toBe(false);
     expect(isEditable(tile("a", 0, 0, { hidActions: [{ mouse: {} }] }))).toBe(false);
   });

@@ -130,6 +130,11 @@ An error may carry `detail` (English, for logs only, never shown).
 | `layout.resolve` | `deviceId, keep: "computer" or "deck"` | `{}` — ends a conflict by a send or a pull; not connected: done on the next connection. Without a conflict: the same |
 | `icon.put` | `data` (base64 of an icon file) | `{iconId}` |
 | `icon.get` | `iconId` | `{data}` |
+| `apps.approval` | `app` (path, bundle id or name) | `{needed, approved}` — whether opening it needs approval here (D-034, [PLUGINS.md](PLUGINS.md)). On Windows `app` is a full path to an `.exe` or `.lnk`, or the id or name of an application from `apps.list` |
+| `apps.approve`, `apps.revoke` | `app` | `{needed, approved}` |
+| `plugins.list` | – | `{plugins, connected, problem}` (`problem`: null, `node_missing`, `host_missing` or `crashed`) |
+| `plugins.getSettings` | `pluginId` | `{settings}`, without private fields (`_…`, [PLUGINS.md](PLUGINS.md)) |
+| `plugins.saveSettings` | `pluginId, settings` (fields left out stay) | `{settings}` |
 
 | Event | Params |
 |---|---|

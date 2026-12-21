@@ -311,6 +311,9 @@ void sim_link_poll(uint32_t now_ms) {
 }
 
 bool sim_link_key_event(const deckpult_v0_KeyEvent *event) { return s.ready && link_manager_send_key_event(&s.m, event); }
+bool sim_link_encoder_event(const deckpult_v0_EncoderEvent *event) {
+    return s.ready && link_manager_send_encoder_event(&s.m, event);
+}
 
 const std::vector<std::string> &sim_link_sent() { return s.sent; }
 void sim_link_clear_sent() {

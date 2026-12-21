@@ -71,7 +71,7 @@ export function mediaValue(n: number): string {
   return MEDIA_KEYS[n] ?? "MEDIA_KEY_UNSPECIFIED";
 }
 
-const EDITABLE_KINDS = new Set<number>([KIND.none, KIND.hid, KIND.folder, KIND.toggle]);
+const EDITABLE_KINDS = new Set<number>([KIND.none, KIND.hid, KIND.host, KIND.folder, KIND.toggle, KIND.widget, KIND.encoder]);
 const TILE_FIELDS = new Set([
   "keyId", "col", "row", "colSpan", "rowSpan", "kind", "label", "iconId", "bgColor", "hidActions", "delaysMs",
   "targetPageId", "toggleOn",

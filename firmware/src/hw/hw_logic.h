@@ -35,6 +35,24 @@ int deck_st77922_parse(uint8_t info, const uint8_t *records, int count, deck_poi
 deck_point_t deck_touch_map(deck_point_t raw, int32_t width, int32_t height, bool swap_xy, bool mirror_x,
                             bool mirror_y);
 
+// --- Contact filter --------------------------------------------------------------------------------------------------
+// A controller sometimes reports "no touch" (or fails to answer) for a moment while the finger is still down, or while
+// it is being lifted. Taken literally, one tap becomes two. A finger that has not moved therefore counts as lifted only
+// after DECK_TOUCH_HOLD_MS without a touch. A moving finger is released at once: waiting would cost a swipe its speed.
+#define DECK_TOUCH_HOLD_MS 60
+#define DECK_TOUCH_MOVE_PX 12   // from the first point: from here on it is a drag (DRAG_SLOP in deck_ui.c)
+#define DECK_TOUCH_OTHER_PX 24  // a touch that comes back farther away than this is another finger
+
+typedef struct {
+    bool down, moved, lost;
+    uint32_t lost_ms;
+    deck_point_t start, last;
+} deck_touch_filter_t;  // all zero = no finger
+
+// One reading: `touching` and, if so, its screen point in *p. Returns whether a finger is down; *p becomes its point
+// (the last one while there is none).
+bool deck_touch_filter(deck_touch_filter_t *f, bool touching, deck_point_t *p, uint32_t now_ms);
+
 // Widens [*x1, *x2] so that x1 and the width are multiples of `align` (panels that need 4-pixel aligned updates).
 void deck_align_x(int32_t *x1, int32_t *x2, int32_t align);
 

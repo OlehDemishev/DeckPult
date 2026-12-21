@@ -116,6 +116,42 @@ static void test_backlight(void) {
     CHECK(b.enable && b.pwm == 20 * 255 / 100);
 }
 
+// Feeds readings every 8 ms ('#' = touching at x, '.' = nothing) and counts the presses that come out.
+static int presses(const char *readings, int32_t x_step, int *down_reads) {
+    deck_touch_filter_t f = {0};
+    bool was = false;
+    int count = 0;
+    uint32_t now = 0xFFFFFFF0u;  // the clock wraps during the test
+    *down_reads = 0;
+    for (int i = 0; readings[i]; i++, now += 8) {
+        deck_point_t p = {100 + i * x_step, 50};
+        bool down = deck_touch_filter(&f, readings[i] == '#', &p, now);
+        if (down && !was) count++;
+        if (down) (*down_reads)++;
+        was = down;
+    }
+    return count;
+}
+
+static void test_touch_filter(void) {
+    int down;
+    CHECK(presses("..........", 0, &down) == 0 && down == 0);
+    CHECK(presses("#####..........", 0, &down) == 1 && down == 5 + 8);  // held for 60 ms, then lifted
+    CHECK(presses("#####.####..........", 0, &down) == 1);              // one lost reading
+    CHECK(presses("###.#.#..#.......#..........", 0, &down) == 1);      // a finger that is lifted slowly
+    CHECK(presses("#####.........#####..........", 0, &down) == 2);     // a real double tap (72 ms apart)
+    CHECK(presses("##########..........", 5, &down) == 1 && down == 10);  // a swipe ends at once
+    // Another finger, far away, within the hold: two contacts, and the first ends where it was.
+    deck_touch_filter_t f = {0};
+    deck_point_t p = {10, 10};
+    CHECK(deck_touch_filter(&f, true, &p, 0));
+    CHECK(deck_touch_filter(&f, false, &p, 8));
+    p = (deck_point_t){200, 10};
+    CHECK(!deck_touch_filter(&f, true, &p, 16) && p.x == 10);
+    p = (deck_point_t){200, 10};
+    CHECK(deck_touch_filter(&f, true, &p, 24) && p.x == 200);
+}
+
 static void test_turned(void) {
     enum { W = 48, H = 40 };  // native panel; pixel value = its own place in the turned picture
     static uint16_t picture[W * H], panel[W * H];
@@ -155,6 +191,7 @@ int main(void) {
     test_gt911();
     test_cst816();
     test_map();
+    test_touch_filter();
     test_align();
     test_backlight();
     test_expander_guard();

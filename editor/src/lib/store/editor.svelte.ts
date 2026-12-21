@@ -1,13 +1,26 @@
 // The editor's state: decks, the open document with undo, selection, saving and sync. Components read it and call
 // its methods; everything that changes the document goes through apply(), so undo and autosave never miss an edit.
+import { exportLayoutJson, parseImportedPreset, presetFileName } from "../presets/io";
 import { type PresetPack, appendPresetPages, preparePreset } from "../presets/presets";
 import { type ReflowResult, reflowLayout, turnLayout } from "../model/reflow";
 import { Bridge, nativeTransport } from "../bridge/client";
 import { MockApp } from "../bridge/mock";
-import { BridgeError, type AppInfo, type Device, type Sync } from "../bridge/types";
+import {
+  BridgeError,
+  type AppInfo,
+  type AppRule,
+  type Device,
+  type HostAction,
+  type HostActionsConfig,
+  type InstalledAppInfo,
+  type PluginManifest,
+  type PluginProblem,
+  type Sync,
+} from "../bridge/types";
+import { commandHash } from "../host/sha256";
 import { type Rotation, type Screen, autoMode, pageGrid, screenOf, turned } from "../geometry/screen";
 import { type Platform } from "../hid/keys";
-import { CATALOGS, type Locale, type MessageKey, type Params, createTranslator } from "../i18n";
+import { CATALOGS, type Locale, type MessageKey, type Params, createTranslator, isMessageKey } from "../i18n";
 import { UPLOADED_ICON, decodeIcon, fromBase64, toBase64, toRgba } from "../icons/dpi";
 import {
   type Grid,
@@ -84,6 +97,13 @@ export class Editor {
   layoutMap = $state<ReadonlyMap<string, string> | null>(null);
   toasts = $state<Toast[]>([]);
   iconUrls = $state<Record<string, string>>({});
+  hostActions = $state<HostActionsConfig>({ format: 1, bindings: {}, appRules: [], autoSwitchEnabled: true });
+  approvedHashes = $state<string[]>([]);
+  installedApps = $state<InstalledAppInfo[]>([]);
+  plugins = $state<PluginManifest[]>([]);
+  pluginsConnected = $state(false);
+  pluginProblem = $state<PluginProblem | null>(null);
+  private hostSaveTimer: ReturnType<typeof setTimeout> | undefined;
 
   private past = $state<HistoryEntry[]>([]);
   private future = $state<HistoryEntry[]>([]);
@@ -97,6 +117,8 @@ export class Editor {
   private iconRetries = 0;
 
   readonly t = (key: MessageKey, params?: Params) => createTranslator(this.locale)(key, params);
+  /** A text from a plugin's manifest: a key of the catalogs, or the plain text of a third-party plugin (docs/PLUGINS.md). */
+  readonly pluginText = (text = "") => (isMessageKey(text) ? this.t(text) : text);
 
   device = $derived(this.devices.find((d) => d.deviceId === this.deviceId) ?? null);
   private nativeScreen = $derived<Screen | null>(this.device ? screenOf(this.device) : null);
@@ -143,6 +165,13 @@ export class Editor {
       const list = await this.bridge.request("devices.list", {});
       this.devices = list.devices;
       this.ready = true;
+      void this.bridge
+        .request("apps.list", {})
+        .then(({ apps }) => {
+          this.installedApps = apps;
+        })
+        .catch(() => {});
+      void this.refreshPlugins();
       const first = list.selected ?? list.devices[0]?.deviceId ?? null;
       if (first) await this.selectDevice(first);
     } catch (e) {
@@ -183,12 +212,22 @@ export class Editor {
     this.ringPage = 0;
     this.saveError = null;
     this.loading = true;
+    this.hostActions = { format: 1, bindings: {}, appRules: [], autoSwitchEnabled: true };
+    clearTimeout(this.hostSaveTimer);
     this.saver = this.makeSaver(deviceId);
     try {
       const { layout, sync } = await this.bridge.request("layout.get", { deviceId });
       if (this.deviceId !== deviceId) return;
       this.sync = sync;
       this.setDocument(layout);
+      void this.bridge
+        .request("actions.get", { deviceId })
+        .then(({ config, approvedHashes }) => {
+          if (this.deviceId !== deviceId) return;
+          this.hostActions = config;
+          this.approvedHashes = approvedHashes;
+        })
+        .catch(() => {});
     } catch (e) {
       if (this.deviceId === deviceId) this.toast(this.errorText(e), "error");
     } finally {
@@ -434,6 +473,68 @@ export class Editor {
     }
     if (addedAt >= 0) this.selectPage(addedAt);
     this.toast(this.t("editor.presets.added", { name: this.t(`preset.${preset.id}.title` as MessageKey) }), "info", {
+      label: this.t("editor.undo"),
+      run: () => this.undo(),
+    });
+    return true;
+  }
+
+  /** Exports the open layout as a portable `.deckpult.json` file download. */
+  exportCurrentLayout(): boolean {
+    if (!this.doc) return false;
+    const name = this.device?.name ?? "deckpult";
+    const json = exportLayoutJson(this.doc, name);
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = presetFileName(name);
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    this.toast(this.t("editor.presets.exported"));
+    return true;
+  }
+
+  /** Imports a `.deckpult.json` file, reflowing its pages to the active deck's grid. */
+  importLayoutJson(rawText: string, mode: "append" | "replace"): boolean {
+    if (!this.screen || !this.deviceId) return false;
+    const parsed = parseImportedPreset(rawText);
+    if (!parsed.ok) {
+      this.toast(this.t("editor.presets.import_invalid"), "error");
+      return false;
+    }
+    const result = reflowLayout(
+      parsed.doc,
+      this.screen,
+      { layoutId: this.doc?.layoutId, revision: this.doc?.revision },
+      (name, n) => this.t("editor.copy.page_name", { name, n }),
+    );
+    if (!this.doc || mode === "replace") {
+      this.applyCopy(result);
+      this.toast(this.t("editor.presets.imported"), "info", {
+        label: this.t("editor.undo"),
+        run: () => this.undo(),
+      });
+      return true;
+    }
+    let addedAt = -1;
+    const ok = this.apply(
+      (doc) => {
+        const merged = appendPresetPages(doc, result.doc);
+        if (!merged) return null;
+        addedAt = merged.firstAddedIndex;
+        return merged.doc;
+      },
+      { select: null },
+    );
+    if (!ok) {
+      this.toast(this.t("editor.page.limit", { max: 32 }), "error");
+      return false;
+    }
+    if (addedAt >= 0) this.selectPage(addedAt);
+    this.toast(this.t("editor.presets.imported"), "info", {
       label: this.t("editor.undo"),
       run: () => this.undo(),
     });
@@ -785,6 +886,210 @@ export class Editor {
     ctx.putImageData(new ImageData(toRgba(img) as Uint8ClampedArray<ArrayBuffer>, img.width, img.height), 0, 0);
     this.iconUrls = { ...this.iconUrls, [iconId]: canvas.toDataURL("image/png") };
     this.iconDims = { ...this.iconDims, [iconId]: { w: img.width, h: img.height } };
+  }
+
+  // ---- Host actions & per-app auto-switch (Phase 4, D-030 / D-034) --------------------------------------------------
+
+  hostBinding(pageId: string, keyId: string): HostAction | null {
+    return this.hostActions.bindings[`${pageId}/${keyId}`] ?? null;
+  }
+
+  setHostBinding(pageId: string, keyId: string, action: HostAction | null) {
+    const key = `${pageId}/${keyId}`;
+    const bindings = { ...this.hostActions.bindings };
+    if (action) bindings[key] = action;
+    else delete bindings[key];
+    this.hostActions = { ...this.hostActions, bindings };
+    this.scheduleHostActionsSave();
+  }
+
+  pageAppRule(pageId: string): AppRule | null {
+    return this.hostActions.appRules.find((r) => r.pageId === pageId) ?? null;
+  }
+
+  setPageAppRule(pageId: string, app: string, appName = "", enabled = true) {
+    const trimmed = app.trim();
+    const rest = this.hostActions.appRules.filter((r) => r.pageId !== pageId);
+    const nextRules = trimmed
+      ? [...rest, { id: `rule-${pageId}`, app: trimmed, ...(appName.trim() ? { appName: appName.trim() } : {}), pageId, enabled }]
+      : rest;
+    this.hostActions = { ...this.hostActions, appRules: nextRules };
+    this.scheduleHostActionsSave();
+  }
+
+  setAutoSwitchEnabled(enabled: boolean) {
+    this.hostActions = { ...this.hostActions, autoSwitchEnabled: enabled };
+    this.scheduleHostActionsSave();
+  }
+
+  isCommandApproved(command: string, workingDir = ""): boolean {
+    if (!command.trim()) return false;
+    return this.approvedHashes.includes(commandHash(command, workingDir));
+  }
+
+  async approveCommand(command: string, workingDir = ""): Promise<boolean> {
+    if (!command.trim()) return false;
+    try {
+      const res = await this.bridge.request("actions.approve", workingDir ? { command, workingDir } : { command });
+      this.approvedHashes = res.approvedHashes;
+      this.toast(this.t("editor.host.approved_toast"));
+      return true;
+    } catch (e) {
+      this.toast(this.errorText(e), "error");
+      return false;
+    }
+  }
+
+  async revokeCommand(command: string, workingDir = ""): Promise<void> {
+    const hash = commandHash(command, workingDir);
+    try {
+      const res = await this.bridge.request("actions.revoke", { hash });
+      this.approvedHashes = res.approvedHashes;
+      this.toast(this.t("editor.host.revoked_toast"));
+    } catch (e) {
+      this.toast(this.errorText(e), "error");
+    }
+  }
+
+  /** Asks for, gives or takes back the approval to open an application. Null from a host that knows no approval. */
+  async appApproval(
+    method: "apps.approval" | "apps.approve" | "apps.revoke",
+    app: string,
+  ): Promise<{ needed: boolean; approved: boolean } | null> {
+    try {
+      return await this.bridge.request(method, { app });
+    } catch (e) {
+      if (method !== "apps.approval") this.toast(this.errorText(e), "error");
+      return null;
+    }
+  }
+
+  async testHostAction(pageId: string, keyId: string): Promise<void> {
+    if (!this.deviceId) return;
+    await this.saveHostActionsNow();
+    try {
+      const res = await this.bridge.request("actions.test", { deviceId: this.deviceId, pageId, keyId });
+      if (res.ok) {
+        this.toast(this.t("editor.host.test_ok"));
+      } else if (res.error === "not_approved") {
+        this.toast(this.t("editor.host.test_not_approved"), "error");
+      } else {
+        this.toast(this.t("editor.host.test_failed"), "error");
+      }
+    } catch (e) {
+      this.toast(this.errorText(e), "error");
+    }
+  }
+
+  private scheduleHostActionsSave() {
+    clearTimeout(this.hostSaveTimer);
+    this.hostSaveTimer = setTimeout(() => void this.saveHostActionsNow(), 250);
+  }
+
+  async saveHostActionsNow(): Promise<void> {
+    clearTimeout(this.hostSaveTimer);
+    this.hostSaveTimer = undefined;
+    const deviceId = this.deviceId;
+    if (!deviceId) return;
+    // Strip incomplete draft entries before sending to the strict host validator.
+    const cleanBindings: Record<string, HostAction> = {};
+    for (const [k, v] of Object.entries(this.hostActions.bindings)) {
+      if (this.isHostActionValid(v)) cleanBindings[k] = v;
+    }
+    const cleanRules = this.hostActions.appRules.filter((r) => r.app.trim().length > 0);
+    const config: HostActionsConfig = {
+      format: 1,
+      bindings: cleanBindings,
+      appRules: cleanRules,
+      autoSwitchEnabled: this.hostActions.autoSwitchEnabled,
+    };
+    try {
+      const res = await this.bridge.request("actions.save", { deviceId, config });
+      if (this.deviceId === deviceId) this.approvedHashes = res.approvedHashes;
+    } catch {
+      // Keep local edits; user can complete invalid fields (e.g. half-typed URL).
+    }
+  }
+
+  private isStepValid(s: import("../bridge/types").HostStep): boolean {
+    if (s.type === "openApp") return s.app.trim().length > 0;
+    if (s.type === "openUrl") {
+      try {
+        const u = new URL(s.url.trim());
+        return !["file:", "javascript:", "data:", "vbscript:"].includes(u.protocol);
+      } catch {
+        return false;
+      }
+    }
+    if (s.type === "shell") return s.command.trim().length > 0;
+    if (s.type === "switchPage") return s.pageId.trim().length > 0;
+    if (s.type === "delay") return s.ms >= 10 && s.ms <= 30_000;
+    return false;
+  }
+
+  private isHostActionValid(a: HostAction): boolean {
+    switch (a.kind) {
+      case "openApp":
+        return a.app.trim().length > 0;
+      case "openUrl":
+        try {
+          const u = new URL(a.url.trim());
+          return !["file:", "javascript:", "data:", "vbscript:"].includes(u.protocol);
+        } catch {
+          return false;
+        }
+      case "shell":
+        return a.command.trim().length > 0;
+      case "switchPage":
+        return a.pageId.trim().length > 0;
+      case "multi":
+        return a.steps.every((s) => this.isStepValid(s));
+      case "toggle":
+        return a.onSteps.every((s) => this.isStepValid(s)) && a.offSteps.every((s) => this.isStepValid(s));
+      case "widget":
+        return ["clock", "cpu", "memory", "volume", "shell"].includes(a.source) && a.intervalSec >= 1 && a.intervalSec <= 3600;
+      case "encoder":
+        return a.mode === "volume" || a.mode === "shell";
+      case "plugin":
+        return a.pluginId.trim().length > 0 && a.actionId.trim().length > 0;
+    }
+  }
+
+  // ---- Plugins (Phase 5) --------------------------------------------------------------------------------------------
+
+  async refreshPlugins(): Promise<void> {
+    try {
+      const res = await this.bridge.request("plugins.list", {});
+      this.plugins = res.plugins;
+      this.pluginsConnected = res.connected;
+      this.pluginProblem = res.problem ?? null;
+    } catch {
+      // Older host without plugin server.
+    }
+  }
+
+  /** What to say while there are no plugins. */
+  get pluginHint(): string {
+    return this.t(this.pluginProblem ? `editor.plugins.problem.${this.pluginProblem}` : "editor.plugins.empty_hint");
+  }
+
+  async getPluginSettings(pluginId: string): Promise<Record<string, unknown>> {
+    try {
+      return (await this.bridge.request("plugins.getSettings", { pluginId })).settings;
+    } catch {
+      return {};
+    }
+  }
+
+  async savePluginSettings(pluginId: string, settings: Record<string, unknown>): Promise<boolean> {
+    try {
+      await this.bridge.request("plugins.saveSettings", { pluginId, settings });
+      this.toast(this.t("editor.plugins.saved"));
+      return true;
+    } catch (e) {
+      this.toast(this.errorText(e), "error");
+      return false;
+    }
   }
 
   // ---- Messages ----------------------------------------------------------------------------------------------

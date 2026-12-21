@@ -7,10 +7,15 @@
 #include <string.h>
 
 #include "deck/deck_alloc.h"
+#include "deck_curve.h"
+#include "deck_pagecache.h"
+#include "deck_presenter.h"
+#include "deck_strings.h"  // generated from i18n/en.json (scripts/gen_strings.py)
 #include "deck_wallpaper.h"
 #include "fonts/deck_fonts.h"
 #include "hw/log.h"
 #include "link_ui.h"
+#include "perf/perf.h"
 
 #if defined(ESP_PLATFORM)
 #include <esp_heap_caps.h>
@@ -297,6 +302,12 @@ static struct {
     uint16_t ring_page;      // ring mode: which part of an overfull ring is shown
     uint16_t ring_pages;     // ring mode: how many parts there are (1 in other modes)
     lv_obj_t *bar, *bar_title, *bar_icons;  // status bar of the current page (NULL if it has none)
+    struct {                 // side strips of the current page (NULL = not shown)
+        lv_obj_t *track, *fill, *mute, *top, *middle, *off;
+        bool pressed, sliding;  // finger on the volume track; it moved up or down: volume, not a page swipe
+        int32_t from, sent;     // volume in percent at touch-down, and the one the computer was last told
+        uint32_t sent_ms;
+    } side;
     lv_obj_t *ring_centre;   // ring mode: page name, icons and dots in the middle
     bool deferred;           // carousel: horizontal drags scroll the strip; taps fire on short click
     bool swipe_tracking;     // finger is down and being watched for a directional swipe
@@ -304,6 +315,10 @@ static struct {
     bool long_fired;         // tile long-press already sent DOWN + LONG
     bool drag_active;        // interactive 1-to-1 drag is currently following the finger
     bool drag_horiz;         // locked drag axis (true = horizontal, false = vertical)
+    bool enc_active;         // touching a virtual encoder tile (drags emit EncoderEvent, tap switches layer)
+    bool enc_dragged;
+    lv_point_t enc_last;
+    int32_t enc_accum;
     lv_point_t swipe_start;  // touch-down coordinates in logical (rotated) screen pixels
     lv_point_t drag_origin;  // coordinates where interactive drag locked in
     int32_t drag_offset;     // signed finger offset along the locked axis (px)
@@ -314,12 +329,95 @@ static struct {
     deckpult_v0_SwipeAction drag_action;
     int32_t drag_target_page;  // target page index (>= 0) or -1 for rubber-band / HID / none
     bool rebuild_pending;
+    int32_t panel;             // PANEL_WEATHER or PANEL_PAGES lies over the current page; 0 = none
+    deck_trans_dir_t panel_dir;  // how the page comes back after a tap on the panel
+    bool panel_change;         // the rebuild asked for is the panel's own, not another page
+    struct {                   // pages panel: what the pages of the layout are called, read once per layout
+        char name[48], icon[24];
+    } *pages;
+    uint16_t pages_count;
+    char pages_layout[40];
+    uint32_t pages_rev;
+    int32_t pages_current;     // the page that panel's picture marks as the current one
+    lv_obj_t *page_buttons[DECK_MAX_PAGES];
+    // Page presenter (deck_presenter.h): pictures of pages in PSRAM, moved by a task of the display driver
+    const deck_presenter_ops_t *pres;  // NULL = LVGL overlay path
+    pagecache_t pc;
+    bool pres_on;                 // the presenter owns the panel (drag or settle)
+    bool pres_committing;         // the settle ends on another page
+    bool drag_down;            // a vertical drag began downwards
+    deckpult_v0_SwipeDirection pres_pending_dir;  // page switch decided by the swipe, applied once the settle is over
+    int pres_old_slot, pres_new_slot;
+    int32_t pres_new_page;        // page whose picture sits in pres_new_slot
+    uint32_t pres_hold_ms;        // when the settle ended and we started waiting for LVGL
+    bool pres_hold_wait;
+    deck_pres_mode_t pres_mode;
+    lv_timer_t *pres_timer;
+    lv_timer_t *prep_timer;
+    lv_obj_t *pres_block;         // transparent, on the top layer: takes touches while the presenter owns the panel
+    int32_t built_page_idx, prev_page_idx;
+    // picture preparation (one piece per timer pass)
+    struct {
+        int32_t page;             // -1 = nothing in progress
+        int slot, kind, step, pieces;
+        lv_obj_t *scr, *clip, *wrap;
+        deckpult_v0_Page *preview;
+    } prep;
+    lv_draw_buf_t band;
+    uint8_t *band_px;
+    size_t band_cap;
     bool sleeping;
     lv_obj_t *blocker;                 // catches the waking touch while the screen is off
     char built_page_id[DECK_ID_SIZE];  // page shown; another page starts at ring page 0
     char built_layout_id[40];          // layout whose icons are cached in s_icons[]
     uint32_t built_layout_rev;
 } ui;
+
+// ---- Panels (D-052) -------------------------------------------------------------------------------------------------
+// A swipe down opens the weather, a swipe up all pages, unless the page binds that direction itself. For the swipe and
+// picture code below a panel is one more page, with an index no layout page can have.
+enum { PANEL_WEATHER = PC_MAX_PAGES - 2, PANEL_PAGES = PC_MAX_PAGES - 1 };
+_Static_assert(DECK_MAX_PAGES <= PC_MAX_PAGES - 2, "panel indexes collide with pages");
+
+static bool is_panel(int32_t index) { return index == PANEL_WEATHER || index == PANEL_PAGES; }
+static uint16_t shown_index(void) { return ui.panel ? (uint16_t)ui.panel : deck_current_page_index(ui.deck); }
+
+static void panel_set(int32_t panel, deck_trans_dir_t dir) {
+    ui.panel = panel;
+    ui.panel_dir = dir;
+    ui.panel_change = true;
+    deck_ui_changed(DECK_CHANGED_PAGE, NULL);
+}
+
+// deck_swipe_preview() and deck_swipe(), with the panels.
+static deckpult_v0_SwipeAction swipe_preview(deckpult_v0_SwipeDirection dir, int32_t *target) {
+    const deckpult_v0_SwipeDirection up = deckpult_v0_SwipeDirection_SWIPE_DIRECTION_UP,
+                                     down = deckpult_v0_SwipeDirection_SWIPE_DIRECTION_DOWN;
+    *target = -1;
+    if (ui.panel) {  // closes the way it came; the other directions do nothing
+        if (dir != (ui.panel == PANEL_WEATHER ? up : down)) return deckpult_v0_SwipeAction_SWIPE_ACTION_NONE;
+        *target = deck_current_page_index(ui.deck);
+        return deckpult_v0_SwipeAction_SWIPE_ACTION_BACK;
+    }
+    if ((dir == up || dir == down) && !deck_swipe_bound(ui.deck, dir)) {
+        if (dir == up && deck_manifest(ui.deck)->page_count < 2) return deckpult_v0_SwipeAction_SWIPE_ACTION_NONE;
+        *target = dir == down ? PANEL_WEATHER : PANEL_PAGES;
+        return deckpult_v0_SwipeAction_SWIPE_ACTION_OPEN_PAGE;
+    }
+    return deck_swipe_preview(ui.deck, dir, target);
+}
+
+static bool swipe_commit(deckpult_v0_SwipeDirection dir) {
+    int32_t target;
+    swipe_preview(dir, &target);
+    if (!ui.panel && !is_panel(target)) return deck_swipe(ui.deck, dir);
+    if (target < 0) return false;
+    panel_set(is_panel(target) ? target : 0, DECK_TRANS_NONE);
+    return true;
+}
+
+static const deck_presenter_ops_t *s_pres_ops;  // set before deck_ui_build(); survives its memset
+#define PRES_OPS (ui.pres)
 
 #define MAX_TILES (sizeof(ui.tiles) / sizeof(ui.tiles[0]))
 
@@ -396,8 +494,14 @@ static void tile_refresh_with(lv_obj_t *obj, const deckpult_v0_Tile *t, uint16_t
     // An uploaded icon that is stored counts like a symbol; a missing one like no icon (the label shows meanwhile).
     uint16_t native_w = 0, native_h = 0;
     bool uploaded = !symbol && is_uploaded_icon(v.icon_id) && icon_native(v.icon_id, &native_w, &native_h);
+    const char *value_str = v.value_text;
+    char enc_layer_buf[8] = "";
+    if (!value_str[0] && t->kind == deckpult_v0_TileKind_TILE_KIND_ENCODER) {
+        snprintf(enc_layer_buf, sizeof(enc_layer_buf), "L%u", (unsigned)(v.encoder_layer + 1));
+        value_str = enc_layer_buf;
+    }
     bool has_icon = symbol || uploaded;
-    bool has_value = v.value_text[0] != 0;
+    bool has_value = value_str[0] != 0;
     bool has_label = v.label[0] != 0;
     bool has_progress = v.progress >= 0;
     bool show_icon, show_value, show_label;
@@ -448,7 +552,7 @@ static void tile_refresh_with(lv_obj_t *obj, const deckpult_v0_Tile *t, uint16_t
     set_visible(name, show_label);
     if (symbol) lv_label_set_text(icon, symbol);
     lv_obj_set_style_text_color(icon, accent, 0);
-    lv_label_set_text(value, v.value_text);
+    lv_label_set_text(value, value_str);
     lv_obj_set_style_text_color(value, text, 0);
     lv_label_set_text(name, v.label);
     lv_obj_set_style_text_color(name, text, 0);
@@ -468,10 +572,11 @@ static void tile_refresh_with(lv_obj_t *obj, const deckpult_v0_Tile *t, uint16_t
 }
 
 static void tile_refresh(lv_obj_t *obj) {
-    tile_refresh_with(obj, tile_of(obj), deck_current_page_index(ui.deck), (uintptr_t)lv_obj_get_user_data(obj));
+    tile_refresh_with(obj, tile_of(obj), shown_index(), (uintptr_t)lv_obj_get_user_data(obj));
 }
 
 // Forward declarations for interactive drag (implemented below with the snapshot compositor).
+static void carousel_scrolled(lv_event_t *e);
 static void swipe_begin(void);
 static void swipe_update(lv_obj_t *target);
 static void swipe_end(bool cancelled);
@@ -480,7 +585,12 @@ static void page_swipe_event(lv_event_t *e) {
     switch (lv_event_get_code(e)) {
         case LV_EVENT_PRESSED: swipe_begin(); break;
         case LV_EVENT_PRESSING: swipe_update(NULL); break;
-        case LV_EVENT_RELEASED: swipe_end(false); break;
+        case LV_EVENT_RELEASED: {
+            bool tap = ui.swipe_tracking && !ui.swipe_fired;
+            swipe_end(false);
+            if (tap && ui.panel) panel_set(0, ui.panel == PANEL_WEATHER ? DECK_TRANS_UP : DECK_TRANS_DOWN);
+            break;
+        }
         case LV_EVENT_PRESS_LOST: swipe_end(true); break;
         default: break;
     }
@@ -490,6 +600,46 @@ static void tile_event(lv_event_t *e) {
     const deckpult_v0_Tile *t = tile_of(lv_event_get_target_obj(e));
     if (!t) return;
     const char *key = t->key_id;
+    // Virtual encoder tiles own drag gestures to emit EncoderEvent steps; tapping cycles layer 0..2.
+    if (t->kind == deckpult_v0_TileKind_TILE_KIND_ENCODER) {
+        lv_indev_t *in = lv_indev_active();
+        switch (lv_event_get_code(e)) {
+            case LV_EVENT_PRESSED:
+                ui.enc_active = true;
+                ui.enc_dragged = false;
+                ui.enc_accum = 0;
+                if (in) lv_indev_get_point(in, &ui.enc_last);
+                break;
+            case LV_EVENT_PRESSING:
+                if (ui.enc_active && in) {
+                    lv_point_t p;
+                    lv_indev_get_point(in, &p);
+                    int32_t dpx = (p.x - ui.enc_last.x) - (p.y - ui.enc_last.y);
+                    ui.enc_last = p;
+                    ui.enc_accum += dpx;
+                    enum { ENC_STEP_PX = 22 };
+                    while (ui.enc_accum >= ENC_STEP_PX || ui.enc_accum <= -ENC_STEP_PX) {
+                        int32_t step = ui.enc_accum > 0 ? 1 : -1;
+                        ui.enc_accum -= step * ENC_STEP_PX;
+                        ui.enc_dragged = true;
+                        lv_obj_remove_state(lv_event_get_target_obj(e), LV_STATE_PRESSED);
+                        deck_encoder(ui.deck, key, step, false);
+                    }
+                }
+                break;
+            case LV_EVENT_RELEASED:
+                if (ui.enc_active && !ui.enc_dragged) deck_encoder(ui.deck, key, 0, true);
+                ui.enc_active = false;
+                ui.enc_dragged = false;
+                break;
+            case LV_EVENT_PRESS_LOST:
+                ui.enc_active = false;
+                ui.enc_dragged = false;
+                break;
+            default: break;
+        }
+        return;
+    }
     switch (lv_event_get_code(e)) {
         case LV_EVENT_PRESSED:
             swipe_begin();
@@ -628,6 +778,226 @@ static void status_bar_in(lv_obj_t *parent, const char *title, int32_t inset, bo
     lv_obj_align(name, LV_ALIGN_LEFT_MID, 0, 0);
 }
 
+// ---- Side strips ----------------------------------------------------------------------------------------------------
+// A grid of square tiles leaves room at the sides of a wide screen. Left: volume (drag up or down) and mute. Right: home
+// and lock, or play/pause and next while there is music, and screen off. The grid keeps its size; where the room is
+// narrower than SIDE_MIN_W (round screens, many columns, upright decks) there are no strips. Volume, lock and music need
+// the computer's app and are hidden without it.
+
+enum { SIDE_MIN_W = 34, SIDE_MAX_W = 72, SIDE_SLOP = 8, SIDE_SEND_MS = 40 };
+enum { SIDE_TOP, SIDE_MIDDLE, SIDE_OFF, SIDE_MUTE };
+
+static void sleep_now(void);
+
+static int32_t side_percent(void) {
+    float v = deck_side(ui.deck)->volume;
+    return v < 0 ? 0 : (int32_t)lroundf(v * 100);
+}
+
+static void side_button_event(lv_event_t *e) {
+    switch (lv_event_get_code(e)) {
+        case LV_EVENT_PRESSED: swipe_begin(); break;
+        case LV_EVENT_PRESSING: swipe_update(lv_event_get_target_obj(e)); break;
+        case LV_EVENT_PRESS_LOST: swipe_end(true); break;
+        case LV_EVENT_RELEASED: {
+            bool swiped = ui.swipe_fired;
+            swipe_end(false);
+            if (swiped) break;
+            bool music = deck_side(ui.deck)->media != DECK_MEDIA_NONE;
+            switch ((int)(intptr_t)lv_event_get_user_data(e)) {
+                case SIDE_TOP:
+                    if (music) deck_side_media(ui.deck, deckpult_v0_MediaKey_MEDIA_KEY_PLAY_PAUSE);
+                    else deck_side_home(ui.deck);
+                    break;
+                case SIDE_MIDDLE:
+                    if (music) deck_side_media(ui.deck, deckpult_v0_MediaKey_MEDIA_KEY_NEXT);
+                    else deck_side_lock(ui.deck);
+                    break;
+                case SIDE_OFF: sleep_now(); break;
+                case SIDE_MUTE: deck_side_mute(ui.deck); break;
+            }
+            break;
+        }
+        default: break;
+    }
+}
+
+static void side_refresh(void);
+
+static const lv_font_t *side_icon_font(lv_obj_t *button) {
+    return lv_font_get_line_height(ui.m.icon) <= lv_obj_get_style_width(button, 0) ? ui.m.icon : ui.m.status;
+}
+
+static void side_fill(lv_obj_t *fill, int32_t percent, bool muted) {
+    lv_obj_set_height(fill, lv_pct(percent));
+    lv_obj_set_style_bg_color(fill, muted ? COLOR_MUTED : lv_color_hex(k_accents[0]), 0);
+}
+
+static void side_track_event(lv_event_t *e) {
+    lv_indev_t *in = lv_indev_active();
+    lv_event_code_t code = lv_event_get_code(e);
+    if (code == LV_EVENT_PRESSED) {
+        swipe_begin();
+        ui.side.pressed = true;
+        ui.side.sliding = false;
+        ui.side.from = ui.side.sent = side_percent();
+        return;
+    }
+    if (code != LV_EVENT_PRESSING && code != LV_EVENT_RELEASED && code != LV_EVENT_PRESS_LOST) return;
+    if (!ui.side.pressed || !in) return;
+    lv_point_t p;
+    lv_indev_get_point(in, &p);
+    int32_t dx = p.x - ui.swipe_start.x, dy = p.y - ui.swipe_start.y;
+    if (!ui.side.sliding && !ui.drag_active && LV_ABS(dy) >= SIDE_SLOP && LV_ABS(dy) > LV_ABS(dx)) {
+        ui.side.sliding = true;
+        ui.swipe_tracking = false;
+        ui.swipe_start.y = p.y;  // from here on, so the level does not jump by the slop
+        dy = 0;
+    }
+    if (ui.side.sliding) {
+        int32_t h = LV_MAX(1, lv_obj_get_height(ui.side.track));
+        int32_t want = LV_CLAMP(0, ui.side.from - dy * 100 / h, 100);
+        bool end = code != LV_EVENT_PRESSING;
+        if (want != ui.side.sent && (end || lv_tick_elaps(ui.side.sent_ms) >= SIDE_SEND_MS)) {
+            int32_t delta = want - ui.side.sent;
+            ui.side.sent = want;
+            ui.side.sent_ms = lv_tick_get();
+            deck_side_volume(ui.deck, delta);
+        }
+        side_fill(ui.side.fill, want, false);
+        lv_obj_t *number = lv_obj_get_child(ui.side.mute, 0);  // the level as a number, in place of the loudspeaker
+        lv_obj_set_style_text_font(number, ui.m.text, 0);
+        lv_label_set_text_fmt(number, "%d%%", (int)want);
+    } else if (code == LV_EVENT_PRESSING) {
+        swipe_update(NULL);
+    }
+    if (code != LV_EVENT_PRESSING) {
+        ui.side.pressed = false;
+        if (!ui.side.sliding) swipe_end(code == LV_EVENT_PRESS_LOST);
+        if (ui.side.sliding) lv_obj_set_style_text_font(lv_obj_get_child(ui.side.mute, 0), side_icon_font(ui.side.mute), 0);
+        ui.side.sliding = false;
+        side_refresh();
+    }
+}
+
+static lv_obj_t *side_box(lv_obj_t *root, int32_t x, int32_t y, int32_t w, int32_t h, int32_t ext) {
+    lv_obj_t *o = plain_obj(root);
+    lv_obj_set_pos(o, x, y);
+    lv_obj_set_size(o, w, h);
+    lv_obj_set_style_radius(o, w / 5, 0);
+    lv_obj_set_style_bg_color(o, lv_color_hex(COLOR_TILE), 0);
+    lv_obj_set_style_bg_opa(o, ui.has_wallpaper ? LV_OPA_80 : LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(o, COLOR_TILE_BORDER, 0);
+    lv_obj_set_style_border_width(o, 1, 0);
+    lv_obj_set_ext_click_area(o, ext);
+    return o;
+}
+
+static lv_obj_t *side_button(lv_obj_t *root, int32_t x, int32_t y, int32_t w, int32_t h, int32_t ext, int action,
+                             bool live) {
+    lv_obj_t *o = side_box(root, x, y, w, h, ext);
+    lv_obj_set_style_bg_color(o, lv_color_lighten(lv_color_hex(COLOR_TILE), LV_OPA_20), LV_STATE_PRESSED);
+    lv_obj_center(label(o, "", side_icon_font(o), lv_color_hex(COLOR_TEXT_LIGHT)));
+    if (live) {
+        lv_obj_set_clickable(o, true);
+        lv_obj_add_event_cb(o, side_button_event, LV_EVENT_ALL, (void *)(intptr_t)action);
+    }
+    return o;
+}
+
+// A padlock: LVGL's symbol fonts have none.
+static void side_lock_icon(lv_obj_t *button, int32_t w) {
+    lv_obj_t *icon = plain_obj(button);
+    int32_t s = w * 11 / 20, bow = s * 2 / 3, line = LV_MAX(2, s / 8);
+    lv_obj_set_size(icon, s, s * 6 / 5);
+    lv_obj_center(icon);
+    lv_obj_t *ring = plain_obj(icon);
+    lv_obj_set_size(ring, bow, s);
+    lv_obj_align(ring, LV_ALIGN_TOP_MID, 0, 0);
+    lv_obj_set_style_radius(ring, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_border_width(ring, line, 0);
+    lv_obj_set_style_border_color(ring, lv_color_hex(COLOR_TEXT_LIGHT), 0);
+    lv_obj_t *body = plain_obj(icon);
+    lv_obj_set_size(body, s, s * 7 / 10);
+    lv_obj_align(body, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_set_style_radius(body, line, 0);
+    lv_obj_set_style_bg_color(body, lv_color_hex(COLOR_TEXT_LIGHT), 0);
+    lv_obj_set_style_bg_opa(body, LV_OPA_COVER, 0);
+}
+
+static void side_show(lv_obj_t *track, lv_obj_t *fill, lv_obj_t *mute, lv_obj_t *top, lv_obj_t *middle) {
+    const deck_side_t *s = deck_side(ui.deck);
+    bool volume = s->host && s->volume >= 0, music = s->host && s->media != DECK_MEDIA_NONE;
+    lv_obj_set_hidden(track, !volume);
+    lv_obj_set_hidden(mute, !volume);
+    side_fill(fill, side_percent(), s->muted);
+    lv_label_set_text(lv_obj_get_child(mute, 0), s->muted ? LV_SYMBOL_MUTE : LV_SYMBOL_VOLUME_MAX);
+    lv_label_set_text(lv_obj_get_child(top, 0), !music                            ? LV_SYMBOL_HOME
+                                                : s->media == DECK_MEDIA_PLAYING ? LV_SYMBOL_PAUSE
+                                                                                 : LV_SYMBOL_PLAY);
+    lv_obj_set_hidden(middle, !s->host);
+    lv_label_set_text(lv_obj_get_child(middle, 0), music ? LV_SYMBOL_NEXT : "");
+    lv_obj_set_hidden(lv_obj_get_child(middle, 1), music);
+}
+
+static void side_refresh(void) {
+    if (!ui.side.track || ui.side.sliding) return;  // under the finger: it shows the finger's level
+    side_show(ui.side.track, ui.side.fill, ui.side.mute, ui.side.top, ui.side.middle);
+}
+
+// `room` is the width left of the grid (the same on the right); `y`, `h` are the grid's.
+static void side_strips_in(lv_obj_t *root, int32_t room, int32_t y, int32_t h, bool live) {
+    int32_t gap = ui.m.gap, w = LV_MIN(room - 2 * gap, SIDE_MAX_W);
+    if (ui.cfg.round || w < SIDE_MIN_W) return;
+    int32_t left = (room - w) / 2, right = ui.cfg.width - left - w, ext = gap / 2;
+    int32_t cell = (h - 2 * gap) / 3;
+    lv_obj_t *track = side_box(root, left, y, w, 2 * cell + gap, ext);
+    lv_obj_set_style_clip_corner(track, true, 0);
+    lv_obj_t *fill = plain_obj(track);
+    lv_obj_set_width(fill, lv_pct(100));
+    lv_obj_align(fill, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_set_style_bg_opa(fill, LV_OPA_COVER, 0);
+    if (live) {
+        lv_obj_set_clickable(track, true);
+        lv_obj_add_event_cb(track, side_track_event, LV_EVENT_ALL, NULL);
+    }
+    int32_t last = y + h - cell;
+    lv_obj_t *mute = side_button(root, left, last, w, cell, ext, SIDE_MUTE, live);
+    lv_obj_t *top = side_button(root, right, y, w, cell, ext, SIDE_TOP, live);
+    lv_obj_t *middle = side_button(root, right, y + cell + gap, w, cell, ext, SIDE_MIDDLE, live);
+    side_lock_icon(middle, w);
+    lv_obj_t *off = side_button(root, right, last, w, cell, ext, SIDE_OFF, live);
+    lv_label_set_text(lv_obj_get_child(off, 0), LV_SYMBOL_EYE_CLOSE);
+    side_show(track, fill, mute, top, middle);
+    if (live) {
+        ui.side.track = track;
+        ui.side.fill = fill;
+        ui.side.mute = mute;
+        ui.side.top = top;
+        ui.side.middle = middle;
+        ui.side.off = off;
+    }
+}
+
+bool deck_ui_side_center(const char *name, int32_t *x, int32_t *y) {
+    const struct {
+        const char *name;
+        lv_obj_t *obj;
+    } all[] = {{"volume", ui.side.track},  {"mute", ui.side.mute}, {"top", ui.side.top},
+               {"middle", ui.side.middle}, {"off", ui.side.off}};
+    for (size_t i = 0; i < sizeof(all) / sizeof(all[0]); i++) {
+        if (strcmp(all[i].name, name) != 0) continue;
+        if (!all[i].obj || lv_obj_is_hidden(all[i].obj)) return false;
+        lv_obj_update_layout(ui.screen);
+        lv_area_t a;
+        lv_obj_get_coords(all[i].obj, &a);
+        *x = (a.x1 + a.x2) / 2;
+        *y = (a.y1 + a.y2) / 2;
+        return true;
+    }
+    return false;
+}
+
 // ---- Page modes -------------------------------------------------------------------------------------------------
 
 static void build_grid_in(lv_obj_t *root, const deckpult_v0_Page *page, uint16_t page_index, bool live) {
@@ -647,6 +1017,7 @@ static void build_grid_in(lv_obj_t *root, const deckpult_v0_Page *page, uint16_t
     int32_t x0 = (ui.cfg.width - grid_w) / 2;
     int32_t y0 = top + (area_h - grid_h) / 2;
     if (!ui.cfg.round) status_bar_in(root, page->name, x0, live);
+    side_strips_in(root, x0, y0, grid_h, live);
 
     for (pb_size_t i = 0; i < page->tiles_count && i < MAX_TILES; i++) {
         const deckpult_v0_Tile *t = &page->tiles[i];
@@ -764,7 +1135,10 @@ static void build_carousel_in(lv_obj_t *root, const deckpult_v0_Page *page, uint
     for (pb_size_t i = 0; i < page->tiles_count && i < MAX_TILES; i++) {
         tile_create_in(strip, page, page_index, (uint16_t)i, card_w, card_h, SHAPE_RECT, m->icon, live);
     }
-    if (live) ui.deferred = true;
+    if (live) {
+        ui.deferred = true;
+        lv_obj_add_event_cb(strip, carousel_scrolled, LV_EVENT_SCROLL_END, NULL);
+    }
 }
 
 static void build_single_in(lv_obj_t *root, const deckpult_v0_Page *page, uint16_t page_index, bool live) {
@@ -783,7 +1157,263 @@ static void build_single_in(lv_obj_t *root, const deckpult_v0_Page *page, uint16
     }
 }
 
+// ---- Panels: what they show ------------------------------------------------------------------------------------------
+
+static lv_obj_t *shape(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h, int32_t radius, uint32_t color) {
+    lv_obj_t *o = plain_obj(parent);
+    lv_obj_set_pos(o, x, y);
+    lv_obj_set_size(o, LV_MAX(1, w), LV_MAX(1, h));
+    lv_obj_set_style_radius(o, radius, 0);
+    lv_obj_set_style_bg_color(o, lv_color_hex(color), 0);
+    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+    return o;
+}
+
+// Weather signs are drawn from shapes: the symbol fonts have none. `s` is the side of the square they fill; the moon
+// needs a background of COLOR_TILE.
+static lv_obj_t *weather_icon(lv_obj_t *parent, const char *kind, int32_t s) {
+    enum { SUN = 0xFFB547, MOON = 0xD8DEE9, CLOUD = 0xAEBBCB, DROP = 0x4C9AFF, FLAKE = 0xE8EDF2 };
+    lv_obj_t *o = plain_obj(parent);
+    lv_obj_set_size(o, s, s);
+    if (!kind[0]) return o;
+#define P(v) ((int32_t)(v) * s / 100)
+    bool partly = strncmp(kind, "partly", 6) == 0, night = strstr(kind, "night") != NULL;
+    bool clear = strcmp(kind, "clear") == 0 || strcmp(kind, "night") == 0;
+    if (clear || partly) {
+        int32_t d = clear ? P(52) : P(40), cx = clear ? P(50) : P(64), cy = clear ? P(50) : P(34);
+        if (night) {
+            d = d * 4 / 3;
+            shape(o, cx - d / 2, cy - d / 2, d, d, LV_RADIUS_CIRCLE, MOON);
+            shape(o, cx - d / 5, cy - d * 3 / 5, d, d, LV_RADIUS_CIRCLE, COLOR_TILE);
+        } else {
+            static const int8_t ray[8][2] = {{100, 0}, {71, 71}, {0, 100}, {-71, 71}, {-100, 0}, {-71, -71}, {0, -100}, {71, -71}};
+            int32_t r = d * 4 / 5, dot = LV_MAX(2, d / 6);
+            shape(o, cx - d / 2, cy - d / 2, d, d, LV_RADIUS_CIRCLE, SUN);
+            for (int i = 0; i < 8; i++)
+                shape(o, cx + r * ray[i][0] / 100 - dot / 2, cy + r * ray[i][1] / 100 - dot / 2, dot, dot, LV_RADIUS_CIRCLE, SUN);
+        }
+        if (clear) return o;
+    }
+    int32_t y = partly ? P(20) : strcmp(kind, "cloud") == 0 ? P(6) : -P(6);
+    shape(o, P(10), y + P(32), P(36), P(36), LV_RADIUS_CIRCLE, CLOUD);
+    shape(o, P(28), y + P(16), P(44), P(44), LV_RADIUS_CIRCLE, CLOUD);
+    shape(o, P(56), y + P(32), P(36), P(36), LV_RADIUS_CIRCLE, CLOUD);
+    shape(o, P(26), y + P(44), P(50), P(24), 0, CLOUD);
+    if (strcmp(kind, "rain") == 0) {
+        for (int i = 0; i < 3; i++) shape(o, P(26 + 20 * i), P(i == 1 ? 74 : 68), P(7), P(20), LV_RADIUS_CIRCLE, DROP);
+    } else if (strcmp(kind, "snow") == 0) {
+        for (int i = 0; i < 3; i++) shape(o, P(24 + 20 * i), P(i == 1 ? 82 : 70), P(11), P(11), LV_RADIUS_CIRCLE, FLAKE);
+    } else if (strcmp(kind, "fog") == 0) {
+        shape(o, P(14), P(70), P(72), P(7), LV_RADIUS_CIRCLE, FLAKE);
+        shape(o, P(24), P(84), P(52), P(7), LV_RADIUS_CIRCLE, FLAKE);
+    } else if (strcmp(kind, "storm") == 0) {
+        shape(o, P(48), P(60), P(10), P(20), 0, SUN);
+        shape(o, P(38), P(72), P(20), P(8), 0, SUN);
+        shape(o, P(38), P(74), P(9), P(24), 0, SUN);
+    }
+#undef P
+    return o;
+}
+
+static lv_obj_t *panel_card(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h) {
+    lv_obj_t *o = shape(parent, x, y, w, h, ui.m.gap, COLOR_TILE);
+    lv_obj_set_style_border_color(o, COLOR_TILE_BORDER, 0);
+    lv_obj_set_style_border_width(o, 1, 0);
+    return o;
+}
+
+static lv_obj_t *line_of(lv_obj_t *parent, const char *text, const lv_font_t *font, lv_color_t color, int32_t w) {
+    lv_obj_t *l = label(parent, text, font, color);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_size(l, w, lv_font_get_line_height(font));
+    return l;
+}
+
+static void build_weather(lv_obj_t *root, int32_t x, int32_t y, int32_t w, int32_t h) {
+    const deck_weather_t *we = deck_weather(ui.deck);
+    const lv_font_t *font = ui.m.text;
+    lv_color_t light = lv_color_hex(COLOR_TEXT_LIGHT);
+    int32_t lh = lv_font_get_line_height(font), gap = ui.m.gap;
+    if (!we->now.value[0]) {
+        lv_obj_t *card = panel_card(root, x, y, w, h);
+        lv_obj_center(weather_icon(card, "partly", LV_MIN(w, h) / 4));
+        lv_obj_align(lv_obj_get_child(card, 0), LV_ALIGN_CENTER, 0, -h / 5);
+        lv_obj_t *l = label(card, DECK_STR_WEATHER_NONE, font, light);
+        lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+        lv_obj_set_width(l, w - 4 * gap);
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_align(l, LV_ALIGN_CENTER, 0, h / 8);
+        return;
+    }
+    bool small = w < 260 || h < 200;  // a round screen: no hours, no time
+    int32_t row = lh + 2 * gap;                                // tomorrow
+    int32_t hours_h = small ? 0 : LV_MIN(h * 34 / 100, 4 * lh + 4 * gap);
+    int32_t main_h = h - row - gap - (small ? 0 : hours_h + gap);
+
+    lv_obj_t *card = panel_card(root, x, y, w, main_h);
+    int32_t in = small ? gap : gap + 4, cw = w - 2 * in;
+    lv_obj_set_pos(line_of(card, we->now.label, font, COLOR_MUTED, small ? cw : cw / 2), in, in);
+    if (!small) {
+        lv_obj_t *t = line_of(card, we->time.label, font, COLOR_MUTED, cw / 2);
+        lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_RIGHT, 0);
+        lv_obj_set_pos(t, in + cw - cw / 2, in);
+    }
+    int32_t top = in + lh, room = main_h - top - (small ? lh + gap : 0);
+    int32_t s = LV_MIN(room - gap, w / 4);
+    lv_obj_t *icon = weather_icon(card, we->now.icon, s);
+    lv_obj_set_pos(icon, in, top + (room - s) / 2);
+    lv_obj_t *temp = label(card, we->now.value, ui.m.icon, light);
+    int32_t temp_h = lv_font_get_line_height(ui.m.icon);
+    lv_obj_update_layout(temp);
+    int32_t tx = in + s + gap * 3 / 2;
+    if (small) {
+        lv_obj_set_pos(temp, tx, top + (room - temp_h) / 2);
+        lv_obj_set_pos(line_of(card, we->text.label, font, light, cw), in, main_h - lh - gap / 2);
+    } else {
+        int32_t block = temp_h + 2 * lh, ty = top + (room - block) / 2;
+        lv_obj_set_pos(temp, tx, ty);
+        lv_obj_set_pos(line_of(card, we->text.label, font, light, w - tx - in), tx, ty + temp_h);
+        lv_obj_set_pos(line_of(card, we->feel.label, font, COLOR_MUTED, w - tx - in), tx, ty + temp_h + lh);
+        int32_t hw = (w - (DECK_WEATHER_HOURS - 1) * gap) / DECK_WEATHER_HOURS;
+        for (int i = 0; i < DECK_WEATHER_HOURS; i++) {
+            const deck_weather_item_t *it = &we->hours[i];
+            lv_obj_t *c = panel_card(root, x + i * (hw + gap), y + main_h + gap, hw, hours_h);
+            int32_t is = LV_MIN(hours_h - 2 * lh - gap, hw * 6 / 10);
+            lv_obj_align(label(c, it->label, font, COLOR_MUTED), LV_ALIGN_TOP_MID, 0, gap / 2);
+            lv_obj_align(weather_icon(c, it->icon, is), LV_ALIGN_CENTER, 0, 0);
+            lv_obj_align(label(c, it->value, font, light), LV_ALIGN_BOTTOM_MID, 0, -gap / 2);
+        }
+    }
+    lv_obj_t *next = panel_card(root, x, y + h - row, w, row);
+    lv_obj_align(label(next, we->tomorrow.label, font, COLOR_MUTED), LV_ALIGN_LEFT_MID, in, 0);
+    lv_obj_t *range = label(next, we->tomorrow.value, font, light);
+    lv_obj_align(range, LV_ALIGN_RIGHT_MID, -in, 0);
+    lv_obj_update_layout(range);
+    if (!small) lv_obj_align(weather_icon(next, we->tomorrow.icon, row - 6), LV_ALIGN_RIGHT_MID, -in - lv_obj_get_width(range) - gap, 0);
+}
+
+// Names and icons of all pages; a page's icon is that of its first tile with one.
+static bool pages_load(void) {
+    const deck_manifest_t *man = deck_manifest(ui.deck);
+    if (ui.pages && ui.pages_count == man->page_count && ui.pages_rev == man->revision && strcmp(ui.pages_layout, man->layout_id) == 0)
+        return true;
+    free(ui.pages);
+    ui.pages_count = 0;
+    ui.pages = calloc(man->page_count, sizeof(*ui.pages));
+    deckpult_v0_Page *page = (deckpult_v0_Page *)malloc(sizeof(*page));
+    if (!ui.pages || !page) {
+        free(page);
+        return false;
+    }
+    for (uint16_t i = 0; i < man->page_count; i++) {
+        if (deck_load_page_preview(ui.deck, i, page)) {
+            snprintf(ui.pages[i].name, sizeof(ui.pages[i].name), "%s", page->name);
+            for (pb_size_t k = 0; k < page->tiles_count && !ui.pages[i].icon[0]; k++)
+                if (page->tiles[k].kind != deckpult_v0_TileKind_TILE_KIND_FOLDER)  // "back" says nothing about a page
+                    snprintf(ui.pages[i].icon, sizeof(ui.pages[i].icon), "%s", page->tiles[k].icon_id);
+        }
+        pb_release(deckpult_v0_Page_fields, page);
+    }
+    free(page);
+    ui.pages_count = man->page_count;
+    ui.pages_rev = man->revision;
+    snprintf(ui.pages_layout, sizeof(ui.pages_layout), "%s", man->layout_id);
+    return true;
+}
+
+static void page_button_event(lv_event_t *e) {
+    switch (lv_event_get_code(e)) {
+        case LV_EVENT_PRESSED: swipe_begin(); break;
+        case LV_EVENT_PRESSING: swipe_update(lv_event_get_target_obj(e)); break;
+        case LV_EVENT_PRESS_LOST: swipe_end(true); break;
+        case LV_EVENT_RELEASED: {
+            bool tap = ui.swipe_tracking && !ui.swipe_fired;
+            swipe_end(false);
+            if (!tap) break;
+            if (deck_open_page(ui.deck, (uint16_t)(uintptr_t)lv_event_get_user_data(e))) ui.panel_dir = DECK_TRANS_DOWN;
+            else panel_set(0, DECK_TRANS_DOWN);  // the page it came from
+            break;
+        }
+        default: break;
+    }
+}
+
+static void build_pages(lv_obj_t *root, int32_t x, int32_t y, int32_t w, int32_t h, bool live) {
+    if (!pages_load()) return;
+    int32_t n = ui.pages_count, gap = ui.m.gap, cols = 1, best = 0;
+    for (int32_t c = 1; c <= n; c++) {  // the widest tiles that are not taller than wide
+        int32_t r = (n + c - 1) / c, tw = (w - (c - 1) * gap) / c, th = (h - (r - 1) * gap) / r;
+        int32_t fit = LV_MIN(tw, th * 3 / 2);
+        if (fit > best) best = fit, cols = c;
+    }
+    int32_t rows = (n + cols - 1) / cols, tw = (w - (cols - 1) * gap) / cols, th = (h - (rows - 1) * gap) / rows;
+    int32_t lh = lv_font_get_line_height(ui.m.text), sh = lv_font_get_line_height(ui.m.icon);
+    for (int32_t i = 0; i < n; i++) {
+        lv_obj_t *o = panel_card(root, x + i % cols * (tw + gap), y + i / cols * (th + gap), tw, th);
+        lv_color_t accent = lv_color_hex(k_accents[i % ACCENT_COUNT]);
+        bool current = i == deck_current_page_index(ui.deck);
+        if (current) {
+            lv_obj_set_style_border_color(o, COLOR_ON, 0);
+            lv_obj_set_style_border_width(o, ui.m.outline, 0);
+        }
+        bool name = th >= lh + 4 && tw >= 2 * lh, picture = ui.pages[i].icon[0] && (!name || th >= lh + sh + 6);
+        int32_t room = name ? th - lh - 6 : th;
+        if (picture) {
+            const char *symbol = deck_ui_symbol(ui.pages[i].icon);
+            const lv_image_dsc_t *img =
+                !symbol && is_uploaded_icon(ui.pages[i].icon) ? icon_image(ui.pages[i].icon, tw * 7 / 10, LV_MIN(room - 4, sh * 3 / 2)) : NULL;
+            lv_obj_t *pic = NULL;
+            if (symbol) pic = label(o, symbol, ui.m.icon, accent);
+            else if (img) {
+                pic = lv_image_create(o);
+                lv_obj_set_clickable(pic, false);
+                lv_image_set_src(pic, img);
+            }
+            if (pic) lv_obj_align(pic, LV_ALIGN_CENTER, 0, name ? -(lh + 2) / 2 : 0);
+            picture = pic != NULL;
+        }
+        if (name) {
+            lv_obj_t *l = line_of(o, ui.pages[i].name, ui.m.text, lv_color_hex(COLOR_TEXT_LIGHT), tw - 8);
+            lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+            lv_obj_align(l, LV_ALIGN_CENTER, 0, picture ? (sh + 2) / 2 : 0);
+        }
+        if (!live) continue;
+        lv_obj_set_style_bg_color(o, lv_color_lighten(lv_color_hex(COLOR_TILE), LV_OPA_20), LV_STATE_PRESSED);
+        lv_obj_set_clickable(o, true);
+        lv_obj_add_event_cb(o, page_button_event, LV_EVENT_ALL, (void *)(uintptr_t)i);
+        ui.page_buttons[i] = o;
+    }
+}
+
+static void build_panel_in(lv_obj_t *root, int32_t panel, bool live) {
+    int32_t w = ui.cfg.width - 2 * ui.m.pad, h = ui.cfg.height - 2 * ui.m.pad;
+    if (ui.cfg.round) w = h = LV_MIN(ui.cfg.width, ui.cfg.height) * 7 / 10;  // the inscribed square
+    int32_t x = (ui.cfg.width - w) / 2, y = (ui.cfg.height - h) / 2;
+    if (panel == PANEL_WEATHER) build_weather(root, x, y, w, h);
+    else build_pages(root, x, y, w, h, live);
+}
+
+const char *deck_ui_panel(void) { return ui.panel == PANEL_WEATHER ? "weather" : ui.panel == PANEL_PAGES ? "pages" : ""; }
+
+bool deck_ui_panel_center(const char *page_id, int32_t *x, int32_t *y) {
+    const deck_manifest_t *man = deck_manifest(ui.deck);
+    for (uint16_t i = 0; i < man->page_count && i < DECK_MAX_PAGES; i++) {
+        if (!ui.page_buttons[i] || strcmp(man->page_ids[i], page_id) != 0) continue;
+        lv_obj_update_layout(ui.screen);
+        lv_area_t a;
+        lv_obj_get_coords(ui.page_buttons[i], &a);
+        *x = (a.x1 + a.x2) / 2;
+        *y = (a.y1 + a.y2) / 2;
+        return true;
+    }
+    return false;
+}
+
 static void build_page_contents(lv_obj_t *root, const deckpult_v0_Page *page, uint16_t page_index, bool live) {
+    if (is_panel(page_index)) {
+        build_panel_in(root, page_index, live);
+        return;
+    }
     switch (deck_page_mode(ui.deck, page)) {
         case deckpult_v0_PageMode_PAGE_MODE_RING: build_ring_in(root, page, page_index, live); break;
         case deckpult_v0_PageMode_PAGE_MODE_CAROUSEL: build_carousel_in(root, page, page_index, live); break;
@@ -868,9 +1498,11 @@ static bool snap_capture_obj(page_snap_t *s, lv_obj_t *obj, int32_t page_idx) {
     lv_image_cache_drop(&s->buf);
     lv_draw_buf_init(&s->buf, (uint32_t)w, (uint32_t)h, LV_COLOR_FORMAT_RGB565, (uint32_t)w * 2u, s->pixels,
                      (uint32_t)bytes);
+    PERF_BEGIN(PERF_SPAN_CAPTURE);
     lv_obj_update_layout(obj);
     lv_result_t res = lv_snapshot_take_to_draw_buf(obj, LV_COLOR_FORMAT_RGB565, &s->buf);
     if (res != LV_RESULT_OK) {
+        PERF_END(PERF_SPAN_CAPTURE);
         s->valid = false;
         s->page_idx = -1;
         return false;
@@ -895,6 +1527,7 @@ static bool snap_capture_obj(page_snap_t *s, lv_obj_t *obj, int32_t page_idx) {
     s->h = h;
     s->page_idx = page_idx;
     s->valid = true;
+    PERF_END(PERF_SPAN_CAPTURE);
     return true;
 #else
     (void)s;
@@ -910,7 +1543,7 @@ static bool snap_capture_screen(page_snap_t *s) {
     if (overlay_vis) lv_obj_set_hidden(ui.trans_overlay, true);
     if (ui.wallpaper_layer) lv_obj_set_hidden(ui.wallpaper_layer, false);
     if (ui.page_root) lv_obj_set_hidden(ui.page_root, false);
-    bool ok = snap_capture_obj(s, ui.screen, (int32_t)deck_current_page_index(ui.deck));
+    bool ok = snap_capture_obj(s, ui.screen, (int32_t)shown_index());
     if (overlay_vis) lv_obj_set_hidden(ui.trans_overlay, false);
     return ok;
 }
@@ -919,7 +1552,7 @@ static bool snap_capture_preview_page(page_snap_t *s, uint16_t page_index) {
 #if LV_USE_SNAPSHOT
     if (s->valid && s->w == ui.cfg.width && s->h == ui.cfg.height && s->page_idx == (int32_t)page_index) return true;
     deckpult_v0_Page preview = deckpult_v0_Page_init_zero;
-    if (!deck_load_page_preview(ui.deck, page_index, &preview)) return false;
+    if (!is_panel(page_index) && !deck_load_page_preview(ui.deck, page_index, &preview)) return false;
 
     lv_obj_t *wrap = plain_obj(ui.screen);
     lv_obj_set_size(wrap, ui.cfg.width, ui.cfg.height);
@@ -960,6 +1593,7 @@ static void snap_idle_timer_cb(lv_timer_t *t) {
 }
 
 static void schedule_snap_capture(void) {
+    if (ui.pres) return;  // pictures come from the page cache (prep_timer_cb), never from a full snapshot
     if (ui.snap_timer) {
         lv_timer_delete(ui.snap_timer);
         ui.snap_timer = NULL;
@@ -969,11 +1603,403 @@ static void schedule_snap_capture(void) {
     if (ui.snap_timer) lv_timer_set_repeat_count(ui.snap_timer, 1);
 }
 
+// ---- Page presenter glue -------------------------------------------------------------------------------------------
+// Pictures of the current page and of the pages a swipe can reach are kept in PSRAM (slots owned by the display driver,
+// bookkeeping in pagecache_t). They are prepared one small piece per timer pass while nothing is touched, so a drag never
+// renders a page. During a drag or settle the driver's presenter task moves two pictures; LVGL is idle (it only keeps
+// the real page up to date in the frame buffer, ready for the hand-back).
+
+enum { PREP_NONE, PREP_SCREEN, PREP_PREVIEW };
+#define PREP_BAND_ROWS 24
+#define PREP_SCREEN_PIECES 4
+#define PRES_IDLE_MS 150  // no touch for this long before pictures are prepared
+
+static void rebuild(void *arg);
+
+// The page switch itself (flash read of the new page, link traffic to the host) waits until the animation is over: a
+// flash read stops the cache of the other core, which would stall the presenter's frames.
+static void pres_apply_pending(void) {
+    if (!ui.pres_pending_dir) return;
+    deckpult_v0_SwipeDirection dir = ui.pres_pending_dir;
+    ui.pres_pending_dir = deckpult_v0_SwipeDirection_SWIPE_DIRECTION_UNSPECIFIED;
+    ui.suppress_next_anim = true;
+    (void)swipe_commit(dir);
+    (void)deck_take_trans_dir(ui.deck);
+}
+
+static void prep_reset(void) {
+    if (ui.prep.scr) lv_obj_delete(ui.prep.scr);
+    if (ui.prep.preview) {
+        pb_release(deckpult_v0_Page_fields, ui.prep.preview);
+        free(ui.prep.preview);
+    }
+    memset(&ui.prep, 0, sizeof(ui.prep));
+    ui.prep.page = -1;
+    ui.prep.slot = -1;
+}
+
+// Pictures that no longer match. A preparation in progress for such a page starts over: its pieces are counted by the
+// page cache, so dropping the picture alone would let the two counts drift apart.
+static void pic_drop(int32_t page) {
+    if (!ui.pres || page < 0) return;
+    if (ui.prep.page == page) prep_reset();
+    pc_invalidate_page(&ui.pc, (int16_t)page);
+}
+
+static void pic_drop_all(void) {
+    if (!ui.pres) return;
+    prep_reset();
+    pc_invalidate_all(&ui.pc);
+}
+
+static void pic_drop_shown(void) { pic_drop((int32_t)shown_index()); }
+
+// The carousel came to rest at another card: the page looks different without the deck having changed.
+static void carousel_scrolled(lv_event_t *e) {
+    (void)e;
+    pic_drop_shown();
+}
+
+static int prep_bands(void) { return (ui.cfg.height + PREP_BAND_ROWS - 1) / PREP_BAND_ROWS; }
+
+// Pages worth having a picture of, most important first: this one, then where a swipe goes, then folders.
+static int prep_want(int16_t *want, int max) {
+    int n = 0;
+    int16_t cur = (int16_t)shown_index();
+    want[n++] = cur;
+    for (int d = deckpult_v0_SwipeDirection_SWIPE_DIRECTION_LEFT; d <= deckpult_v0_SwipeDirection_SWIPE_DIRECTION_DOWN; d++) {
+        int32_t t = -1;
+        swipe_preview((deckpult_v0_SwipeDirection)d, &t);
+        bool dup = false;
+        for (int i = 0; i < n; i++) dup |= want[i] == t;
+        if (t >= 0 && t < PC_MAX_PAGES && !dup && n < max) want[n++] = (int16_t)t;
+    }
+    const deckpult_v0_Page *pg = ui.panel ? NULL : deck_current_page(ui.deck);
+    const deck_manifest_t *man = deck_manifest(ui.deck);
+    for (pb_size_t i = 0; pg && i < pg->tiles_count && n < max; i++) {
+        const deckpult_v0_Tile *t = &pg->tiles[i];
+        if (t->kind != deckpult_v0_TileKind_TILE_KIND_FOLDER || !t->target_page_id[0]) continue;
+        for (uint16_t k = 0; k < man->page_count && k < PC_MAX_PAGES; k++) {
+            if (strcmp(man->page_ids[k], t->target_page_id) != 0) continue;
+            bool dup = false;
+            for (int j = 0; j < n; j++) dup |= want[j] == (int16_t)k;
+            if (!dup) want[n++] = (int16_t)k;
+        }
+    }
+    return n;
+}
+
+static bool prep_start(int32_t page) {
+    int16_t want[PC_MAX_SLOTS];
+    int n = prep_want(want, ui.pres->pic_slots);
+    prep_reset();
+    int slot = pc_acquire(&ui.pc, (int16_t)page, want, n);
+    if (slot < 0) return false;
+    ui.prep.page = page;
+    ui.prep.slot = slot;
+    ui.prep.step = 0;
+    if (page == (int32_t)shown_index()) {
+        ui.prep.kind = PREP_SCREEN;
+        ui.prep.pieces = PREP_SCREEN_PIECES;
+    } else {
+        ui.prep.kind = PREP_PREVIEW;
+        ui.prep.pieces = prep_bands();
+    }
+    return true;
+}
+
+// Builds the hidden copy of a page (not on the active screen, so LVGL never draws it).
+static bool prep_build_preview(void) {
+    int32_t w = ui.cfg.width, h = ui.cfg.height;
+    size_t bytes = (size_t)w * PREP_BAND_ROWS * 2u;
+    if (ui.band_cap < bytes) {
+        free(ui.band_px);
+        ui.band_px = snap_alloc(bytes);
+        ui.band_cap = ui.band_px ? bytes : 0;
+        if (!ui.band_px) return false;
+    }
+    ui.prep.preview = (deckpult_v0_Page *)calloc(1, sizeof(deckpult_v0_Page));
+    if (!ui.prep.preview) return false;
+    if (!is_panel(ui.prep.page) && !deck_load_page_preview(ui.deck, (uint16_t)ui.prep.page, ui.prep.preview)) return false;
+    ui.prep.scr = lv_obj_create(NULL);
+    lv_obj_set_size(ui.prep.scr, w, h);
+    ui.prep.clip = plain_obj(ui.prep.scr);
+    lv_obj_set_size(ui.prep.clip, w, PREP_BAND_ROWS);
+    lv_obj_set_pos(ui.prep.clip, 0, 0);
+    ui.prep.wrap = plain_obj(ui.prep.clip);
+    lv_obj_set_size(ui.prep.wrap, w, h);
+    lv_obj_set_pos(ui.prep.wrap, 0, 0);
+    lv_obj_set_style_bg_color(ui.prep.wrap, COLOR_BG, 0);
+    lv_obj_set_style_bg_opa(ui.prep.wrap, LV_OPA_COVER, 0);
+    if (ui.has_wallpaper) {
+        const lv_image_dsc_t *wp_img = deck_wallpaper_image();
+        if (wp_img) {
+            lv_obj_t *bg = lv_image_create(ui.prep.wrap);
+            lv_obj_remove_style_all(bg);
+            lv_obj_set_clickable(bg, false);
+            lv_obj_set_size(bg, w, h);
+            lv_obj_set_pos(bg, 0, 0);
+            lv_image_set_src(bg, wp_img);
+        }
+    }
+    build_page_contents(ui.prep.wrap, ui.prep.preview, (uint16_t)ui.prep.page, false);
+    lv_obj_update_layout(ui.prep.scr);
+    return true;
+}
+
+// One piece of the picture being prepared. Returns true when the picture is complete.
+static bool prep_piece(void) {
+    if (ui.prep.page < 0) return false;
+    bool done = false;
+    uint32_t now = lv_tick_get();
+    if (ui.prep.kind == PREP_SCREEN) {
+        if (!ui.pres->screen_clean()) {  // the frame buffer is not the screen yet (or changed under us): start over
+            if (ui.prep.step) ui.prep.step = 0, pc_acquire(&ui.pc, (int16_t)ui.prep.page, NULL, 0);
+            return false;
+        }
+        ui.pres->pic_from_screen(ui.prep.slot, ui.prep.step, ui.prep.pieces);
+        ui.prep.step++;
+        done = pc_piece_done(&ui.pc, ui.prep.slot, ui.prep.pieces, now);
+    } else {
+        if (!ui.prep.scr) {
+            if (!prep_build_preview()) {
+                prep_reset();
+                return false;
+            }
+            return false;  // building the page was this pass's piece
+        }
+        int band = ui.prep.step;
+        int32_t w = ui.cfg.width, h = ui.cfg.height;
+        int32_t y0 = band * PREP_BAND_ROWS;
+        int32_t bh = h - y0 < PREP_BAND_ROWS ? h - y0 : PREP_BAND_ROWS;
+        lv_obj_set_size(ui.prep.clip, w, bh);
+        lv_obj_set_pos(ui.prep.wrap, 0, -y0);
+        lv_obj_update_layout(ui.prep.clip);
+        lv_draw_buf_init(&ui.band, (uint32_t)w, (uint32_t)bh, LV_COLOR_FORMAT_RGB565, (uint32_t)w * 2u, ui.band_px,
+                         (uint32_t)ui.band_cap);
+        PERF_BEGIN(PERF_SPAN_CAPTURE);
+        lv_result_t res = lv_snapshot_take_to_draw_buf(ui.prep.clip, LV_COLOR_FORMAT_RGB565, &ui.band);
+        PERF_END(PERF_SPAN_CAPTURE);
+        if (res != LV_RESULT_OK) {
+            prep_reset();
+            return false;
+        }
+        lv_area_t area = {0, y0, w - 1, y0 + bh - 1};
+        ui.pres->pic_put(ui.prep.slot, &area, ui.band_px, w);
+        ui.prep.step++;
+        done = pc_piece_done(&ui.pc, ui.prep.slot, ui.prep.pieces, now);
+    }
+    if (done) prep_reset();
+    return done;
+}
+
+// Makes sure the picture of `page` is being prepared and does one piece of it. True when complete.
+static bool prep_piece_for(int32_t page) {
+    if (pc_get(&ui.pc, (int16_t)page) >= 0) return true;
+    if (ui.prep.page != page && !prep_start(page)) return false;
+    return prep_piece();
+}
+
+static bool pres_input_idle(void) {
+    return !ui.pres_on && !ui.drag_active && !ui.swipe_tracking && !ui.side.pressed && !ui.sleeping && !ui.trans_overlay &&
+           lv_display_get_inactive_time(NULL) >= PRES_IDLE_MS;
+}
+
+static void prep_timer_cb(lv_timer_t *t) {
+    (void)t;
+#ifdef DECKPULT_PRES_NO_PREFETCH  // test build: every drag starts with no picture ready (the slow path)
+    return;
+#endif
+    if (!ui.pres || !pres_input_idle() || ui.rebuild_pending) return;
+    // The shown page's picture is copied from the screen: not while a hint or the pairing code lies over it.
+    if (link_ui_hint_visible() || link_ui_pairing_visible()) return;
+    if (ui.prep.page < 0) {
+        int16_t want[PC_MAX_SLOTS];
+        int n = prep_want(want, ui.pres->pic_slots);
+        int next = pc_next_missing(&ui.pc, want, n, lv_tick_get());
+        if (next < 0 || !prep_start(next)) return;
+    }
+    prep_piece();
+}
+
+static void pres_block_enable(bool on) {
+    if (ui.pres_block) lv_obj_set_clickable(ui.pres_block, on);
+}
+
+static void pres_finish_now(void) {
+    if (!ui.pres_on) return;
+    pres_apply_pending();
+    ui.pres->finish();
+    ui.pres_on = false;
+    ui.pres_hold_wait = false;
+    pres_block_enable(false);
+    PERF_EVENT(PERF_EV_SETTLE_DONE);
+    if (ui.pres_timer) {
+        lv_timer_delete(ui.pres_timer);
+        ui.pres_timer = NULL;
+    }
+    ui.pres_committing = false;
+    // The picture of the page now shown may have come from its preview; take the real one from the screen when idle.
+    int16_t cur = (int16_t)shown_index();
+    pic_drop(cur);
+    if (cur >= 0 && cur < PC_MAX_PAGES) ui.pc.retry_at_ms[cur] = 0;
+}
+
+static void pres_timer_cb(lv_timer_t *t) {
+    (void)t;
+    if (!ui.pres_on) return;
+    int32_t off, vel;
+    if (ui.pres->state(&off, &vel) != DECK_PRES_PHASE_HOLD) return;  // finger still on it, or still settling
+    if (!ui.pres_hold_wait) {
+        ui.pres_hold_wait = true;
+        ui.pres_hold_ms = lv_tick_get();
+    }
+    // The animation is over and its last frame stays on the panel. Build the real page now (unless a finger is on the
+    // screen: a new drag may continue from the pictures), and hand back once LVGL has drawn it.
+    bool touching = ui.swipe_tracking || ui.drag_active;
+    if (touching) {
+        ui.pres_hold_ms = lv_tick_get();
+        return;
+    }
+    if (ui.pres_pending_dir) {
+        pres_apply_pending();
+        return;
+    }
+    if (ui.rebuild_pending) {
+        rebuild(NULL);
+        return;
+    }
+    if (!ui.pres->screen_clean() && lv_tick_elaps(ui.pres_hold_ms) < 1000) return;
+    pres_finish_now();
+}
+
+static void pres_start_timer(void) {
+    if (!ui.pres_timer) ui.pres_timer = lv_timer_create(pres_timer_cb, 8, NULL);
+}
+
+static deck_pres_mode_t pres_mode_of(deckpult_v0_PageTransition m) {
+    if (m == deckpult_v0_PageTransition_PAGE_TRANSITION_ZOOM) return DECK_PRES_ZOOM;
+    if (m == deckpult_v0_PageTransition_PAGE_TRANSITION_FADE) return DECK_PRES_FADE;
+    return DECK_PRES_SLIDE;
+}
+
+static deck_pres_view_t pres_view(bool horiz, int32_t off, bool has_new) {
+    deck_pres_view_t v;
+    v.mode = ui.pres_mode;
+    v.horiz = horiz;
+    v.off = off;
+    v.has_new = has_new;
+    v.turns = (int)lv_display_get_rotation(lv_obj_get_display(ui.screen));
+    return v;
+}
+
+static void pres_set_mode(void) {
+    deckpult_v0_PageTransition mode = deck_transition(ui.deck);
+    ui.pres_mode = pres_mode_of(mode);
+    ui.trans_mode = mode == deckpult_v0_PageTransition_PAGE_TRANSITION_UNSPECIFIED
+                        ? deckpult_v0_PageTransition_PAGE_TRANSITION_SLIDE
+                        : mode;
+}
+
+// A new drag while the presenter still shows the end of the last swipe: continue from the current page's picture.
+static bool pres_rebase(void) {
+    pres_apply_pending();  // the page the new drag starts from is the one the last swipe went to
+    int slot = pc_get(&ui.pc, (int16_t)shown_index());
+    if (slot < 0) return false;
+    pres_set_mode();
+    ui.pres_old_slot = slot;
+    ui.pres_new_slot = -1;
+    ui.pres_new_page = -1;
+    ui.pres_hold_wait = false;
+    deck_pres_view_t v = pres_view(ui.drag_horiz, 0, false);
+    ui.pres->rebase(slot, &v);
+    return true;
+}
+
+// Starts presenting a drag (finger down, offset 0). False = could not, use the overlay path.
+static bool drag_start_presenter(void) {
+    if (ui.pres_on) return false;
+    if (ui.snap_timer) {
+        lv_timer_delete(ui.snap_timer);
+        ui.snap_timer = NULL;
+    }
+    int16_t cur = (int16_t)shown_index();
+    int slot = pc_get(&ui.pc, cur);
+    if (slot < 0) {
+        // No picture of the screen yet (touched soon after a page change or a live value changed): copy the frame
+        // buffer now, about 10 ms. A tile that is pressed down shows in it as pressed.
+        if (ui.prep.page >= 0 && ui.prep.slot >= 0) prep_reset();
+        slot = pc_acquire(&ui.pc, cur, &cur, 1);
+        if (slot < 0) return false;
+        for (int i = 0; i < PREP_SCREEN_PIECES; i++) {
+            ui.pres->pic_from_screen(slot, i, PREP_SCREEN_PIECES);
+            pc_piece_done(&ui.pc, slot, PREP_SCREEN_PIECES, lv_tick_get());
+        }
+    }
+    pres_set_mode();
+    ui.pres_old_slot = slot;
+    ui.pres_new_slot = -1;
+    ui.pres_new_page = -1;
+    ui.pres_committing = false;
+    deck_pres_view_t v = pres_view(ui.drag_horiz, 0, false);
+    ui.pres->start(slot, &v);
+    ui.pres_on = true;
+    pres_block_enable(true);
+    pres_start_timer();
+    return true;
+}
+
+static void pres_push_view(int32_t offset) {
+    bool has_new = ui.drag_target_page >= 0 && ui.pres_new_slot >= 0;
+    deck_pres_view_t v = pres_view(ui.drag_horiz, offset, has_new);
+    ui.pres->set_view(&v, has_new ? ui.pres_new_slot : -1);
+}
+
+// Programmatic page change (a tile opened a page, the host switched): move the pictures if both exist.
+static bool start_presenter_transition(deck_trans_dir_t dir, deckpult_v0_PageTransition mode) {
+    if (!ui.pres || ui.pres_on || ui.prev_page_idx < 0) return false;
+    int16_t cur = (int16_t)shown_index();
+    int os = pc_get(&ui.pc, (int16_t)ui.prev_page_idx), ns = pc_get(&ui.pc, cur);
+    if (os < 0 || ns < 0 || os == ns) return false;
+    ui.pres_mode = pres_mode_of(mode);
+    bool horiz = dir == DECK_TRANS_LEFT || dir == DECK_TRANS_RIGHT;
+    int32_t dim = horiz ? ui.cfg.width : ui.cfg.height;
+    int32_t from = 0, to = (dir == DECK_TRANS_LEFT || dir == DECK_TRANS_UP) ? -dim : dim;
+    uint32_t dur = 250;
+    if (ui.pres_mode == DECK_PRES_ZOOM) {
+        horiz = false;
+        dim = ui.cfg.height;
+        from = -dim / 4;
+        to = -dim;
+    } else if (ui.pres_mode == DECK_PRES_FADE) {
+        dur = 210;
+    }
+    ui.pres_old_slot = os;
+    ui.pres_new_slot = ns;
+    ui.pres_new_page = cur;
+    ui.pres_committing = false;
+    ui.drag_horiz = horiz;
+    deck_pres_view_t v = pres_view(horiz, from, true);
+    ui.pres->start(os, &v);
+    ui.pres->set_view(&v, ns);
+    int32_t dist = to - from < 0 ? from - to : to - from;
+    int32_t v0 = (int32_t)((int64_t)3000 * dist / dur) * (to < from ? -1 : 1);
+    ui.pres->settle(to, v0, dur, dur);
+    ui.pres_on = true;
+    pres_block_enable(true);
+    pres_start_timer();
+    return true;
+}
+
+void deck_ui_set_presenter(const deck_presenter_ops_t *ops) { s_pres_ops = ops; }
+
+
 static void anim_set_x(void *obj, int32_t v) { lv_obj_set_x((lv_obj_t *)obj, v); }
 static void anim_set_y(void *obj, int32_t v) { lv_obj_set_y((lv_obj_t *)obj, v); }
 
 static void trans_overlay_finish(void) {
     if (!ui.trans_overlay) return;
+    PERF_EVENT(PERF_EV_SETTLE_DONE);
     lv_anim_delete(ui.trans_overlay, NULL);
     lv_obj_delete(ui.trans_overlay);
     ui.trans_overlay = NULL;
@@ -1049,6 +2075,11 @@ static void drag_apply_offset(int32_t offset) {
     int32_t dim = ui.drag_horiz ? w : h;
     if (dim <= 0) return;
 
+    if (ui.pres_on) {
+        pres_push_view(LV_CLAMP(-dim, offset, dim));
+        return;
+    }
+
     if (ui.trans_overlay && ui.trans_old_img) {
         if (ui.drag_target_page >= 0 && ui.trans_new_img && !lv_obj_is_hidden(ui.trans_new_img)) {
             int32_t off = LV_CLAMP(-dim, offset, dim);
@@ -1105,8 +2136,17 @@ static void drag_set_direction(deckpult_v0_SwipeDirection dir) {
     if (dir == ui.drag_dir) return;
     ui.drag_dir = dir;
     int32_t target = -1;
-    ui.drag_action = deck_swipe_preview(ui.deck, dir, &target);
+    ui.drag_action = swipe_preview(dir, &target);
     ui.drag_target_page = target;
+    if (ui.pres_on) {
+        ui.pres_new_slot = -1;
+        ui.pres_new_page = -1;
+        if (target >= 0) {
+            int slot = pc_get(&ui.pc, (int16_t)target);
+            if (slot >= 0) ui.pres_new_slot = slot, ui.pres_new_page = target;
+        }
+        return;  // a missing picture is prepared by swipe_update, one piece per pass
+    }
     if (ui.trans_overlay && ui.trans_new_img) {
         if (target >= 0) {
             page_snap_t *next_snap = &s_snaps[1 - s_snap_cur];
@@ -1131,7 +2171,7 @@ static bool drag_start_overlay(void) {
     if (ui.trans_overlay) trans_overlay_finish();
 
     page_snap_t *cur = &s_snaps[s_snap_cur];
-    int32_t cur_idx = (int32_t)deck_current_page_index(ui.deck);
+    int32_t cur_idx = (int32_t)shown_index();
     if (!cur->valid || cur->w != ui.cfg.width || cur->h != ui.cfg.height || cur->page_idx != cur_idx) {
         if (!snap_capture_screen(cur)) return false;
     }
@@ -1203,14 +2243,28 @@ static void swipe_update(lv_obj_t *target) {
             ui.swipe_fired = true;
             return;
         }
+        bool continuing = false;
+        if (ui.pres_on) {
+            int32_t o, v;
+            deck_pres_phase_t ph = ui.pres->state(&o, &v);
+            if (ph == DECK_PRES_PHASE_SETTLE) {  // still settling: let it end soon, the drag starts where the finger is then
+                ui.pres->settle_fast();
+                return;
+            }
+            ui.drag_horiz = horiz;
+            if (ph != DECK_PRES_PHASE_HOLD || !pres_rebase()) return;  // hand-back first
+            continuing = true;
+        }
         ui.swipe_fired = true;
         ui.drag_active = true;
         ui.drag_horiz = horiz;
-        ui.drag_origin = ui.swipe_start;
+        ui.drag_down = dy > 0;
+        ui.drag_origin = p;  // the drag starts here, so the picture does not jump by the slop
         if (target) lv_obj_remove_state(target, LV_STATE_PRESSED);
         deck_press_cancel(ui.deck);
-        drag_start_overlay();
-        ui.drag_last_pos = horiz ? ui.swipe_start.x : ui.swipe_start.y;
+        PERF_EVENT(PERF_EV_DRAG_START);
+        if (!continuing && !(ui.pres && drag_start_presenter())) drag_start_overlay();
+        ui.drag_last_pos = horiz ? p.x : p.y;
         ui.drag_last_ms = lv_tick_get();
         ui.drag_vel = 0;
     }
@@ -1218,6 +2272,9 @@ static void swipe_update(lv_obj_t *target) {
     int32_t pos = ui.drag_horiz ? p.x : p.y;
     int32_t origin = ui.drag_horiz ? ui.drag_origin.x : ui.drag_origin.y;
     int32_t off = pos - origin;
+    // Above and below lie different panels. Pulled back, the page stops where it belongs instead of sliding on into the
+    // opposite one: that takes a new swipe.
+    if (!ui.drag_horiz && (ui.drag_down ? off < 0 : off > 0)) off = 0;
 
     uint32_t now = lv_tick_get();
     uint32_t dt = lv_tick_elaps(ui.drag_last_ms);
@@ -1238,13 +2295,53 @@ static void swipe_update(lv_obj_t *target) {
                           : deckpult_v0_SwipeDirection_SWIPE_DIRECTION_DOWN;
         }
         drag_set_direction(dir);
+        if (ui.pres_on && ui.drag_target_page >= 0 && ui.pres_new_slot < 0 && prep_piece_for(ui.drag_target_page)) {
+            ui.pres_new_slot = pc_get(&ui.pc, (int16_t)ui.drag_target_page);
+            ui.pres_new_page = ui.drag_target_page;
+        }
     }
     drag_apply_offset(off);
+}
+
+// Finger lifted while the presenter shows the drag: settle on the new page (commit) or back to 0 (cancel).
+static void pres_swipe_end(bool commit, bool has_page, int32_t off, int32_t sign, int32_t dim, int32_t vel) {
+    bool none = ui.trans_mode == deckpult_v0_PageTransition_PAGE_TRANSITION_NONE;
+    if (commit && has_page) {
+        // The picture of the target must exist before the page switches; if it was still missing, finish it now.
+        for (int i = 0; ui.pres_new_slot < 0 && i < 64; i++) {
+            if (prep_piece_for(ui.drag_target_page)) {
+                ui.pres_new_slot = pc_get(&ui.pc, (int16_t)ui.drag_target_page);
+                ui.pres_new_page = ui.drag_target_page;
+            }
+        }
+        if (ui.pres_new_slot >= 0) {
+            pres_push_view(LV_CLAMP(-dim, off, dim));
+            {
+                ui.pres_pending_dir = ui.drag_dir;
+                ui.pres_committing = true;
+                int32_t start_off = LV_CLAMP(-dim, off, dim);
+                int32_t rem = sign * dim - start_off;
+                if (rem < 0) rem = -rem;
+                uint32_t max_ms = 120 + (uint32_t)((int64_t)rem * 130 / dim);
+                if (none) ui.pres->settle(sign * dim, 0, 1, 1);
+                else ui.pres->settle(sign * dim, vel, 90, max_ms);
+                return;
+            }
+        }
+    }
+    ui.pres_committing = false;
+    int32_t start_off = ui.drag_target_page >= 0 ? LV_CLAMP(-dim, off, dim) : off;
+    int32_t shown = ui.drag_target_page >= 0 ? start_off : deck_pres_rubber(off, dim);
+    int32_t smag = shown < 0 ? -shown : shown;
+    // From where the picture is (the rubber band moves less than the finger) back to 0.
+    uint32_t max_ms = 100 + (uint32_t)((int64_t)smag * 120 / dim);
+    ui.pres->settle(0, ui.drag_target_page >= 0 ? vel : vel / 3, 90, max_ms);
 }
 
 static void swipe_end(bool cancelled) {
     ui.swipe_tracking = false;
     if (!ui.drag_active) return;
+    PERF_EVENT(PERF_EV_RELEASE);
     ui.drag_active = false;
 
     int32_t dim = ui.drag_horiz ? ui.cfg.width : ui.cfg.height;
@@ -1263,7 +2360,12 @@ static void swipe_end(bool cancelled) {
 
     // Commit HID swipe action (visual rubber-band still springs cleanly back to 0).
     if (commit && has_hid) {
-        deck_swipe(ui.deck, ui.drag_dir);
+        swipe_commit(ui.drag_dir);
+    }
+
+    if (ui.pres_on) {
+        pres_swipe_end(commit, has_page, off, sign, dim, vel);
+        return;
     }
 
     // Commit page switch.
@@ -1272,12 +2374,12 @@ static void swipe_end(bool cancelled) {
             if (ui.trans_mode == deckpult_v0_PageTransition_PAGE_TRANSITION_NONE) {
                 ui.trans_committing = true;
                 trans_overlay_finish();
-                deck_swipe(ui.deck, ui.drag_dir);
+                swipe_commit(ui.drag_dir);
                 (void)deck_take_trans_dir(ui.deck);
                 return;
             }
             ui.suppress_next_anim = true;
-            bool switched = deck_swipe(ui.deck, ui.drag_dir);
+            bool switched = swipe_commit(ui.drag_dir);
             (void)deck_take_trans_dir(ui.deck);
             if (switched) {
                 ui.trans_committing = true;
@@ -1306,7 +2408,7 @@ static void swipe_end(bool cancelled) {
             }
             ui.suppress_next_anim = false;
         } else {
-            if (deck_swipe(ui.deck, ui.drag_dir)) return;
+            if (swipe_commit(ui.drag_dir)) return;
         }
     }
 
@@ -1397,6 +2499,7 @@ static bool start_snapshot_transition(deck_trans_dir_t dir, deckpult_v0_PageTran
     page_snap_t *old_snap = &s_snaps[s_snap_cur];
     page_snap_t *new_snap = &s_snaps[1 - s_snap_cur];
     if (!old_snap->valid || old_snap->w != ui.cfg.width || old_snap->h != ui.cfg.height) return false;
+    if (ui.prev_page_idx >= 0 && old_snap->page_idx != ui.prev_page_idx) return false;  // not the page we leave
     if (!snap_capture_screen(new_snap)) return false;
 
     ui.trans_dir = dir;
@@ -1454,6 +2557,10 @@ static void animate_page_in(deck_trans_dir_t dir) {
     if (mode == deckpult_v0_PageTransition_PAGE_TRANSITION_UNSPECIFIED)
         mode = deckpult_v0_PageTransition_PAGE_TRANSITION_SLIDE;
 
+    if (ui.pres) {
+        if (start_presenter_transition(dir, mode)) return;
+        return;  // pictures missing: switch without animation rather than stall for a snapshot
+    }
     if (start_snapshot_transition(dir, mode)) return;
 
     // Fallback for boards without PSRAM (ESP32-C3): animate live page_root without layer buffers.
@@ -1526,13 +2633,25 @@ static void refresh_wallpaper(void) {
     ui.built_wp_h = ui.cfg.height;
 }
 
+static void build_page_impl(void);
 static void build_page(void) {
+    PERF_BEGIN(PERF_SPAN_REBUILD);
+    build_page_impl();
+    PERF_END(PERF_SPAN_REBUILD);
+}
+
+static void build_page_impl(void) {
     if (ui.snap_timer) {
         lv_timer_delete(ui.snap_timer);
         ui.snap_timer = NULL;
     }
+    bool quiet_under_pres = ui.suppress_next_anim && ui.pres_on;
     bool quiet_under_overlay = ui.suppress_next_anim && ui.trans_overlay != NULL;
     ui.suppress_next_anim = false;
+    if (ui.pres_on && !quiet_under_pres) pres_finish_now();  // something else changed the page: no animation to protect
+    if (ui.prep.page >= 0) prep_reset();                       // it may be preparing the page that is shown now
+    ui.prev_page_idx = ui.built_page_idx;
+    if (ui.built_page_idx == (int32_t)shown_index()) pic_drop(ui.built_page_idx);  // e.g. next part of a ring
     if (!quiet_under_overlay && ui.trans_overlay) trans_overlay_finish();
     int32_t prev_w = ui.cfg.width, prev_h = ui.cfg.height;
     apply_rotation();
@@ -1541,8 +2660,11 @@ static void build_page(void) {
         if (ui.trans_overlay) trans_overlay_finish();
         quiet_under_overlay = false;
         snaps_invalidate();
+        pic_drop_all();
     }
     deck_trans_dir_t trans_dir = deck_take_trans_dir(ui.deck);
+    if (ui.panel_dir != DECK_TRANS_NONE) trans_dir = ui.panel_dir;
+    ui.panel_dir = DECK_TRANS_NONE;
     // Capture the departing page only if the idle capture has not already taken it (0 ms in the common case).
     if (!quiet_under_overlay && !resized && trans_dir != DECK_TRANS_NONE && ui.page_root &&
         deck_transition(ui.deck) != deckpult_v0_PageTransition_PAGE_TRANSITION_NONE) {
@@ -1563,12 +2685,15 @@ static void build_page(void) {
             if (ui.trans_overlay) trans_overlay_finish();
             quiet_under_overlay = false;
             snaps_invalidate();
+            pic_drop_all();
         }
     }
     snprintf(ui.built_layout_id, sizeof(ui.built_layout_id), "%s", man->layout_id);
     ui.built_layout_rev = man->revision;
 
     memset(ui.tiles, 0, sizeof(ui.tiles));
+    memset(&ui.side, 0, sizeof(ui.side));
+    memset(ui.page_buttons, 0, sizeof(ui.page_buttons));
     ui.bar = ui.bar_title = ui.bar_icons = ui.ring_centre = NULL;
     ui.ring_pages = 1;
     ui.deferred = false;
@@ -1583,8 +2708,13 @@ static void build_page(void) {
     const deckpult_v0_Page *page = deck_current_page(ui.deck);
     if (strcmp(ui.built_page_id, page->page_id) != 0) ui.ring_page = 0;
     snprintf(ui.built_page_id, sizeof(ui.built_page_id), "%s", page->page_id);
-    build_page_contents(ui.page_root, page, deck_current_page_index(ui.deck), true);
-    if (quiet_under_overlay && ui.trans_overlay) {
+    build_page_contents(ui.page_root, page, shown_index(), true);
+    ui.built_page_idx = (int32_t)shown_index();
+    if (ui.pages_current != (int32_t)deck_current_page_index(ui.deck)) pic_drop(PANEL_PAGES);
+    ui.pages_current = (int32_t)deck_current_page_index(ui.deck);
+    if (quiet_under_pres) {
+        // The presenter keeps showing its pictures; LVGL draws the real page into the frame buffer meanwhile.
+    } else if (quiet_under_overlay && ui.trans_overlay) {
         // Interactive drag completion is already animating trans_overlay into the new page: keep live layers hidden
         // beneath it until trans_overlay_finish() reveals them cleanly.
         if (ui.wallpaper_layer) lv_obj_set_hidden(ui.wallpaper_layer, true);
@@ -1597,9 +2727,20 @@ static void build_page(void) {
 
 static void rebuild(void *arg) {
     (void)arg;
+    if (ui.pres_on && ui.rebuild_pending) {
+        int32_t off, vel;
+        // While the presenter animates, the loop task stays out of its way (rebuild + redraw would slow its frames):
+        // pres_timer_cb rebuilds once the animation is over.
+        if (ui.pres->state(&off, &vel) != DECK_PRES_PHASE_HOLD) return;
+    }
     ui.rebuild_pending = false;
     deck_press_cancel(ui.deck);  // the pressed tile is about to disappear
     build_page();
+}
+
+// lv_async_call target: a rebuild asked for by deck_ui_changed(). It may already have been done by pres_timer_cb.
+static void rebuild_async(void *arg) {
+    if (ui.rebuild_pending) rebuild(arg);
 }
 
 // ---- Sleep --------------------------------------------------------------------------------------------------------
@@ -1619,10 +2760,8 @@ static void blocker_event(lv_event_t *e) {
     }
 }
 
-static void sleep_timer(lv_timer_t *timer) {
-    (void)timer;
-    uint32_t after_s = deck_settings(ui.deck)->sleep_after_s;
-    if (ui.sleeping || after_s == 0 || lv_display_get_inactive_time(NULL) < after_s * 1000u) return;
+static void sleep_now(void) {
+    if (ui.sleeping) return;
     ui.sleeping = true;
     deck_press_cancel(ui.deck);
     set_backlight(0);
@@ -1630,6 +2769,12 @@ static void sleep_timer(lv_timer_t *timer) {
     lv_obj_set_size(ui.blocker, lv_pct(100), lv_pct(100));
     lv_obj_set_clickable(ui.blocker, true);
     lv_obj_add_event_cb(ui.blocker, blocker_event, LV_EVENT_ALL, NULL);
+}
+
+static void sleep_timer(lv_timer_t *timer) {
+    (void)timer;
+    uint32_t after_s = deck_settings(ui.deck)->sleep_after_s;
+    if (after_s != 0 && lv_display_get_inactive_time(NULL) >= after_s * 1000u) sleep_now();
 }
 
 bool deck_ui_sleeping(void) { return ui.sleeping; }
@@ -1651,12 +2796,17 @@ void deck_ui_build(lv_obj_t *screen, const deck_ui_config_t *cfg, deck_t *deck, 
         ui.snap_timer = NULL;
     }
     memset(&ui, 0, sizeof(ui));
+    ui.prep.page = -1;
+    ui.prep.slot = -1;
+    ui.built_page_idx = ui.prev_page_idx = -1;
+    ui.pres = s_pres_ops;
     ui.screen = screen;
     ui.cfg = *cfg;
     ui.deck = deck;
     ui.backlight = backlight;
     ui.m = metrics_for(cfg->screen_class);
     link_ui_init(cfg, deck_ui_wake);
+    link_ui_on_change(pic_drop_all);  // status icons, hint and pairing code are in the pictures too
     lv_obj_clean(screen);
     snaps_free();
     deck_wallpaper_free();
@@ -1665,6 +2815,13 @@ void deck_ui_build(lv_obj_t *screen, const deck_ui_config_t *cfg, deck_t *deck, 
     lv_obj_set_scrollable(screen, false);
     lv_obj_set_style_bg_color(screen, COLOR_BG, 0);
     lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
+    if (ui.pres) {
+        pc_init(&ui.pc, ui.pres->pic_slots, 1500);
+        ui.pres_block = plain_obj(lv_layer_top());
+        lv_obj_set_size(ui.pres_block, lv_pct(100), lv_pct(100));
+        lv_obj_add_event_cb(ui.pres_block, page_swipe_event, LV_EVENT_ALL, NULL);
+        ui.prep_timer = lv_timer_create(prep_timer_cb, 12, NULL);
+    }
     build_page();
     lv_timer_create(sleep_timer, 250, NULL);
 }
@@ -1673,13 +2830,23 @@ void deck_ui_changed(deck_change_t what, const char *key_id) {
     if (!ui.deck) return;
     switch (what) {
         case DECK_CHANGED_PAGE:
+            if (!ui.panel_change) ui.panel = 0;  // another page: show it
+            ui.panel_change = false;
             // Possibly called from a tile's own event handler: rebuild once the event is over.
             if (!ui.rebuild_pending) {
                 ui.rebuild_pending = true;
-                lv_async_call(rebuild, NULL);
+                lv_async_call(rebuild_async, NULL);
             }
             break;
+        case DECK_CHANGED_OTHER_PAGE: {
+            const deck_manifest_t *man = deck_manifest(ui.deck);
+            for (uint16_t k = 0; k < man->page_count && k < PC_MAX_PAGES; k++)
+                if (key_id && strcmp(man->page_ids[k], key_id) == 0) pic_drop(k);
+            break;
+        }
         case DECK_CHANGED_TILE:
+            pic_drop((int32_t)deck_current_page_index(ui.deck));  // also while a panel lies over it
+            if (ui.panel) snaps_invalidate();
             for (size_t i = 0; i < MAX_TILES; i++) {
                 const deckpult_v0_Tile *t = ui.tiles[i] ? tile_of(ui.tiles[i]) : NULL;
                 if (t && strcmp(t->key_id, key_id) == 0) tile_refresh(ui.tiles[i]);
@@ -1691,10 +2858,26 @@ void deck_ui_changed(deck_change_t what, const char *key_id) {
             }
             schedule_snap_capture();
             break;
+        case DECK_CHANGED_SIDE:  // on every page, so every picture is stale
+            pic_drop_all();
+            side_refresh();
+            if (ui.trans_overlay) snaps_invalidate();
+            else {
+                s_snaps[s_snap_cur].valid = false;
+                s_snaps[s_snap_cur].page_idx = -1;
+            }
+            if (!ui.side.pressed) schedule_snap_capture();
+            break;
+        case DECK_CHANGED_WEATHER:
+            pic_drop(PANEL_WEATHER);
+            if (ui.panel == PANEL_WEATHER) panel_set(ui.panel, DECK_TRANS_NONE);
+            break;
         case DECK_CHANGED_SETTINGS:
+            pic_drop_all();
             if (!ui.sleeping) set_backlight((uint8_t)deck_settings(ui.deck)->brightness);
             break;
         case DECK_CHANGED_ICON:  // tiles that waited for this icon draw it now
+            pic_drop_all();
             icons_forget(key_id);
             for (size_t i = 0; i < MAX_TILES; i++) {
                 if (!ui.tiles[i] || !tile_of(ui.tiles[i])) continue;
