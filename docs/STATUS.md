@@ -5,6 +5,8 @@
 **Updated:** 2026-12-21
 
 **Now:**
+- Mac app: language choice and menu bar icon choice in Settings → General (`feat/mac-language-icon`, stacked on
+  `feat/mac-claude-card`)
 - Claude Code request card in the Mac menu bar panel, with Deny and Approve and an orange dot on the icon
   (`feat/mac-claude-card`, stacked on `feat/mac-settings-menu`)
 - Mac app: Settings window (sidebar, as in System Settings) and a menu bar panel; deck brightness and screen-off time
@@ -45,6 +47,20 @@
   Bluetooth), or have the app call Windows without that library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-21 — Language and menu bar icon in the Mac app's settings (branch `feat/mac-language-icon`)
+
+Done: Settings → General now chooses the language (Same as macOS, or each catalog language in its own name), with
+"Restart Now" when it differs from the running one, and what the menu bar icon shows: "Deck and Claude Code" (filled
+while a deck is connected, orange dot for a request; the default), "Deck only" (no dot) or "Hidden" (back only while a
+request waits). Opening DeckPult while it runs now opens its Settings (a distributed notification naming the data
+folder, so a developer copy and the installed app stay apart): the way back with the icon hidden. Both choices live in
+`<data folder>/app-settings.json`; a broken file gives the defaults. The old text that sent people to macOS's Language &
+Region is gone (DeckPult is not listed there: its texts are not Apple localizations).
+Checked: `swift test --package-path app-macos` 218 (2 new), i18n 832 keys. Live with a test copy and the virtual deck:
+Ukrainian from the file, hidden icon absent from the menu bar, a second launch opened "Налаштування DeckPult", and a
+Claude Code request brought the hidden icon back (filled, with the dot) until it ended.
+Left: "Restart Now" was not pressed by hand.
 
 ## 2026-12-21 — Claude Code request card in the menu bar panel (branch `feat/mac-claude-card`)
 
