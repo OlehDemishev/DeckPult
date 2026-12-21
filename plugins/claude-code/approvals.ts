@@ -12,10 +12,32 @@ export interface ToolRequest {
   toolName: string;
   /** Folder name of the session's project, to tell sessions apart on the deck. */
   project: string;
+  /** The command, file or address the tool is about; empty if none. */
+  detail: string;
 }
 
-interface Waiting extends ToolRequest {
+export interface WaitingRequest extends ToolRequest {
+  /** Names the request when the app answers it. */
+  id: string;
+  /** In `now()` time. */
+  expiresAt: number;
+}
+
+interface Waiting extends WaitingRequest {
   settle: (answer: Answer) => void;
+}
+
+const DETAIL_CHARS = 500;
+
+/** What the tool works on, as Claude Code names it in `tool_input`. */
+function detailOf(input: unknown): string {
+  if (!input || typeof input !== "object") return "";
+  const fields = input as Record<string, unknown>;
+  for (const key of ["command", "file_path", "notebook_path", "url", "pattern", "query", "description"]) {
+    const value = fields[key];
+    if (typeof value === "string" && value.trim()) return value.trim().slice(0, DETAIL_CHARS);
+  }
+  return "";
 }
 
 export interface ApprovalOptions {
@@ -31,6 +53,7 @@ export function toolRequest(body: Record<string, unknown>): ToolRequest {
     sessionId: sessionId(body),
     toolName: typeof body.tool_name === "string" ? body.tool_name : "",
     project: typeof body.cwd === "string" ? basename(body.cwd) : "",
+    detail: detailOf(body.tool_input),
   };
 }
 
@@ -44,13 +67,14 @@ export class Approvals {
   private readonly queue: Waiting[] = [];
   private readonly sessions = new Map<string, { state: "working" | "stopped"; at: number }>();
   private shownAt = -Infinity;
+  private nextId = 1;
   private readonly now: () => number;
 
   constructor(private readonly opts: ApprovalOptions) {
     this.now = opts.now ?? (() => performance.now());
   }
 
-  get current(): ToolRequest | undefined {
+  get current(): WaitingRequest | undefined {
     return this.queue[0];
   }
 
@@ -67,8 +91,11 @@ export class Approvals {
   /** Resolves when a key answers this request, it times out, its session ends or the hook goes away. */
   ask(request: ToolRequest, aborted?: AbortSignal): Promise<Answer> {
     return new Promise((resolve) => {
+      const timeoutMs = this.opts.timeoutMs ?? 120_000;
       const entry: Waiting = {
         ...request,
+        id: String(this.nextId++),
+        expiresAt: this.now() + timeoutMs,
         settle: (answer) => {
           const index = this.queue.indexOf(entry);
           if (index < 0) return;
@@ -84,7 +111,7 @@ export class Approvals {
       };
       const timer = setTimeout(
         () => entry.settle({ verdict: "deny", reason: "plugin.claude-code.reason.timed_out" }),
-        this.opts.timeoutMs ?? 120_000,
+        timeoutMs,
       );
       this.queue.push(entry);
       if (this.queue.length === 1) this.shownAt = this.now();
@@ -94,10 +121,13 @@ export class Approvals {
     });
   }
 
-  /** Answers the request on the deck's screen. False if there was none, or it only just came up. */
-  answer(verdict: "allow" | "deny" | "stop", reason: TextKey): boolean {
+  /**
+   * Answers the request on the deck's screen. False if there was none, it only just came up, or `id` names another one
+   * (the app showed a request that has gone meanwhile).
+   */
+  answer(verdict: "allow" | "deny" | "stop", reason: TextKey, id?: string): boolean {
     const head = this.queue[0];
-    if (!head) return false;
+    if (!head || (id !== undefined && head.id !== id)) return false;
     if (verdict === "allow" && this.now() - this.shownAt < (this.opts.settleMs ?? 400)) return false;
     head.settle({ verdict, reason });
     return true;
