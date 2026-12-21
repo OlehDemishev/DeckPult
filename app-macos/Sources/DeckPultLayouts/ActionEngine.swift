@@ -596,6 +596,11 @@ public final class ActionEngine {
         }
     }
 
+    /// Shows a page on the deck, as a key with "go to page" would. The deck does not report its page back.
+    public func showPage(_ pageId: String, on deviceId: String) {
+        switchDeckPage(deviceId: deviceId, pageId: pageId)
+    }
+
     private func switchDeckPage(deviceId: String, pageId: String) {
         let msg = DPActivePage.with { $0.pageID = pageId }
         do {

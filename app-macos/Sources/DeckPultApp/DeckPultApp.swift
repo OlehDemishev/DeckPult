@@ -35,9 +35,13 @@ struct DeckPultApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
     var body: some Scene {
-        MenuBarExtra(delegate.model.strings["app.name"], systemImage: "square.grid.3x2") {
-            DeckMenu(model: delegate.model)
+        MenuBarExtra {
+            MenuPanel(model: delegate.model)
+        } label: {
+            Image(systemName: "square.grid.3x2")
+                .accessibilityLabel(delegate.model.strings["app.name"])
         }
+        .menuBarExtraStyle(.window)
     }
 }
 
@@ -65,6 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.layouts.start()
         model.side.start()
         model.weather.start()
+        model.displaySettings.start()
         model.actions.start()
         model.appWatcher.start()
         model.startPlugins()
@@ -72,6 +77,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #if DEBUG
             // Developer setting: open the editor window at launch.
             if ProcessInfo.processInfo.environment["DECKPULT_OPEN_EDITOR"] == "1" { model.openEditor() }
+            // Developer setting: open the Settings window at launch.
+            // "1" or a section such as "decks".
+            // Developer setting: the menu bar panel in a window of its own, for screenshots.
+            if ProcessInfo.processInfo.environment["DECKPULT_SHOW_MENU_PANEL"] == "1" {
+                let window = NSWindow(contentViewController: NSHostingController(rootView: MenuPanel(model: model)))
+                window.title = model.strings["app.name"]
+                window.styleMask = [.titled]
+                window.isReleasedWhenClosed = false
+                window.center()
+                window.makeKeyAndOrderFront(nil)
+            }
+            if let value = ProcessInfo.processInfo.environment["DECKPULT_OPEN_SETTINGS"] {
+                model.openSettings(at: SettingsSection(rawValue: value) ?? .general)
+            }
         #endif
     }
 
@@ -82,6 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.actions.stop()
         model.side.stop()
         model.weather.stop()
+        model.displaySettings.stop()
         model.layouts.stop()
         model.links.stop()
     }
@@ -103,7 +123,8 @@ final class AppModel {
     let appWatcher: ActiveAppWatcher
     let side = MacSideControls()
     let weather: WeatherService
-    private var weatherWindow: NSWindow?
+    let displaySettings: DeckDisplaySettingsService
+    private var settingsWindow: NSWindow?
     private var editor: EditorWindowController?
     private var wifiWindows: [String: NSWindow] = [:]
     private var closeHandlers: [String: WindowCloseHandler] = [:]
@@ -150,6 +171,7 @@ final class AppModel {
         engine.plugins = hub
         engine.side = side
         weather = WeatherService(root: root, language: strings.language) { strings[$0, $1] }
+        displaySettings = DeckDisplaySettingsService(root: root, registry: links.registry)
         engine.weather = weather
         actions = engine
         plugins = hub
@@ -218,16 +240,20 @@ final class AppModel {
         editor?.close()
     }
 
-    func openWeather() {
-        weatherWindow?.close()
-        let view = WeatherView(service: weather, strings: strings) { [weak self] in self?.weatherWindow?.close() }
-        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
-        window.title = strings["weather.title"]
-        window.styleMask = [.titled, .closable]
-        window.isReleasedWhenClosed = false
-        window.center()
-        weatherWindow = window
-        window.makeKeyAndOrderFront(nil)
+    /// One Settings window; a second call brings it to the front.
+    func openSettings(at section: SettingsSection = .general) {
+        if settingsWindow == nil {
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: self, start: section)))
+            window.title = strings["settings.title"]
+            window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+            window.toolbarStyle = .unified
+            window.isReleasedWhenClosed = false
+            window.setContentSize(NSSize(width: 820, height: 560))
+            window.setFrameAutosaveName("DeckPultSettings")
+            window.center()
+            settingsWindow = window
+        }
+        settingsWindow?.makeKeyAndOrderFront(nil)
         NSApplication.shared.activate()
     }
 
@@ -262,33 +288,4 @@ final class WindowCloseHandler: NSObject, NSWindowDelegate {
     private let onClose: () -> Void
     init(onClose: @escaping () -> Void) { self.onClose = onClose }
     func windowWillClose(_ notification: Notification) { onClose() }
-}
-
-struct DeckMenu: View {
-    let model: AppModel
-    private var strings: Strings { model.strings }
-
-    var body: some View {
-        let devices = model.links.registry.devices
-        if devices.isEmpty {
-            Text(strings["menu.no_device"])
-        }
-        ForEach(devices) { device in
-            let name = model.name(of: device.id)
-            Menu(strings["device.linked", ["name": name, "link": strings[device.activeLink.stringKey]]]) {
-                if device.firmwareMismatch {
-                    Text(strings["device.update_needed", ["name": name]])
-                }
-                Button(strings["shell.editor.edit_deck"]) { model.openEditor(selecting: device.id) }
-                Button(strings["wifi.menu"]) { model.openWifiSetup(for: device.id) }
-                    .disabled(!device.links.contains { WifiService.setupLinks.contains($0) })
-            }
-        }
-        Divider()
-        Button(strings["shell.editor.open"]) { model.openEditor() }
-        Button(strings["weather.menu"]) { model.openWeather() }
-        Divider()
-        Button(strings["menu.quit"]) { NSApplication.shared.terminate(nil) }
-            .keyboardShortcut("q")
-    }
 }

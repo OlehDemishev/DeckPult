@@ -5,6 +5,8 @@
 **Updated:** 2026-12-21
 
 **Now:**
+- Mac app: Settings window (sidebar, as in System Settings) and a menu bar panel; deck brightness and screen-off time
+  are sent for the first time (`feat/mac-settings-menu`, stacked on `fix/mac-plugins-others`)
 - Claude Code plugin tried live: each hook port has its own secret file (`fix/mac-plugins-live`, pull/36)
 - System and window plugins tried live: real CPU and RAM, playback without Spotify, windows beside the Dock
   (`fix/mac-plugins-others`, stacked on pull/36)
@@ -23,6 +25,7 @@
 - Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- Look at the new Settings window and menu bar panel in the Mac app, and try brightness on the ES3C35P
 - Try "next" on the side strips (volume, home, lock, screen off and pausing YouTube in Safari are confirmed)
 - Decide on D-052 (panels over the page) by merging pull/35
 - Merge the stacked pull requests in order, pull/21 to the newest
@@ -39,6 +42,23 @@
   Bluetooth), or have the app call Windows without that library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-21 — Settings window and menu bar panel in the Mac app (branch `feat/mac-settings-menu`)
+
+Done: the design Oleh chose (settings from direction A, menu from direction B). The Settings window (⌘,) has a sidebar:
+General (open at login, language as macOS picks it, version, data folder), Decks (name, status, brightness, screen off
+after, layout and Wi-Fi), Pages by app (the follow switch and the rules, which can be turned off or removed), Plugins
+(what runs; set-up stays in the editor), Weather (moved here from its own window), Approved commands (the commands keys
+run, each can be revoked; hashes no key names any more are only counted) and Permissions (Accessibility and Bluetooth
+state, links to System Settings). The menu bar icon now opens a panel: the deck with a drawing of its page, its links,
+"Show page", brightness, "Follow the app in front", and Edit Layout, Weather, Settings and Quit. Brightness and
+screen-off time go to the deck as `SettingsUpdate`, which no host sent before; the Mac keeps them in
+`deck-settings.json` and sends them again when the deck connects (a deck never set from this Mac keeps its own). Strings
+in en, de and uk.
+Checked: `swift test --package-path app-macos` (215 tests, 3 new for deck settings), `python3 scripts/check-i18n.py`
+(822 keys). Every Settings section and the panel were run against the virtual deck on a pty and captured.
+Left: the Claude Code request card from design B needs a new plugin → app message; "Screen off now" needs a protocol
+message; the deck does not report its page, so the panel shows the page last chosen there. Not yet tried on a board.
 
 ## 2026-12-21 — System and window plugins in the running Mac app (branch `fix/mac-plugins-others`)
 
