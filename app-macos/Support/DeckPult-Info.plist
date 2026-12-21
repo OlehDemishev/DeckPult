@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Linked into the `swift run` executable (Package.swift). No CFBundleIdentifier on purpose: it would move the
+	     app's preferences (host id, Wi-Fi port) to another defaults domain. The .app bundle will get its own,
+	     localised Info.plist. -->
+	<key>CFBundleName</key>
+	<string>DeckPult</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>DeckPult talks to your paired DeckPult decks over Bluetooth.</string>
+</dict>
+</plist>

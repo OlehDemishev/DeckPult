@@ -1,0 +1,7 @@
+[
+  {"expect": {"layout": "geometry-turned", "page": "auto"}},
+  {"tap": "a"},
+  {"expect": {"keyEvents": 2}},
+  {"tap": "c"},
+  {"expect": {"keyEvents": 4}}
+]

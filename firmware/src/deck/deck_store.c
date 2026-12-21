@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "deck_alloc.h"
 #include "hw/log.h"
 #include "pb_decode.h"
 #include "pb_encode.h"
@@ -15,17 +16,22 @@
 #define MANIFEST_MAGIC "DPL1"
 #define MANIFEST_MAX 2048
 #define SETTINGS_MAX 256
+#define ICON_DIR "icons"
+#define ICON_TMP "icons/upload.tmp"
 
 // ---- CRC32 (IEEE, as zlib) -----------------------------------------------------------------------------------------
 
-static uint32_t crc32(const uint8_t *data, size_t len) {
-    uint32_t crc = 0xFFFFFFFFu;
+// Running form: start with 0, feed the pieces in order; the result equals the CRC of all bytes at once.
+static uint32_t crc32_update(uint32_t crc, const uint8_t *data, size_t len) {
+    crc = ~crc;
     for (size_t i = 0; i < len; i++) {
         crc ^= data[i];
         for (int b = 0; b < 8; b++) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
     }
     return ~crc;
 }
+
+static uint32_t crc32(const uint8_t *data, size_t len) { return crc32_update(0, data, len); }
 
 static void put_u32(uint8_t *p, uint32_t v) {
     for (int i = 0; i < 4; i++) p[i] = (uint8_t)(v >> (8 * i));
@@ -61,7 +67,7 @@ static bool encode_with_crc(deck_store_t *s, const char *path, const pb_msgdesc_
                             size_t max) {
     size_t size = 0;
     if (!pb_get_encoded_size(&size, fields, msg) || size > max) return false;
-    uint8_t *buf = malloc(size + 4);
+    uint8_t *buf = deck_big_alloc(size + 4);
     if (!buf) return false;
     pb_ostream_t os = pb_ostream_from_buffer(buf, size);
     bool ok = pb_encode(&os, fields, msg) && write_with_crc(s, path, buf, size);
@@ -166,7 +172,19 @@ static bool parse_manifest(const uint8_t *buf, size_t len, uint32_t *gen, deck_m
             return false;
         }
     }
-    return p == end;
+    if (p + 1 == end && *p < 4) {
+        m->rotation = (uint16_t)(*p++ * 90);  // older files: rotation byte only
+    } else if (p + 2 <= end && p[0] < 4 && p[1] <= deckpult_v0_PageTransition_PAGE_TRANSITION_NONE) {
+        m->rotation = (uint16_t)(*p++ * 90);
+        m->transition = *p++;
+        if (!get_str(&p, end, m->wallpaper, sizeof(m->wallpaper))) {
+            deck_manifest_free(m);
+            return false;
+        }
+    }
+    if (p == end) return true;
+    deck_manifest_free(m);
+    return false;
 }
 
 static bool write_manifest(deck_store_t *s, uint32_t gen, const deck_manifest_t *m) {
@@ -182,6 +200,13 @@ static bool write_manifest(deck_store_t *s, uint32_t gen, const deck_manifest_t 
     p += put_str(p, m->layout_id);
     p += put_str(p, m->start_page_id);
     for (uint16_t i = 0; i < m->page_count; i++) p += put_str(p, m->page_ids[i]);
+    if (m->wallpaper[0] || m->transition) {
+        *p++ = (uint8_t)(m->rotation / 90);
+        *p++ = m->transition;
+        p += put_str(p, m->wallpaper);
+    } else if (m->rotation) {
+        *p++ = (uint8_t)(m->rotation / 90);
+    }
     bool ok = write_with_crc(s, MANIFEST_TMP, buf, (size_t)(p - buf));
     free(buf);
     // The atomic step: until this rename the old layout is the active one.
@@ -231,6 +256,10 @@ static bool check_pages(const deck_store_t *s) {
     return true;
 }
 
+// ---- Icons (declared here, used by open) -----------------------------------------------------------------------------
+
+static void check_icons(deck_store_t *s);
+
 // ---- Open / close --------------------------------------------------------------------------------------------------
 
 void deck_store_open(deck_store_t *s, const deck_fs_t *fs) {
@@ -268,6 +297,7 @@ void deck_store_open(deck_store_t *s, const deck_fs_t *fs) {
     }
     fs->remove(fs->ctx, MANIFEST_TMP);
     fs->remove(fs->ctx, SETTINGS_TMP);
+    check_icons(s);
     if (s->gen) {
         deck_log("store: layout '%s' revision %lu, %u pages", s->manifest.layout_id,
                  (unsigned long)s->manifest.revision, s->manifest.page_count);
@@ -349,4 +379,169 @@ bool deck_store_load_settings(deck_store_t *s, deckpult_v0_SettingsUpdate *out) 
 bool deck_store_save_settings(deck_store_t *s, const deckpult_v0_SettingsUpdate *settings) {
     return encode_with_crc(s, SETTINGS_TMP, deckpult_v0_SettingsUpdate_fields, settings, SETTINGS_MAX) &&
            s->fs->rename(s->fs->ctx, SETTINGS_TMP, SETTINGS) == 0;
+}
+
+// ---- Page read-back ------------------------------------------------------------------------------------------------
+
+bool deck_store_page_size(const deck_store_t *s, uint16_t index, size_t *len) {
+    char path[32];
+    size_t size = 0;
+    if (s->gen == 0 || index >= s->manifest.page_count) return false;
+    page_path(path, sizeof(path), s->gen, index);
+    if (s->fs->size(s->fs->ctx, path, &size) != 0 || size < 4 || size > DECK_MAX_PAGE_FILE + 4) return false;
+    *len = size - 4;
+    return true;
+}
+
+bool deck_store_page_read(const deck_store_t *s, uint16_t index, uint8_t *out, size_t len) {
+    char path[32];
+    size_t got = 0;
+    if (s->gen == 0 || index >= s->manifest.page_count) return false;
+    page_path(path, sizeof(path), s->gen, index);
+    if (s->fs->read_at(s->fs->ctx, path, 0, out, len + 4, &got) != 0 || got != len + 4 ||
+        get_u32(out + len) != crc32(out, len)) {
+        deck_log("store: page %u of layout '%s' cannot be read back", index, s->manifest.layout_id);
+        return false;
+    }
+    return true;
+}
+
+// ---- Icons ---------------------------------------------------------------------------------------------------------
+
+bool deck_icon_id_valid(const char *id) {
+    if (strncmp(id, "i-", 2) != 0 || strlen(id) != DECK_ICON_ID_LEN) return false;
+    for (const char *p = id + 2; *p; p++)
+        if (!((*p >= '0' && *p <= '9') || (*p >= 'a' && *p <= 'f'))) return false;
+    return true;
+}
+
+static void icon_path(char *out, size_t size, const char *id) { snprintf(out, size, ICON_DIR "/%s", id); }
+
+bool deck_store_icon_write(deck_store_t *s, bool first, const uint8_t *data, size_t len) {
+    if (first) s->icon_crc = 0;
+    s->icon_crc = crc32_update(s->icon_crc, data, len);
+    s->writes++;
+    if (first && s->fs->mkdir(s->fs->ctx, ICON_DIR) != 0) return false;
+    int rc = first ? s->fs->write(s->fs->ctx, ICON_TMP, data, len) : s->fs->append(s->fs->ctx, ICON_TMP, data, len);
+    if (rc != 0) s->fs->remove(s->fs->ctx, ICON_TMP);
+    return rc == 0;
+}
+
+bool deck_store_icon_commit(deck_store_t *s, const char *id) {
+    char path[40];
+    uint8_t crc[4];
+    put_u32(crc, s->icon_crc);
+    icon_path(path, sizeof(path), id);
+    s->writes++;
+    // Until the rename, a power loss leaves only the temp file (removed at boot): never half an icon under its id.
+    if (s->fs->append(s->fs->ctx, ICON_TMP, crc, sizeof(crc)) == 0 && s->fs->rename(s->fs->ctx, ICON_TMP, path) == 0)
+        return true;
+    s->fs->remove(s->fs->ctx, ICON_TMP);
+    return false;
+}
+
+void deck_store_icon_abort(deck_store_t *s) { s->fs->remove(s->fs->ctx, ICON_TMP); }
+
+bool deck_store_icon_read(const deck_store_t *s, const char *id, size_t offset, uint8_t *out, size_t max, size_t *n,
+                          size_t *total) {
+    char path[40];
+    size_t size = 0;
+    *n = *total = 0;
+    if (!deck_icon_id_valid(id)) return false;
+    icon_path(path, sizeof(path), id);
+    if (s->fs->size(s->fs->ctx, path, &size) != 0 || size < 4) return false;
+    *total = size - 4;
+    if (offset >= *total) return false;
+    size_t want = *total - offset < max ? *total - offset : max;
+    return s->fs->read_at(s->fs->ctx, path, offset, out, want, n) == 0 && *n == want;
+}
+
+bool deck_store_icon_load(const deck_store_t *s, const char *id, uint8_t **data, size_t *len) {
+    char path[40];
+    bool missing;
+    *data = NULL;
+    *len = 0;
+    if (!deck_icon_id_valid(id)) return false;
+    icon_path(path, sizeof(path), id);
+    long n = read_with_crc(s, path, DECK_ICON_MAX_FILE, data, &missing);
+    if (n < 0) return false;
+    *len = (size_t)n;
+    return true;
+}
+
+void deck_store_icon_remove(deck_store_t *s, const char *id) {
+    char path[40];
+    if (!deck_icon_id_valid(id)) return;
+    icon_path(path, sizeof(path), id);
+    s->fs->remove(s->fs->ctx, path);
+}
+
+typedef struct {
+    deck_icon_cb cb;
+    void *arg;
+} icon_walk_t;
+
+static void icon_entry(void *arg, const char *name, bool is_dir) {
+    icon_walk_t *w = arg;
+    if (!is_dir && deck_icon_id_valid(name)) w->cb(w->arg, name);
+}
+
+void deck_store_icons(const deck_store_t *s, deck_icon_cb cb, void *arg) {
+    icon_walk_t w = {cb, arg};
+    s->fs->list(s->fs->ctx, ICON_DIR, icon_entry, &w);
+}
+
+// Names to remove, collected while listing (a directory is not changed while it is being read).
+typedef struct {
+    const deck_store_t *s;
+    char (*names)[DECK_ICON_ID_LEN + 8];
+    size_t count, cap;
+    uint32_t good;
+} icon_check_t;
+
+static void remember(icon_check_t *c, const char *name) {
+    if (c->count == c->cap) {
+        size_t cap = c->cap ? c->cap * 2 : 8;
+        void *grown = realloc(c->names, cap * sizeof(c->names[0]));
+        if (!grown) return;  // out of memory: this one stays until the next boot
+        c->names = grown;
+        c->cap = cap;
+    }
+    snprintf(c->names[c->count++], sizeof(c->names[0]), "%s", name);
+}
+
+static void check_icon_entry(void *arg, const char *name, bool is_dir) {
+    icon_check_t *c = arg;
+    uint8_t *data = NULL;
+    size_t len = 0;
+    if (is_dir || strlen(name) >= sizeof(c->names[0])) {
+        deck_log("store: unexpected entry icons/%s; left alone", name);
+        return;
+    }
+    if (strcmp(name, "upload.tmp") == 0) {
+        remember(c, name);  // an upload that power loss interrupted; the host sends the icon again
+    } else if (!deck_icon_id_valid(name)) {
+        deck_log("store: icons/%s is not an icon; removing it", name);
+        remember(c, name);
+    } else if (!deck_store_icon_load(c->s, name, &data, &len)) {
+        deck_log("store: icon %s is corrupt; removing it", name);
+        remember(c, name);
+    } else {
+        c->good++;
+    }
+    free(data);
+}
+
+// At boot: every icon must read back with its CRC; anything else in icons/ goes.
+// The icon directory is made by the first icon upload, so a deck that never got one writes nothing for icons.
+static void check_icons(deck_store_t *s) {
+    icon_check_t c = {.s = s};
+    s->fs->list(s->fs->ctx, ICON_DIR, check_icon_entry, &c);
+    char path[48];
+    for (size_t i = 0; i < c.count; i++) {
+        snprintf(path, sizeof(path), ICON_DIR "/%s", c.names[i]);
+        s->fs->remove(s->fs->ctx, path);
+    }
+    free(c.names);
+    if (c.good) deck_log("store: %lu icons", (unsigned long)c.good);
 }

@@ -1,0 +1,47 @@
+{
+  "presetVersion": 1,
+  "id": "creator-video-editing",
+  "category": "creator",
+  "apps": ["DaVinci Resolve", "Premiere Pro", "Final Cut"],
+  "adaptPrimaryModifier": true,
+  "layout": {
+    "format": 1,
+    "startPageId": "timeline",
+    "pages": [
+      {
+        "pageId": "timeline",
+        "name": "Video Edit",
+        "cols": 4,
+        "rows": 3,
+        "tiles": [
+          { "keyId": "rev", "col": 0, "row": 0, "kind": "TILE_KIND_HID", "label": "Rewind", "iconId": "sym:prev", "hidActions": [{ "hotkey": { "keycodes": [13] } }] },
+          { "keyId": "play", "col": 1, "row": 0, "kind": "TILE_KIND_HID", "label": "Play", "iconId": "sym:play", "bgColor": 3054774, "hidActions": [{ "hotkey": { "keycodes": [44] } }] },
+          { "keyId": "fwd", "col": 2, "row": 0, "kind": "TILE_KIND_HID", "label": "Forward", "iconId": "sym:next", "hidActions": [{ "hotkey": { "keycodes": [15] } }] },
+          { "keyId": "blade", "col": 3, "row": 0, "kind": "TILE_KIND_HID", "label": "Cut", "iconId": "sym:cut", "bgColor": 14042429, "hidActions": [{ "hotkey": { "keycodes": [5] } }] },
+          { "keyId": "select", "col": 0, "row": 1, "kind": "TILE_KIND_HID", "label": "Select", "iconId": "sym:edit", "hidActions": [{ "hotkey": { "keycodes": [4] } }] },
+          { "keyId": "marker", "col": 1, "row": 1, "kind": "TILE_KIND_HID", "label": "Marker", "iconId": "sym:bell", "hidActions": [{ "hotkey": { "keycodes": [16] } }] },
+          { "keyId": "ripple", "col": 2, "row": 1, "kind": "TILE_KIND_HID", "label": "Ripple Del", "iconId": "sym:trash", "hidActions": [{ "hotkey": { "modifiers": 2, "keycodes": [42] } }] },
+          { "keyId": "undo", "col": 3, "row": 1, "kind": "TILE_KIND_HID", "label": "Undo", "iconId": "sym:left", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [29] } }] },
+          { "keyId": "z_out", "col": 0, "row": 2, "kind": "TILE_KIND_HID", "label": "Zoom Out", "iconId": "sym:minus", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [45] } }] },
+          { "keyId": "z_in", "col": 1, "row": 2, "kind": "TILE_KIND_HID", "label": "Zoom In", "iconId": "sym:plus", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [46] } }] },
+          { "keyId": "save", "col": 2, "row": 2, "kind": "TILE_KIND_HID", "label": "Save", "iconId": "sym:save", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [22] } }] },
+          { "keyId": "more", "col": 3, "row": 2, "kind": "TILE_KIND_FOLDER", "label": "Export", "iconId": "sym:directory", "targetPageId": "export" }
+        ]
+      },
+      {
+        "pageId": "export",
+        "name": "Export & Audio",
+        "cols": 3,
+        "rows": 2,
+        "tiles": [
+          { "keyId": "back", "col": 0, "row": 0, "kind": "TILE_KIND_FOLDER", "label": "Back", "iconId": "sym:left" },
+          { "keyId": "mark_in", "col": 1, "row": 0, "kind": "TILE_KIND_HID", "label": "Mark In", "iconId": "sym:down", "hidActions": [{ "hotkey": { "keycodes": [12] } }] },
+          { "keyId": "mark_out", "col": 2, "row": 0, "kind": "TILE_KIND_HID", "label": "Mark Out", "iconId": "sym:up", "hidActions": [{ "hotkey": { "keycodes": [18] } }] },
+          { "keyId": "export_vid", "col": 0, "row": 1, "kind": "TILE_KIND_HID", "label": "Render", "iconId": "sym:video", "bgColor": 2985215, "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [16] } }] },
+          { "keyId": "vol_dn", "col": 1, "row": 1, "kind": "TILE_KIND_HID", "label": "Vol -", "iconId": "sym:volume_mid", "hidActions": [{ "media": "MEDIA_KEY_VOLUME_DOWN" }] },
+          { "keyId": "vol_up", "col": 2, "row": 1, "kind": "TILE_KIND_HID", "label": "Vol +", "iconId": "sym:volume_max", "hidActions": [{ "media": "MEDIA_KEY_VOLUME_UP" }] }
+        ]
+      }
+    ]
+  }
+}

@@ -23,7 +23,7 @@ describe("i18n", () => {
 
   it("ships the editor strings in every language", () => {
     for (const locale of LOCALES) {
-      expect(CATALOGS[locale]["editor.placeholder"], locale).toBeTruthy();
+      expect(CATALOGS[locale]["editor.window_title"], locale).toBeTruthy();
     }
   });
 });

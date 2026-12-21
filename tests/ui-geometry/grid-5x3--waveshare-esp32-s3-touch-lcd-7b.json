@@ -1,0 +1,287 @@
+{
+ "format": 1,
+ "board": {
+  "id": "waveshare-esp32-s3-touch-lcd-7b",
+  "width": 1024,
+  "height": 600,
+  "shape": "rect",
+  "screenClass": "large"
+ },
+ "layout": {
+  "layoutId": "geometry-5x3",
+  "revision": 1,
+  "startPageId": "g53",
+  "pages": [
+   {
+    "pageId": "g53",
+    "name": "A page name too long for a small status bar",
+    "mode": "PAGE_MODE_GRID",
+    "cols": 5,
+    "rows": 3,
+    "tiles": [
+     {
+      "keyId": "wide",
+      "colSpan": 2,
+      "kind": "TILE_KIND_HOST",
+      "label": "Two wide",
+      "iconId": "sym:play"
+     },
+     {
+      "keyId": "tall",
+      "col": 2,
+      "rowSpan": 2,
+      "kind": "TILE_KIND_HOST",
+      "label": "Two high",
+      "iconId": "sym:audio"
+     },
+     {
+      "keyId": "big",
+      "col": 3,
+      "colSpan": 2,
+      "rowSpan": 2,
+      "kind": "TILE_KIND_HOST",
+      "label": "Two by two",
+      "iconId": "sym:home"
+     },
+     {
+      "keyId": "one",
+      "row": 1,
+      "kind": "TILE_KIND_HOST",
+      "label": "One",
+      "iconId": "sym:edit"
+     },
+     {
+      "keyId": "noicon",
+      "col": 1,
+      "row": 1,
+      "kind": "TILE_KIND_HOST",
+      "label": "No icon"
+     },
+     {
+      "keyId": "r0",
+      "row": 2,
+      "kind": "TILE_KIND_HOST",
+      "label": "Row 3",
+      "iconId": "sym:save"
+     },
+     {
+      "keyId": "r1",
+      "col": 1,
+      "row": 2,
+      "kind": "TILE_KIND_HOST",
+      "iconId": "sym:trash"
+     },
+     {
+      "keyId": "r2",
+      "col": 2,
+      "row": 2,
+      "kind": "TILE_KIND_HOST",
+      "label": "Middle",
+      "iconId": "sym:wifi"
+     },
+     {
+      "keyId": "nofit",
+      "col": 4,
+      "row": 2,
+      "colSpan": 2,
+      "kind": "TILE_KIND_HOST",
+      "label": "Does not fit",
+      "iconId": "sym:settings"
+     },
+     {
+      "keyId": "outside",
+      "col": 5,
+      "kind": "TILE_KIND_HOST",
+      "label": "Outside",
+      "iconId": "sym:ok"
+     }
+    ]
+   },
+   {
+    "pageId": "g22",
+    "name": "2x2",
+    "mode": "PAGE_MODE_GRID",
+    "cols": 2,
+    "rows": 2,
+    "tiles": [
+     {
+      "keyId": "big",
+      "colSpan": 2,
+      "rowSpan": 2,
+      "kind": "TILE_KIND_HOST",
+      "label": "Fills the grid",
+      "iconId": "sym:power"
+     }
+    ]
+   },
+   {
+    "pageId": "g11",
+    "name": "1x1",
+    "mode": "PAGE_MODE_GRID",
+    "cols": 1,
+    "rows": 1,
+    "tiles": [
+     {
+      "keyId": "only",
+      "kind": "TILE_KIND_HOST",
+      "label": "Alone",
+      "iconId": "sym:ok"
+     }
+    ]
+   }
+  ]
+ },
+ "pages": [
+  {
+   "pageId": "g53",
+   "mode": "PAGE_MODE_GRID",
+   "cols": 5,
+   "rows": 3,
+   "statusBar": {
+    "rect": {"x": 0, "y": 0, "w": 1024, "h": 56},
+    "title": {"x": 70, "y": 11, "w": 778, "h": 35},
+    "icons": {"x": 864, "y": 17, "w": 90, "h": 22}
+   },
+   "tiles": [
+    {
+     "keyId": "wide",
+     "rect": {"x": 70, "y": 56, "w": 344, "h": 164},
+     "shape": "rect",
+     "icon": {"x": 221, "y": 96, "w": 42, "h": 52},
+     "label": {
+      "rect": {"x": 84, "y": 154, "w": 316, "h": 25},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "tall",
+     "rect": {"x": 430, "y": 56, "w": 164, "h": 344},
+     "shape": "rect",
+     "icon": {"x": 488, "y": 186, "w": 48, "h": 52},
+     "label": {
+      "rect": {"x": 444, "y": 244, "w": 136, "h": 25},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "big",
+     "rect": {"x": 610, "y": 56, "w": 344, "h": 344},
+     "shape": "rect",
+     "icon": {"x": 755, "y": 182, "w": 54, "h": 52},
+     "label": {
+      "rect": {"x": 639, "y": 248, "w": 286, "h": 25},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "one",
+     "rect": {"x": 70, "y": 236, "w": 164, "h": 164},
+     "shape": "rect",
+     "icon": {"x": 128, "y": 276, "w": 48, "h": 52},
+     "label": {
+      "rect": {"x": 84, "y": 334, "w": 136, "h": 25},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "noicon",
+     "rect": {"x": 250, "y": 236, "w": 164, "h": 164},
+     "shape": "rect",
+     "icon": null,
+     "label": {
+      "rect": {"x": 264, "y": 305, "w": 136, "h": 25},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "r0",
+     "rect": {"x": 70, "y": 416, "w": 164, "h": 164},
+     "shape": "rect",
+     "icon": {"x": 131, "y": 456, "w": 42, "h": 52},
+     "label": {
+      "rect": {"x": 84, "y": 514, "w": 136, "h": 25},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "r1",
+     "rect": {"x": 250, "y": 416, "w": 164, "h": 164},
+     "shape": "rect",
+     "icon": {"x": 311, "y": 472, "w": 42, "h": 52},
+     "label": null
+    },
+    {
+     "keyId": "r2",
+     "rect": {"x": 430, "y": 416, "w": 164, "h": 164},
+     "shape": "rect",
+     "icon": {"x": 482, "y": 456, "w": 60, "h": 52},
+     "label": {
+      "rect": {"x": 444, "y": 514, "w": 136, "h": 25},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "nofit",
+     "rect": {"x": 790, "y": 416, "w": 164, "h": 164},
+     "shape": "rect",
+     "icon": {"x": 848, "y": 456, "w": 48, "h": 52},
+     "label": {
+      "rect": {"x": 804, "y": 514, "w": 136, "h": 25},
+      "lines": 1
+     }
+    }
+   ],
+   "hidden": [
+    "outside"
+   ]
+  },
+  {
+   "pageId": "g22",
+   "mode": "PAGE_MODE_GRID",
+   "cols": 2,
+   "rows": 2,
+   "statusBar": {
+    "rect": {"x": 0, "y": 0, "w": 1024, "h": 56},
+    "title": {"x": 250, "y": 11, "w": 418, "h": 35},
+    "icons": {"x": 684, "y": 17, "w": 90, "h": 22}
+   },
+   "tiles": [
+    {
+     "keyId": "big",
+     "rect": {"x": 250, "y": 56, "w": 524, "h": 524},
+     "shape": "rect",
+     "icon": {"x": 488, "y": 269, "w": 48, "h": 52},
+     "label": {
+      "rect": {"x": 294, "y": 342, "w": 436, "h": 25},
+      "lines": 1
+     }
+    }
+   ],
+   "hidden": []
+  },
+  {
+   "pageId": "g11",
+   "mode": "PAGE_MODE_GRID",
+   "cols": 1,
+   "rows": 1,
+   "statusBar": {
+    "rect": {"x": 0, "y": 0, "w": 1024, "h": 56},
+    "title": {"x": 250, "y": 11, "w": 418, "h": 35},
+    "icons": {"x": 684, "y": 17, "w": 90, "h": 22}
+   },
+   "tiles": [
+    {
+     "keyId": "only",
+     "rect": {"x": 250, "y": 56, "w": 524, "h": 524},
+     "shape": "rect",
+     "icon": {"x": 488, "y": 269, "w": 48, "h": 52},
+     "label": {
+      "rect": {"x": 294, "y": 342, "w": 436, "h": 25},
+      "lines": 1
+     }
+    }
+   ],
+   "hidden": []
+  }
+ ]
+}

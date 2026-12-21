@@ -1,0 +1,59 @@
+import DeckPultLayouts
+import DeckPultLink
+import DeckPultProtocol
+import Foundation
+import Testing
+
+@Suite("Deck screen settings")
+struct DeckDisplaySettingsTests {
+    @Test @MainActor func aChangeIsSentKeptAndSentAgainWhenTheDeckComesBack() async throws {
+        let root = scratchFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let registry = DeviceRegistry(identity: testIdentity, autoTick: false)
+        let service = DeckDisplaySettingsService(root: root, registry: registry)
+        service.start()
+        defer { service.stop() }
+        let deck = FakeDeck(layout: .init(layoutId: "l", revision: 1, startPageId: "home", pages: [page("home")]))
+        func updates() -> [DPSettingsUpdate] {
+            deck.received.compactMap { if case .settingsUpdate(let u) = $0.body { u } else { nil } }
+        }
+
+        // Never set on this Mac: the deck keeps its own values, nothing is sent.
+        _ = deck.connect(registry, kind: .usb)
+        #expect(await eventually { registry.devices.count == 1 })
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(updates().isEmpty)
+        #expect(service.settings(for: deck.deviceId) == .firmwareDefault)
+
+        service.set(DeckDisplaySettings(brightness: 40, sleepAfterSeconds: 600), for: deck.deviceId)
+        #expect(await eventually { updates().last?.brightness == 40 && updates().last?.sleepAfterS == 600 })
+        // The same values again send nothing.
+        let sent = updates().count
+        service.set(DeckDisplaySettings(brightness: 40, sleepAfterSeconds: 600), for: deck.deviceId)
+        #expect(updates().count == sent)
+
+        // A new run of the app reads the file and tells the deck again when it links.
+        deck.disconnectAll()
+        #expect(await eventually { registry.devices.isEmpty })
+        let again = DeckDisplaySettingsService(root: root, registry: registry)
+        again.start()
+        defer { again.stop() }
+        #expect(again.settings(for: deck.deviceId) == DeckDisplaySettings(brightness: 40, sleepAfterSeconds: 600))
+        _ = deck.connect(registry, kind: .usb)
+        #expect(await eventually { updates().count >= sent + 1 })
+    }
+
+    @Test func valuesStayInTheDecksRange() {
+        #expect(DeckDisplaySettings(brightness: 0, sleepAfterSeconds: -5) == DeckDisplaySettings(brightness: 5, sleepAfterSeconds: 0))
+        #expect(DeckDisplaySettings(brightness: 300, sleepAfterSeconds: 999_999).brightness == 100)
+    }
+
+    @Test @MainActor func aDamagedFileIsIgnored() throws {
+        let root = scratchFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data("{not json".utf8).write(to: root.appending(path: "deck-settings.json"))
+        let service = DeckDisplaySettingsService(root: root, registry: DeviceRegistry(identity: testIdentity, autoTick: false))
+        #expect(service.stored.isEmpty)
+    }
+}
