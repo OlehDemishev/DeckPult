@@ -1,52 +1,40 @@
 # Status
 
 <!-- summary:start -->
-**Stage:** Phases 3 and 4 work on the ES3C35P; Phase 5 (plugins) starts on macOS in tests, not yet tried in the running app
+**Stage:** Phases 0–5 merged into `main`; the Mac app has Settings and a menu bar panel. ES3C35P checked on the device; the
+7B and the ESP32-2424S012 never ran yet
 **Updated:** 2026-12-21
 
 **Now:**
-- Mac app: language choice and menu bar icon choice in Settings → General (`feat/mac-language-icon`, stacked on
-  `feat/mac-claude-card`)
-- Claude Code request card in the Mac menu bar panel, with Deny and Approve and an orange dot on the icon
-  (`feat/mac-claude-card`, stacked on `feat/mac-settings-menu`)
-- Mac app: Settings window (sidebar, as in System Settings) and a menu bar panel; deck brightness and screen-off time
-  are sent for the first time (`feat/mac-settings-menu`, stacked on `fix/mac-plugins-others`)
-- Claude Code plugin tried live: each hook port has its own secret file (`fix/mac-plugins-live`, pull/36)
-- System and window plugins tried live: real CPU and RAM, playback without Spotify, windows beside the Dock
-  (`fix/mac-plugins-others`, stacked on pull/36)
-- Panels over the page: weather on a swipe down, all pages on a swipe up (`feat/swipe-panels`, pull/35): confirmed on the
-  ES3C35P on 2026-12-21
-- Side strips beside the grid: volume, music, lock, screen off (`feat/side-strips`, stacked on pull/32)
-- One tap fires once (`fix/touch-double-press`, pull/32): confirmed on the ES3C35P on 2026-12-20, ready to merge after pull/29
-- Smooth page swipes on the ES3C35P (`fix/smooth-swipes`, pull/26): "на экране ок" given on 2026-12-19, ready to merge in order
-- Host actions in the Windows app (`feat/windows-host-actions`, pull/28)
-- Plugins run on macOS, review findings closed, texts in three languages, Matter devices (`fix/phase-5-plugins-run`, pull/27, which
-  contains pull/30 and pull/31)
+- Nothing in flight: the whole stack (pull/3 to pull/40) is merged
 
 **Next:**
-- Try the Claude Code tiles on the ES3C35P itself (live sessions passed with the running Mac app and a virtual deck)
+- Try the Claude Code tiles and the menu bar card on the ES3C35P itself
 - Windows app: live widgets, volume encoder and the plugin host are missing; host actions are written but never ran on Windows
 - Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- Look at the new Settings window and menu bar panel in the Mac app, and try brightness on the ES3C35P; approve a real
-  Claude Code request from the panel
-- Try "next" on the side strips (volume, home, lock, screen off and pausing YouTube in Safari are confirmed)
-- Decide on D-052 (panels over the page) by merging pull/35
-- Merge the stacked pull requests in order, pull/21 to the newest
-- Try Matter with a real device (share one from Apple Home or Google Home, paste the code into the Smart Home settings)
-- Read the German and Ukrainian plugin texts
-- Try the "open an application and switch to a page" key on the ES3C35P (promised for later on 2026-12-19); per-app
-  page switching itself was confirmed on the board on 2026-12-20
+- 🔧 Connect the 7B and ESP32-2424S012 and check them (pull/3, pull/4, pull/5 were merged on 2026-12-21 by Oleh's decision
+  with only the ES3C35P checked)
+- Look at the Mac app's Settings and menu bar panel; approve a Claude Code request from the panel; try brightness on the board
+- Try "next" on the side strips, the "open an application and switch to a page" key, and Matter with a real device
+- Read the German and Ukrainian texts
+- Decide when a key fires (on lift today, so holding works only as a long press)
 - Reconnect DeckPult in the Mac's Bluetooth settings and tell whether it stays connected
-- Decide when a key fires: since Phase 3 polish it fires when the finger is lifted, so holding a key works only as a long press
-- 🔧 Connect the 7B and ESP32-2424S012 for hardware gates and confirm "на экране ок" in pull/3, pull/4 and pull/5
-- Run the Windows tray app once on the Windows laptop
-- Decide on .NET 8 (D-040): its support ended in November 2026
-- Before the first Windows release: decide on a GPL linking permission for Microsoft's Windows SDK library (needed for
-  Bluetooth), or have the app call Windows without that library
+- Run the Windows tray app once on the Windows laptop; decide on .NET 8 (D-040), support ended in November 2026
+- Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-21 — Merge the whole stack into main (branch `feat/mac-language-icon`)
+
+Done: on Oleh's word ("вливай всё") every open pull request from pull/3 to pull/40 goes into `main`, top down. The three
+pieces the top branch lacked were merged into it first: the ES3C35P check (pull/16, its boot log line kept in the newer
+form), the review record on `feat/phase-5-plugins`, and `main`'s own merge commits. The hardware gates of pull/3–5
+(7B and ESP32-2424S012) are not passed: merged by Oleh's decision, the check stays in Needs Oleh.
+Checked: `check-boards.py`, `check-i18n.py`; the merge changes only board notes and STATUS against the tested top branch.
+Left: the two boards above.
+
 
 ## 2026-12-21 — Language and menu bar icon in the Mac app's settings (branch `feat/mac-language-icon`)
 
