@@ -12,12 +12,17 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
-    "test": "vitest run"
+    "check": "node scripts/gen-font-metrics.mjs --check && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "test": "vitest run",
+    "gen:fonts": "node scripts/gen-font-metrics.mjs"
   },
   "devDependencies": {
+    "@fontsource/montserrat": "5.3.1",
+    "@fortawesome/fontawesome-free": "5.15.4",
     "@sveltejs/vite-plugin-svelte": "7.3.3",
     "@tsconfig/svelte": "5.0.9",
+    "happy-dom": "21.0.4",
+    "lucide-static": "1.94.0",
     "svelte": "5.61.1",
     "svelte-check": "4.8.1",
     "typescript": "6.0.3",

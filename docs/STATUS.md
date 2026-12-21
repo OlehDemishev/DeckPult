@@ -1,24 +1,488 @@
 # Status
 
 <!-- summary:start -->
-**Stage:** Phase 2 (link + shells) started with everything that needs no board; Phase 1 code waits for the on-device check
-**Updated:** 2026-12-17
+**Stage:** Phases 0–5 merged into `main`; the Mac app has Settings and a menu bar panel. ES3C35P checked on the device; the
+7B and the ESP32-2424S012 never ran yet
+**Updated:** 2026-12-21
 
 **Now:**
-- Link layer for USB and Wi-Fi (`docs/LINK.md`, `feat/phase-2-link-protocol`), then both apps and the firmware side
-- Waiting for boards: pull/3 (display + touch), pull/4 (tile grid), pull/5 (HID)
+- Nothing in flight: the whole stack (pull/3 to pull/40) is merged
 
 **Next:**
-- On-device check of the three boards, fixes from it
-- Risk test R1 on a board (our GATT data next to the OS's HID connection), then Bluetooth data
+- Try the Claude Code tiles and the menu bar card on the ES3C35P itself
+- Windows app: live widgets, volume encoder and the plugin host are missing; host actions are written but never ran on Windows
+- Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- 🔧 Connect each board, flash its `-test` firmware from `feat/phase-1-hid` (it checks display, touch and keys at once) and confirm
-  "на экране ок" in pull/3, pull/4 and pull/5
-- Run the Windows tray app once on the Windows laptop
-- Decide on .NET 8 (D-040): its support ended in November 2026
+- 🔧 Connect the 7B and ESP32-2424S012 and check them (pull/3, pull/4, pull/5 were merged on 2026-12-21 by Oleh's decision
+  with only the ES3C35P checked)
+- Look at the Mac app's Settings and menu bar panel; approve a Claude Code request from the panel; try brightness on the board
+- Try "next" on the side strips, the "open an application and switch to a page" key, and Matter with a real device
+- Read the German and Ukrainian texts
+- Decide when a key fires (on lift today, so holding works only as a long press)
+- Reconnect DeckPult in the Mac's Bluetooth settings and tell whether it stays connected
+- Run the Windows tray app once on the Windows laptop; decide on .NET 8 (D-040), support ended in November 2026
+- Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-21 — Merge the whole stack into main (branch `feat/mac-language-icon`)
+
+Done: on Oleh's word ("вливай всё") every open pull request from pull/3 to pull/40 goes into `main`, top down. The three
+pieces the top branch lacked were merged into it first: the ES3C35P check (pull/16, its boot log line kept in the newer
+form), the review record on `feat/phase-5-plugins`, and `main`'s own merge commits. The hardware gates of pull/3–5
+(7B and ESP32-2424S012) are not passed: merged by Oleh's decision, the check stays in Needs Oleh.
+Checked: `check-boards.py`, `check-i18n.py`; the merge changes only board notes and STATUS against the tested top branch.
+Left: the two boards above.
+
+
+## 2026-12-21 — Language and menu bar icon in the Mac app's settings (branch `feat/mac-language-icon`)
+
+Done: Settings → General now chooses the language (Same as macOS, or each catalog language in its own name), with
+"Restart Now" when it differs from the running one, and what the menu bar icon shows: "Deck and Claude Code" (filled
+while a deck is connected, orange dot for a request; the default), "Deck only" (no dot) or "Hidden" (back only while a
+request waits). Opening DeckPult while it runs now opens its Settings (a distributed notification naming the data
+folder, so a developer copy and the installed app stay apart): the way back with the icon hidden. Both choices live in
+`<data folder>/app-settings.json`; a broken file gives the defaults. The old text that sent people to macOS's Language &
+Region is gone (DeckPult is not listed there: its texts are not Apple localizations).
+Checked: `swift test --package-path app-macos` 218 (2 new), i18n 832 keys. Live with a test copy and the virtual deck:
+Ukrainian from the file, hidden icon absent from the menu bar, a second launch opened "Налаштування DeckPult", and a
+Claude Code request brought the hidden icon back (filled, with the dot) until it ended.
+Left: "Restart Now" was not pressed by hand.
+
+## 2026-12-21 — Claude Code request card in the menu bar panel (branch `feat/mac-claude-card`)
+
+Done: a plugin can now show what it waits on the user for: new plugin → app message `request` and app → plugin
+`answerRequest` (docs/PLUGINS.md). The Claude Code plugin sends its waiting tool request (project, tool, the command or
+file, place in the queue, time left); the menu bar panel shows it as a card with Deny and Approve, and the menu bar icon
+gets an orange dot while it waits. An answer names the request, so a late click cannot answer the one behind it. The card
+goes when the request is answered (by a key or the panel), times out, or its hook or the plugin host goes away. Strings in
+en, de and uk.
+Checked: plugin-host typecheck and 49 tests (1 new); `swift test --package-path app-macos` 216 (1 new, and the built-host
+test now denies a real hook request from the panel); editor check; i18n 826 keys. Live: test copy with the virtual deck on
+a pty and real hook requests over HTTP: the card showed both requests (1 of 2, timer, wrapped command), cleared itself
+when the caller gave up, and the orange dot appeared in the menu bar.
+Left: Approve and Deny were not clicked by hand (answered through the hub in tests); like the deck, the card asks only
+while a Confirm tile is on a connected deck.
+
+## 2026-12-21 — Settings window and menu bar panel in the Mac app (branch `feat/mac-settings-menu`)
+
+Done: the design Oleh chose (settings from direction A, menu from direction B). The Settings window (⌘,) has a sidebar:
+General (open at login, language as macOS picks it, version, data folder), Decks (name, status, brightness, screen off
+after, layout and Wi-Fi), Pages by app (the follow switch and the rules, which can be turned off or removed), Plugins
+(what runs; set-up stays in the editor), Weather (moved here from its own window), Approved commands (the commands keys
+run, each can be revoked; hashes no key names any more are only counted) and Permissions (Accessibility and Bluetooth
+state, links to System Settings). The menu bar icon now opens a panel: the deck with a drawing of its page, its links,
+"Show page", brightness, "Follow the app in front", and Edit Layout, Weather, Settings and Quit. Brightness and
+screen-off time go to the deck as `SettingsUpdate`, which no host sent before; the Mac keeps them in
+`deck-settings.json` and sends them again when the deck connects (a deck never set from this Mac keeps its own). Strings
+in en, de and uk.
+Checked: `swift test --package-path app-macos` (215 tests, 3 new for deck settings), `python3 scripts/check-i18n.py`
+(822 keys). Every Settings section and the panel were run against the virtual deck on a pty and captured.
+Left: the Claude Code request card from design B needs a new plugin → app message; "Screen off now" needs a protocol
+message; the deck does not report its page, so the panel shows the page last chosen there. Not yet tried on a board.
+
+## 2026-12-21 — System and window plugins in the running Mac app (branch `fix/mac-plugins-others`)
+
+Done: tried system-media, window-management and gemini with the running app and a virtual deck. Found and fixed:
+- Next and Previous did nothing, and Now playing always showed Stopped, on a Mac without Spotify: one AppleScript named both
+  Spotify and Music, and Spotify's words do not compile where it is not installed. Now each running player gets its own script.
+- CPU showed the load average per core (92 % while `top` said 62 %): now the busy share between two readings, matching `top`.
+- RAM showed 99 %: Node's `freemem()` on macOS leaves out cached memory. Now from `vm_stat` as Activity Monitor counts it (77 %).
+- Window moves used the whole desktop from Finder with a fixed 25-point menu bar, so on Oleh's Mac (Dock on the left, 30-point
+  menu bar) a left half went under the Dock. Now the visible frame of the window's own screen; next display uses the same.
+Checked: plugin-host typecheck and 48 tests (readings from a real `vm_stat`, the scripts compile with `osacompile`, the screens script
+runs); live tiles against `top`, `vm_stat` and the volume settings; the computed left half on this Mac (x 67, y 30, 1246 × 1050).
+Pressed on Oleh's yes, through the plugin code on this Mac (not through the app: a bare build has no Accessibility), state
+restored afterwards: all six layouts placed the window exactly (left edge 67 beside the Dock, right edge 2560, top 30); next
+display does nothing with one screen; minimize all hid the other apps, cycle windows with one window kept it. Volume: the key
+mutes and unmutes, the encoder moves in 5 % steps, the tile matched macOS each time. Playback: the plugin finds Music, Now
+playing showed the playing track; play/pause, next and previous reach Music, but on this Mac Music stops for good after any of
+them, exactly as with the same command typed into `osascript` (the library holds purchased tracks in the cloud).
+Left: the Gemini tile shows Ready
+because nothing writes `~/.gemini/deckpult-status.json`; Gemini CLI does not. Browsers are not asked for Now playing.
+
+## 2026-12-21 — Claude Code plugin in the running Mac app (branch `fix/mac-plugins-live`)
+
+Done: tried the plugins in the running app: the built macOS app (own data folder) with the built plugin host, a virtual
+ES3C35P on a pseudo terminal with a Claude page (status, Confirm, Cancel, Stop), and real `claude -p` sessions with the
+editor's hooks. Confirm let the command run, Cancel denied it, Stop ended the turn; the tile showed Idle, the request,
+Working… and Stopped. Found and fixed: two copies of DeckPult (a developer build next to the installed app) wrote their
+hook secret into the same `~/.deckpult/claude-hook.header`, so the second one silently broke the first one's hooks. Now a
+port other than 47832 has `claude-hook-<port>.header`, and the editor's hooks name the file for their port; the default
+port keeps the old name, so existing hooks still work. The editor also takes the port by the plugin's rule (an invalid
+value means 47832, as in the plugin). A built-host test failed whenever a DeckPult was running (default port taken); it
+uses a free port now.
+Checked: plugin-host typecheck and 40 tests (two copies keep their secrets apart, the editor's command finds the file);
+all macOS tests (203, with the built host); editor check, 202 tests and build; i18n (756 keys). Live check repeated on
+the fixed build.
+Left: not tried on the real board; the other plugins (mail, smart home, media, windows) still only in tests. Every
+rebuild of a `swift run` build makes macOS ask for its Keychain item again (known, app-macos README). The status tile
+shows Working… only after the first tool request, since the editor's hooks are PreToolUse and Stop only.
+
+## 2026-12-20 — Panels: weather above, all pages below (branch `feat/swipe-panels`)
+
+Done: a swipe down opens the weather (now, the next five hours, tomorrow), a swipe up an overview of all pages; a tap there
+opens the page. A page's own up/down swipe wins (D-052, proposed). The Mac app has a new menu item "Weather…" to search for a
+city and gets the forecast from Open-Meteo every 30 minutes. New reserved page id `@weather`; `deckpult.proto` is unchanged.
+On the ES3C35P on 2026-12-20 (Oleh): swipes look clean, but pulled back in one drag the finger slid through the page into the
+opposite panel. Fixed: a vertical drag now stops at the page. The simulator has `--presenter`, which runs the board's swipe code.
+Checked: 122 simulator tests (the panels on the ES3C35P and the ESP32-2424S012), screenshots on three screens with the real
+nine-page layout, firmware for all three boards, all Swift tests, 132 virtual deck tests.
+On 2026-12-21 Oleh confirmed the fixed version: "на экране ок". The weather city is set in the Mac app.
+Left: before this firmware the board froze during a reset for flashing, and Oleh once saw
+the picture fall apart while swiping; neither came back, cause unknown (the panel bus runs at 80 MHz, above the datasheet's
+62.5). Without PSRAM (ESP32-2424S012) long page names are cut on the overview. The Windows app has
+no weather yet. The editor does not mention the panels when up/down is not configured.
+
+## 2026-12-20 — Music keys for a browser go through the Mac app (branch `feat/side-media-host`)
+
+Done: play/pause on a muted YouTube video opened the Music app, because Safari is no player for macOS then. While a browser
+plays, the deck now sends play/pause and next to the host (`toggle_state` of the `media` update). The Mac app passes them to
+the player macOS knows, or else presses YouTube's own button in a Safari window. It never opens Music.
+Checked: 117 simulator tests, firmware for all three boards, all Swift tests, 131 virtual deck tests. A page with a test
+tone was paused this way, and the app's search finds YouTube's play button in Safari.
+On the ES3C35P on 2026-12-21 (Oleh): a muted YouTube video in Safari pauses from the deck.
+Left: YouTube offers no "next" button for some videos; then the key does nothing. A muted video
+in Chrome cannot be paused. Finding the player uses a private macOS framework through `osascript`.
+
+## 2026-12-20 — Side strips beside the grid (branch `feat/side-strips`)
+
+Done: the free room beside a grid now holds controls that are the same on every page (D-051). Left: volume slider and mute.
+Right: home and lock, or play/pause and next while Music, Spotify or a browser plays (and 5 minutes after a pause), and screen off.
+Swipes still turn pages, also when they start on a strip; only up and down on the slider changes the volume. The messages
+use the reserved page id `@side`, the protocol itself is unchanged. The Mac app follows volume, mute, output device and the
+players' own announcements, so it asks for no new permission.
+Checked: 117 of 117 simulator tests (new: core test and a script for the strips), firmware builds for all three boards, all
+Swift tests, 130 virtual deck tests, i18n and board checks.
+On the ES3C35P on 2026-12-20: home, lock and screen off work (Oleh). The slider changed the Mac's volume (macOS log), but in
+silence nobody could tell, so the deck now shows the level in percent and the Mac plays its volume sound after a turn.
+With that, Oleh confirmed the volume too.
+Oleh also confirmed that play/pause stops YouTube in Safari.
+Left: "next" is not confirmed on the board. Safari does not offer a muted video to macOS as a player, but the deck shows
+the music keys for it; play/pause then opens the Music app. YouTube and other sound from a
+browser counts as music too (Safari's engine and Chrome tried with a test tone), but macOS shows its pause only about 10 s
+late. The lock uses a private macOS call. Windows does not send volume or music yet, so there only home and screen off show.
+
+## 2026-12-20 — One tap fires once (branch `fix/touch-double-press`)
+
+Done: on the ES3C35P many taps fired twice. The Mac app's log shows presses 13 to 107 ms apart (10 of 57), faster than a
+finger: the touch controller reports "no touch" for a moment and the firmware took each such reading as a lifted finger.
+`deck_touch_filter` (`hw_logic.c`) now counts a finger that has not moved as lifted only after 60 ms without a touch. A
+moving finger is still released at once, so swipes keep their speed. All boards use it.
+Checked: new unit test (lost readings, slow lift, real double tap, swipe, second finger, clock wrap); 116 of 116 simulator tests;
+the firmware builds for all three boards.
+On the ES3C35P: flashed on 2026-12-20, Oleh confirmed that everything works.
+Left: not tried on the 7B and the ESP32-2424S012. A tap acts up to 60 ms later than before. If doubles return, the hold is too short.
+
+## 2026-12-19 — Keep the macOS tests from stalling each other (branch `fix/mac-test-stalls`)
+
+Cause: the virtual-deck test compiled the deck on the main actor and waited there. On a slow CI runner that took 3 to 8 s, in which no other
+main-actor test could go on, so tests with a 5 s wait failed at random. The Wi-Fi limit test also raced the 0.5 s authentication limit.
+Done: the build no longer blocks the main actor. The Wi-Fi test is two tests, one for the number of connections and one for the time limit;
+all other Wi-Fi tests use a long limit. An entry that had landed inside this file's header is back in the log.
+Checked: with the build slowed by 7 s the old tests failed in 2 of 2 runs, the new ones passed in every run. Breaking either Wi-Fi limit
+in the app's code makes its test fail.
+Left: other tests still use short real-time pauses; none of them failed in the CI logs looked at.
+
+## 2026-12-19 — Host actions in the Windows app (branch `feat/windows-host-actions`)
+
+Done: the Windows app now carries out what keys do on the computer: open an application or link, run an approved command, several
+steps, switch the page, and follow the application in front (`WindowsActions`, `ForegroundAppWatcher`, Start-menu application list).
+As on the Mac, an application outside the usual folders opens only after approval (`apps.approval`, `apps.approve`, `apps.revoke`), with
+the same hash. Actions and approvals are kept in the local, not the roaming, data folder. A failing step of a toggle or an encoder
+command is an answer now, not an unobserved exception.
+Checked: 354 Windows tests on the Mac (9 new: locator, Start-menu list, approval, cmd line, process time limit and cancel, bridge);
+`DeckPult.Windows` builds on the Mac. The WPF app was not built here (only CI can) and nothing ran on Windows.
+Left: live widgets, the volume encoder and the plugin host on Windows; store apps without a Start-menu shortcut are not listed; windows
+of elevated programs do not switch pages. No test asserts the Mac's and Windows' application hash against one shared vector.
+
+## 2026-12-19 — Stop the macOS tests from failing at random in CI (branch `fix/phase-5-plugins-run`)
+
+Done: the test changes of `fix/mac-test-stalls` (pull/29) taken over here. The virtual-deck test built the deck on the main actor and held
+up all other tests there, 6 s in the failed run of pull/27. No app code changed.
+Checked: with a build 7 s slower the old tests fail on the Mac and the new ones pass; all 204 macOS tests pass.
+Left: the run in CI.
+
+## 2026-12-19 — Join plugin texts and Matter (branch `fix/phase-5-plugins-run`)
+
+Done: `fix/plugin-i18n` and `feat/phase-5-matter` (entries below) merged here. The Matter texts now come from the catalogs like all others
+and follow the app's language. The hook test "refuses a body over the limit" no longer fails now and then: it sent a body the server had
+already refused.
+Checked: plugin-host typecheck and 38 tests, the hook tests 40 more times in a row; all macOS tests (203) with the built host; editor check,
+199 tests and build; i18n (729 keys); board profiles; 130 virtual-deck and 348 Windows tests (on the Mac).
+Left: not tried in the running app, on a deck or with a real Matter device. CI has not run on the joined branch. Shell widgets still cut
+text by characters, so long Cyrillic text may not fit (`ActionEngine.swift`).
+
+## 2026-12-19 — Matter controller in the smart-home plugin (branch `feat/phase-5-matter`)
+
+Oleh chose matter.js inside DeckPult over going through Home Assistant (D-066 named it already).
+Done:
+- Devices already on the network are added with their pairing code in the Smart Home settings, listed there and removed there. The action
+  `matter_toggle` is back: on/off, dimming with an encoder, and tiles follow changes made at the device.
+- The fabric's keys are in the private setting `_matter` (Keychain). Fields starting with `_` no longer reach the editor, and saving settings
+  now changes only the given fields; before, an open Plugins dialog would have written old values over newer ones.
+- matter.js 0.18.2 (Apache-2.0) is bundled into one file of 2.6 MB (0.7 MB compressed) at build time and loaded only when Matter is used; the built host still needs
+  no `node_modules`. New dev dependencies: `@matter/main`, `@matter/nodejs` (Apache-2.0), `esbuild` (MIT). Node 22.13 is the minimum now.
+- The plugin host lets its plugins finish before it closes the connection, so their last settings are saved.
+Checked: plugin-host typecheck and 31 tests, among them simulated Matter devices (real pairing and encryption, network in memory) switched
+from a tile, and the built host started from a folder without `node_modules`; all macOS tests (203); editor check, 198 tests and build;
+i18n (611 keys); board profiles; 130 virtual-deck tests. Firmware, simulator and Windows were not touched and not run.
+Left: no real Matter device, network or sharing from Apple or Google Home was tried. No Bluetooth pairing; the maker's certificate is not
+checked against the CSA's list (needs the internet). The new texts are in all three
+catalogs under the keys of `fix/plugin-i18n`, but show in English until that branch is merged in: then `t` in `plugins/smart-home/matter.ts` gives
+way to keys in the manifest and `ctx.t`. The German and Ukrainian texts need a reader. Windows runs no plugins yet.
+
+## 2026-12-19 — Plugin texts in English, German and Ukrainian (branch `fix/plugin-i18n`)
+
+Done:
+- The plugins hold no text for the user any more. Manifests name keys (`plugin.…`) of `i18n/*.json`, 125 new ones; the editor shows them in
+  its language, and the plain text of a third-party plugin as it is. Rules and key names: `docs/PLUGINS.md`, "Texts and languages".
+- The macOS app tells the plugins its language in `registered`; tiles and the answers to Claude Code follow it (`ctx.t`).
+- Plugin tile texts are cut to the deck's limit in bytes, not characters: a longer Ukrainian text would not have fitted its field.
+Checked: plugin-host typecheck and 28 tests (every manifest text has a key in all three languages, no unused key, tile texts fit; the built
+host in German); all macOS tests (201), with the built host in Ukrainian; editor check, 198 tests and build; i18n (715 keys). The Plugins
+dialog looked at in a browser in Ukrainian and German.
+Left: not tried in the running app or on a deck; the German and Ukrainian texts need a reader. CI has not run. Shell widgets still cut by
+characters (`ActionEngine.swift`). The plugin-host test "refuses a body over the limit" fails now and then with `write EPIPE`, also
+without this change (1 of 30 runs).
+
+## 2026-12-18 — Make the Phase 5 plugins run on macOS and close security gaps (branch `fix/phase-5-plugins-run`)
+
+Cause: `plugins/` had no `package.json`, so the plugins were built as
+CommonJS and the host stopped with a missing export. The old tests ran the sources, not the build. Matter was a stand-in without a device behind it.
+
+Done:
+- The built host starts. Its output goes to the system log; an early exit is logged, shown in the editor and followed by up to three restarts.
+  The host ends with the app, and a second copy of the app on the same data folder ends at once.
+- Claude Code hooks: secret per start in a 0600 file, Origin and Host checks, 1 MiB limit, a queue for several sessions, current answer format,
+  a port that cannot be used is shown. Without a Confirm tile on a connected deck Claude asks as usual. **Hooks copied earlier must be copied again.**
+- Plugin settings are in the Keychain; old plain files are moved there and deleted. A connection gets only its own plugins' settings and events.
+  Tuya local keys moved from tile parameters into the settings. The stand-in for Matter is gone, so no Matter action is offered.
+- Widget commands: output is read while they run, 64 KB kept, ended after 10 s; widgets no longer wait for each other.
+- Opening an application outside the usual folders needs approval on this computer. Preset files carry no host actions today, so an imported
+  preset could not reach this yet. Approval of shell commands is unchanged.
+- CI: new plugin-host job; the macOS job builds the host, otherwise its end-to-end test is skipped. Dev dependencies `ws`, `@types/ws` (MIT).
+Checked: plugin-host typecheck and 22 tests, among them the built host as its own process and the copied `curl` command; all macOS tests (201),
+among them a key press from a simulated deck through the real hub into the built plugin host; editor check, 197 tests and build; i18n
+(590 keys); board profiles; 130 virtual-deck, 116 simulator and 348 Windows tests (on the Mac). By hand: Keychain store with a test service, second copy of the app, CPU/RAM/volume widgets.
+Left: not tried: the whole app with plugins, a live Claude Code session, real mail, Home Assistant, Tuya, window moves, playback, a real deck.
+CI has not run. The app does not send `keyUp`/`keyLong` to plugins. Node must be
+installed. Plugin setting labels are still hard-coded English. Nothing writes the file the Gemini widget reads.
+
+## 2026-12-18 — Smooth swipes and a review of the Phase 3 to 5 work (branch `fix/smooth-swipes`)
+
+Done: page swipes and transitions on the ES3C35P no longer go through LVGL. Pictures of the pages a swipe can reach are prepared while
+nobody touches the screen; a task on the other core moves them, one frame per panel refresh. The settle starts with the finger's speed.
+The page switch waits until the animation is over. Panel bus 80 MHz (the 60 MHz in the profile really ran at 40). Also fixed: a
+neighbour page showed old live values while swiping. New env `es3c35p-perf` measures swipes with synthetic touches and sends no keys.
+LVGL's widgets now live in PSRAM on the S3 boards: 55 KB of internal RAM stay free instead of 12 KB. An earlier state of this branch
+left too little for Bluetooth ("BLE_INIT: Malloc failed" when the Mac connected).
+Checked: on the ES3C35P, turned by 90 degrees, 2 pages: 16 to 17 ms per frame (before: 69 to 146), longest gap in the last run 29 ms
+(before: 211), first frame 14 to 29 ms after the swipe is recognised (before: about 80). 116 simulator tests, all three boards build,
+board and i18n checks. Oleh saw no coloured artefacts on an intermediate build.
+Left: Bluetooth with the final firmware has not been seen connecting: after the flashes the Mac stays "not connected" although both sides
+still have the bond; the firmware from before this branch behaved the same when put back. The final firmware has not been confirmed by finger; other rotations, zoom and fade were not seen on the board; the 7B and the
+ESP32-2424S012 still use the old animation path. Some flicks have one 26 to 29 ms frame, cause unknown.
+
+Review of `8bc77d0` to `d4b3b8c`, open findings:
+- Plugins do not run at all: the built plugin host stops at start ("does not provide an export named 'createClaudeCodePlugin'"), and
+  the Mac app does not report it. The entry below that calls Phase 5 complete is wrong in this point.
+- Windows: no code executes host actions; the plugin list is always empty. The Matter adapter is an in-memory fake, and nothing writes
+  the file the Gemini widget reads.
+- Security, from reading the code: the Claude Code hook server on 127.0.0.1:47832 takes requests from any local process or web page;
+  mail and smart-home passwords are stored in plain files and sent to every plugin; an imported preset can open any app unasked.
+- A shell widget that prints more than 64 KB or never ends blocks all widgets. Two copies of the Mac app can run at once.
+- Shell commands themselves are properly gated: no way around the approval was found.
+
+## 2026-12-18 — Push Phase 3 polish, Phase 4 and Phase 5 for review (branch `feat/phase-5-plugins`)
+
+Done: the polish commit moved off `feat/orientation` to `feat/phase-3-polish`; three stacked PRs opened: pull/23 (polish), pull/24
+(Phase 4), pull/25 (Phase 5).
+Checked: on each of the three commits: gen-proto --check, i18n, boards, virtual deck, editor, simulator (115 tests), firmware for all
+three boards, macOS and Windows tests (348): all green. Read for secrets, Russian text and new dependencies: none found.
+Left: no line-by-line review. Open points are in the PRs: light theme removed; shell approval is a button in the editor web view;
+plugin passwords and tokens are plain JSON; plugin setting labels are hard-coded English; nothing confirmed on a board.
+
+## 2026-12-18 — Phase 5: Plugin host & 6 first-party plugins (branch `feat/phase-5-plugins`)
+
+Done:
+- Defined the local loopback WebSocket plugin protocol in `docs/PLUGINS.md` (zero changes to `proto/deckpult.proto`, strict `127.0.0.1` binding with random per-session token, local-only settings/credentials per `D-030`/`D-060`).
+- Implemented `@deckpult/plugin-host` (`plugin-host/`, zero runtime npm dependencies, Node >= 22.12) with per-plugin fault isolation and automatic reconnect.
+- Implemented all 6 first-party plugins in `plugins/`:
+  - `claude-code` (`D-062`): loopback HTTP hook server (`127.0.0.1:47832`) for `PreToolUse` Confirm/Cancel/Stop + AI Hub Bar limits reader.
+  - `gemini` (`D-063`): CLI status/limits widget + Quick AI Prompt launcher.
+  - `system-media`: CPU, RAM, Volume dial/meter, Now Playing + playback controls.
+  - `window-management` (`D-065`): halves, thirds, maximize, next display, minimize all, cycle windows (macOS & Windows).
+  - `mail` (`D-064`): zero-dep read-only IMAP4rev1 over `node:tls`, multi-account unread counts + last From/Subject.
+  - `smart-home` (`D-066`, `D-067`): Home Assistant REST toggle/dimmer/scene, Tuya Local LAN v3.3 (AES-128-ECB + CRC32 over TCP 6668, strictly local-only), Matter adapter.
+- Integrated `PluginHub` (loopback RFC 6455 WebSocket server on `NWListener`) + `PluginProcessLauncher` + `ActionEngine` routing + `EditorBridge` `plugins.*` RPCs in `app-macos/`, and matching `HostAction` (`kind: "plugin"`) + `EditorBridge` support in `app-windows/`.
+- Added plugin action picker in `HostActionEditor.svelte`, `PluginsDialog.svelte` settings modal (with copyable Claude Code `~/.claude/settings.json` hook snippet), toolbar `Plugins` button, and i18n strings in `en`/`de`/`uk`.
+Checked: `plugin-host` typecheck + 8 tests + build, `editor` svelte-check (0 errors/warnings) + 196 tests + build, `app-macos` full Swift test suite (all green) + `DeckPult` build, `app-windows` 347 xUnit tests (0 failed, 1 skipped), `check-i18n.py` (586 keys in 3 languages), `check-boards.py`. No firmware re-flash required.
+Left: Phase 3b (Web Deck PWA) or Phase 6 (Product Polish).
+
+## 2026-12-18 — Phase 4: Host actions, encoders, widgets, auto-switch, Macro Recorder (branch `feat/phase-4-actions`)
+
+Done:
+- Implemented all 9 action types across firmware (`TILE_KIND_ENCODER` + `EncoderEvent`), macOS/Windows apps (`ActionEngine`, SHA-256 shell allowlist, `NSWorkspace` auto-switching, live widgets, host two-state toggles), and editor (Macro Recorder, JSON preset export/import, `HostActionEditor`, `WidgetEncoderEditor`).
+Checked: all 3 firmware boards + flashed on ES3C35P, simulator, virtual-deck, editor, macOS Swift, Windows xUnit.
+
+## 2026-12-18 — Phase 3 polish: UI redesign, presets, swipes, wallpapers, TE VSync (branch `feat/orientation`)
+
+Done:
+- Redesigned tile look (hardware accent strip, crisp borders, dark studio palette) and editor layout/sidebar; fixed page deletion.
+- Added 8 starter preset packs (creator: video, audio/podcast, streaming/OBS, photo/design; professional: developer, AI workflow, office/meetings, system/media) in `presets/` and the editor preset dialog.
+- Added configurable 4-way swipe bindings per page (`D-047`, default left/right page navigation, editable to next/prev/back/open-page/HID/none) across protocol, firmware, simulator, apps, virtual deck and editor.
+- Added 24 procedural abstract wallpapers and page transitions (`D-048`: slide, fade, zoom, none) cached in PSRAM on S3 boards, persistent 48-slot icon cache, 60 MHz QSPI + hardware TE VSync (`GPIO 42`) with scan-order framebuffer on ES3C35P, and interactive 1-to-1 finger-tracked swipes with cancel/rubber-band.
+Checked: all 3 firmware boards (`es3c35p`, `waveshare-7b`, `esp32-2424s012`), 115 simulator tests (ASan/UBSan), 187 editor tests + build, 130 virtual-deck tests, macOS Swift tests, 346 Windows xUnit tests, i18n (494 keys in en/de/uk), board profiles. Flashed and verified on ES3C35P.
+Left: finer swipe frame-pacing polish deferred; moving on to Phase 4 (host-side actions).
+
+## 2026-12-17 — Orientation firmware on the ES3C35P (branch `feat/orientation`)
+
+Done: commit d03587a (Bluetooth timeout fix and rotation) written to the ES3C35P.
+Checked: flash hash verified; the deck links over USB and Bluetooth; layouts with rotation 90 are accepted. After one Bluetooth disconnect
+17 s after the app started (cause unknown, back in 2 s), no drop in the next 6 minutes; before the fix "idle" drops came every 2 to 34 minutes.
+Left: Oleh has not confirmed the turned picture and touch; a longer Bluetooth run. A redesign of the editor and the tile look, not by this
+session, is uncommitted in this worktree and is not in the flashed firmware.
+
+
+## 2026-12-17 — Screen orientation (branch `feat/orientation`)
+
+Done: the layout says how the deck stands (0, 90, 180, 270 degrees, D-046): protocol, firmware (picture turned in software, touch by
+LVGL), both apps, virtual deck, editor ("Whole deck" > "Orientation"; tiles are laid out again when they no longer fit).
+Checked: all three firmware builds; 113 simulator, 169 editor, 129 virtual-deck, 178 macOS and 345 Windows tests; i18n, boards.
+Left: not flashed and not seen on any board; speed of the turned picture on the 7B unknown. Next task, not started: a tile that opens an app
+and switches the deck to a page (owner's example: open Claude, show the page with its commands).
+
+
+## 2026-12-17 — Join Phase 3 and try it on the ES3C35P (branch `feat/phase-3-integration`)
+
+Done: firmware, macOS app, Windows app and editor of Phase 3 in one branch. With the real ES3C35P the Mac app read the deck's
+layout and icons back and the editor inside the app shows them. Fixed on the way: uploaded icons that arrive after the layout
+never appeared in the editor; large ones were hidden instead of scaled down; the label of the send button was hardly readable.
+The geometry references now cover uploaded icons (case `pictures`), and the editor matches the firmware on all three boards.
+Checked: 145 editor, 177 macOS, 343 Windows (1 skipped), 129 virtual-deck and 105 simulator tests; i18n, boards, generated code.
+On the ES3C35P the screen looks the same as the editor's preview (owner).
+Found and fixed: the deck dropped the Bluetooth data link after 1 to 10 minutes although pings arrived. It took the time before
+receiving, so an envelope one millisecond newer made the silence "negative", which read as a very long one. The computer
+noticed 15 s later and opened the link again; keys were not affected. Not yet flashed.
+The editor sent a changed layout and a new icon to the real deck over USB (0.6 s).
+Found by the owner and fixed: tile labels and page names could not be changed, the text field put the old text back while typing.
+Component tests now cover it (149 editor tests; new dev dependency happy-dom, MIT).
+Left: icons over Bluetooth and Wi-Fi, the Windows app on Windows, the other two boards.
+
+## 2026-12-17 — Icons and layouts on the ES3C35P (branch `feat/phase-3-firmware`)
+
+Done: the Phase 3 firmware runs on the real ES3C35P. Only the app partition was written, so the Bluetooth bond survived.
+Checked over USB with the mock host: a layout of 2 pages (103 ms) and 5 icons, 16 864 bytes in 593 ms for the largest
+(21 to 31 KB/s up); layout and icons read back identical, also after a restart; `LayoutState` listed the missing icons
+correctly. Icon images land in PSRAM (103 KB used); internal memory free at boot 32 332 bytes, largest block 23 540.
+99 simulator tests, six firmware environments.
+Left: 🔧 how the icons look on the screen (owner), large sends over Bluetooth and Wi-Fi, the 7B and the ESP32-2424S012.
+
+## 2026-12-17 — Risk test R1 on macOS (branch `feat/phase-3-macos`)
+
+Done: ES3C35P with the Phase 2 firmware and the Mac app on macOS 27.3. The app opened the deck's GATT data service while macOS
+held the same connection as a keyboard: Hello, HelloAck and pings went through for minutes without USB, MTU 527, keys kept working
+(confirmed by the owner). USB: the app found the deck and said Hello within 50 ms. So D-027 holds on macOS.
+Found: the first set-up attempt ran while the pairing code was being typed and the next came after 30 s; now after 5 s.
+A full-image flash erases the deck's pairing keys; then the computer must forget the deck before it can pair again (status 706).
+Left: reconnecting with the app after a power cycle, R1 on Windows, steps 10 and the C3 board.
+
+## 2026-12-17 — Editor, layout and icon definition (branch `feat/phase-3-editor-protocol`)
+
+Done: `docs/EDITOR.md` (layout document, keeping computer and deck in step, icon format, bridge between editor and app);
+protocol additions `LayoutState`, `LayoutPageRequest`, `IconRequest` and two error codes (no field changed, version stays 1);
+generated code and fixtures; golden icons in `tests/icons`; the virtual deck and the mock host speak all of it.
+Decisions D-038, D-039, D-045.
+Checked: 128 virtual-deck tests, 228 Windows tests, 112 macOS tests, 53 simulator tests, generated code.
+Left: firmware, both apps and the editor (own branches). New dependency of the virtual deck: @noble/hashes 2.5.0 (MIT).
+
+## 2026-12-17 — Join the Phase 2 branches (branch `feat/phase-2-integration`)
+
+Done: merged the virtual deck, firmware, macOS and Windows branches of Phase 2 (pull/7 to pull/13) into one branch, the base
+of Phase 3. The only conflict was this journal. The branches themselves stay open for their own review.
+Checked: i18n, board profiles, generated code; macOS, Windows, simulator and virtual-deck tests; all firmware envs.
+Left: merges into `main` only after the hardware gates of pull/3 to pull/5.
+
+## 2026-12-17 — One large message at a time in the mock host (branch `feat/phase-2-virtual-deck-link`)
+
+Done: the mock host confirms each layout page and the commit with a Ping before it goes on (LINK.md rule 7).
+Checked: 98 vitest tests, typecheck, generated code up to date.
+Left: the apps follow the same rule when they learn to send layouts.
+
+## 2026-12-17 — Virtual deck on the new link layer (branch `feat/phase-2-virtual-deck-link`)
+
+Done: the virtual deck and the mock host follow `docs/LINK.md`: encrypted Wi-Fi, USB frames behind a pseudo terminal
+(`deck --pty`), several links per deck, Wi-Fi set-up over USB. Plain Wi-Fi only with `--insecure` on loopback.
+Fixed: `tools/virtual-deck/bin/` was hidden by the root `.gitignore`, so `npm run deck` did not work on a fresh clone.
+Checked: 97 vitest tests, among them all golden examples and two runs through a real pseudo terminal.
+Left: no mDNS search (uses the address from `WifiConfig`); no Bluetooth link.
+
+## 2026-12-17 — Windows app talks to decks over Bluetooth (branch `feat/phase-2-windows-ble`)
+
+Done: the Windows app finds paired decks that Windows is connected to, subscribes to the data service of `docs/LINK.md` and
+opens the same session as over USB. It never scans and never pairs. Wi-Fi can be set up over Bluetooth too. Three
+tests that failed now and then under load are fixed. No new NuGet packages; the Windows projects now target
+`net8.0-windows10.0.17763.0` (Windows 10 1809), which adds Microsoft's `Microsoft.Windows.SDK.NET.dll` to the app.
+Checked: 218 xUnit tests on macOS, 96 runs in a row under load; the GATT code compiles on macOS, the WPF part only in CI.
+Left: the GATT code has never run on Windows or against a board. `Microsoft.Windows.SDK.NET.dll` has its own Microsoft licence;
+whether the app may ship it under GPL-3.0 without an extra permission must be decided before the first Windows release.
+
+## 2026-12-17 — Windows app connects to decks (branch `feat/phase-2-windows-link`)
+
+Done: the Windows app has the same links as the Mac app: USB ports with Espressif's vendor ID, encrypted Wi-Fi server,
+tray entries per deck, Wi-Fi set-up window. Link keys are protected with DPAPI. No new packages.
+Checked: 187 xUnit tests on macOS; the WPF part is built by CI.
+Left: never run on Windows: COM ports, DPAPI, mDNS, firewall prompt, tray and window need the laptop; no real board.
+
+## 2026-12-17 — Mac app talks to decks over Bluetooth (branch `feat/phase-2-macos-ble`)
+
+Done: the Mac app finds decks that macOS is connected to (it asks every 3 s; it never scans and never pairs), subscribes to
+the data service of `docs/LINK.md` and opens the same session as over USB. Wi-Fi can be set up over Bluetooth too.
+Bluetooth that is off or not allowed affects only Bluetooth links.
+Checked: 112 Swift tests, among them 18 for Bluetooth with a fake system side; the built app starts and reaches "powered on".
+Left: never run against a board. Started from a terminal, the app first restarts itself through an undocumented macOS
+function, because macOS otherwise ends it when it uses Bluetooth; a signed `.app` bundle will not need that. The
+Bluetooth permission text is English only until that bundle exists.
+
+## 2026-12-17 — Fix the macOS test crash in CI (branch `feat/phase-2-macos-link`)
+
+Done: the app's tests crashed (signal 10) in CI when a serial port was opened. Debug builds of Swift 6.3 (Xcode 26.4 to 26.6)
+miscompile an async closure that returns a tuple with an existential inside a `Result`; the closure now returns a struct.
+Checked: in CI with Xcode 26.6 the old code crashed in 8 of 8 runs, the same rewrite in 0 of 8. Xcode 26.0 to 26.3, release
+builds and the local Swift 6.4 never crashed.
+Left: nothing.
+
+## 2026-12-17 — macOS app connects to decks (branch `feat/phase-2-macos-link`)
+
+Done: the Mac app finds decks on USB (Espressif ports only) and accepts them over encrypted Wi-Fi, shows them in the menu,
+and has a window to set a deck up for Wi-Fi. Link keys are in the Keychain. Bluetooth has its place but no code yet.
+Checked: 94 Swift tests; the running app exchanged Hello, HelloAck and Ping/Pong with the virtual deck behind a pseudo
+terminal; the app's Wi-Fi server did the same with the virtual deck on loopback for 17 s.
+Left: not seen by eye (menu, set-up window); no real board; Keychain, Bonjour and the macOS network prompts not exercised;
+no way yet to remove a deck that is not connected by cable.
+
+## 2026-12-17 — Firmware exchanges data over Bluetooth (branch `feat/phase-2-firmware-ble`)
+
+Done: the deck offers the data service of `docs/LINK.md` next to its Bluetooth keyboard, only on an encrypted and authenticated
+connection. Key reports go first; app data is sent with the room that is left. Wi-Fi can be set up over Bluetooth. The
+simulator runs the same code, with lost pieces, full buffers and reconnects in the tests. R1 steps are in
+`firmware/README.md`.
+Checked: 53 simulator tests (ASan/UBSan), all six firmware builds without warnings. The round board keeps 608 KB of flash.
+Left: no board has run this. To check with R1: NimBLE stores 8 subscriptions for all paired computers, and three paired
+computers may need 9; the deck would then forget the oldest computer (D-037 promises three). This was so before this change.
+
+## 2026-12-17 — USB and Wi-Fi links in the firmware (branch `feat/phase-2-firmware-link`)
+
+Done: frames on the USB data port, shared safely with the log; encrypted Wi-Fi link with mDNS, back-off and settings in
+NVS; one link manager for all transports (best link, Hello / Ping, 15 s timeout, interrupted uploads); Wi-Fi icon; key
+events go to the host. The same code runs in the simulator, which can also open a pseudo terminal (`--pty`).
+New simulator-only dependency: mbedTLS 3.6.7 (Apache-2.0).
+Checked: CTest 51/51 with ASan and UBSan (golden examples, lost and damaged frames, a real pseudo terminal session), six
+firmware builds without warnings. Nothing was run on a board.
+Left: the ESP32-2424S012 is built without the Wi-Fi link: the image is 108 KB larger than its app slot, and the estimated
+free memory (40-60 KB) is too small for a full layout page. USB ports, joining a network, mDNS and free memory need boards.
 
 ## 2026-12-17 — Link layer definition (branch `feat/phase-2-link-protocol`)
 
@@ -28,6 +492,16 @@ was released); golden examples in `tests/link-vectors.json`, checked in CI.
 Checked: the examples were recomputed with independent Python libraries (cobs, cryptography) and match; all existing
 protocol fixtures and tests pass.
 Left: implementations in the virtual deck, both apps and the firmware. Bluetooth data waits for risk test R1.
+
+## 2026-12-17 — ES3C35P checked on the device (branch `fix/phase-1-es3c35p-gate`)
+
+Done: first run on a real board, test screen of `feat/phase-1-hid`. The owner confirmed: colours and inversion, the outline on
+the outermost pixels on all four sides, touch in all corners and while dragging, no flicker or tearing (risk R3 at 40 MHz),
+Cmd+Space over USB, pairing with the 6-digit code on macOS, Cmd+Space over Bluetooth, reconnecting after a power cycle.
+From the log: 5 touch points, 16 MB flash, 8 MB PSRAM usable. The boot log now shows internal memory and PSRAM separately
+(Arduino's getFreeHeap() counts internal memory only).
+Checked: on the device; `es3c35p-test` build.
+Left: the same check on the 7B and the ESP32-2424S012. The default layout, typing and long use are not checked yet.
 
 ## 2026-12-17 — HID over USB and Bluetooth (branch `feat/phase-1-hid`)
 

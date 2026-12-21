@@ -1,0 +1,2 @@
+# The repository root ignores bin/ (for .NET); these are the CLI entry points.
+!bin/

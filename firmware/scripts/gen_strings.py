@@ -32,6 +32,7 @@ TEXTS = {
     "DECK_STR_PAIRING_FAILED": "deck.pairing.failed",
     "DECK_STR_HINT_NO_COMPUTER": "deck.hint.no_computer",
     "DECK_STR_TEST_SEND_HOTKEY": "deck.test.send_hotkey",
+    "DECK_STR_WEATHER_NONE": "deck.weather.none",
 }
 TEXT_MAX_BYTES = 160
 STRINGS = {**LABELS, **TEXTS}

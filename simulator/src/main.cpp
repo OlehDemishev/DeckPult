@@ -8,6 +8,7 @@
 //   --script <file.json>                            taps, host messages, waits, checks, screenshots (README)
 //   --test-screen                                   the hardware test screen instead of the deck UI
 //   --connect usb|ble                               a computer on that fake link from the start; repeatable
+//   --geometry out.json                             headless: write every page's tile rectangles (tests/ui-geometry)
 // Sink calls (HID actions, KeyEvents, backlight), HID reports on the fake USB / BLE links and errors for the host are
 // printed to stdout, the log to stderr. The HID engine (firmware/src/hid) runs as on the device; scripts connect and
 // disconnect the links, show a pairing code and check the reports sent.
@@ -21,6 +22,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <regex>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -36,23 +38,30 @@
 #include "lvgl.h"
 #include "pb_decode.h"
 #include "png_write.h"
+#include "sim_link.h"
+#include "ui/deck_curve.h"
+#include "ui/deck_presenter.h"
 #include "ui/deck_ui.h"
 #include "ui/link_ui.h"
+#include "hw/hw_logic.h"
 #include "ui/test_screen.h"
 
 using nlohmann::json;
 namespace fs = std::filesystem;
 
 extern "C" void deck_log(const char *fmt, ...) {
+    char line[512];
     va_list args;
     va_start(args, fmt);
-    std::fputs("log: ", stderr);
-    std::vfprintf(stderr, fmt, args);
-    std::fputc('\n', stderr);
+    std::vsnprintf(line, sizeof(line), fmt, args);
     va_end(args);
+    std::fprintf(stderr, "log: %s\n", line);
+    sim_link_log_line(line);  // the USB port carries the log too (fake port or --pty)
 }
 
 namespace {
+
+deckpult_v0_Capabilities g_caps;  // Hello.capabilities, from the profile
 
 // Reads the fields the UI needs from boards/<id>.json (same checks as firmware/scripts/board_profile.py).
 deck_ui_config_t load_profile(const std::string &path, const std::string &board_id) {
@@ -79,6 +88,14 @@ deck_ui_config_t load_profile(const std::string &path, const std::string &board_
     else throw std::runtime_error(path + ": screen_class must be small, medium or large");
     const auto &usb = need(ptr("/capabilities/usb_hid"));
     if (!usb.is_boolean()) throw std::runtime_error(path + ": capabilities.usb_hid must be true or false");
+    g_caps = deckpult_v0_Capabilities_init_zero;
+    g_caps.usb_hid = usb.get<bool>();
+    g_caps.ble = p.value(ptr("/capabilities/ble"), false);
+    g_caps.wifi = p.value(ptr("/capabilities/wifi"), false);
+    const json &points = p.value(ptr("/touch/points"), json(0));
+    g_caps.touch_points = points.is_number_integer() ? points.get<uint32_t>() : 0;
+    const json &psram = p.value(ptr("/memory/psram_mb"), json(0));
+    g_caps.psram = psram.is_number() && psram.get<double>() > 0;
 
     deck_ui_config_t cfg{};
     cfg.width = w.get<int32_t>();
@@ -93,6 +110,7 @@ deck_ui_config_t load_profile(const std::string &path, const std::string &board_
 // ---- Sinks: print what the firmware would do --------------------------------------------------------------------------
 
 int g_hid_count, g_key_count, g_backlight = -1;
+int g_encoder_count;
 std::string g_last_hid;  // actions of the latest HID call, as printed
 
 std::string action_text(const deckpult_v0_HidAction &a) {
@@ -175,9 +193,18 @@ const char *press_name(deckpult_v0_PressType p) {
     }
 }
 
+// As on the device (main.cpp): to the host over the best link; without one the screen says so.
 void send_key_event(void *, const deckpult_v0_KeyEvent *e) {
     g_key_count++;
     std::printf("key_event %s/%s %s\n", e->page_id, e->key_id, press_name(e->press));
+    if (!sim_link_key_event(e)) link_ui_hint_no_computer();
+}
+
+void send_encoder_event(void *, const deckpult_v0_EncoderEvent *e) {
+    g_encoder_count++;
+    std::printf("encoder_event %s/%s delta=%ld layer=%u pressed=%d\n", e->page_id, e->encoder_id, (long)e->delta,
+                (unsigned)e->layer, e->pressed ? 1 : 0);
+    if (!sim_link_encoder_event(e)) link_ui_hint_no_computer();
 }
 
 bool g_ui_ready;
@@ -206,18 +233,81 @@ uint32_t tick() {
     return (uint32_t)duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
 }
 
-void touch_read(lv_indev_t *, lv_indev_data_t *data) {
-    data->point.x = g_touch.x;
-    data->point.y = g_touch.y;
+// g_touch is a place in the picture; LVGL wants the panel's own coordinates and turns them back, as on the device.
+void touch_read(lv_indev_t *indev, lv_indev_data_t *data) {
+    lv_display_t *display = lv_indev_get_display(indev);
+    int turns = lv_display_get_rotation(display);
+    int32_t w = lv_display_get_horizontal_resolution(display), h = lv_display_get_vertical_resolution(display);
+    deck_area_t p = deck_turn_area({g_touch.x, g_touch.y, g_touch.x, g_touch.y}, turns % 2 ? h : w, turns % 2 ? w : h, turns);
+    data->point.x = p.x1;
+    data->point.y = p.y1;
     data->state = g_touch.pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
 
 void advance(uint32_t ms) {
     for (uint32_t t = 0; t < ms; t += 5) {
         g_ms += 5;
-        hid_engine_poll(&g_engine, g_ms);  // main.cpp loop(): HID first, then LVGL
+        hid_engine_poll(&g_engine, g_ms);  // main.cpp loop(): links and HID first, then LVGL
+        sim_link_poll(g_ms);
         lv_timer_handler();
     }
+}
+
+// ---- Page presenter (--presenter) -------------------------------------------------------------------------------------
+// The timing of the ES3C35P's presenter (firmware/src/hw/display_spi.cpp) without its pictures, so that scripts run the
+// same swipe code as that board. Frames are not shown: take screenshots only after a swipe has settled.
+struct {
+    bool active;
+    deck_pres_phase_t phase;
+    int32_t off;
+    deck_settle_t settle;
+    uint32_t t0;
+} g_pres;
+
+void pres_start_settle(int32_t x0, int32_t x1, int32_t v0, uint32_t min_ms, uint32_t max_ms) {
+    deck_settle_init(&g_pres.settle, x0, x1, v0, min_ms, max_ms);
+    g_pres.t0 = g_ms;
+    g_pres.phase = DECK_PRES_PHASE_SETTLE;
+}
+
+deck_pres_phase_t pres_state(int32_t *off, int32_t *vel) {
+    if (vel) *vel = 0;
+    if (g_pres.phase == DECK_PRES_PHASE_SETTLE) {
+        uint32_t t = g_ms - g_pres.t0;
+        g_pres.off = deck_settle_pos(&g_pres.settle, t);
+        if (vel) *vel = deck_settle_vel(&g_pres.settle, t);
+        if (t >= g_pres.settle.dur_ms) g_pres.phase = DECK_PRES_PHASE_HOLD;
+    }
+    if (off) *off = g_pres.off;
+    return g_pres.phase;
+}
+
+const deck_presenter_ops_t *sim_presenter(int32_t panel_w, int32_t panel_h) {
+    static deck_presenter_ops_t ops;
+    ops.pic_slots = 5;
+    ops.panel_w = panel_w;
+    ops.panel_h = panel_h;
+    ops.screen_clean = [] { return true; };
+    ops.pic_put = [](int, const lv_area_t *, uint8_t *, int32_t) {};
+    ops.pic_from_screen = [](int, int, int) {};
+    ops.start = [](int, const deck_pres_view_t *v) { g_pres = {true, DECK_PRES_PHASE_DRAG, v->off, {}, 0}; };
+    ops.set_view = [](const deck_pres_view_t *v, int) {
+        if (g_pres.phase == DECK_PRES_PHASE_DRAG) g_pres.off = v->off;
+    };
+    ops.settle = [](int32_t x1, int32_t v0, uint32_t min_ms, uint32_t max_ms) {
+        pres_start_settle(g_pres.off, x1, v0, min_ms, max_ms);
+    };
+    ops.settle_fast = [] {
+        int32_t off, vel;
+        if (pres_state(&off, &vel) == DECK_PRES_PHASE_SETTLE && g_pres.settle.dur_ms > g_ms - g_pres.t0 + 70)
+            pres_start_settle(off, g_pres.settle.x1, vel, 40, 60);
+    };
+    ops.rebase = [](int, const deck_pres_view_t *v) {
+        if (g_pres.active) g_pres.phase = DECK_PRES_PHASE_DRAG, g_pres.off = v->off;
+    };
+    ops.state = pres_state;
+    ops.finish = [] { g_pres = {}; };
+    return &ops;
 }
 
 // ---- Host messages ----------------------------------------------------------------------------------------------------
@@ -259,39 +349,211 @@ void send_host_pb(const std::string &path) {
 void upload_layout(const json &layout) {
     const json &pages = layout.at("pages");
     uint32_t revision = layout.value("revision", 1u);
-    send_host_json({{"layoutBegin",
-                     {{"layoutId", layout.value("layoutId", "sim")},
-                      {"revision", revision},
-                      {"pageCount", pages.size()},
-                      {"startPageId", layout.value("startPageId", "")}}}});
+    json begin = {{"layoutId", layout.value("layoutId", "sim")},
+                  {"revision", revision},
+                  {"pageCount", pages.size()},
+                  {"startPageId", layout.value("startPageId", "")},
+                  {"rotation", layout.value("rotation", 0u)},
+                  {"wallpaper", layout.value("wallpaper", "")}};
+    if (layout.contains("transition")) begin["transition"] = layout["transition"];
+    send_host_json({{"layoutBegin", begin}});
     for (size_t i = 0; i < pages.size(); i++)
         send_host_json({{"layoutPage", {{"revision", revision}, {"index", i}, {"page", pages[i]}}}});
     send_host_json({{"layoutCommit", {{"revision", revision}}}});
+}
+
+// ---- Icons ------------------------------------------------------------------------------------------------------------
+
+deck_store_t *g_store;
+
+std::vector<uint8_t> read_bytes(const std::string &path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) throw std::runtime_error("cannot read " + path);
+    return std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+// Relative paths in scripts are relative to the repository (tests/icons/...).
+std::string repo_path(const std::string &path) {
+    return fs::path(path).is_absolute() ? path : std::string(DECKPULT_REPO_DIR) + "/" + path;
+}
+
+// The icon id is the file name up to the first dot (tests/icons: i-<hex>.dpi, i-<hex>.<reason>.dpi).
+std::string icon_id_of(const std::string &path) {
+    std::string name = fs::path(path).filename().string();
+    return name.substr(0, name.find('.'));
+}
+
+std::string base64(const uint8_t *data, size_t len) {
+    static const char k[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out;
+    for (size_t i = 0; i < len; i += 3) {
+        uint32_t v = (uint32_t)data[i] << 16 | (i + 1 < len ? (uint32_t)data[i + 1] << 8 : 0) |
+                     (i + 2 < len ? data[i + 2] : 0);
+        out += k[v >> 18 & 63];
+        out += k[v >> 12 & 63];
+        out += i + 1 < len ? k[v >> 6 & 63] : '=';
+        out += i + 2 < len ? k[v & 63] : '=';
+    }
+    return out;
+}
+
+// IconChunk bodies of `file` (docs/EDITOR.md: at most 4 096 bytes each), chunks [first, last).
+std::vector<json> icon_chunks(const std::string &id, const std::vector<uint8_t> &file, size_t chunk) {
+    std::vector<json> out;
+    for (size_t at = 0; at < file.size() || (at == 0 && file.empty()); at += chunk) {
+        size_t n = std::min(chunk, file.size() - at);
+        out.push_back({{"iconChunk",
+                        {{"iconId", id}, {"offset", at}, {"totalSize", file.size()}, {"data", base64(file.data() + at, n)}}}});
+        if (file.empty()) break;
+    }
+    return out;
+}
+
+// --icon: straight into the deck core, as --layout does.
+void upload_icon(const std::string &path) {
+    for (const json &c : icon_chunks(icon_id_of(path), read_bytes(path), 4096)) send_host_json(c);
+}
+
+struct IconNames {
+    static void add(void *arg, const char *id) { static_cast<std::vector<std::string> *>(arg)->push_back(id); }
+};
+
+std::vector<std::string> stored_icons() {
+    std::vector<std::string> ids;
+    if (g_store) deck_store_icons(g_store, IconNames::add, &ids);
+    std::sort(ids.begin(), ids.end());
+    return ids;
 }
 
 // ---- Screenshots ------------------------------------------------------------------------------------------------------
 
 uint8_t *g_fb;
 uint32_t g_stride;
+uint32_t g_fb_size;
 
-int write_screenshot(const deck_ui_config_t &cfg, const std::string &out_path) {
+int write_screenshot(const std::string &out_path) {
     lv_refr_now(nullptr);
-    std::vector<uint8_t> rgb((size_t)cfg.width * cfg.height * 3);
-    for (int32_t y = 0; y < cfg.height; y++) {
+    const int32_t width = lv_display_get_horizontal_resolution(lv_display_get_default());
+    const int32_t height = lv_display_get_vertical_resolution(lv_display_get_default());
+    std::vector<uint8_t> rgb((size_t)width * height * 3);
+    for (int32_t y = 0; y < height; y++) {
         const uint16_t *src = reinterpret_cast<const uint16_t *>(g_fb + (size_t)y * g_stride);
-        for (int32_t x = 0; x < cfg.width; x++) {
+        for (int32_t x = 0; x < width; x++) {
             uint16_t c = src[x];
-            uint8_t *d = &rgb[((size_t)y * cfg.width + x) * 3];
+            uint8_t *d = &rgb[((size_t)y * width + x) * 3];
             d[0] = (uint8_t)(((c >> 11) & 0x1F) * 255 / 31);
             d[1] = (uint8_t)(((c >> 5) & 0x3F) * 255 / 63);
             d[2] = (uint8_t)((c & 0x1F) * 255 / 31);
         }
     }
-    if (png_write_rgb(out_path.c_str(), rgb.data(), (uint32_t)cfg.width, (uint32_t)cfg.height) != 0) {
+    if (png_write_rgb(out_path.c_str(), rgb.data(), (uint32_t)width, (uint32_t)height) != 0) {
         std::fprintf(stderr, "deckpult-sim: cannot write %s\n", out_path.c_str());
         return 1;
     }
-    std::printf("wrote %s (%dx%d)\n", out_path.c_str(), (int)cfg.width, (int)cfg.height);
+    std::printf("wrote %s (%dx%d)\n", out_path.c_str(), (int)width, (int)height);
+    return 0;
+}
+
+// ---- Geometry (tests/ui-geometry/README.md) ------------------------------------------------------------------------
+
+using ojson = nlohmann::ordered_json;
+
+ojson rect_json(const deck_ui_rect_t &r) { return ojson{{"x", r.x}, {"y", r.y}, {"w", r.w}, {"h", r.h}}; }
+
+const char *mode_name(deckpult_v0_PageMode mode) {
+    switch (mode) {
+        case deckpult_v0_PageMode_PAGE_MODE_GRID: return "PAGE_MODE_GRID";
+        case deckpult_v0_PageMode_PAGE_MODE_RING: return "PAGE_MODE_RING";
+        case deckpult_v0_PageMode_PAGE_MODE_CAROUSEL: return "PAGE_MODE_CAROUSEL";
+        case deckpult_v0_PageMode_PAGE_MODE_SINGLE_WIDGET: return "PAGE_MODE_SINGLE_WIDGET";
+        default: return "PAGE_MODE_UNSPECIFIED";
+    }
+}
+
+// What the UI shows now: one entry of "pages".
+ojson geometry_now() {
+    const deckpult_v0_Page *page = deck_current_page(g_deck);
+    deckpult_v0_PageMode mode = deck_page_mode(g_deck, page);
+    ojson out;
+    out["pageId"] = page->page_id;
+    out["mode"] = mode_name(mode);
+    if (mode == deckpult_v0_PageMode_PAGE_MODE_GRID) {
+        uint32_t cols, rows;
+        deck_page_grid(g_deck, page, &cols, &rows);
+        out["cols"] = cols;
+        out["rows"] = rows;
+    }
+    deck_ui_rect_t bar, title, icons, centre;
+    if (mode == deckpult_v0_PageMode_PAGE_MODE_RING) {
+        out["ringPages"] = deck_ui_ring_pages();
+        if (deck_ui_ring_centre(&centre)) out["ringCentre"] = rect_json(centre);
+    }
+    if (deck_ui_status_bar(&bar, &title, &icons))
+        out["statusBar"] = ojson{{"rect", rect_json(bar)}, {"title", rect_json(title)}, {"icons", rect_json(icons)}};
+    else
+        out["statusBar"] = nullptr;
+    ojson tiles = ojson::array(), hidden = ojson::array();
+    for (pb_size_t i = 0; i < page->tiles_count; i++) {
+        deck_ui_tile_geometry_t g;
+        if (!deck_ui_tile_geometry((uint16_t)i, &g)) {
+            hidden.push_back(page->tiles[i].key_id);
+            continue;
+        }
+        ojson t;
+        t["keyId"] = page->tiles[i].key_id;
+        t["rect"] = rect_json(g.rect);
+        t["shape"] = g.circle ? "circle" : "rect";
+        t["icon"] = g.icon ? rect_json(g.icon_rect) : ojson(nullptr);
+        t["label"] = g.label ? ojson{{"rect", rect_json(g.label_rect)}, {"lines", g.label_lines}} : ojson(nullptr);
+        tiles.push_back(t);
+    }
+    out["tiles"] = tiles;
+    out["hidden"] = hidden;
+    return out;
+}
+
+// Every page of the uploaded layout, every ring page of an overfull ring.
+int write_geometry(const deck_ui_config_t &cfg, const std::string &board, const std::string &layout_path,
+                   const std::string &out_path) {
+    if (deck_is_default_layout(g_deck)) {
+        std::fprintf(stderr, "deckpult-sim: --geometry needs a --layout that the deck accepted\n");
+        return 1;
+    }
+    std::ifstream in(layout_path);
+    ojson doc;
+    doc["format"] = 1;
+    doc["board"] = ojson{{"id", board},
+                         {"width", cfg.width},
+                         {"height", cfg.height},
+                         {"shape", cfg.round ? "round" : "rect"},
+                         {"screenClass", cfg.screen_class == DECK_SCREEN_LARGE    ? "large"
+                                         : cfg.screen_class == DECK_SCREEN_MEDIUM ? "medium"
+                                                                                  : "small"}};
+    doc["layout"] = ojson::parse(in);
+    ojson pages = ojson::array();
+    const deck_manifest_t *m = deck_manifest(g_deck);
+    for (uint16_t i = 0; i < m->page_count; i++) {
+        send_host_json({{"activePage", {{"pageId", m->page_ids[i]}}}});
+        advance(20);
+        uint16_t rings = deck_ui_ring_pages();
+        for (uint16_t r = 0; r < rings; r++) {
+            deck_ui_show_ring_page(r);
+            ojson entry = geometry_now();
+            if (rings > 1) entry["ringPage"] = r;
+            pages.push_back(entry);
+        }
+    }
+    doc["pages"] = pages;
+    // One rectangle per line keeps the files readable and their diffs small.
+    static const std::regex rect(R"(\{\s*"x": (-?\d+),\s*"y": (-?\d+),\s*"w": (-?\d+),\s*"h": (-?\d+)\s*\})");
+    std::string text = std::regex_replace(doc.dump(1), rect, R"({"x": $1, "y": $2, "w": $3, "h": $4})");
+    std::ofstream out(out_path, std::ios::binary);
+    out << text << "\n";
+    if (!out) {
+        std::fprintf(stderr, "deckpult-sim: cannot write %s\n", out_path.c_str());
+        return 1;
+    }
+    std::printf("wrote %s\n", out_path.c_str());
     return 0;
 }
 
@@ -302,6 +564,14 @@ void point_of(const json &target, int32_t *x, int32_t *y) {
         if (!deck_test_screen_button_center(x, y)) throw std::runtime_error("no test screen button");
     } else if (target.is_string()) {
         std::string key = target.get<std::string>();
+        if (key.rfind("side:", 0) == 0) {  // "side:volume", "side:mute", ... (deck_ui_side_center)
+            if (!deck_ui_side_center(key.c_str() + 5, x, y)) throw std::runtime_error("no side control '" + key + "'");
+            return;
+        }
+        if (key.rfind("panel:", 0) == 0) {  // "panel:<page id>": a button of the pages panel
+            if (!deck_ui_panel_center(key.c_str() + 6, x, y)) throw std::runtime_error("no page button '" + key + "'");
+            return;
+        }
         if (!deck_ui_tile_center(key.c_str(), x, y)) throw std::runtime_error("no tile '" + key + "' on screen");
     } else {
         *x = target.at(0).get<int32_t>();
@@ -328,9 +598,19 @@ int check(const json &want) {
     if (g_deck) {
         expect("page", deck_current_page(g_deck)->page_id);
         expect("layout", deck_manifest(g_deck)->layout_id);
+        float volume = deck_side(g_deck)->volume;
+        expect("volume", volume < 0 ? -1 : (int)std::lround(volume * 100));
+        json side = json::array();  // the side controls on screen
+        for (const char *name : {"volume", "mute", "top", "middle", "off"}) {
+            int32_t x, y;
+            if (deck_ui_side_center(name, &x, &y)) side.push_back(name);
+        }
+        expect("side", side);
+        expect("panel", deck_ui_panel());
     }
     expect("hid", g_hid_count);
     expect("keyEvents", g_key_count);
+    expect("encoderEvents", g_encoder_count);
     expect("sleeping", deck_ui_sleeping());
     expect("backlight", g_backlight);
     expect("lastHid", g_last_hid);
@@ -339,6 +619,10 @@ int check(const json &want) {
     expect("idle", hid_engine_idle(&g_engine));
     expect("hint", link_ui_hint_visible());
     expect("pairing", link_ui_pairing_visible());
+    expect("sent", sim_link_sent());
+    expect("ready", sim_link_ready());
+    expect("usbClean", sim_link_usb_clean());
+    expect("icons", stored_icons());
     if (failures == 0) std::printf("ok   expect %s\n", want.dump().c_str());
     return failures;
 }
@@ -371,19 +655,31 @@ int run_script(const json &steps, const deck_ui_config_t &cfg, bool headless, co
             point_of(step["long"], &x, &y);
             touch(x, y, 800);
         } else if (step.contains("drag")) {  // {"from": key or [x, y], "by": [dx, dy]} over 300 ms
+            // Optional: "ms" (duration), "then": [[dx, dy], ...] (further places, same duration each, finger stays
+            // down), "after" (ms to wait once it is lifted).
             const json &d = step["drag"];
             int32_t x1, y1;
             point_of(d.at("from"), &x1, &y1);
             int32_t x2 = x1 + d.at("by").at(0).get<int32_t>(), y2 = y1 + d.at("by").at(1).get<int32_t>();
+            int steps = std::max(1, d.value("ms", 300) / 20);
             g_touch = {x1, y1, true};
             advance(20);
-            for (int i = 1; i <= 15; i++) {
-                g_touch.x = x1 + (x2 - x1) * i / 15;
-                g_touch.y = y1 + (y2 - y1) * i / 15;
-                advance(20);
+            auto move = [&](int32_t xa, int32_t ya, int32_t xb, int32_t yb) {
+                for (int i = 1; i <= steps; i++) {
+                    g_touch.x = xa + (xb - xa) * i / steps;
+                    g_touch.y = ya + (yb - ya) * i / steps;
+                    advance(20);
+                }
+            };
+            move(x1, y1, x2, y2);
+            for (const json &by : d.value("then", json::array())) {
+                int32_t x3 = x1 + by.at(0).get<int32_t>(), y3 = y1 + by.at(1).get<int32_t>();
+                move(x2, y2, x3, y3);
+                x2 = x3;
+                y2 = y3;
             }
             g_touch.pressed = false;
-            advance(600);  // let the scroll settle
+            advance(d.value("after", 600));  // let the scroll settle
         } else if (step.contains("down")) {  // finger stays on the screen until {"up": true}
             point_of(step["down"], &x, &y);
             g_touch = {x, y, true};
@@ -411,12 +707,61 @@ int run_script(const json &steps, const deck_ui_config_t &cfg, bool headless, co
                     busy.is_boolean() ? (busy.get<bool>() ? 0 : -1) : busy.get<int>();
         } else if (step.contains("clearReports")) {
             g_reports.clear();
+        } else if (step.contains("linkUp")) {  // a transport to a host app appears: "usb", "ble", "wifi"
+            sim_link_up(sim_link_id(step["linkUp"]), g_ms);
+            advance(20);
+        } else if (step.contains("linkDown")) {
+            sim_link_down(sim_link_id(step["linkDown"]));
+            advance(20);
+        } else if (step.contains("usb") || step.contains("wifi") || step.contains("ble")) {
+            // {"usb": {envelope}}: the host app sends one envelope on that link ("seq" optional)
+            const char *name = step.contains("usb") ? "usb" : step.contains("wifi") ? "wifi" : "ble";
+            sim_link_host(sim_link_id(name), step[name], g_ms);
+            advance(20);
+        } else if (step.contains("usbText")) {  // bytes that are not frames: text, garbage, half frames
+            std::string t = step["usbText"].get<std::string>();
+            sim_link_usb_bytes(std::vector<uint8_t>(t.begin(), t.end()), g_ms);
+        } else if (step.contains("usbHex")) {
+            std::string h = step["usbHex"].get<std::string>();
+            std::vector<uint8_t> bytes;
+            for (size_t i = 0; i + 1 < h.size(); i += 2) bytes.push_back((uint8_t)std::stoul(h.substr(i, 2), nullptr, 16));
+            sim_link_usb_bytes(bytes, g_ms);
+        } else if (step.contains("bleMtu")) {  // ATT MTU of the Bluetooth connection (pieces of MTU - 3)
+            sim_link_ble_mtu(step["bleMtu"].get<size_t>());
+        } else if (step.contains("bleBusy")) {  // true: notifications find no buffer; n: n more pieces; false: any
+            const json &b = step["bleBusy"];
+            sim_link_ble_busy(b.is_boolean() ? (b.get<bool>() ? 0 : -1) : b.get<int>());
+        } else if (step.contains("bleHex")) {  // one raw piece written to RX
+            std::string h = step["bleHex"].get<std::string>();
+            std::vector<uint8_t> bytes;
+            for (size_t i = 0; i + 1 < h.size(); i += 2) bytes.push_back((uint8_t)std::stoul(h.substr(i, 2), nullptr, 16));
+            sim_link_ble_piece(bytes, g_ms);
+            advance(20);
+        } else if (step.contains("bleReconnect")) {  // disconnect + reconnect + subscribe before loop() looks
+            sim_link_ble_reconnect(g_ms);
+            advance(20);
+        } else if (step.contains("iconUpload")) {
+            // {"iconUpload": {"file": "tests/icons/good/...", "link": "usb", "chunk": 4096, "first": 0, "count": n,
+            //  "id": "..."}}: IconChunks on a link, each followed by a Ping (docs/LINK.md rule 7), as the app sends them.
+            const json &u = step["iconUpload"];
+            std::string file = repo_path(u.at("file").get<std::string>());
+            std::vector<json> chunks = icon_chunks(u.value("id", icon_id_of(file)), read_bytes(file), u.value("chunk", 4096u));
+            link_id_t link = sim_link_id(u.value("link", "usb"));
+            size_t first = u.value("first", 0u), count = u.value("count", chunks.size());
+            for (size_t i = first; i < chunks.size() && i < first + count; i++) {
+                sim_link_host(link, chunks[i], g_ms);
+                advance(20);
+                sim_link_host(link, {{"ping", {{"timestampMs", i}}}}, g_ms);
+                advance(20);
+            }
+        } else if (step.contains("clearSent")) {
+            sim_link_clear_sent();
         } else if (step.contains("expect")) {
             failures += check(step["expect"]);
         } else if (step.contains("screenshot")) {  // saved as <main screenshot>-<name>.png
             fs::path main(out_path);
             fs::path path = main.parent_path() / (main.stem().string() + "-" + step["screenshot"].get<std::string>() + ".png");
-            if (headless) failures += write_screenshot(cfg, path.string());
+            if (headless) failures += write_screenshot(path.string());
         } else {
             throw std::runtime_error("unknown script step " + step.dump());
         }
@@ -441,18 +786,29 @@ void add_round_mask(lv_display_t *display, int32_t diameter) {
     lv_obj_center(mask);
 }
 
+// Screenshots show the picture as the user sees it, so a turned deck just gets a buffer of the other shape.
+void headless_resized(lv_event_t *e) {
+    lv_display_t *display = static_cast<lv_display_t *>(lv_event_get_target(e));
+    g_stride = lv_draw_buf_width_to_stride(lv_display_get_horizontal_resolution(display), LV_COLOR_FORMAT_RGB565);
+    // Automatic stride: LVGL checks a given one against the size before turning.
+    lv_display_set_buffers(display, g_fb, nullptr, g_fb_size, LV_DISPLAY_RENDER_MODE_DIRECT);
+}
+
 void flush_keep(lv_display_t *display, const lv_area_t *, uint8_t *) { lv_display_flush_ready(display); }
 
 lv_display_t *create_headless(const deck_ui_config_t &cfg, std::vector<uint8_t> &fb) {
     // Direct mode into one full-screen RGB565 buffer, same pixel format as the device.
     g_stride = lv_draw_buf_width_to_stride(cfg.width, LV_COLOR_FORMAT_RGB565);
-    fb.resize(g_stride * cfg.height + LV_DRAW_BUF_ALIGN);
+    uint32_t turned = lv_draw_buf_width_to_stride(cfg.height, LV_COLOR_FORMAT_RGB565) * cfg.width;
+    g_fb_size = std::max(g_stride * cfg.height, turned);
+    fb.resize(g_fb_size + LV_DRAW_BUF_ALIGN);
     g_fb = reinterpret_cast<uint8_t *>(lv_draw_buf_align(fb.data(), LV_COLOR_FORMAT_RGB565));
     lv_display_t *display = lv_display_create(cfg.width, cfg.height);
     lv_display_set_color_format(display, LV_COLOR_FORMAT_RGB565);
     lv_display_set_buffers_with_stride(display, g_fb, nullptr, g_stride * cfg.height, g_stride,
                                        LV_DISPLAY_RENDER_MODE_DIRECT);
     lv_display_set_flush_cb(display, flush_keep);
+    lv_display_add_event_cb(display, headless_resized, LV_EVENT_RESOLUTION_CHANGED, nullptr);
     lv_indev_t *pointer = lv_indev_create();
     lv_indev_set_type(pointer, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(pointer, touch_read);
@@ -460,7 +816,9 @@ lv_display_t *create_headless(const deck_ui_config_t &cfg, std::vector<uint8_t> 
 }
 
 [[noreturn]] void run_window() {
-    for (;;) {  // closing the window exits the process (LV_SDL_DIRECT_EXIT)
+    for (;;) {  // closing the window exits the process (LV_SDL_DIRECT_EXIT); with --pty and no SDL: Ctrl-C
+        sim_link_pty_poll(tick());
+        sim_link_poll(tick());
         hid_engine_poll(&g_engine, tick());
         uint32_t idle_ms = lv_timer_handler();
         std::this_thread::sleep_for(std::chrono::milliseconds(idle_ms < 5 ? idle_ms : 5));
@@ -473,20 +831,29 @@ int usage() {
     std::fprintf(stderr,
                  "usage: deckpult-sim --board <id> [--screenshot out.png] [--flash <dir>] [--layout <file.json>]\n"
                  "                    [--host <file.pb>]... [--script <file.json>] [--test-screen] [--boards-dir <dir>]\n"
-                 "                    [--connect usb|ble]...\n");
+                 "                    [--connect usb|ble]... [--pty] [--geometry out.json] [--icon <i-....dpi>]...\n");
     return 2;
 }
 
 }  // namespace
 
 int main(int argc, char **argv) {
-    std::string board, out, flash_dir, layout_path, script_path, boards_dir = std::string(DECKPULT_REPO_DIR) + "/boards";
-    std::vector<std::string> host_files, connect;
-    bool test_screen = false;
+    std::string board, out, geometry, flash_dir, layout_path, script_path, boards_dir = std::string(DECKPULT_REPO_DIR) + "/boards";
+    std::vector<std::string> host_files, connect, icon_files;
+    bool test_screen = false, pty = false;
+    bool presenter = false;  // swipes as on boards with the page presenter
     for (int i = 1; i < argc; i++) {
         std::string arg = argv[i];
         if (arg == "--test-screen") {
             test_screen = true;
+            continue;
+        }
+        if (arg == "--presenter") {
+            presenter = true;
+            continue;
+        }
+        if (arg == "--pty") {
+            pty = true;
             continue;
         }
         if (i + 1 >= argc) return usage();
@@ -498,13 +865,19 @@ int main(int argc, char **argv) {
         else if (arg == "--host") host_files.push_back(argv[++i]);
         else if (arg == "--script") script_path = argv[++i];
         else if (arg == "--connect") connect.push_back(argv[++i]);
+        else if (arg == "--geometry") geometry = argv[++i];
+        else if (arg == "--icon") icon_files.push_back(argv[++i]);
         else return usage();
     }
     if (board.empty()) return usage();
-    bool headless = !out.empty();
+    bool headless = !out.empty() || !geometry.empty();
+    if (pty && headless) {
+        std::fprintf(stderr, "deckpult-sim: --pty runs in real time; it does not go with --screenshot\n");
+        return 2;
+    }
 #if !LV_USE_SDL
-    if (!headless) {
-        std::fprintf(stderr, "deckpult-sim: built without SDL; use --screenshot <file.png>\n");
+    if (!headless && !pty) {
+        std::fprintf(stderr, "deckpult-sim: built without SDL; use --screenshot <file.png> (or --pty)\n");
         return 2;
     }
 #endif
@@ -518,13 +891,14 @@ int main(int argc, char **argv) {
     }
 
     g_virtual_time = headless;
+    [[maybe_unused]] bool window = !headless && LV_USE_SDL;
     lv_init();
     lv_tick_set_cb(tick);
     lv_log_register_print_cb(log_print);
     std::vector<uint8_t> fb;
     lv_display_t *display;
 #if LV_USE_SDL
-    if (!headless) {
+    if (window) {
         display = lv_sdl_window_create(cfg.width, cfg.height);
         lv_sdl_mouse_create();
     } else
@@ -567,7 +941,7 @@ int main(int argc, char **argv) {
             // Show the touch marker as if a finger were near the bottom of the screen.
             deck_test_screen_show_touch(cfg.width / 3, cfg.height * 7 / 8, true);
         }
-        if (!failures) failures += write_screenshot(cfg, out);
+        if (!failures) failures += write_screenshot(out);
         return failures ? 1 : 0;
     }
 
@@ -592,20 +966,27 @@ int main(int argc, char **argv) {
     }
     deck_store_t store;
     deck_store_open(&store, &flash);
+    g_store = &store;
     const deck_screen_t screen = {cfg.width, cfg.height, cfg.round, cfg.screen_class};
-    const deck_sinks_t sinks = {nullptr, run_hid, send_key_event, changed};
+    const deck_sinks_t sinks = {nullptr, run_hid, send_key_event, changed, send_encoder_event};
     g_deck = deck_create(&store, &screen, &sinks);
     int failures = 0;
     if (!g_deck) return 1;
 
     if (!test_screen) {
+        if (presenter) deck_ui_set_presenter(sim_presenter(cfg.width, cfg.height));
         deck_ui_build(lv_display_get_screen_active(display), &cfg, g_deck, backlight);
         g_ui_ready = true;
+        // The USB port exists on every board (CDC next to HID on the S3, USB Serial/JTAG on the C3): listening.
+        sim_link_init(g_deck, board.c_str(), (uint32_t)cfg.width, (uint32_t)cfg.height, cfg.round, g_caps);
+        if (pty && !sim_link_open_pty()) return 1;
+        sim_link_up(LINK_USB, tick());
         if (cfg.round) add_round_mask(display, std::min(cfg.width, cfg.height));
         backlight((uint8_t)deck_settings(g_deck)->brightness);  // main.cpp: after the first frame
         try {
             connect_links();
             if (!layout_path.empty()) upload_layout(read_json(layout_path));
+            for (const auto &f : icon_files) upload_icon(f);  // after the layout: icons it does not use are not kept
             for (const auto &f : host_files) send_host_pb(f);
             advance(20);
             if (!script_path.empty()) failures += run_script(read_json(script_path), cfg, headless, out);
@@ -614,11 +995,14 @@ int main(int argc, char **argv) {
             failures++;
         }
         if (!headless) run_window();
-        if (!failures) failures += write_screenshot(cfg, out);
+        if (!failures && !geometry.empty()) failures += write_geometry(cfg, board, layout_path, geometry);
+        if (!failures && !out.empty()) failures += write_screenshot(out);
     }
 
+    sim_link_free();
     deck_destroy(g_deck);
     deck_store_close(&store);
+    g_store = nullptr;
     if (temp_flash) fs::remove_all(flash_dir, ec);
     return failures ? 1 : 0;
 }

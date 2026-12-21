@@ -32,7 +32,49 @@
   for this slot+key → runs it (scripts only if allowlisted) or forwards to a plugin.
 - **Live tile** (widget/toggle state): plugin → shell → `TileUpdate{page_id, key_id, label, value_text, …}` → device redraws.
 - **Edit layout:** editor → shell → `LayoutBegin`, one `LayoutPage` per page, `LayoutCommit`
-  (+ `IconChunk`s, uploaded over the fastest available link) → device stores it and switches only on commit.
+  → device stores it and switches only on commit, then answers `LayoutState` with the icons it lacks → `IconChunk`s.
+  Details, document format and bridge: [EDITOR.md](EDITOR.md).
+
+## Side strips (D-051)
+Controls in the free room left and right of a grid (firmware: `deck_ui.c`, "Side strips"; none on round or upright screens or
+when the tiles fill the width). No layout page can have the id `@side`, so these messages never mean a tile:
+
+| Direction | Message | Meaning |
+|---|---|---|
+| host → device | `TileUpdate{@side, volume, progress, toggle_state}` | volume 0..1 (< 0 = the output has no volume control), muted |
+| host → device | `TileUpdate{@side, media, value_text, toggle_state}` | `playing`, `paused` (for 5 minutes after a pause) or empty. The Mac app counts Music, Spotify and browsers (a browser's pause shows about 10 s late). `toggle_state`: the host takes the music keys |
+| device → host | `EncoderEvent{@side, volume, delta}` | turn by `delta` percent points, ends mute |
+| device → host | `EncoderEvent{@side, volume, pressed}` | mute on / off |
+| device → host | `KeyEvent{@side, play}`, `KeyEvent{@side, next}` | music keys, only while the host takes them. The Mac app does so for browsers: a media key would open Music when macOS knows no player, as with a muted video |
+| device → host | `KeyEvent{@side, lock}` | lock the computer's screen (on DOWN) |
+
+The host sends both updates after every `LayoutState` and on every change. Until the first one, and again when the link is
+lost, the deck hides volume, mute and lock. Home and screen off work on the device alone; play/pause and next otherwise are HID media
+keys. A firmware without strips answers `UNKNOWN_PAGE`, which the host ignores. The Windows app does not send them yet.
+
+## Panels (D-052)
+Two panels lie over the page (firmware: `deck_ui.c`, "Panels"): a swipe down opens the weather, a swipe up all pages of the
+layout with their names and the icon of their first tile that is no folder. For the swipe and picture code a panel is one
+more page with an index no layout page has. One drag never passes the page into the opposite panel.
+The opposite swipe closes it, as does a tap (on the pages panel: next to the
+buttons, or on the current page). Opening a page there clears the way back. Any page switch by the host closes a panel.
+A page that binds up or down itself (`Page.swipes`) keeps its binding and has no panel in that direction.
+
+The overview works on the device alone. The weather report comes from the host as `TileUpdate`s of the reserved page id
+`@weather`, with ready-made texts in the user's language and units:
+
+| `key_id` | `label` | `value_text` | `icon_id` |
+|---|---|---|---|
+| `now` | city | temperature; empty = no weather | sign |
+| `text` | "Light rain" | | |
+| `feel` | "Feels like 2°, wind 5 km/h" | | |
+| `h1` … `h5` | hour | temperature | sign |
+| `tomorrow` | "Tomorrow" | "-1° – 5°" | sign |
+| `time` | "Updated 14:05" | | |
+
+Signs: `clear`, `night`, `partly`, `partly_night`, `cloud`, `fog`, `rain`, `snow`, `storm`. `time` comes last and makes the
+deck draw the report. The host sends all fields after every `LayoutState` and every 30 minutes. The deck keeps them in RAM
+only, also when the host is gone; a restart forgets them. The Windows app does not send them yet.
 
 ## Storage split (D-030)
 | On the device | On each computer |

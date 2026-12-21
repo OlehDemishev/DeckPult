@@ -1,0 +1,183 @@
+{
+ "layoutId": "icons",
+ "revision": 3,
+ "startPageId": "grid",
+ "pages": [
+  {
+   "pageId": "grid",
+   "name": "Icons",
+   "cols": 4,
+   "rows": 3,
+   "tiles": [
+    {
+     "keyId": "q",
+     "col": 0,
+     "row": 0,
+     "kind": "TILE_KIND_HOST",
+     "label": "Quarters",
+     "iconId": "i-293571917e56fe95789a"
+    },
+    {
+     "keyId": "w",
+     "col": 1,
+     "row": 0,
+     "kind": "TILE_KIND_HOST",
+     "label": "Wide",
+     "iconId": "i-1bf438c94661d7bfdb53"
+    },
+    {
+     "keyId": "d80",
+     "col": 2,
+     "row": 0,
+     "kind": "TILE_KIND_HOST",
+     "label": "Disc 80",
+     "iconId": "i-21bd9cfb530eb09733ae"
+    },
+    {
+     "keyId": "big",
+     "col": 3,
+     "row": 0,
+     "kind": "TILE_KIND_HOST",
+     "label": "Disc 128",
+     "iconId": "i-0422626c057816522ff5",
+     "bgColor": 16777215
+    },
+    {
+     "keyId": "span",
+     "col": 0,
+     "row": 1,
+     "kind": "TILE_KIND_HOST",
+     "label": "Two by two",
+     "iconId": "i-0422626c057816522ff5",
+     "colSpan": 2,
+     "rowSpan": 2
+    },
+    {
+     "keyId": "miss",
+     "col": 2,
+     "row": 1,
+     "kind": "TILE_KIND_HOST",
+     "label": "Not here yet",
+     "iconId": "i-00000000000000000000"
+    },
+    {
+     "keyId": "sym",
+     "col": 3,
+     "row": 1,
+     "kind": "TILE_KIND_HOST",
+     "label": "Symbol",
+     "iconId": "sym:play"
+    },
+    {
+     "keyId": "dot",
+     "col": 2,
+     "row": 2,
+     "kind": "TILE_KIND_HOST",
+     "label": "One pixel",
+     "iconId": "i-18f8976c2f111a1de5d5"
+    },
+    {
+     "keyId": "val",
+     "col": 3,
+     "row": 2,
+     "kind": "TILE_KIND_HOST",
+     "label": "Value",
+     "iconId": "i-293571917e56fe95789a"
+    }
+   ]
+  },
+  {
+   "pageId": "ring",
+   "name": "Ring",
+   "mode": "PAGE_MODE_RING",
+   "tiles": [
+    {
+     "keyId": "r1",
+     "col": 0,
+     "row": 0,
+     "kind": "TILE_KIND_HOST",
+     "label": "R1",
+     "iconId": "i-293571917e56fe95789a"
+    },
+    {
+     "keyId": "r2",
+     "col": 0,
+     "row": 0,
+     "kind": "TILE_KIND_HOST",
+     "label": "R2",
+     "iconId": "i-21bd9cfb530eb09733ae"
+    },
+    {
+     "keyId": "r3",
+     "col": 0,
+     "row": 0,
+     "kind": "TILE_KIND_HOST",
+     "label": "R3",
+     "iconId": "i-00000000000000000000"
+    },
+    {
+     "keyId": "r4",
+     "col": 0,
+     "row": 0,
+     "kind": "TILE_KIND_HOST",
+     "label": "R4",
+     "iconId": "sym:bell"
+    },
+    {
+     "keyId": "r5",
+     "col": 0,
+     "row": 0,
+     "kind": "TILE_KIND_HOST",
+     "label": "R5",
+     "iconId": "i-1bf438c94661d7bfdb53"
+    },
+    {
+     "keyId": "r6",
+     "col": 0,
+     "row": 0,
+     "kind": "TILE_KIND_HOST",
+     "label": "R6",
+     "iconId": "i-0422626c057816522ff5"
+    }
+   ]
+  },
+  {
+   "pageId": "carousel",
+   "name": "Carousel",
+   "mode": "PAGE_MODE_CAROUSEL",
+   "tiles": [
+    {
+     "keyId": "c1",
+     "col": 0,
+     "row": 0,
+     "kind": "TILE_KIND_HOST",
+     "label": "Disc 128",
+     "iconId": "i-0422626c057816522ff5"
+    },
+    {
+     "keyId": "c2",
+     "col": 0,
+     "row": 0,
+     "kind": "TILE_KIND_HOST",
+     "label": "Quarters",
+     "iconId": "i-293571917e56fe95789a"
+    }
+   ]
+  },
+  {
+   "pageId": "single",
+   "name": "Single",
+   "mode": "PAGE_MODE_SINGLE_WIDGET",
+   "tiles": [
+    {
+     "keyId": "s1",
+     "col": 0,
+     "row": 0,
+     "kind": "TILE_KIND_HOST",
+     "label": "Disc 80",
+     "iconId": "i-21bd9cfb530eb09733ae"
+    }
+   ]
+  }
+ ]
+}
