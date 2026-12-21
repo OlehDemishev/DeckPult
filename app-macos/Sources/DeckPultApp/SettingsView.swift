@@ -32,7 +32,7 @@ struct SettingsView: View {
         } detail: {
             Group {
                 switch section ?? .general {
-                case .general: GeneralSettings(strings: model.strings, preferences: model.preferences)
+                case .general: GeneralSettings(model: model)
                 case .decks: DeckSettings(model: model)
                 case .pagesByApp: PagesByAppSettings(model: model)
                 case .plugins: PluginSettings(model: model)
@@ -92,8 +92,11 @@ enum SettingsSection: String, Identifiable, Hashable, CaseIterable {
 // MARK: - General
 
 private struct GeneralSettings: View {
-    let strings: Strings
-    let preferences: Preferences
+    let model: AppModel
+    private var strings: Strings { model.strings }
+    private var preferences: Preferences { model.preferences }
+    @State private var checking = false
+    @State private var update: UpdateCheck.Result?
     @State private var openAtLogin = SMAppService.mainApp.status == .enabled
     @State private var problem: String?
 
@@ -142,8 +145,45 @@ private struct GeneralSettings: View {
             }
             Section {
                 LabeledContent(strings["settings.general.version"], value: AppModel.appVersion)
+                ForEach(model.layouts.decks) { deck in
+                    LabeledContent(strings["settings.general.firmware", ["name": deck.name]],
+                                   value: deck.hello?.firmwareVersion.isEmpty == false ? deck.hello!.firmwareVersion : "—")
+                }
+                HStack {
+                    Button(strings["settings.general.check"]) { check() }.disabled(checking)
+                    if checking { ProgressView().controlSize(.small) }
+                    Spacer()
+                    if case .available(_, let page) = update {
+                        Button(strings["settings.general.open_release"]) { NSWorkspace.shared.open(page) }
+                    }
+                }
+                if let update { Text(updateText(update)).font(.footnote) }
+            } header: {
+                Text(strings["settings.general.updates"])
+            } footer: {
+                SectionNote(text: strings["settings.general.updates.explain"])
+            }
+            Section {
                 Button(strings["settings.general.show_data"]) { NSWorkspace.shared.open(AppModel.dataFolder) }
             }
+        }
+    }
+
+    private func check() {
+        checking = true
+        update = nil
+        Task {
+            update = await UpdateCheck.check(current: AppModel.appVersion)
+            checking = false
+        }
+    }
+
+    private func updateText(_ result: UpdateCheck.Result) -> String {
+        switch result {
+        case .upToDate(let latest): strings["settings.general.up_to_date", ["version": latest]]
+        case .available(let version, _): strings["settings.general.available", ["version": version]]
+        case .noRelease: strings["settings.general.no_release"]
+        case .failed: strings["settings.general.check_failed"]
         }
     }
 
