@@ -33,6 +33,8 @@ public final class PluginHub {
     private var settingsCache: [String: [String: JSONValue]] = [:]
     private var loading: Task<Void, Never>?
     private let onRegistered: (@MainActor () -> Void)?
+    /// A connection wants a page kept open on a deck, or (page nil) no longer; deck nil: the connection is gone.
+    var onHoldPage: (@MainActor (_ connection: UUID, _ deviceId: String?, _ pageId: String?) -> Void)?
 
     private static let log = Logger(subsystem: "org.deckpult.app", category: "plugins")
 
@@ -268,6 +270,10 @@ public final class PluginHub {
             let ap = DPActivePage.with { $0.pageID = pageId }
             _ = try? registry.send(.activePage(ap), to: deviceId)
 
+        case "holdPage":
+            guard let deviceId = obj["deviceId"]?.stringValue else { return }
+            onHoldPage?(session.id, deviceId, obj["pageId"]?.stringValue)
+
         case "saveSettings":
             guard let pluginId = obj["pluginId"]?.stringValue,
                   let settings = obj["settings"]?.objectValue, session.pluginIds.contains(pluginId)
@@ -301,6 +307,7 @@ public final class PluginHub {
             Task { @MainActor [weak self] in
                 // Nobody is left to answer what its plugins asked.
                 if let gone = self?.sessions[id] { self?.requests.remove(pluginIds: gone.pluginIds) }
+                self?.onHoldPage?(id, nil, nil)
                 self?.sessions[id] = nil
             }
         })

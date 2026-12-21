@@ -135,7 +135,7 @@ export class Approvals {
   answer(verdict: "allow" | "deny" | "stop", reason: TextKey, id?: string): boolean {
     const head = this.queue[0];
     if (!head || (id !== undefined && head.id !== id)) return false;
-    if (verdict === "allow" && this.now() - this.shownAt < (this.opts.settleMs ?? 400)) return false;
+    if (verdict === "allow" && this.now() - this.shownAt < (this.opts.settleMs ?? 1000)) return false;
     head.settle({ verdict, reason });
     return true;
   }

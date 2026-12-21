@@ -43,6 +43,7 @@ switches) but starts no plugin host yet, so plugin actions do nothing there.
 | `register` | `{ token, plugins: PluginManifest[] }` | Authenticates and announces plugins with their action and settings schemas |
 | `setTile` | `{ deviceId, pageId, keyId, label?, iconId?, bgColor?, valueText?, progress?, toggleState? }` | Sends `TileUpdate` to the connected deck. A field left out stays as it was; `bgColor` 0 is the deck's own colour. The app cuts `valueText` to 31 and `label` to 47 bytes of UTF-8; a Cyrillic letter takes two |
 | `switchPage` | `{ deviceId, pageId }` | Sends `ActivePage` to the connected deck |
+| `holdPage` | `{ deviceId, pageId \| null }` | Opens a page and keeps it while the plugin waits for the user: app rules do not switch away. With `null`, or when the connection ends, the deck returns to the page the app knows last (an app rule, a "go to page" action or a pressed host key; decks do not report swipes) |
 | `saveSettings` | `{ pluginId, settings }` | Stores the given fields; the others stay as they are (the same holds for the editor) |
 | `request` | `{ pluginId, request: { id, title, source, detail, position, count, expiresInMs } \| null }` | What the plugin waits on the user for, shown as a card in the macOS menu bar panel with Deny and Approve; `null` once nothing waits. One per plugin, the newest replaces the one before. Texts are final, in the app's language; the app cuts `title` and `source` to 120 and `detail` to 500 characters. Gone when the plugin's connection ends |
 
@@ -134,11 +135,13 @@ The plugin listens on `127.0.0.1:47832` (setting `hookPort`). The editor's Plugi
 - **When the deck asks** (D-069). Only when Claude Code would ask the user (`PermissionRequest`), not before every tool. The question
   is open in Claude and on the deck at once; the first answer counts, also next to other programs with such a hook. Claude's own
   questions and plans (`AskUserQuestion`, `ExitPlanMode`) stay in Claude: they need more than a yes.
+- **The page opens by itself.** While a request waits, each deck shows the page with its Confirm tile (`holdPage`), then returns.
+  A deck whose screen is off stays dark.
 - **Answered in Claude.** Claude Code does not tell a waiting hook that. The request leaves the deck when that tool has run
   (`PostToolUse` with the same session, tool and input), with the next prompt, or when the turn ends. Until then a key press for it
   has no effect in Claude. After a "no" in Claude it can stay until one of these, 2 minutes at most.
 - **Several sessions.** Tool requests wait side by side. The status tile shows the oldest (`Approve Bash · project (1/2)`), and a key
-  answers that one only. Confirm is ignored in the first 400 ms after a request came up, so that a double tap does not approve
+  answers that one only. Confirm is ignored in the first second after a request came up, so that a double tap does not approve
   the next one unseen. A request goes away when its hook does, or after 2 minutes; the question then stays in Claude.
 - **On the Mac.** The macOS menu bar panel shows the same request as a card (project, tool, the command or file, its place in
   the queue, time left) with Deny and Approve, and the menu bar icon gets an orange dot while it waits. The card answers that

@@ -255,6 +255,42 @@ private final class PluginClient {
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["gemini.json"])
     }
 
+    /// A plugin that waits for the user keeps its page open; then the deck returns to where it was.
+    @Test func aHeldPageStaysUntilThePluginLetsGo() async throws {
+        let rig = Rig()
+        defer { rig.stop() }
+        let port = try await rig.start()
+        let deck = rig.deck.deviceId
+        func pages() -> [String] {
+            rig.deck.received.compactMap { if case .activePage(let p) = $0.body { p.pageID } else { nil } }
+        }
+        _ = try rig.engine.saveConfig(HostActionsConfig(appRules: [
+            AppRule(id: "a", app: "app.claude", appName: "Claude", pageId: "claude"),
+            AppRule(id: "b", app: "app.mail", appName: "Mail", pageId: "mail"),
+        ]), for: deck)
+        let client = PluginClient(port: port)
+        await client.register(rig.hub.token, ["claude-code"])
+        #expect(await eventually { client.events("registered").count == 1 })
+        let hold: JSONValue = ["event": "holdPage", "deviceId": .string(deck), "pageId": "requests"]
+        let letGo: JSONValue = ["event": "holdPage", "deviceId": .string(deck), "pageId": .null]
+
+        rig.engine.handleActiveAppChanged(bundleId: "app.claude", appName: "Claude")
+        await client.send(hold)
+        #expect(await eventually { pages() == ["claude", "requests"] })
+        // Another application in front does not take the request away, but the deck returns to its page.
+        rig.engine.handleActiveAppChanged(bundleId: "app.mail", appName: "Mail")
+        await client.send(letGo)
+        #expect(await eventually { pages() == ["claude", "requests", "mail"] })
+
+        // A key tells which page the deck is on. A plugin that goes away lets go.
+        rig.press("k1")
+        try await Task.sleep(for: .milliseconds(50))
+        await client.send(hold)
+        #expect(await eventually { pages().last == "requests" })
+        client.close()
+        #expect(await eventually { pages() == ["claude", "requests", "mail", "requests", "home"] })
+    }
+
     // MARK: - The real plugin host
 
     nonisolated static let builtHost = repoRoot.appending(path: "plugin-host/dist/plugin-host/src/index.js")
@@ -293,7 +329,7 @@ private final class PluginClient {
         request.httpBody = Data(#"{"session_id":"s1","tool_name":"Bash"}"#.utf8)
         let answer = Task { [request] in try await URLSession.shared.data(for: request).0 }
         #expect(await eventually { rig.shown("status") == "Дозвіл: Bash" })
-        try await Task.sleep(for: .milliseconds(500))  // Confirm is ignored in the first 400 ms.
+        try await Task.sleep(for: .milliseconds(1100))  // Confirm is ignored in the first second.
         rig.press("ok")
         let decision = try JSONValue.parse(try await answer.value)
         #expect(decision["hookSpecificOutput"]?["decision"]?["behavior"] == "allow")

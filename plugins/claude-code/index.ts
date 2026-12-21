@@ -52,12 +52,14 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
   let hookError = false;
   const statusTiles = new Map<string, KeyActionEvent>();
   const limitTiles = new Map<string, KeyActionEvent>();
-  const confirmTiles = new Set<string>();
+  const confirmTiles = new Map<string, KeyActionEvent>();
   let ctxRef: PluginContext | null = null;
   let limitsTimer: ReturnType<typeof setInterval> | undefined;
   const approvals = new Approvals({ ...opts.approvals, onChange: () => pushStatus() });
   const now = opts.approvals?.now ?? (() => performance.now());
   let shownRequest = "null";
+  /** Decks that show their Confirm page because a request waits. */
+  const held = new Map<string, string>();
 
   const reader = opts.readLimitsFile ?? ((p: string) => readFile(p, "utf8"));
 
@@ -102,9 +104,25 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
     ctx.showRequest(request);
   }
 
+  /** While a request waits, every deck shows the page with its (first) Confirm tile; nobody would see it on another page. */
+  function holdPages(ctx: PluginContext) {
+    const wanted = new Map<string, string>();
+    if (approvals.current) {
+      for (const { deviceId, pageId } of confirmTiles.values()) if (!wanted.has(deviceId)) wanted.set(deviceId, pageId);
+    }
+    for (const deviceId of new Set([...held.keys(), ...wanted.keys()])) {
+      const pageId = wanted.get(deviceId) ?? null;
+      if (pageId === (held.get(deviceId) ?? null)) continue;
+      if (pageId === null) held.delete(deviceId);
+      else held.set(deviceId, pageId);
+      ctx.holdPage(deviceId, pageId);
+    }
+  }
+
   function pushStatus() {
     if (!ctxRef) return;
     pushRequest(ctxRef);
+    holdPages(ctxRef);
     const { text, bgColor } = status(ctxRef);
     for (const tile of statusTiles.values()) {
       ctxRef.setTile({
@@ -222,7 +240,7 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
       server = null;
     },
 
-    async onWillAppear(_ctx, ev) {
+    async onWillAppear(ctx, ev) {
       const k = `${ev.deviceId}/${ev.pageId}/${ev.keyId}`;
       if (ev.actionId === "status") {
         statusTiles.set(k, ev);
@@ -231,15 +249,17 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
         limitTiles.set(k, ev);
         await refreshLimits();
       } else if (ev.actionId === "confirm") {
-        confirmTiles.add(k);
+        confirmTiles.set(k, ev);
+        holdPages(ctx);
       }
     },
 
-    onWillDisappear(_ctx, ev) {
+    onWillDisappear(ctx, ev) {
       const k = `${ev.deviceId}/${ev.pageId}/${ev.keyId}`;
       statusTiles.delete(k);
       limitTiles.delete(k);
       confirmTiles.delete(k);
+      holdPages(ctx);
     },
 
     onRequestAnswer(_ctx, ev) {

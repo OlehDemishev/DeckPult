@@ -296,3 +296,28 @@ test("the default port keeps the file name older hook commands read", () => {
   for (const port of [DEFAULT_HOOK_PORT, 1, 47900, 65535]) expect(hookSecretFileName(port)).toBe(secretFileName(port));
   expect(defaultSecretFile(DEFAULT_HOOK_PORT, "/h")).toBe(join("/h", ".deckpult", "claude-hook.header"));
 });
+
+test("the deck opens the page with Confirm while a request waits, and only then", async () => {
+  const { port, token, sent, press, runtime } = await start();
+  const holds = () => sent.flatMap((m) => (m.event === "holdPage" ? [[m.deviceId, m.pageId]] : []));
+  const ask = (tool_name: string) => post(port, "/hook/permission", { "x-deckpult-token": token }, JSON.stringify({ tool_name }));
+  await post(port, "/hook/post-tool", { "x-deckpult-token": token }, "{}");
+  expect(holds()).toEqual([]);
+  const first = ask("Bash");
+  await until(() => holds().length === 1);
+  const second = ask("Edit");
+  await until(() => sent.some((m) => m.event === "request" && m.request?.count === 2));
+  await press("confirm");
+  await first;
+  expect(holds()).toEqual([["dp-1", "ai"]]);
+  await press("cancel");
+  await second;
+  expect(holds()).toEqual([["dp-1", "ai"], ["dp-1", null]]);
+  // The tile goes while a request waits: let the deck go too.
+  const third = ask("Bash");
+  await until(() => holds().length === 3);
+  await runtime.handleMessage({ event: "willDisappear", deviceId: "dp-1", pageId: "ai", keyId: "confirm", pluginId: "claude-code", actionId: "confirm", params: {} });
+  expect(holds().at(-1)).toEqual(["dp-1", null]);
+  await press("cancel");
+  await third;
+});

@@ -33,11 +33,14 @@ Done: the `claude-code` plugin and the editor's snippet use Claude Code's `Permi
 (D-069, approved by Oleh). Reads and other calls that need no permission no longer reach the deck. The question is open in
 Claude and on the deck at once, the first answer counts; no answer, a timeout or closing DeckPult denies nothing. New hooks
 PostToolUse, UserPromptSubmit and SessionEnd take a request answered in Claude off the deck and feed the status tile.
+While a request waits the deck opens the page with its Confirm tile and then goes back (new plugin message `holdPage`; no
+protocol change). Found on Oleh's deck: three requests arrived while another page was open, and nobody saw them. Confirm is
+now ignored for the first second instead of 400 ms, because the page can open under a finger.
 Snippets copied before this change go to an address that no longer exists: Claude then asks as usual.
-Checked: plugin host typecheck and 51 tests; editor check and 203 tests; `swift test` 221 with the built host; i18n 842 keys.
+Checked: plugin host typecheck and 52 tests; editor check and 203 tests; `swift test` 222 with the built host; i18n 842 keys.
 Live with Claude Code 2.1.337 and the editor's snippet in a scratch project, simulated deck keys: Confirm ran the command,
 Cancel denied it, Stop ended the turn, an answer in Claude cleared the deck; a Read did not ask.
-Left: not on a real deck yet; a "no" given in Claude can leave the request on the deck for up to 2 minutes.
+Left: keys on the real deck not confirmed yet; the deck does not report swipes, so it can return to an older page; a "no" given in Claude can leave the request on the deck for up to 2 minutes.
 
 ## 2026-12-21 — Drop the page preview from the menu bar panel (branch `fix/menu-drop-preview`)
 
