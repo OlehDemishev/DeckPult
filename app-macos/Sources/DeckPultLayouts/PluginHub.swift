@@ -18,6 +18,8 @@ public final class PluginHub {
     /// Plugins of all connections, as they announced themselves.
     public var manifests: [JSONValue] { sessions.values.sorted { $0.order < $1.order }.flatMap(\.manifests) }
     public var connectedClients: Int { sessions.values.filter(\.authenticated).count }
+    /// What plugins wait on the user for (the menu bar panel shows it).
+    public let requests = PluginRequests()
     /// Why there are no plugins, if the app knows (`PluginHostProcess.Problem`).
     public var hostProblem: (@MainActor () -> String?)?
 
@@ -179,6 +181,18 @@ public final class PluginHub {
         ], to: pluginId)
     }
 
+    /// Answers a request the panel showed. The plugin ignores an answer to a request that has gone meanwhile.
+    public func answer(_ request: PluginRequest, allow: Bool) {
+        // Shown once: the plugin sends what waits next.
+        requests.set(nil, for: request.pluginId)
+        send([
+            "event": .string("answerRequest"),
+            "pluginId": .string(request.pluginId),
+            "requestId": .string(request.requestId),
+            "verdict": .string(allow ? "allow" : "deny"),
+        ], to: request.pluginId)
+    }
+
     private func send(_ payload: JSONValue, to pluginId: String) {
         for session in sessions.values where session.ready && session.pluginIds.contains(pluginId) {
             session.sendText(payload.text())
@@ -266,6 +280,11 @@ public final class PluginHub {
                 }
             }
 
+        case "request":
+            guard let pluginId = obj["pluginId"]?.stringValue, session.pluginIds.contains(pluginId) else { return }
+            let request = obj["request"]?.objectValue.flatMap { PluginRequest(pluginId: pluginId, json: $0, now: .now) }
+            requests.set(request, for: pluginId)
+
         default:
             break
         }
@@ -280,6 +299,8 @@ public final class PluginHub {
             }
         }, onClosed: { [weak self] in
             Task { @MainActor [weak self] in
+                // Nobody is left to answer what its plugins asked.
+                if let gone = self?.sessions[id] { self?.requests.remove(pluginIds: gone.pluginIds) }
                 self?.sessions[id] = nil
             }
         })

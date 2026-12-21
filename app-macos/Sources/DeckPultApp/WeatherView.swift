@@ -2,11 +2,10 @@ import DeckPultCore
 import DeckPultLayouts
 import SwiftUI
 
-/// Chooses the city whose weather the decks show: type a name, pick one of the places found.
+/// Chooses the city whose weather the decks show: type a name, pick one of the places found. Lives in Settings.
 struct WeatherView: View {
     let service: WeatherService
     let strings: Strings
-    let dismiss: () -> Void
 
     @State private var name = ""
     @State private var places: [WeatherCity] = []
@@ -22,7 +21,10 @@ struct WeatherView: View {
                 Text(strings["weather.current_city", ["city": title(city)]]).foregroundStyle(.secondary)
             }
             HStack {
-                TextField(strings["weather.city"], text: $name).onSubmit(search)
+                TextField(strings["weather.city"], text: $name, prompt: Text(strings["weather.city"]))
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit(search)
                 Button(strings["weather.search"], action: search).disabled(busy || query.isEmpty)
             }
             if let problemKey { Text(strings[problemKey]).foregroundStyle(.red) }
@@ -35,11 +37,8 @@ struct WeatherView: View {
                 if service.city != nil {
                     Button(strings["weather.turn_off"], role: .destructive) { choose(nil) }
                 }
-                Button(strings["common.cancel"], action: dismiss).keyboardShortcut(.cancelAction)
             }
         }
-        .padding(20)
-        .frame(width: 440)
     }
 
     private func title(_ city: WeatherCity) -> String {
@@ -65,7 +64,8 @@ struct WeatherView: View {
     private func choose(_ city: WeatherCity?) {
         do {
             try service.setCity(city)
-            dismiss()
+            places = []
+            name = ""
         } catch {
             problemKey = "weather.not_saved"
         }

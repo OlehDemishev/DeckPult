@@ -11,8 +11,27 @@ import {
   tuyaEncrypt,
   tuyaPackV33,
 } from "../../plugins/smart-home/index.js";
-import { createSystemMediaPlugin } from "../../plugins/system-media/index.js";
-import { computeWindowRect, createWindowManagementPlugin, type WindowCommand } from "../../plugins/window-management/index.js";
+import {
+  busyPercent,
+  createSystemMediaPlugin,
+  playerScript,
+  PLAYERS,
+  RUNNING_PLAYERS_SCRIPT,
+  usedMemoryPercent,
+} from "../../plugins/system-media/index.js";
+import { execFile } from "node:child_process";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import {
+  computeWindowRect,
+  createWindowManagementPlugin,
+  parseScreens,
+  SCREENS_SCRIPT,
+  screenOf,
+  type WindowCommand,
+} from "../../plugins/window-management/index.js";
 
 function harness() {
   const sent: PluginToHostMessage[] = [];
@@ -173,6 +192,58 @@ describe("System & Media plugin", () => {
   });
 });
 
+describe("System & Media readings", () => {
+  test("CPU is the busy share of time between two readings, not the load average", () => {
+    expect(busyPercent({ idle: 1000, total: 2000 }, { idle: 1300, total: 3000 })).toBe(70);
+    expect(busyPercent({ idle: 5, total: 10 }, { idle: 5, total: 10 })).toBe(0);
+  });
+
+  // Taken from a Mac mini with 16 GB: Node's freemem() said 99 % used, Activity Monitor about three quarters.
+  const vmStat = [
+    "Mach Virtual Memory Statistics: (page size of 16384 bytes)",
+    "Pages free:                                    13084.",
+    "Pages active:                                 242306.",
+    "Pages inactive:                               235903.",
+    "Pages wired down:                             209002.",
+    "Pages purgeable:                                7441.",
+    "File-backed pages:                            188171.",
+    "Anonymous pages:                              279367.",
+    "Pages occupied by compressor:                 297985.",
+  ].join("\n");
+
+  test("RAM counts app memory, wired and compressed, as Activity Monitor does", () => {
+    expect(usedMemoryPercent(vmStat, 17179869184)).toBe(74);
+    expect(usedMemoryPercent("nothing useful", 17179869184)).toBeNull();
+    // Older macOS without "Anonymous pages": active pages instead.
+    expect(usedMemoryPercent(vmStat.replace(/^Anonymous.*$/m, ""), 17179869184)).toBe(percentOf(242306 + 209002 + 297985));
+    function percentOf(pages: number) {
+      return Math.round((pages * 16384 * 100) / 17179869184);
+    }
+  });
+
+  test("each player gets a script of its own, so a missing Spotify does not break Music", () => {
+    for (const what of ["title", "play_pause", "next", "prev"] as const) {
+      expect(playerScript("Music", what)).not.toContain("Spotify");
+    }
+    expect(PLAYERS).toEqual(["Spotify", "Music"]);
+  });
+
+  // Compiles only, runs nothing: running a "tell" would start Music.
+  test.skipIf(process.platform !== "darwin")("the scripts compile on this Mac (Music ships with macOS)", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "deckpult-osa-"));
+    try {
+      const compile = async (script: string) => {
+        await writeFile(join(folder, "s.applescript"), script);
+        await promisify(execFile)("/usr/bin/osacompile", ["-o", join(folder, "s.scpt"), join(folder, "s.applescript")]);
+      };
+      await compile(RUNNING_PLAYERS_SCRIPT);
+      for (const what of ["title", "play_pause", "next", "prev"] as const) await compile(playerScript("Music", what));
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("Window Management plugin (D-065)", () => {
   test("computes halves/thirds/maximize geometry and dispatches commands", async () => {
     const screen = { x: 0, y: 25, width: 1500, height: 900 };
@@ -290,5 +361,37 @@ describe("Smart Home plugin (D-066, D-067)", () => {
     expect(tuyaCalls).toEqual([{ ip: "192.168.1.42", dps: { "20": true } }]);
 
     await runtime.stopAll();
+  });
+});
+
+describe("Window Management screens (macOS)", () => {
+  // A 2560 × 1080 screen with the Dock on the left and a 30-point menu bar, a second screen to its right.
+  const text = JSON.stringify({
+    screens: [{ x: 67, y: 30, width: 2493, height: 1050 }, { x: 2560, y: 0, width: 1920.4, height: 1080 }],
+    window: { x: 2700, y: 0 },
+  });
+
+  test("halves stay beside the Dock and below the menu bar", () => {
+    const { screens } = parseScreens(text);
+    expect(computeWindowRect(screens[0]!, "left_half")).toEqual({ x: 67, y: 30, width: 1246, height: 1050 });
+  });
+
+  test("the window's own screen is used, else the main one", () => {
+    const { screens, window } = parseScreens(text);
+    expect(screens[1]!.width).toBe(1920);
+    expect(screenOf(screens, window)).toBe(1);
+    expect(screenOf(screens, null)).toBe(0);
+    expect(screenOf(screens, { x: -5000, y: 0 })).toBe(0);
+  });
+
+  test("bad output gives no screens, so nothing is moved", () => {
+    expect(parseScreens("not json").screens).toEqual([]);
+    expect(parseScreens(JSON.stringify({ screens: [{ x: 0, y: 0, width: 0, height: 10 }] })).screens).toEqual([]);
+  });
+
+  // Reads only: the screens, and the front window's position if this process may ask System Events.
+  test.skipIf(process.platform !== "darwin")("the screens script runs on this Mac", async () => {
+    const { stdout } = await promisify(execFile)("/usr/bin/osascript", ["-l", "JavaScript", "-e", SCREENS_SCRIPT]);
+    expect(parseScreens(stdout).screens.length).toBeGreaterThan(0);
   });
 });

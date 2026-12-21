@@ -134,6 +134,47 @@ private final class PluginClient {
         #expect(await eventually { rig.hub.manifests.count == 1 })
     }
 
+    @Test func aPluginsRequestIsShownAndAnsweredButOnlyForItsOwnPlugins() async throws {
+        let rig = Rig()
+        defer { rig.stop() }
+        let port = try await rig.start()
+        let claude = PluginClient(port: port)
+        await claude.register(rig.hub.token, ["claude-code"])
+        let other = PluginClient(port: port)
+        await other.register(rig.hub.token, ["other"])
+        #expect(await eventually { claude.events("registered").count == 1 && other.events("registered").count == 1 })
+
+        // Another connection cannot ask in the Claude plugin's name.
+        await other.send(["event": "request", "pluginId": "claude-code",
+                          "request": ["id": "x", "title": "Approve evil", "detail": "", "count": 1, "position": 1, "expiresInMs": 1000]])
+        await claude.send(["event": "request", "pluginId": "claude-code",
+                           "request": ["id": "7", "title": "Approve Bash", "source": "alpha", "detail": "npm test",
+                                       "position": 1, "count": 2, "expiresInMs": 60000]])
+        #expect(await eventually { rig.hub.requests.waiting.count == 1 })
+        let shown = try #require(rig.hub.requests.waiting.first)
+        #expect(shown.title == "Approve Bash" && shown.source == "alpha" && shown.detail == "npm test" && shown.count == 2)
+        #expect(shown.expiresAt.timeIntervalSinceNow > 50)
+
+        rig.hub.answer(shown, allow: true)
+        #expect(rig.hub.requests.waiting.isEmpty)
+        #expect(await eventually { claude.events("answerRequest").count == 1 })
+        #expect(claude.events("answerRequest")[0]["requestId"] == "7")
+        #expect(claude.events("answerRequest")[0]["verdict"] == "allow")
+        #expect(other.events("answerRequest").isEmpty)
+
+        // Gone when the plugin says so, or when its connection ends.
+        await claude.send(["event": "request", "pluginId": "claude-code",
+                           "request": ["id": "8", "title": "Approve Edit", "expiresInMs": 1000]])
+        #expect(await eventually { rig.hub.requests.waiting.first?.requestId == "8" })
+        await claude.send(["event": "request", "pluginId": "claude-code", "request": .null])
+        #expect(await eventually { rig.hub.requests.waiting.isEmpty })
+        await claude.send(["event": "request", "pluginId": "claude-code",
+                           "request": ["id": "9", "title": "Approve Read", "expiresInMs": 1000]])
+        #expect(await eventually { rig.hub.requests.waiting.count == 1 })
+        claude.close()
+        #expect(await eventually { rig.hub.requests.waiting.isEmpty })
+    }
+
     @Test func theEditorNeitherSeesNorChangesPrivateFields() async throws {
         let rig = Rig(settings: ["smart-home": Data(#"{"_matter":"fabric-key","haUrl":"old","haToken":"t"}"#.utf8)])
         defer { rig.stop() }
@@ -256,6 +297,17 @@ private final class PluginClient {
         rig.press("ok")
         let decision = try JSONValue.parse(try await answer.value)
         #expect(decision["hookSpecificOutput"]?["permissionDecision"] == "allow")
+
+        // The menu bar panel sees the same request and can deny it.
+        request.httpBody = Data(#"{"session_id":"s1","tool_name":"Bash","cwd":"/w/alpha","tool_input":{"command":"rm -rf build"}}"#.utf8)
+        let second = Task { [request] in try await URLSession.shared.data(for: request).0 }
+        #expect(await eventually { rig.hub.requests.waiting.first?.detail == "rm -rf build" })
+        let waiting = try #require(rig.hub.requests.waiting.first)
+        #expect(waiting.title == "Дозвіл: Bash" && waiting.source == "alpha")
+        rig.hub.answer(waiting, allow: false)
+        let denied = try JSONValue.parse(try await second.value)
+        #expect(denied["hookSpecificOutput"]?["permissionDecision"] == "deny")
+        #expect(await eventually { rig.hub.requests.waiting.isEmpty })
 
         let pid = try #require(process.processIdentifier)
         process.stop()
