@@ -7,8 +7,8 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { createClaudeCodePlugin, type ClaudeCodeOptions } from "../../plugins/claude-code/index.js";
-import { MAX_HOOK_BODY } from "../../plugins/claude-code/hook-server.js";
-import { claudeHookCommand } from "../../editor/src/lib/host/claude-hook.js";
+import { DEFAULT_HOOK_PORT, MAX_HOOK_BODY, defaultSecretFile, secretFileName } from "../../plugins/claude-code/hook-server.js";
+import { claudeHookCommand, hookSecretFileName } from "../../editor/src/lib/host/claude-hook.js";
 import { PluginRuntime } from "../src/host.js";
 import type { PluginToHostMessage } from "../src/sdk.js";
 
@@ -41,7 +41,9 @@ async function start(opts: ClaudeCodeOptions = {}, confirmTile = true) {
     return last?.event === "setTile" ? last.valueText : undefined;
   };
   const press = (actionId: string) => runtime.handleMessage({ event: "keyDown", ...tile(actionId) });
-  const token = claude.boundPort === null ? "" : (await readFile(opts.secretFile ?? secretFile, "utf8")).trim().split(": ")[1]!;
+  const file = opts.secretFile ?? secretFile;
+  const path = typeof file === "string" ? file : file(claude.boundPort ?? 0);
+  const token = claude.boundPort === null ? "" : (await readFile(path, "utf8")).trim().split(": ")[1]!;
   return { claude, runtime, logs, shown, press, token, port: claude.boundPort! };
 }
 
@@ -198,7 +200,8 @@ test.skipIf(process.platform === "win32")("the command from the editor's snippet
     child.child.stdin!.end(JSON.stringify({ session_id: "s", cwd: "/work/alpha", tool_name: "Bash" }));
     return child;
   };
-  const { port, shown, press, runtime } = await start({ secretFile: join(home, ".deckpult", "claude-hook.header") });
+  // The plugin's own file name for the port: the editor's command has to find it.
+  const { port, shown, press, runtime } = await start({ secretFile: (p) => defaultSecretFile(p, home) });
   const answer = run(claudeHookCommand("pre-tool", port));
   await until(() => shown() === "Approve Bash · alpha");
   await press("confirm");
@@ -206,4 +209,25 @@ test.skipIf(process.platform === "win32")("the command from the editor's snippet
   expect((await run(claudeHookCommand("stop", port))).stdout).toBe("{}");
   await runtime.stopAll();
   expect((await run(claudeHookCommand("pre-tool", port))).stdout).toBe("");
+});
+
+test("each port keeps its secret in a file of its own, so a second copy of DeckPult leaves the first one's alone", async () => {
+  const home = join(folder, "two-copies");
+  const first = await start({ secretFile: (p) => defaultSecretFile(p, home) });
+  const second = await start({ secretFile: (p) => defaultSecretFile(p, home) });
+  expect(first.port).not.toBe(second.port);
+  const read = (port: number) => readFile(defaultSecretFile(port, home), "utf8");
+  const [a, b] = [await read(first.port), await read(second.port)];
+  expect(a).not.toBe(b);
+  const token = (line: string) => line.trim().split(": ")[1]!;
+  // The first copy still accepts its own hooks after the second one started.
+  expect((await post(first.port, "/hook/stop", { "x-deckpult-token": token(a) }, "{}")).status).toBe(200);
+  expect((await post(first.port, "/hook/stop", { "x-deckpult-token": token(b) }, "{}")).status).toBe(403);
+});
+
+test("the default port keeps the file name older hook commands read", () => {
+  expect(secretFileName(DEFAULT_HOOK_PORT)).toBe("claude-hook.header");
+  expect(secretFileName(47900)).toBe("claude-hook-47900.header");
+  for (const port of [DEFAULT_HOOK_PORT, 1, 47900, 65535]) expect(hookSecretFileName(port)).toBe(secretFileName(port));
+  expect(defaultSecretFile(DEFAULT_HOOK_PORT, "/h")).toBe(join("/h", ".deckpult", "claude-hook.header"));
 });

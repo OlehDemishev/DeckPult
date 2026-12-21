@@ -243,7 +243,8 @@ private final class PluginClient {
         #expect(rig.hub.manifests.compactMap { $0["id"]?.stringValue }
             == ["claude-code", "gemini", "system-media", "window-management", "mail", "smart-home"])
 
-        let secret = try String(contentsOf: home.appending(path: ".deckpult/claude-hook.header"), encoding: .utf8)
+        // A port other than 47832 has a secret file of its own (docs/PLUGINS.md).
+        let secret = try String(contentsOf: home.appending(path: ".deckpult/claude-hook-\(hookPort).header"), encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ": ")
         var request = URLRequest(url: URL(string: "http://127.0.0.1:\(hookPort)/hook/pre-tool")!)
         request.httpMethod = "POST"

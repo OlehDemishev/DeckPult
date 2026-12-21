@@ -120,7 +120,9 @@ DeckPult is a Matter controller with a fabric of its own, built on [matter.js](h
 The plugin listens on `127.0.0.1:47832` (setting `hookPort`). The editor's Plugins dialog shows the hooks to put into
 `~/.claude/settings.json`; they post each hook's input with `curl`.
 
-- **Secret.** On every start the plugin writes a new random token to `~/.deckpult/claude-hook.header` (folder 0700, file 0600). `curl`
+- **Secret.** On every start the plugin writes a new random token to `~/.deckpult/claude-hook.header` (folder 0700, file 0600), or for a
+  port other than 47832 to `claude-hook-<port>.header`, so that a second copy of DeckPult on another port (a developer build next to the
+  installed app) leaves the first one's secret alone. The editor's hooks name the file for the port it shows. `curl`
   reads the header from that file, so it is neither in Claude's settings nor in a process list. Requests without it, with an
   `Origin` header or for another `Host` get 403; a body over 1 MiB gets 413.
 - **Several sessions.** Tool requests wait side by side. The status tile shows the oldest (`Approve Bash · project (1/2)`), and a key
@@ -146,5 +148,9 @@ widget commands; application approval; a key in all languages for every manifest
 against simulated devices (matter.js device nodes with real pairing and encryption on a network in memory): pairing by digits and QR code,
 on/off, dimming, changes at the device, restart, removal. The other plugins' logic runs against mocks.
 
-Not tested: a real Matter device (and with it the real network, Wi-Fi or Thread, and sharing from Apple or Google Home), a live Claude Code session, real mail, Home Assistant or Tuya devices, moving windows, playback control, and anything on a
+By hand on 2026-12-21: the macOS app with the built host and a virtual deck on a pseudo terminal, and real `claude -p` sessions with
+the editor's hooks: Confirm let the command run, Cancel denied it, Stop ended the turn; the status tile showed Idle, the request,
+Working… and Stopped.
+
+Not tested: a real Matter device (and with it the real network, Wi-Fi or Thread, and sharing from Apple or Google Home), real mail, Home Assistant or Tuya devices, moving windows, playback control, and anything on a
 real deck.

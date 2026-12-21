@@ -5,18 +5,16 @@ import { join } from "node:path";
 import type { DeckPultPlugin, KeyActionEvent, PluginContext, PluginManifest } from "../../plugin-host/src/sdk.js";
 import { fitValue } from "../../plugin-host/src/text.js";
 import { Approvals, sessionId, toolRequest, type ApprovalOptions } from "./approvals.js";
-import { startHookServer, type HookServer } from "./hook-server.js";
+import { DEFAULT_HOOK_PORT, startHookServer, type HookServer } from "./hook-server.js";
 
 export interface ClaudeCodeOptions {
   /** Override hook server bind port (0 = ephemeral for tests, -1 = disable HTTP listener). */
   hookPort?: number;
-  /** Where the hook secret goes (default: ~/.deckpult/claude-hook.header). */
-  secretFile?: string;
+  /** Where the hook secret goes, or a name for the bound port (default: `defaultSecretFile(port)` in ~/.deckpult). */
+  secretFile?: string | ((boundPort: number) => string);
   approvals?: Omit<ApprovalOptions, "onChange">;
   readLimitsFile?: (path: string) => Promise<string>;
 }
-
-const DEFAULT_HOOK_PORT = 47832;
 
 export const CLAUDE_CODE_MANIFEST: PluginManifest = {
   id: "claude-code",

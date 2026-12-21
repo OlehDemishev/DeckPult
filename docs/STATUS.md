@@ -5,6 +5,7 @@
 **Updated:** 2026-12-21
 
 **Now:**
+- Claude Code plugin tried live: each hook port has its own secret file (`fix/mac-plugins-live`, stacked on pull/35)
 - Panels over the page: weather on a swipe down, all pages on a swipe up (`feat/swipe-panels`, pull/35): confirmed on the
   ES3C35P on 2026-12-21
 - Side strips beside the grid: volume, music, lock, screen off (`feat/side-strips`, stacked on pull/32)
@@ -15,7 +16,7 @@
   contains pull/30 and pull/31)
 
 **Next:**
-- Try the plugins in the running Mac app on a deck, with a live Claude Code session
+- Try the Claude Code tiles on the ES3C35P itself (live sessions passed with the running Mac app and a virtual deck)
 - Windows app: live widgets, volume encoder and the plugin host are missing; host actions are written but never ran on Windows
 - Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
@@ -36,6 +37,24 @@
   Bluetooth), or have the app call Windows without that library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-21 — Claude Code plugin in the running Mac app (branch `fix/mac-plugins-live`)
+
+Done: tried the plugins in the running app: the built macOS app (own data folder) with the built plugin host, a virtual
+ES3C35P on a pseudo terminal with a Claude page (status, Confirm, Cancel, Stop), and real `claude -p` sessions with the
+editor's hooks. Confirm let the command run, Cancel denied it, Stop ended the turn; the tile showed Idle, the request,
+Working… and Stopped. Found and fixed: two copies of DeckPult (a developer build next to the installed app) wrote their
+hook secret into the same `~/.deckpult/claude-hook.header`, so the second one silently broke the first one's hooks. Now a
+port other than 47832 has `claude-hook-<port>.header`, and the editor's hooks name the file for their port; the default
+port keeps the old name, so existing hooks still work. The editor also takes the port by the plugin's rule (an invalid
+value means 47832, as in the plugin). A built-host test failed whenever a DeckPult was running (default port taken); it
+uses a free port now.
+Checked: plugin-host typecheck and 40 tests (two copies keep their secrets apart, the editor's command finds the file);
+all macOS tests (203, with the built host); editor check, 202 tests and build; i18n (756 keys). Live check repeated on
+the fixed build.
+Left: not tried on the real board; the other plugins (mail, smart home, media, windows) still only in tests. Every
+rebuild of a `swift run` build makes macOS ask for its Keychain item again (known, app-macos README). The status tile
+shows Working… only after the first tool request, since the editor's hooks are PreToolUse and Stop only.
 
 ## 2026-12-20 — Panels: weather above, all pages below (branch `feat/swipe-panels`)
 
