@@ -44,6 +44,7 @@ switches) but starts no plugin host yet, so plugin actions do nothing there.
 | `setTile` | `{ deviceId, pageId, keyId, label?, iconId?, bgColor?, valueText?, progress?, toggleState? }` | Sends `TileUpdate` to the connected deck. A field left out stays as it was; `bgColor` 0 is the deck's own colour. The app cuts `valueText` to 31 and `label` to 47 bytes of UTF-8; a Cyrillic letter takes two |
 | `switchPage` | `{ deviceId, pageId }` | Sends `ActivePage` to the connected deck |
 | `saveSettings` | `{ pluginId, settings }` | Stores the given fields; the others stay as they are (the same holds for the editor) |
+| `request` | `{ pluginId, request: { id, title, source, detail, position, count, expiresInMs } \| null }` | What the plugin waits on the user for, shown as a card in the macOS menu bar panel with Deny and Approve; `null` once nothing waits. One per plugin, the newest replaces the one before. Texts are final, in the app's language; the app cuts `title` and `source` to 120 and `detail` to 500 characters. Gone when the plugin's connection ends |
 
 ### Host → Plugin
 
@@ -55,6 +56,7 @@ switches) but starts no plugin host yet, so plugin actions do nothing there.
 | `willAppear` | as `keyDown` | A tile is bound to the action on a connected deck. Sent after `registered`, a saved change and a new layout, possibly again for the same tile |
 | `willDisappear` | as `keyDown` | The tile is bound to something else now, or its deck disconnected |
 | `settingsChanged` | `{ pluginId, settings }` | The settings were saved, by the editor or the plugin itself; all fields |
+| `answerRequest` | `{ pluginId, requestId, verdict: "allow" \| "deny" }` | The user answered the shown request in the app. The plugin ignores an answer to a request that has gone meanwhile |
 
 Two marks for settings fields in a manifest: `readOnly` (the plugin fills it in; the open Plugins dialog reads it again every 1.5 s) and
 `once` (an order to the plugin, such as a pairing code: the editor sends it once and empties the field).
@@ -132,6 +134,10 @@ The plugin listens on `127.0.0.1:47832` (setting `hookPort`). The editor's Plugi
 - **Several sessions.** Tool requests wait side by side. The status tile shows the oldest (`Approve Bash · project (1/2)`), and a key
   answers that one only. Confirm is ignored in the first 400 ms after a request came up, so that a double tap does not approve
   the next one unseen. A request goes away when its hook does, and is denied after 2 minutes.
+- **On the Mac.** The macOS menu bar panel shows the same request as a card (project, tool, the command or file, its place in
+  the queue, time left) with Deny and Approve, and the menu bar icon gets an orange dot while it waits. The card answers that
+  request only: one that has gone meanwhile is not answered by a late click. It appears only when the deck would ask too, so
+  a Confirm tile is still needed.
 - **Stop** denies the waiting request and ends that session's turn (`"continue": false`). Without a waiting request it does nothing.
 - **No decision** (Claude asks in its own way) while no connected deck has a Confirm tile, when DeckPult is not running, and when a
   request is refused.

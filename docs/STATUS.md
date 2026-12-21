@@ -1,47 +1,69 @@
 # Status
 
 <!-- summary:start -->
-**Stage:** Phases 3 and 4 work on the ES3C35P; Phase 5 (plugins) starts on macOS in tests, not yet tried in the running app
+**Stage:** Phases 0–5 merged into `main`; the Mac app has Settings and a menu bar panel. ES3C35P checked on the device; the
+7B and the ESP32-2424S012 never ran yet
 **Updated:** 2026-12-21
 
 **Now:**
-- Mac app: Settings window (sidebar, as in System Settings) and a menu bar panel; deck brightness and screen-off time
-  are sent for the first time (`feat/mac-settings-menu`, stacked on `fix/mac-plugins-others`)
-- Claude Code plugin tried live: each hook port has its own secret file (`fix/mac-plugins-live`, pull/36)
-- System and window plugins tried live: real CPU and RAM, playback without Spotify, windows beside the Dock
-  (`fix/mac-plugins-others`, stacked on pull/36)
-- Panels over the page: weather on a swipe down, all pages on a swipe up (`feat/swipe-panels`, pull/35): confirmed on the
-  ES3C35P on 2026-12-21
-- Side strips beside the grid: volume, music, lock, screen off (`feat/side-strips`, stacked on pull/32)
-- One tap fires once (`fix/touch-double-press`, pull/32): confirmed on the ES3C35P on 2026-12-20, ready to merge after pull/29
-- Smooth page swipes on the ES3C35P (`fix/smooth-swipes`, pull/26): "на экране ок" given on 2026-12-19, ready to merge in order
-- Host actions in the Windows app (`feat/windows-host-actions`, pull/28)
-- Plugins run on macOS, review findings closed, texts in three languages, Matter devices (`fix/phase-5-plugins-run`, pull/27, which
-  contains pull/30 and pull/31)
+- Nothing in flight: the whole stack (pull/3 to pull/40) is merged
 
 **Next:**
-- Try the Claude Code tiles on the ES3C35P itself (live sessions passed with the running Mac app and a virtual deck)
+- Try the Claude Code tiles and the menu bar card on the ES3C35P itself
 - Windows app: live widgets, volume encoder and the plugin host are missing; host actions are written but never ran on Windows
 - Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- Look at the new Settings window and menu bar panel in the Mac app, and try brightness on the ES3C35P
-- Try "next" on the side strips (volume, home, lock, screen off and pausing YouTube in Safari are confirmed)
-- Decide on D-052 (panels over the page) by merging pull/35
-- Merge the stacked pull requests in order, pull/21 to the newest
-- Try Matter with a real device (share one from Apple Home or Google Home, paste the code into the Smart Home settings)
-- Read the German and Ukrainian plugin texts
-- Try the "open an application and switch to a page" key on the ES3C35P (promised for later on 2026-12-19); per-app
-  page switching itself was confirmed on the board on 2026-12-20
+- 🔧 Connect the 7B and ESP32-2424S012 and check them (pull/3, pull/4, pull/5 were merged on 2026-12-21 by Oleh's decision
+  with only the ES3C35P checked)
+- Look at the Mac app's Settings and menu bar panel; approve a Claude Code request from the panel; try brightness on the board
+- Try "next" on the side strips, the "open an application and switch to a page" key, and Matter with a real device
+- Read the German and Ukrainian texts
+- Decide when a key fires (on lift today, so holding works only as a long press)
 - Reconnect DeckPult in the Mac's Bluetooth settings and tell whether it stays connected
-- Decide when a key fires: since Phase 3 polish it fires when the finger is lifted, so holding a key works only as a long press
-- 🔧 Connect the 7B and ESP32-2424S012 for hardware gates and confirm "на экране ок" in pull/3, pull/4 and pull/5
-- Run the Windows tray app once on the Windows laptop
-- Decide on .NET 8 (D-040): its support ended in November 2026
-- Before the first Windows release: decide on a GPL linking permission for Microsoft's Windows SDK library (needed for
-  Bluetooth), or have the app call Windows without that library
+- Run the Windows tray app once on the Windows laptop; decide on .NET 8 (D-040), support ended in November 2026
+- Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-21 — Merge the whole stack into main (branch `feat/mac-language-icon`)
+
+Done: on Oleh's word ("вливай всё") every open pull request from pull/3 to pull/40 goes into `main`, top down. The three
+pieces the top branch lacked were merged into it first: the ES3C35P check (pull/16, its boot log line kept in the newer
+form), the review record on `feat/phase-5-plugins`, and `main`'s own merge commits. The hardware gates of pull/3–5
+(7B and ESP32-2424S012) are not passed: merged by Oleh's decision, the check stays in Needs Oleh.
+Checked: `check-boards.py`, `check-i18n.py`; the merge changes only board notes and STATUS against the tested top branch.
+Left: the two boards above.
+
+
+## 2026-12-21 — Language and menu bar icon in the Mac app's settings (branch `feat/mac-language-icon`)
+
+Done: Settings → General now chooses the language (Same as macOS, or each catalog language in its own name), with
+"Restart Now" when it differs from the running one, and what the menu bar icon shows: "Deck and Claude Code" (filled
+while a deck is connected, orange dot for a request; the default), "Deck only" (no dot) or "Hidden" (back only while a
+request waits). Opening DeckPult while it runs now opens its Settings (a distributed notification naming the data
+folder, so a developer copy and the installed app stay apart): the way back with the icon hidden. Both choices live in
+`<data folder>/app-settings.json`; a broken file gives the defaults. The old text that sent people to macOS's Language &
+Region is gone (DeckPult is not listed there: its texts are not Apple localizations).
+Checked: `swift test --package-path app-macos` 218 (2 new), i18n 832 keys. Live with a test copy and the virtual deck:
+Ukrainian from the file, hidden icon absent from the menu bar, a second launch opened "Налаштування DeckPult", and a
+Claude Code request brought the hidden icon back (filled, with the dot) until it ended.
+Left: "Restart Now" was not pressed by hand.
+
+## 2026-12-21 — Claude Code request card in the menu bar panel (branch `feat/mac-claude-card`)
+
+Done: a plugin can now show what it waits on the user for: new plugin → app message `request` and app → plugin
+`answerRequest` (docs/PLUGINS.md). The Claude Code plugin sends its waiting tool request (project, tool, the command or
+file, place in the queue, time left); the menu bar panel shows it as a card with Deny and Approve, and the menu bar icon
+gets an orange dot while it waits. An answer names the request, so a late click cannot answer the one behind it. The card
+goes when the request is answered (by a key or the panel), times out, or its hook or the plugin host goes away. Strings in
+en, de and uk.
+Checked: plugin-host typecheck and 49 tests (1 new); `swift test --package-path app-macos` 216 (1 new, and the built-host
+test now denies a real hook request from the panel); editor check; i18n 826 keys. Live: test copy with the virtual deck on
+a pty and real hook requests over HTTP: the card showed both requests (1 of 2, timer, wrapped command), cleared itself
+when the caller gave up, and the orange dot appeared in the menu bar.
+Left: Approve and Deny were not clicked by hand (answered through the hub in tests); like the deck, the card asks only
+while a Confirm tile is on a connected deck.
 
 ## 2026-12-21 — Settings window and menu bar panel in the Mac app (branch `feat/mac-settings-menu`)
 
@@ -273,6 +295,15 @@ Review of `8bc77d0` to `d4b3b8c`, open findings:
 - A shell widget that prints more than 64 KB or never ends blocks all widgets. Two copies of the Mac app can run at once.
 - Shell commands themselves are properly gated: no way around the approval was found.
 
+## 2026-12-18 — Push Phase 3 polish, Phase 4 and Phase 5 for review (branch `feat/phase-5-plugins`)
+
+Done: the polish commit moved off `feat/orientation` to `feat/phase-3-polish`; three stacked PRs opened: pull/23 (polish), pull/24
+(Phase 4), pull/25 (Phase 5).
+Checked: on each of the three commits: gen-proto --check, i18n, boards, virtual deck, editor, simulator (115 tests), firmware for all
+three boards, macOS and Windows tests (348): all green. Read for secrets, Russian text and new dependencies: none found.
+Left: no line-by-line review. Open points are in the PRs: light theme removed; shell approval is a button in the editor web view;
+plugin passwords and tokens are plain JSON; plugin setting labels are hard-coded English; nothing confirmed on a board.
+
 ## 2026-12-18 — Phase 5: Plugin host & 6 first-party plugins (branch `feat/phase-5-plugins`)
 
 Done:
@@ -461,6 +492,16 @@ was released); golden examples in `tests/link-vectors.json`, checked in CI.
 Checked: the examples were recomputed with independent Python libraries (cobs, cryptography) and match; all existing
 protocol fixtures and tests pass.
 Left: implementations in the virtual deck, both apps and the firmware. Bluetooth data waits for risk test R1.
+
+## 2026-12-17 — ES3C35P checked on the device (branch `fix/phase-1-es3c35p-gate`)
+
+Done: first run on a real board, test screen of `feat/phase-1-hid`. The owner confirmed: colours and inversion, the outline on
+the outermost pixels on all four sides, touch in all corners and while dragging, no flicker or tearing (risk R3 at 40 MHz),
+Cmd+Space over USB, pairing with the 6-digit code on macOS, Cmd+Space over Bluetooth, reconnecting after a power cycle.
+From the log: 5 touch points, 16 MB flash, 8 MB PSRAM usable. The boot log now shows internal memory and PSRAM separately
+(Arduino's getFreeHeap() counts internal memory only).
+Checked: on the device; `es3c35p-test` build.
+Left: the same check on the 7B and the ESP32-2424S012. The default layout, typing and long use are not checked yet.
 
 ## 2026-12-17 — HID over USB and Bluetooth (branch `feat/phase-1-hid`)
 
