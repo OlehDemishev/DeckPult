@@ -24,11 +24,30 @@ public struct DeckDevice: Identifiable, Sendable, Equatable {
     public var wifiStatus: DPWifiStatus?
 }
 
-/// A message a deck sent, for the parts of the app that handle layouts, keys, and so on (later phases).
+/// A message a deck sent, for the parts of the app that handle layouts, keys, and so on.
 public struct ReceivedMessage: Sendable {
     public var deviceId: String
     public var link: LinkKind
+    /// The link it arrived on: `envelope.ack` counts this link's messages only.
+    public var linkID: LinkID
     public var envelope: DPEnvelope
+}
+
+/// One message the app sent: where it went and with which `seq`, so that answers (`ack`, `Error.in_reply_to`) can
+/// be matched to it.
+public struct SentMessage: Sendable, Equatable {
+    public var link: LinkID
+    public var kind: LinkKind
+    public var seq: UInt32
+}
+
+/// What happens to decks, in order: links that start and end, and the messages that arrive on them.
+public enum RegistryEvent: Sendable {
+    /// A link said `Hello` (the deck's data may have changed).
+    case linkUp(deviceId: String, link: LinkID, hello: DPHello)
+    /// A link of an established deck ended.
+    case linkDown(deviceId: String, link: LinkID)
+    case message(ReceivedMessage)
 }
 
 /// All links to all decks. Merges the links of one `device_id` into one `DeckDevice`, sends on the best live link
@@ -50,6 +69,7 @@ public final class DeviceRegistry {
     @ObservationIgnored private var links: [LinkID: Link] = [:]
     @ObservationIgnored private var nextLinkID: UInt64 = 1
     @ObservationIgnored private var subscribers: [UUID: AsyncStream<ReceivedMessage>.Continuation] = [:]
+    @ObservationIgnored private var eventSubscribers: [UUID: AsyncStream<RegistryEvent>.Continuation] = [:]
     @ObservationIgnored private var tickTask: Task<Void, Never>?
     @ObservationIgnored private let autoTick: Bool
     @ObservationIgnored private var linkClosedHandlers: [LinkID: @MainActor (CloseReason) -> Void] = [:]
@@ -173,16 +193,32 @@ public final class DeviceRegistry {
     @discardableResult
     public func send(_ body: DPEnvelope.OneOf_Body, to deviceId: String,
                      over allowed: Set<LinkKind> = Set(LinkKind.allCases)) throws(LinkError) -> LinkKind {
+        try sendTracked(body, to: deviceId, over: allowed).kind
+    }
+
+    /// Like `send`, and says which link and `seq` the message got.
+    /// - Parameter expected: send only if this link is still the deck's best one (a transfer of several messages
+    ///   must not continue on another link); otherwise throws `linkChanged` and sends nothing.
+    @discardableResult
+    public func sendTracked(_ body: DPEnvelope.OneOf_Body, to deviceId: String,
+                            over allowed: Set<LinkKind> = Set(LinkKind.allCases),
+                            on expected: LinkID? = nil) throws(LinkError) -> SentMessage {
         guard let link = bestLink(for: deviceId, among: allowed) else { throw .notConnected }
+        if let expected, link.id != expected { throw .linkChanged }
         let envelope = try link.session.outgoing(body)
         guard let bytes = try? envelope.serializedData(), bytes.count <= LinkLimits.maxEnvelopeSize else {
             throw .tooLarge
         }
         link.channel.send(bytes)
-        return link.kind
+        return SentMessage(link: link.id, kind: link.kind, seq: envelope.seq)
     }
 
-    /// Messages from every deck, in the order they arrived. Each call returns an independent stream.
+    /// The link a message to this deck would go out on now.
+    public func bestLinkID(for deviceId: String) -> LinkID? {
+        bestLink(for: deviceId, among: Set(LinkKind.allCases))?.id
+    }
+
+    /// Messages from every deck (without Pongs), in the order they arrived. Each call returns an independent stream.
     public func messages() -> AsyncStream<ReceivedMessage> {
         let (stream, continuation) = AsyncStream.makeStream(of: ReceivedMessage.self)
         let key = UUID()
@@ -191,6 +227,21 @@ public final class DeviceRegistry {
             Task { @MainActor in self?.subscribers[key] = nil }
         }
         return stream
+    }
+
+    /// Links coming and going and the messages on them, in one ordered stream. Each call returns an independent stream.
+    public func events() -> AsyncStream<RegistryEvent> {
+        let (stream, continuation) = AsyncStream.makeStream(of: RegistryEvent.self)
+        let key = UUID()
+        eventSubscribers[key] = continuation
+        continuation.onTermination = { [weak self] _ in
+            Task { @MainActor in self?.eventSubscribers[key] = nil }
+        }
+        return stream
+    }
+
+    private func publish(_ event: RegistryEvent) {
+        for continuation in eventSubscribers.values { continuation.yield(event) }
     }
 
     // MARK: - Internals
@@ -222,6 +273,7 @@ public final class DeviceRegistry {
             finish(other, reason: .replaced, closeChannel: true)
         }
         rebuildDevices()
+        publish(.linkUp(deviceId: deviceId, link: link.id, hello: hello))
         linkEstablishedHandlers.removeValue(forKey: link.id)?()
     }
 
@@ -230,17 +282,23 @@ public final class DeviceRegistry {
         if case .wifiStatus(let status) = envelope.body, let index = devices.firstIndex(where: { $0.id == deviceId }) {
             devices[index].wifiStatus = status
         }
-        let message = ReceivedMessage(deviceId: deviceId, link: link.kind, envelope: envelope)
-        for continuation in subscribers.values { continuation.yield(message) }
+        let message = ReceivedMessage(deviceId: deviceId, link: link.kind, linkID: link.id, envelope: envelope)
+        // A Pong only matters for its `ack` (transfers follow `events()`); `messages()` carries the deck's messages.
+        if case .pong = envelope.body {} else {
+            for continuation in subscribers.values { continuation.yield(message) }
+        }
+        publish(.message(message))
     }
 
     private func finish(_ link: Link, reason: CloseReason, closeChannel: Bool) {
         guard links.removeValue(forKey: link.id) != nil else { return }
+        let deviceId = link.session.hello?.deviceID
         link.session.markClosed(reason)
         link.consumer?.cancel()
         if closeChannel { link.channel.close(reason) }
         Log.registry.info("\(link.id, privacy: .public) closed: \(String(describing: reason), privacy: .public)")
         rebuildDevices()
+        if let deviceId { publish(.linkDown(deviceId: deviceId, link: link.id)) }
         linkEstablishedHandlers[link.id] = nil
         linkClosedHandlers.removeValue(forKey: link.id)?(reason)
     }

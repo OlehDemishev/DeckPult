@@ -62,6 +62,25 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  plugin-host:
+    name: Plugin host + plugins
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: plugin-host
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: plugin-host/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      # Builds first, then also starts the built host.
+      - run: npm test
+
   macos:
     name: Generated code + macOS app
     runs-on: macos-latest
@@ -71,6 +90,22 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
       # On macOS because this is the only runner that can regenerate every language, Swift included.
       - run: scripts/gen-proto.sh --check
+      # The app bundles editor/dist (BundleEditor plugin); the virtual deck runs in the layout end-to-end test.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            editor/package-lock.json
+            plugin-host/package-lock.json
+            tools/virtual-deck/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: editor
+      - run: npm ci
+        working-directory: tools/virtual-deck
+      # The plugin end-to-end test starts the built host; without it the test is skipped.
+      - run: npm ci && npm run build
+        working-directory: plugin-host
       - run: swift build --package-path app-macos
       - run: swift test --package-path app-macos
 
@@ -80,10 +115,25 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+      # The app bundles the editor from editor/dist; build it first (without it the app builds, but says it is missing).
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: editor/package-lock.json
+      - run: npm ci
+        working-directory: editor
+      - run: npm run build
+        working-directory: editor
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: app-windows/global.json
       - run: dotnet build app-windows/DeckPult.sln -c Release
+      - name: Editor is bundled
+        shell: pwsh
+        run: |
+          $index = Get-ChildItem app-windows/src/DeckPult.App/bin/Release -Recurse -Filter index.html | Where-Object { $_.Directory.Name -eq 'editor' }
+          if (-not $index) { throw 'editor/index.html is not in the app output' }
       - run: dotnet test app-windows/DeckPult.sln -c Release --no-build
 
   simulator:

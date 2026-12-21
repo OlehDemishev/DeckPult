@@ -102,6 +102,7 @@ set(DECK_SOURCES ${NANOPB_SOURCES}
     "${FIRMWARE_SRC}/deck/deck_store.c"
     "${FIRMWARE_SRC}/deck/deck_fs_posix.c"
     "${FIRMWARE_SRC}/deck/deck_default.c"
+    "${FIRMWARE_SRC}/deck/deck_sha256_mbedtls.c"
     "${GEN_DIR}/deck_strings.h")
 set(DECK_INCLUDES "${FIRMWARE_SRC}" "${FIRMWARE_SRC}/proto" "${FIRMWARE_SRC}/proto/nanopb" "${GEN_DIR}")
 
@@ -122,8 +123,9 @@ file(GLOB DECK_FONTS CONFIGURE_DEPENDS "${FIRMWARE_SRC}/ui/fonts/*.c")
 set(HID_SOURCES "${FIRMWARE_SRC}/hid/hid_engine.c")
 add_executable(deckpult-sim src/main.cpp src/json_proto.cpp src/png_write.c src/sim_link.cpp ${DECK_SOURCES}
     ${DECK_FONTS} ${HID_SOURCES} ${LINK_SOURCES}
-    "${FIRMWARE_SRC}/hid/hid_link.c" "${FIRMWARE_SRC}/ui/deck_ui.c" "${FIRMWARE_SRC}/ui/link_ui.c"
-    "${FIRMWARE_SRC}/ui/test_screen.c")
+    "${FIRMWARE_SRC}/hid/hid_link.c" "${FIRMWARE_SRC}/ui/deck_ui.c" "${FIRMWARE_SRC}/ui/deck_wallpaper.c" "${FIRMWARE_SRC}/ui/link_ui.c"
+    "${FIRMWARE_SRC}/ui/test_screen.c" "${FIRMWARE_SRC}/hw/hw_logic.c"
+    "${FIRMWARE_SRC}/ui/deck_curve.c" "${FIRMWARE_SRC}/ui/deck_pagecache.c" "${FIRMWARE_SRC}/ui/deck_present.c")
 target_include_directories(deckpult-sim PRIVATE ${DECK_INCLUDES} "${nlohmann_json_SOURCE_DIR}/single_include")
 target_link_libraries(deckpult-sim PRIVATE lvgl mbedcrypto)
 target_compile_definitions(deckpult-sim PRIVATE PB_ENABLE_MALLOC LV_LVGL_H_INCLUDE_SIMPLE
@@ -163,12 +165,26 @@ if(DECKPULT_SANITIZE AND NOT MSVC)
 endif()
 add_test(NAME hw_logic COMMAND hw_logic_test)
 
+# Page presenter, pure parts (firmware/src/ui): settle curve, page-picture cache, geometry and row composition.
+add_executable(presenter_logic_test tests/presenter_logic_test.c "${FIRMWARE_SRC}/hw/hw_logic.c"
+    "${FIRMWARE_SRC}/ui/deck_curve.c" "${FIRMWARE_SRC}/ui/deck_pagecache.c" "${FIRMWARE_SRC}/ui/deck_present.c")
+target_include_directories(presenter_logic_test PRIVATE "${FIRMWARE_SRC}/hw" "${FIRMWARE_SRC}/ui")
+if(NOT MSVC)
+    target_link_libraries(presenter_logic_test PRIVATE m)
+endif()
+if(DECKPULT_SANITIZE AND NOT MSVC)
+    target_compile_options(presenter_logic_test PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(presenter_logic_test PRIVATE -fsanitize=address,undefined)
+endif()
+add_test(NAME presenter_logic COMMAND presenter_logic_test)
+
 # Deck core and layout store (firmware/src/deck): the virtual deck's session cases, power loss at every flash step,
 # corrupt files, settings merge. ASan + UBSan.
-foreach(test deck_core_test deck_store_test)
+foreach(test deck_core_test deck_store_test deck_icons_test)
     add_executable(${test} tests/${test}.c ${DECK_SOURCES})
     target_include_directories(${test} PRIVATE ${DECK_INCLUDES})
     target_compile_definitions(${test} PRIVATE PB_ENABLE_MALLOC)
+    target_link_libraries(${test} PRIVATE mbedcrypto)
     if(NOT MSVC)
         target_compile_options(${test} PRIVATE -Wall -Wextra)
     endif()
@@ -194,6 +210,8 @@ if(DECKPULT_SANITIZE AND NOT MSVC)
 endif()
 add_test(NAME hid_engine COMMAND hid_engine_test)
 add_test(NAME deck_store COMMAND deck_store_test "${REPO_DIR}/tests/protocol-fixtures/pb")
+# Uploaded icons and read-back: every file in tests/icons, chunk rules, LayoutState, clean-up, power loss, full flash.
+add_test(NAME deck_icons COMMAND deck_icons_test "${REPO_DIR}/tests/icons")
 
 # Screenshot smoke test per board: render headless, then check size and that the image is not blank.
 add_executable(png_check tests/png_check.c)
@@ -236,6 +254,10 @@ foreach(board lcdwiki-es3c35p esp32-2424s012)
     add_test(NAME script_default_presses_${board}
         COMMAND deckpult-sim --board ${board} --script "${SCRIPTS}/default_presses.json"
                 --screenshot "${SHOTS}/default-presses-${board}.png")
+    add_test(NAME script_turned_${board}
+        COMMAND deckpult-sim --board ${board} --layout "${CMAKE_CURRENT_SOURCE_DIR}/tests/geometry/turned.json"
+                --script "${SCRIPTS}/turned.json" --screenshot "${SHOTS}/turned-${board}.png")
+    set_tests_properties(script_turned_${board} PROPERTIES FAIL_REGULAR_EXPRESSION "\\[Warn\\]")
     add_test(NAME script_carousel_drag_${board}
         COMMAND deckpult-sim --board ${board} --layout "${SHOWCASE}" --script "${SCRIPTS}/carousel_drag.json"
                 --screenshot "${SHOTS}/carousel-drag-${board}.png")
@@ -245,6 +267,9 @@ foreach(board lcdwiki-es3c35p esp32-2424s012)
                 --screenshot "${SHOTS}/page-change-held-${board}.png")
     add_test(NAME script_sleep_${board}
         COMMAND deckpult-sim --board ${board} --script "${SCRIPTS}/sleep.json" --screenshot "${SHOTS}/sleep-${board}.png")
+    add_test(NAME script_swipes_${board}
+        COMMAND deckpult-sim --board ${board} --layout "${SCRIPTS}/../layouts/swipes.json"
+                --script "${SCRIPTS}/swipes.json" --screenshot "${SHOTS}/swipes-${board}.png")
 endforeach()
 # Bluetooth pairing code over the current page, on every board (round included); it wakes a sleeping screen.
 foreach(profile ${BOARD_PROFILES})
@@ -257,6 +282,31 @@ foreach(profile ${BOARD_PROFILES})
         COMMAND deckpult-sim --board ${board} --test-screen --script "${SCRIPTS}/test_screen_hotkey.json"
                 --screenshot "${SHOTS}/test-screen-hotkey-${board}.png")
 endforeach()
+# Side strips: volume, mute, home / lock or play / next, screen off; swipes still work from them. None on a round screen.
+add_test(NAME script_side_strips
+    COMMAND deckpult-sim --board lcdwiki-es3c35p --layout "${SCRIPTS}/../layouts/side_strips.json"
+            --script "${SCRIPTS}/side_strips.json" --screenshot "${SHOTS}/side-strips.png")
+# Panels: weather on a swipe down, all pages on a swipe up; closing, a page switch by the host, and a board without PSRAM.
+add_test(NAME script_panels
+    COMMAND deckpult-sim --board lcdwiki-es3c35p --layout "${SCRIPTS}/../layouts/showcase.json"
+            --script "${SCRIPTS}/panels.json" --screenshot "${SHOTS}/panels.png")
+add_test(NAME script_panels_small
+    COMMAND deckpult-sim --board esp32-2424s012 --layout "${SCRIPTS}/../layouts/showcase.json"
+            --script "${SCRIPTS}/panels_small.json" --screenshot "${SHOTS}/panels-small.png")
+# One drag never goes from one panel through the page into the other; with both swipe paths of the firmware.
+foreach(path overlay presenter)
+    if(path STREQUAL presenter)
+        set(PATH_ARG --presenter)
+    else()
+        set(PATH_ARG)
+    endif()
+    add_test(NAME script_panels_pull_back_${path}
+        COMMAND deckpult-sim --board lcdwiki-es3c35p ${PATH_ARG} --layout "${SCRIPTS}/../layouts/showcase.json"
+                --script "${SCRIPTS}/panels_pull_back.json" --screenshot "${SHOTS}/panels-pull-back-${path}.png")
+endforeach()
+add_test(NAME script_panels_presenter
+    COMMAND deckpult-sim --board lcdwiki-es3c35p --presenter --layout "${SCRIPTS}/../layouts/showcase.json"
+            --script "${SCRIPTS}/panels.json" --screenshot "${SHOTS}/panels-presenter.png")
 # Link choice and stuck-key safety with the deck: USB before BLE, hint without a computer, link lost mid-text.
 add_test(NAME script_hid_links_usb
     COMMAND deckpult-sim --board lcdwiki-es3c35p --layout "${SCRIPTS}/../layouts/hid.json"
@@ -310,7 +360,7 @@ endforeach()
 add_test(NAME link_frame COMMAND link_frame_test "${REPO_DIR}/tests/link-vectors.json")
 add_test(NAME link_ble COMMAND link_ble_test)
 add_test(NAME link_channel COMMAND link_channel_test "${REPO_DIR}/tests/link-vectors.json")
-add_test(NAME link_manager COMMAND link_manager_test)
+add_test(NAME link_manager COMMAND link_manager_test "${REPO_DIR}/tests/icons")
 add_test(NAME wifi_logic COMMAND wifi_logic_test)
 # The link layer in the simulator: a USB session through the frame codec (garbage, a half frame, rule 2), key events on
 # the best link, failover to Wi-Fi, WifiConfig over Wi-Fi refused, the 15 s timeout, the hint without any link.
@@ -322,6 +372,50 @@ add_test(NAME script_link_sessions
 add_test(NAME script_link_ble
     COMMAND deckpult-sim --board lcdwiki-es3c35p --layout "${SHOWCASE}" --script "${SCRIPTS}/link_ble.json"
             --screenshot "${SHOTS}/link-ble.png")
+# Uploaded icons (docs/EDITOR.md) on the three Tier 1 boards: three icons given with --icon before the screen is built,
+# a missing one shown as its label, two uploaded over USB in chunks with a Ping after each (LayoutState before the Pong
+# of the last chunk's Ping), drawn at their own size or scaled down on grid, ring, carousel and single-widget pages.
+set(ICONS "${REPO_DIR}/tests/icons/good")
+foreach(board waveshare-esp32-s3-touch-lcd-7b lcdwiki-es3c35p esp32-2424s012)
+    add_test(NAME script_icons_${board}
+        COMMAND deckpult-sim --board ${board} --layout "${CMAKE_CURRENT_SOURCE_DIR}/tests/layouts/icons.json"
+                --icon "${ICONS}/i-21bd9cfb530eb09733ae.dpi" --icon "${ICONS}/i-0422626c057816522ff5.dpi"
+                --icon "${ICONS}/i-18f8976c2f111a1de5d5.dpi" --script "${SCRIPTS}/icons.json"
+                --screenshot "${SHOTS}/icons-${board}.png")
+endforeach()
 # --pty: a real pseudo terminal; a script plays the host app (Ping seq 1 -> Hello, HelloAck -> WifiStatus, log lines).
 add_test(NAME pty_session
     COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tests/pty_check.py" $<TARGET_FILE:deckpult-sim>)
+
+# Geometry golden files for the editor's preview (tests/ui-geometry/README.md): every case layout on every board, written
+# by --geometry and compared with the checked-in file. `cmake --build build --target ui-geometry` rewrites them.
+file(GLOB GEOMETRY_CASES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/geometry/*.json")
+file(GLOB GEOMETRY_ICONS CONFIGURE_DEPENDS "${REPO_DIR}/tests/icons/good/*.dpi")  # shown by the case "pictures"
+set(GEOMETRY_ICON_ARGS "")
+foreach(icon ${GEOMETRY_ICONS})
+    list(APPEND GEOMETRY_ICON_ARGS --icon "${icon}")
+endforeach()
+set(GEOMETRY_GOLDEN "${REPO_DIR}/tests/ui-geometry")
+set(GEOMETRY_OUT "${CMAKE_CURRENT_BINARY_DIR}/ui-geometry")
+file(MAKE_DIRECTORY "${GEOMETRY_OUT}")
+set(GEOMETRY_UPDATE_COMMANDS)
+foreach(case_file ${GEOMETRY_CASES})
+    get_filename_component(case "${case_file}" NAME_WE)
+    set(icons "")
+    if(case STREQUAL "pictures")
+        set(icons ${GEOMETRY_ICON_ARGS})
+    endif()
+    foreach(profile ${BOARD_PROFILES})
+        get_filename_component(board "${profile}" NAME_WE)
+        set(name "${case}--${board}.json")
+        add_test(NAME geometry_${case}_${board}
+            COMMAND deckpult-sim --board ${board} --layout "${case_file}" ${icons} --geometry "${GEOMETRY_OUT}/${name}")
+        add_test(NAME geometry_current_${case}_${board}
+            COMMAND ${CMAKE_COMMAND} -E compare_files "${GEOMETRY_OUT}/${name}" "${GEOMETRY_GOLDEN}/${name}")
+        set_tests_properties(geometry_current_${case}_${board} PROPERTIES DEPENDS geometry_${case}_${board})
+        list(APPEND GEOMETRY_UPDATE_COMMANDS
+            COMMAND deckpult-sim --board ${board} --layout "${case_file}" ${icons} --geometry "${GEOMETRY_GOLDEN}/${name}")
+    endforeach()
+endforeach()
+add_custom_target(ui-geometry ${GEOMETRY_UPDATE_COMMANDS} DEPENDS deckpult-sim
+    COMMENT "Rewriting tests/ui-geometry/*.json")

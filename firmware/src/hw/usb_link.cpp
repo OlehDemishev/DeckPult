@@ -48,6 +48,7 @@ constexpr size_t kTxRing = 4 * 1024;
 #endif
 constexpr size_t kPortRxBuffer = 4096;  // bytes the core's driver queues for us (default 256)
 constexpr size_t kInboxDepth = 16;
+constexpr size_t kBigMax = 4;  // large envelopes waiting (usb_link_send_owned)
 constexpr uint32_t kTaskStack = 4096;
 constexpr UBaseType_t kTaskPriority = 3;  // above loop() (1): the port's receive buffer is emptied even while loop()
                                           // writes flash; below TinyUSB / the network stack
@@ -78,6 +79,22 @@ portMUX_TYPE tx_lock = portMUX_INITIALIZER_UNLOCKED;
 TaskHandle_t io_task;
 std::atomic<bool> port_open{false};
 
+// Large envelopes are not copied into the ring: each waits with the ring position it was queued at (`mark`), and the
+// task frames it on the way out once the ring has been sent up to there. Log lines and frames queued meanwhile follow
+// it, so nothing is interleaved and the order of the calls is kept.
+struct Big {
+    uint8_t *data;
+    size_t len;
+    size_t mark;
+};
+Big big[kBigMax];
+size_t big_head, big_tail;  // under tx_lock
+// Task only: the large envelope being written.
+link_frame_writer_t writer;
+bool writing;
+uint8_t wbuf[256];
+size_t wlen, woff;
+
 bool tx_put(const uint8_t *a, size_t alen, const uint8_t *b, size_t blen) {
     size_t n = alen + blen;
     bool ok = false;
@@ -93,18 +110,62 @@ bool tx_put(const uint8_t *a, size_t alen, const uint8_t *b, size_t blen) {
     return ok;
 }
 
+// Task only. Takes the front large envelope off the queue and frees it (outside the lock: the heap has its own).
+void big_pop() {
+    portENTER_CRITICAL(&tx_lock);
+    uint8_t *data = big_tail != big_head ? big[big_tail++ % kBigMax].data : nullptr;
+    portEXIT_CRITICAL(&tx_lock);
+    free(data);
+    writing = false;
+    wlen = woff = 0;
+}
+
 void tx_clear() {
     portENTER_CRITICAL(&tx_lock);
     tx_tail = tx_head;
+    size_t waiting = big_head - big_tail;
     portEXIT_CRITICAL(&tx_lock);
+    while (waiting--) big_pop();
+    writing = false;
+}
+
+// Writes the large envelope being sent as far as the port takes it. True when it is done.
+bool big_drain() {
+    for (;;) {
+        if (woff == wlen) {
+            wlen = link_frame_writer_next(&writer, wbuf, sizeof(wbuf));
+            woff = 0;
+            if (!wlen) {
+                big_pop();
+                return true;
+            }
+        }
+        int room = DATA_PORT.availableForWrite();
+        if (room <= 0) return false;
+        size_t n = DATA_PORT.write(wbuf + woff, wlen - woff < (size_t)room ? wlen - woff : (size_t)room);
+        if (!n) return false;
+        woff += n;
+    }
 }
 
 void tx_drain() {
     for (;;) {
+        if (writing && !big_drain()) return;
         portENTER_CRITICAL(&tx_lock);
         size_t used = tx_head - tx_tail;
         size_t start = tx_tail % kTxRing;
+        bool has_big = big_tail != big_head;
+        Big next = has_big ? big[big_tail % kBigMax] : Big{};
         portEXIT_CRITICAL(&tx_lock);
+        if (has_big) {
+            if (next.mark == tx_tail) {  // everything queued before it has gone out
+                link_frame_writer_init(&writer, next.data, next.len);
+                writing = true;
+                wlen = woff = 0;
+                continue;
+            }
+            used = next.mark - tx_tail;
+        }
         if (!used) return;
         size_t chunk = used < kTxRing - start ? used : kTxRing - start;
         int room = DATA_PORT.availableForWrite();
@@ -203,6 +264,24 @@ bool usb_link_send(const uint8_t *envelope, size_t len) {
     if (!port_open) return false;
     size_t n = link_frame_encode(envelope, len, frame, sizeof(frame));
     return n && tx_put(frame, n, nullptr, 0);
+}
+
+bool usb_link_send_owned(uint8_t *envelope, size_t len) {
+    bool ok = false;
+    if (port_open && len <= LINK_MAX_ENVELOPE) {
+        portENTER_CRITICAL(&tx_lock);
+        if (big_head - big_tail < kBigMax) {
+            big[big_head++ % kBigMax] = Big{envelope, len, tx_head};
+            ok = true;
+        }
+        portEXIT_CRITICAL(&tx_lock);
+    }
+    if (!ok) {
+        free(envelope);
+        return false;
+    }
+    if (io_task) xTaskNotifyGive(io_task);
+    return true;
 }
 
 bool usb_link_next(link_rx_t *out) { return inbox && xQueueReceive(inbox, out, 0) == pdTRUE; }

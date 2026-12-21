@@ -56,6 +56,61 @@ size_t link_frame_encode(const uint8_t *envelope, size_t len, uint8_t *out, size
     return o;
 }
 
+// ---- Streaming encoder ---------------------------------------------------------------------------------------------
+
+void link_frame_writer_init(link_frame_writer_t *w, const uint8_t *envelope, size_t len) {
+    memset(w, 0, sizeof(*w));
+    w->envelope = envelope;
+    w->len = len;
+    uint32_t crc = link_crc32(envelope, len);
+    for (int i = 0; i < (int)LINK_CRC_SIZE; i++) w->crc[i] = (uint8_t)(crc >> (8 * i));
+}
+
+static uint8_t source_at(const link_frame_writer_t *w, size_t i) {
+    return i < w->len ? w->envelope[i] : w->crc[i - w->len];
+}
+
+size_t link_frame_writer_next(link_frame_writer_t *w, uint8_t *out, size_t max) {
+    size_t total = w->len + LINK_CRC_SIZE, o = 0;
+    while (o < max && w->stage != 4) {
+        switch (w->stage) {
+            case 0:  // leading zero
+                out[o++] = 0;
+                w->stage = 1;
+                break;
+            case 1: {  // a block: up to 254 non-zero bytes, then (unless it is full or the end) a zero in the source
+                uint8_t run = 0;
+                while (run < 254 && w->pos + run < total && source_at(w, w->pos + run) != 0) run++;
+                w->zero_after = run < 254 && w->pos + run < total;
+                out[o++] = (uint8_t)(run + 1);
+                w->left = run;
+                w->stage = 2;
+                break;
+            }
+            case 2:  // block data
+                if (w->left) {
+                    out[o++] = source_at(w, w->pos++);
+                    w->left--;
+                }
+                if (w->left) break;
+                if (w->zero_after) {
+                    w->pos++;  // the zero this block stands for; a zero at the very end leaves an empty last block
+                    w->stage = 1;
+                } else {
+                    w->stage = w->pos == total ? 3 : 1;
+                }
+                break;
+            case 3:
+                out[o++] = 0;
+                w->stage = 4;
+                break;
+        }
+    }
+    return o;
+}
+
+bool link_frame_writer_done(const link_frame_writer_t *w) { return w->stage == 4; }
+
 // ---- Decoder -------------------------------------------------------------------------------------------------------
 
 static void *default_grow(void *ctx, void *p, size_t old_size, size_t new_size) {

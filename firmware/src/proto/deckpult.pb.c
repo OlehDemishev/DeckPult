@@ -48,6 +48,9 @@ PB_BIND(deckpult_v0_Tile, deckpult_v0_Tile, AUTO)
 PB_BIND(deckpult_v0_ToggleOn, deckpult_v0_ToggleOn, AUTO)
 
 
+PB_BIND(deckpult_v0_SwipeBinding, deckpult_v0_SwipeBinding, AUTO)
+
+
 PB_BIND(deckpult_v0_Page, deckpult_v0_Page, AUTO)
 
 
@@ -82,6 +85,12 @@ PB_BIND(deckpult_v0_ActivePage, deckpult_v0_ActivePage, AUTO)
 
 
 PB_BIND(deckpult_v0_Error, deckpult_v0_Error, AUTO)
+
+
+
+
+
+
 
 
 

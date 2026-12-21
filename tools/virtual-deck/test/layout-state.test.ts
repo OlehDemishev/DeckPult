@@ -44,6 +44,7 @@ function layout(revision: number, icons: string[]) {
     layoutId: "0b0c6c7e-6f0e-4a6e-9a6b-0f6f2a1f4d55",
     revision,
     startPageId: "home",
+    rotation: 90,
     pages: [create(PageSchema, { pageId: "home", tiles }), create(PageSchema, { pageId: "two", name: "Zwei" })],
   };
 }
@@ -63,7 +64,7 @@ describe("LayoutState", () => {
     await start();
     expect(await state()).toMatchObject({ layoutId: "", revision: 0, pageCount: 0, missingIcons: [] });
     await host.sendLayout(layout(3, [big.id, small.id]));
-    expect(await state()).toMatchObject({ revision: 3, pageCount: 2, startPageId: "home", missingIcons: [big.id, small.id] });
+    expect(await state()).toMatchObject({ revision: 3, pageCount: 2, startPageId: "home", rotation: 90, missingIcons: [big.id, small.id] });
     await host.sendIcon(big.id, big.file);
     expect((await state()).missingIcons).toEqual([small.id]);
     await host.sendIcon(small.id, small.file);

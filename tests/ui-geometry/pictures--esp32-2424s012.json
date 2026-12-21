@@ -1,0 +1,643 @@
+{
+ "format": 1,
+ "board": {
+  "id": "esp32-2424s012",
+  "width": 240,
+  "height": 240,
+  "shape": "round",
+  "screenClass": "small"
+ },
+ "layout": {
+  "layoutId": "geometry-pictures",
+  "revision": 1,
+  "startPageId": "two",
+  "pages": [
+   {
+    "pageId": "two",
+    "name": "Two",
+    "mode": "PAGE_MODE_GRID",
+    "tiles": [
+     {
+      "keyId": "two0",
+      "col": 0,
+      "row": 0,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "kind": "TILE_KIND_HID",
+      "iconId": "i-0422626c057816522ff5",
+      "label": "Big"
+     },
+     {
+      "keyId": "two1",
+      "col": 1,
+      "row": 0,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "kind": "TILE_KIND_HID",
+      "iconId": "i-0422626c057816522ff5"
+     },
+     {
+      "keyId": "two2",
+      "col": 0,
+      "row": 1,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "kind": "TILE_KIND_HID",
+      "iconId": "i-1bf438c94661d7bfdb53",
+      "label": "Wide",
+      "bgColor": 2117792
+     },
+     {
+      "keyId": "two3",
+      "col": 1,
+      "row": 1,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "kind": "TILE_KIND_HID",
+      "iconId": "i-21bd9cfb530eb09733ae",
+      "label": "A label that needs two lines here"
+     },
+     {
+      "keyId": "two4",
+      "col": 0,
+      "row": 2,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "kind": "TILE_KIND_HID",
+      "iconId": "i-18f8976c2f111a1de5d5",
+      "label": "Dot"
+     },
+     {
+      "keyId": "two5",
+      "col": 1,
+      "row": 2,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "kind": "TILE_KIND_HID",
+      "iconId": "i-293571917e56fe95789a",
+      "label": "Small"
+     }
+    ],
+    "cols": 2,
+    "rows": 3
+   },
+   {
+    "pageId": "five",
+    "name": "Five",
+    "mode": "PAGE_MODE_GRID",
+    "tiles": [
+     {
+      "keyId": "five0",
+      "col": 0,
+      "row": 0,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "kind": "TILE_KIND_HID",
+      "iconId": "i-0422626c057816522ff5",
+      "label": "Big"
+     },
+     {
+      "keyId": "five1",
+      "col": 1,
+      "row": 0,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "kind": "TILE_KIND_HID",
+      "iconId": "i-0422626c057816522ff5"
+     },
+     {
+      "keyId": "five2",
+      "col": 2,
+      "row": 0,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "kind": "TILE_KIND_HID",
+      "iconId": "i-1bf438c94661d7bfdb53",
+      "label": "Wide",
+      "bgColor": 2117792
+     },
+     {
+      "keyId": "five3",
+      "col": 3,
+      "row": 0,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "kind": "TILE_KIND_HID",
+      "iconId": "i-21bd9cfb530eb09733ae",
+      "label": "A label that needs two lines here"
+     },
+     {
+      "keyId": "five4",
+      "col": 4,
+      "row": 0,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "kind": "TILE_KIND_HID",
+      "iconId": "i-18f8976c2f111a1de5d5",
+      "label": "Dot"
+     },
+     {
+      "keyId": "five5",
+      "col": 0,
+      "row": 1,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "kind": "TILE_KIND_HID",
+      "iconId": "i-293571917e56fe95789a",
+      "label": "Small"
+     }
+    ],
+    "cols": 5,
+    "rows": 3
+   },
+   {
+    "pageId": "ring",
+    "name": "Ring",
+    "mode": "PAGE_MODE_RING",
+    "tiles": [
+     {
+      "keyId": "ring0",
+      "col": 0,
+      "row": 0,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "kind": "TILE_KIND_HID",
+      "iconId": "i-0422626c057816522ff5",
+      "label": "Big"
+     },
+     {
+      "keyId": "ring1",
+      "col": 1,
+      "row": 0,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "kind": "TILE_KIND_HID",
+      "iconId": "i-0422626c057816522ff5"
+     },
+     {
+      "keyId": "ring2",
+      "col": 2,
+      "row": 0,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "kind": "TILE_KIND_HID",
+      "iconId": "i-1bf438c94661d7bfdb53",
+      "label": "Wide",
+      "bgColor": 2117792
+     },
+     {
+      "keyId": "ring3",
+      "col": 0,
+      "row": 1,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "kind": "TILE_KIND_HID",
+      "iconId": "i-21bd9cfb530eb09733ae",
+      "label": "A label that needs two lines here"
+     },
+     {
+      "keyId": "ring4",
+      "col": 1,
+      "row": 1,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "kind": "TILE_KIND_HID",
+      "iconId": "i-18f8976c2f111a1de5d5",
+      "label": "Dot"
+     },
+     {
+      "keyId": "ring5",
+      "col": 2,
+      "row": 1,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "kind": "TILE_KIND_HID",
+      "iconId": "i-293571917e56fe95789a",
+      "label": "Small"
+     }
+    ]
+   },
+   {
+    "pageId": "carousel",
+    "name": "Carousel",
+    "mode": "PAGE_MODE_CAROUSEL",
+    "tiles": [
+     {
+      "keyId": "carousel0",
+      "col": 0,
+      "row": 0,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "kind": "TILE_KIND_HID",
+      "iconId": "i-0422626c057816522ff5",
+      "label": "Big"
+     },
+     {
+      "keyId": "carousel1",
+      "col": 1,
+      "row": 0,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "kind": "TILE_KIND_HID",
+      "iconId": "i-0422626c057816522ff5"
+     },
+     {
+      "keyId": "carousel2",
+      "col": 2,
+      "row": 0,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "kind": "TILE_KIND_HID",
+      "iconId": "i-1bf438c94661d7bfdb53",
+      "label": "Wide",
+      "bgColor": 2117792
+     },
+     {
+      "keyId": "carousel3",
+      "col": 0,
+      "row": 1,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "kind": "TILE_KIND_HID",
+      "iconId": "i-21bd9cfb530eb09733ae",
+      "label": "A label that needs two lines here"
+     },
+     {
+      "keyId": "carousel4",
+      "col": 1,
+      "row": 1,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "kind": "TILE_KIND_HID",
+      "iconId": "i-18f8976c2f111a1de5d5",
+      "label": "Dot"
+     },
+     {
+      "keyId": "carousel5",
+      "col": 2,
+      "row": 1,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "kind": "TILE_KIND_HID",
+      "iconId": "i-293571917e56fe95789a",
+      "label": "Small"
+     }
+    ]
+   },
+   {
+    "pageId": "one0",
+    "name": "One0",
+    "mode": "PAGE_MODE_SINGLE_WIDGET",
+    "tiles": [
+     {
+      "keyId": "one00",
+      "col": 0,
+      "row": 0,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "kind": "TILE_KIND_HID",
+      "iconId": "i-0422626c057816522ff5",
+      "label": "Big"
+     }
+    ]
+   },
+   {
+    "pageId": "one1",
+    "name": "One1",
+    "mode": "PAGE_MODE_SINGLE_WIDGET",
+    "tiles": [
+     {
+      "keyId": "one10",
+      "col": 0,
+      "row": 0,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "kind": "TILE_KIND_HID",
+      "iconId": "i-0422626c057816522ff5"
+     }
+    ]
+   },
+   {
+    "pageId": "one3",
+    "name": "One3",
+    "mode": "PAGE_MODE_SINGLE_WIDGET",
+    "tiles": [
+     {
+      "keyId": "one30",
+      "col": 0,
+      "row": 0,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "kind": "TILE_KIND_HID",
+      "iconId": "i-21bd9cfb530eb09733ae",
+      "label": "A label that needs two lines here"
+     }
+    ]
+   }
+  ]
+ },
+ "pages": [
+  {
+   "pageId": "two",
+   "mode": "PAGE_MODE_GRID",
+   "cols": 2,
+   "rows": 3,
+   "statusBar": null,
+   "tiles": [
+    {
+     "keyId": "two0",
+     "rect": {"x": 65, "y": 36, "w": 52, "h": 52},
+     "shape": "rect",
+     "icon": null,
+     "label": {
+      "rect": {"x": 70, "y": 51, "w": 42, "h": 21},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "two1",
+     "rect": {"x": 123, "y": 36, "w": 52, "h": 52},
+     "shape": "rect",
+     "icon": {"x": 127, "y": 40, "w": 44, "h": 44},
+     "label": null
+    },
+    {
+     "keyId": "two2",
+     "rect": {"x": 65, "y": 94, "w": 52, "h": 52},
+     "shape": "rect",
+     "icon": null,
+     "label": {
+      "rect": {"x": 69, "y": 109, "w": 44, "h": 21},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "two3",
+     "rect": {"x": 123, "y": 94, "w": 52, "h": 52},
+     "shape": "rect",
+     "icon": null,
+     "label": {
+      "rect": {"x": 128, "y": 99, "w": 42, "h": 42},
+      "lines": 2
+     }
+    },
+    {
+     "keyId": "two4",
+     "rect": {"x": 65, "y": 152, "w": 52, "h": 52},
+     "shape": "rect",
+     "icon": {"x": 90, "y": 166, "w": 1, "h": 1},
+     "label": {
+      "rect": {"x": 70, "y": 169, "w": 42, "h": 21},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "two5",
+     "rect": {"x": 123, "y": 152, "w": 52, "h": 52},
+     "shape": "rect",
+     "icon": null,
+     "label": {
+      "rect": {"x": 128, "y": 157, "w": 42, "h": 42},
+      "lines": 2
+     }
+    }
+   ],
+   "hidden": []
+  },
+  {
+   "pageId": "five",
+   "mode": "PAGE_MODE_GRID",
+   "cols": 5,
+   "rows": 3,
+   "statusBar": null,
+   "tiles": [
+    {
+     "keyId": "five0",
+     "rect": {"x": 38, "y": 72, "w": 28, "h": 28},
+     "shape": "rect",
+     "icon": null,
+     "label": {
+      "rect": {"x": 41, "y": 75, "w": 22, "h": 21},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "five1",
+     "rect": {"x": 72, "y": 72, "w": 28, "h": 28},
+     "shape": "rect",
+     "icon": {"x": 74, "y": 74, "w": 24, "h": 24},
+     "label": null
+    },
+    {
+     "keyId": "five2",
+     "rect": {"x": 106, "y": 72, "w": 28, "h": 28},
+     "shape": "rect",
+     "icon": null,
+     "label": {
+      "rect": {"x": 108, "y": 75, "w": 24, "h": 21},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "five3",
+     "rect": {"x": 140, "y": 72, "w": 28, "h": 28},
+     "shape": "rect",
+     "icon": null,
+     "label": {
+      "rect": {"x": 143, "y": 75, "w": 22, "h": 21},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "five4",
+     "rect": {"x": 174, "y": 72, "w": 28, "h": 28},
+     "shape": "rect",
+     "icon": {"x": 187, "y": 75, "w": 1, "h": 1},
+     "label": {
+      "rect": {"x": 177, "y": 77, "w": 22, "h": 21},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "five5",
+     "rect": {"x": 38, "y": 106, "w": 28, "h": 28},
+     "shape": "rect",
+     "icon": null,
+     "label": {
+      "rect": {"x": 41, "y": 109, "w": 22, "h": 21},
+      "lines": 1
+     }
+    }
+   ],
+   "hidden": []
+  },
+  {
+   "pageId": "ring",
+   "mode": "PAGE_MODE_RING",
+   "ringPages": 1,
+   "ringCentre": {"x": 58, "y": 58, "w": 124, "h": 124},
+   "statusBar": null,
+   "tiles": [
+    {
+     "keyId": "ring0",
+     "rect": {"x": 98, "y": 8, "w": 44, "h": 44},
+     "shape": "circle",
+     "icon": {"x": 105, "y": 15, "w": 30, "h": 30},
+     "label": null
+    },
+    {
+     "keyId": "ring1",
+     "rect": {"x": 176, "y": 53, "w": 44, "h": 44},
+     "shape": "circle",
+     "icon": {"x": 183, "y": 60, "w": 30, "h": 30},
+     "label": null
+    },
+    {
+     "keyId": "ring2",
+     "rect": {"x": 176, "y": 143, "w": 44, "h": 44},
+     "shape": "circle",
+     "icon": {"x": 183, "y": 157, "w": 30, "h": 15},
+     "label": null
+    },
+    {
+     "keyId": "ring3",
+     "rect": {"x": 98, "y": 188, "w": 44, "h": 44},
+     "shape": "circle",
+     "icon": {"x": 105, "y": 195, "w": 30, "h": 30},
+     "label": null
+    },
+    {
+     "keyId": "ring4",
+     "rect": {"x": 20, "y": 143, "w": 44, "h": 44},
+     "shape": "circle",
+     "icon": {"x": 41, "y": 164, "w": 1, "h": 1},
+     "label": null
+    },
+    {
+     "keyId": "ring5",
+     "rect": {"x": 20, "y": 53, "w": 44, "h": 44},
+     "shape": "circle",
+     "icon": {"x": 27, "y": 60, "w": 30, "h": 30},
+     "label": null
+    }
+   ],
+   "hidden": []
+  },
+  {
+   "pageId": "carousel",
+   "mode": "PAGE_MODE_CAROUSEL",
+   "statusBar": null,
+   "tiles": [
+    {
+     "keyId": "carousel0",
+     "rect": {"x": 36, "y": 46, "w": 168, "h": 139},
+     "shape": "rect",
+     "icon": {"x": 74, "y": 57, "w": 91, "h": 91},
+     "label": {
+      "rect": {"x": 48, "y": 153, "w": 144, "h": 21},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "carousel1",
+     "rect": {"x": 210, "y": 46, "w": 168, "h": 139},
+     "shape": "rect",
+     "icon": {"x": 235, "y": 57, "w": 117, "h": 117},
+     "label": null
+    },
+    {
+     "keyId": "carousel2",
+     "rect": {"x": 384, "y": 46, "w": 168, "h": 139},
+     "shape": "rect",
+     "icon": {"x": 444, "y": 90, "w": 48, "h": 24},
+     "label": {
+      "rect": {"x": 395, "y": 119, "w": 146, "h": 21},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "carousel3",
+     "rect": {"x": 558, "y": 46, "w": 168, "h": 139},
+     "shape": "rect",
+     "icon": {"x": 602, "y": 62, "w": 80, "h": 80},
+     "label": {
+      "rect": {"x": 570, "y": 147, "w": 144, "h": 21},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "carousel4",
+     "rect": {"x": 732, "y": 46, "w": 168, "h": 139},
+     "shape": "rect",
+     "icon": {"x": 815, "y": 102, "w": 1, "h": 1},
+     "label": {
+      "rect": {"x": 744, "y": 108, "w": 144, "h": 21},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "carousel5",
+     "rect": {"x": 906, "y": 46, "w": 168, "h": 139},
+     "shape": "rect",
+     "icon": {"x": 974, "y": 86, "w": 32, "h": 32},
+     "label": {
+      "rect": {"x": 918, "y": 123, "w": 144, "h": 21},
+      "lines": 1
+     }
+    }
+   ],
+   "hidden": []
+  },
+  {
+   "pageId": "one0",
+   "mode": "PAGE_MODE_SINGLE_WIDGET",
+   "statusBar": null,
+   "tiles": [
+    {
+     "keyId": "one00",
+     "rect": {"x": 8, "y": 8, "w": 224, "h": 224},
+     "shape": "circle",
+     "icon": {"x": 60, "y": 42, "w": 119, "h": 119},
+     "label": {
+      "rect": {"x": 42, "y": 177, "w": 156, "h": 21},
+      "lines": 1
+     }
+    }
+   ],
+   "hidden": []
+  },
+  {
+   "pageId": "one1",
+   "mode": "PAGE_MODE_SINGLE_WIDGET",
+   "statusBar": null,
+   "tiles": [
+    {
+     "keyId": "one10",
+     "rect": {"x": 8, "y": 8, "w": 224, "h": 224},
+     "shape": "circle",
+     "icon": {"x": 56, "y": 56, "w": 128, "h": 128},
+     "label": null
+    }
+   ],
+   "hidden": []
+  },
+  {
+   "pageId": "one3",
+   "mode": "PAGE_MODE_SINGLE_WIDGET",
+   "statusBar": null,
+   "tiles": [
+    {
+     "keyId": "one30",
+     "rect": {"x": 8, "y": 8, "w": 224, "h": 224},
+     "shape": "circle",
+     "icon": {"x": 80, "y": 51, "w": 80, "h": 80},
+     "label": {
+      "rect": {"x": 42, "y": 147, "w": 156, "h": 42},
+      "lines": 2
+     }
+    }
+   ],
+   "hidden": []
+  }
+ ]
+}

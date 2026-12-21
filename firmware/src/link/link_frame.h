@@ -22,6 +22,25 @@ size_t link_frame_max_size(size_t len);
 // envelope is longer than LINK_MAX_ENVELOPE.
 size_t link_frame_encode(const uint8_t *envelope, size_t len, uint8_t *out, size_t out_size);
 
+// The same frame, made a few bytes at a time from an envelope that stays where it is: for envelopes larger than a
+// send queue (a LayoutPage of 33 KB, an IconChunk of 4 KB), which a transport frames while it sends them. The bytes
+// are exactly those of link_frame_encode().
+typedef struct {
+    const uint8_t *envelope;
+    size_t len;          // envelope bytes; the CRC follows them
+    uint8_t crc[LINK_CRC_SIZE];
+    size_t pos;          // next source byte (envelope, then CRC)
+    uint8_t stage;       // 0 leading zero, 1 code byte, 2 block data, 3 trailing zero, 4 done
+    uint8_t left;        // data bytes left in the current block
+    bool zero_after;     // the current block stands for a zero in the source
+} link_frame_writer_t;
+
+// `envelope` (at most LINK_MAX_ENVELOPE bytes) must stay unchanged until the writer is done.
+void link_frame_writer_init(link_frame_writer_t *w, const uint8_t *envelope, size_t len);
+// Writes the next at most `max` frame bytes into `out`; returns how many (0 once done).
+size_t link_frame_writer_next(link_frame_writer_t *w, uint8_t *out, size_t max);
+bool link_frame_writer_done(const link_frame_writer_t *w);
+
 // Memory for the decoder's buffer. The firmware passes one that counts bytes against a shared receive budget (and uses
 // PSRAM where there is some); NULL fields mean malloc / realloc / free.
 typedef struct {

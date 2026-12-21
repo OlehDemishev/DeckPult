@@ -30,6 +30,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/task.h>
+#include "deck/deck_alloc.h"
 #include "deckpult_board.h"
 #include "device_link.h"
 #if DECKPULT_WIFI_MDNS
@@ -430,13 +431,19 @@ void handle(const Cmd &c) {
             wipe_free(c.data, sizeof(Config));
             break;
         case CMD_SEND: {
-            bool ok = handshake_done && c.generation == generation && c.len <= LINK_MAX_SEND;
+            bool ok = handshake_done && c.generation == generation && c.len <= LINK_MAX_ENVELOPE;
             if (ok) {
-                ok = link_channel_seal(&channel, c.data, c.len, seal_buf) &&
-                     write_message(seal_buf, c.len + LINK_TAG_SIZE);
-                if (!ok) {
-                    close_connection();
-                    wifi_logic_host_failed(&logic, millis());
+                // Small envelopes use the static buffer; a large one (LayoutPage, IconChunk) gets its own for a moment.
+                uint8_t *out = c.len <= LINK_MAX_SEND ? seal_buf : static_cast<uint8_t *>(deck_big_alloc(c.len + LINK_TAG_SIZE));
+                if (!out) {
+                    deck_log("wifi: no memory to send %u bytes; message lost", (unsigned)c.len);
+                } else {
+                    ok = link_channel_seal(&channel, c.data, c.len, out) && write_message(out, c.len + LINK_TAG_SIZE);
+                    if (out != seal_buf) free(out);
+                    if (!ok) {
+                        close_connection();
+                        wifi_logic_host_failed(&logic, millis());
+                    }
                 }
             }
             free(c.data);
@@ -563,6 +570,17 @@ bool wifi_link_send(const uint8_t *envelope, size_t len) {
     c.len = (uint32_t)len;
     if (post_cmd(c)) return true;
     free(c.data);
+    return false;
+}
+
+bool wifi_link_send_owned(uint8_t *envelope, size_t len) {
+    Cmd c = {};
+    c.type = CMD_SEND;
+    c.generation = generation;
+    c.data = envelope;
+    c.len = (uint32_t)len;
+    if (link_up && len <= LINK_MAX_ENVELOPE && post_cmd(c)) return true;
+    free(envelope);
     return false;
 }
 

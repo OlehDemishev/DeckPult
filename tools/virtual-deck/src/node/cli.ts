@@ -6,7 +6,7 @@ import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 import { parseBoardProfile, type BoardProfile } from "../board.js";
 import { VirtualDeck, type Layout } from "../deck.js";
-import { type Envelope, PageSchema, Transport } from "../gen/deckpult_pb.js";
+import { type Envelope, PageSchema, PageTransition, Transport } from "../gen/deckpult_pb.js";
 import { fromHex } from "../link/bytes.js";
 import { LINK_TIMING } from "../link/timing.js";
 import { checkWifiOptions } from "../link/wifi-client.js";
@@ -29,7 +29,7 @@ export function loadBoard(id: string, dir = findBoardsDir()): BoardProfile {
   return parseBoardProfile(JSON.parse(readFileSync(join(dir, `${id}.json`), "utf8")));
 }
 
-/** Layout file: {"layoutId", "revision", "startPageId", "pages": [Page in protobuf JSON]}. */
+/** Layout file: {"layoutId", "revision", "startPageId", "rotation", "wallpaper", "transition", "pages": [Page in protobuf JSON]}. */
 export function loadLayout(path: string): Layout {
   const json = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
   if (!Array.isArray(json.pages)) throw new Error(`${path}: "pages" must be an array`);
@@ -37,8 +37,27 @@ export function loadLayout(path: string): Layout {
     layoutId: String(json.layoutId ?? ""),
     revision: Number(json.revision ?? 1),
     startPageId: String(json.startPageId ?? ""),
+    rotation: Number(json.rotation ?? 0),
+    wallpaper: typeof json.wallpaper === "string" ? json.wallpaper : "",
+    transition: parseTransition(json.transition),
     pages: json.pages.map((page: JsonValue) => fromJson(PageSchema, page)),
   };
+}
+
+function parseTransition(value: unknown): PageTransition {
+  if (typeof value === "number" && value >= 0 && value <= PageTransition.NONE) return value as PageTransition;
+  switch (value) {
+    case "PAGE_TRANSITION_SLIDE":
+      return PageTransition.SLIDE;
+    case "PAGE_TRANSITION_FADE":
+      return PageTransition.FADE;
+    case "PAGE_TRANSITION_ZOOM":
+      return PageTransition.ZOOM;
+    case "PAGE_TRANSITION_NONE":
+      return PageTransition.NONE;
+    default:
+      return PageTransition.UNSPECIFIED;
+  }
 }
 
 /**

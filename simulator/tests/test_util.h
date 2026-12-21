@@ -157,9 +157,11 @@ static void load_fixture(const char *name, deckpult_v0_Envelope *out) {
 }
 
 // ---- A file system that loses power -------------------------------------------------------------------------------
-// Counts every step that changes the flash (write, rename, remove, mkdir). Step `fail_at` (1-based) fails: a write
-// there stores only the first half of its data, any other step does nothing. Then either power is lost (every later
-// call fails too) or, with `once`, the device keeps running and later steps work (a flash full or worn out).
+// Counts every step that changes the flash (write, append, rename, remove, mkdir). Step `fail_at` (1-based) fails: a
+// write or append there stores only the first half of its data, any other step does nothing. Then either power is
+// lost (every later call fails too) or, with `once`, the device keeps running and later steps work (a flash worn out).
+// With `capacity` > 0 (and `root`, the inner file system's directory) it is a small flash: a write or append that would
+// make the files under `root` larger than `capacity` bytes fails and writes nothing.
 
 typedef struct {
     deck_fs_t inner;
@@ -168,7 +170,38 @@ typedef struct {
     bool once;
     bool failed;  // step fail_at was reached
     bool dead;
+    const char *root;
+    size_t capacity;
+    uint32_t full;  // writes refused for lack of room
 } fault_fs_t;
+
+static size_t du(const char *path) {
+    struct stat st;
+    if (stat(path, &st) != 0) return 0;
+    if (!S_ISDIR(st.st_mode)) return (size_t)st.st_size;
+    size_t total = 0;
+    DIR *d = opendir(path);
+    struct dirent *e;
+    while (d && (e = readdir(d)) != NULL) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        char child[512];
+        snprintf(child, sizeof(child), "%s/%s", path, e->d_name);
+        total += du(child);
+    }
+    if (d) closedir(d);
+    return total;
+}
+
+// Would writing `len` bytes to `path` (replacing it unless `append`) overflow the small flash?
+static bool fault_no_room(fault_fs_t *f, const char *path, size_t len, bool append) {
+    if (!f->capacity) return false;
+    char full[512];
+    snprintf(full, sizeof(full), "%s/%s", f->root, path);
+    size_t used = du(f->root), old = append ? 0 : du(full);
+    if (used - old + len <= f->capacity) return false;
+    f->full++;
+    return true;
+}
 
 static bool fault_step(fault_fs_t *f) {
     if (f->dead) return false;
@@ -188,9 +221,29 @@ static int fault_read(void *ctx, const char *path, size_t max, uint8_t **data, s
 static int fault_write(void *ctx, const char *path, const void *data, size_t len) {
     fault_fs_t *f = ctx;
     bool was_alive = !f->dead;
-    if (fault_step(f)) return f->inner.write(f->inner.ctx, path, data, len);
+    if (fault_step(f)) return fault_no_room(f, path, len, false) ? -1 : f->inner.write(f->inner.ctx, path, data, len);
     if (was_alive) f->inner.write(f->inner.ctx, path, data, len / 2);  // torn write at the failing step
     return -1;
+}
+
+static int fault_append(void *ctx, const char *path, const void *data, size_t len) {
+    fault_fs_t *f = ctx;
+    bool was_alive = !f->dead;
+    if (fault_step(f)) return fault_no_room(f, path, len, true) ? -1 : f->inner.append(f->inner.ctx, path, data, len);
+    if (was_alive) f->inner.append(f->inner.ctx, path, data, len / 2);  // torn append at the failing step
+    return -1;
+}
+
+static int fault_read_at(void *ctx, const char *path, size_t offset, void *out, size_t len, size_t *got) {
+    fault_fs_t *f = ctx;
+    *got = 0;
+    return f->dead ? -1 : f->inner.read_at(f->inner.ctx, path, offset, out, len, got);
+}
+
+static int fault_size(void *ctx, const char *path, size_t *size) {
+    fault_fs_t *f = ctx;
+    *size = 0;
+    return f->dead ? -1 : f->inner.size(f->inner.ctx, path, size);
 }
 
 static int fault_rename(void *ctx, const char *from, const char *to) {
@@ -217,5 +270,13 @@ static void fault_fs_init(deck_fs_t *fs, fault_fs_t *f, const deck_fs_t *inner, 
     memset(f, 0, sizeof(*f));
     f->inner = *inner;
     f->fail_at = fail_at;
-    *fs = (deck_fs_t){f, fault_read, fault_write, fault_rename, fault_remove, fault_mkdir, fault_list};
+    *fs = (deck_fs_t){f, fault_read, fault_write, fault_rename, fault_remove, fault_mkdir, fault_list,
+                      fault_append, fault_read_at, fault_size};
+}
+
+// A flash of `capacity` bytes over the directory `root` (the inner file system's root).
+static void small_fs_init(deck_fs_t *fs, fault_fs_t *f, const deck_fs_t *inner, const char *root, size_t capacity) {
+    fault_fs_init(fs, f, inner, 0);
+    f->root = root;
+    f->capacity = capacity;
 }

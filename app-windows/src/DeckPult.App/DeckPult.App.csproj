@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Tray shell: connected decks, Wi-Fi set-up window, Quit. Builds anywhere with Microsoft's SDK, runs on Windows only. -->
+  <!-- Tray shell: connected decks, Wi-Fi set-up window, layout editor (WebView2), Quit. Builds anywhere with Microsoft's
+       SDK, runs on Windows only. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <!-- Same Windows SDK version as DeckPult.Windows (WinRT Bluetooth); see the note there. -->
@@ -15,5 +16,18 @@
   <ItemGroup>
     <ProjectReference Include="..\DeckPult.Core\DeckPult.Core.csproj" />
     <ProjectReference Include="..\DeckPult.Windows\DeckPult.Windows.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- WebView2 loader + managed wrappers; BSD-style licence (LICENSE.txt in the package), see app-windows/README.md.
+         The WebView2 runtime itself is part of Windows (Evergreen) and not shipped with the app. -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+  </ItemGroup>
+  <!-- The editor (editor/dist, built with `npm run build` in editor/) is copied to editor\ next to DeckPult.exe. Without
+       it the app still builds, and its editor window says the editor is missing. -->
+  <PropertyGroup>
+    <EditorDist>$(MSBuildThisFileDirectory)..\..\..\editor\dist\</EditorDist>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(EditorDist)index.html')">
+    <Content Include="$(EditorDist)**\*" Link="editor\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

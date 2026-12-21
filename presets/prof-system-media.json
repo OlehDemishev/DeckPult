@@ -1,0 +1,33 @@
+{
+  "presetVersion": 1,
+  "id": "prof-system-media",
+  "category": "professions",
+  "apps": ["macOS", "Windows", "Media & System"],
+  "adaptPrimaryModifier": true,
+  "layout": {
+    "format": 1,
+    "startPageId": "essentials",
+    "pages": [
+      {
+        "pageId": "essentials",
+        "name": "System & Media",
+        "cols": 4,
+        "rows": 3,
+        "tiles": [
+          { "keyId": "search", "col": 0, "row": 0, "kind": "TILE_KIND_HID", "label": "Search", "iconId": "sym:gps", "bgColor": 2985215, "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [44] } }] },
+          { "keyId": "shot", "col": 1, "row": 0, "kind": "TILE_KIND_HID", "label": "Screenshot", "iconId": "sym:image", "hidActions": [{ "hotkey": { "modifiers": 10, "keycodes": [33] } }] },
+          { "keyId": "copy", "col": 2, "row": 0, "kind": "TILE_KIND_HID", "label": "Copy", "iconId": "sym:copy", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [6] } }] },
+          { "keyId": "paste", "col": 3, "row": 0, "kind": "TILE_KIND_HID", "label": "Paste", "iconId": "sym:paste", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [25] } }] },
+          { "keyId": "prev", "col": 0, "row": 1, "kind": "TILE_KIND_HID", "label": "Prev", "iconId": "sym:prev", "hidActions": [{ "media": "MEDIA_KEY_PREV" }] },
+          { "keyId": "play", "col": 1, "row": 1, "kind": "TILE_KIND_HID", "label": "Play", "iconId": "sym:play", "bgColor": 3054774, "hidActions": [{ "media": "MEDIA_KEY_PLAY_PAUSE" }] },
+          { "keyId": "next", "col": 2, "row": 1, "kind": "TILE_KIND_HID", "label": "Next", "iconId": "sym:next", "hidActions": [{ "media": "MEDIA_KEY_NEXT" }] },
+          { "keyId": "mute", "col": 3, "row": 1, "kind": "TILE_KIND_HID", "label": "Mute", "iconId": "sym:mute", "hidActions": [{ "media": "MEDIA_KEY_MUTE" }] },
+          { "keyId": "vol_dn", "col": 0, "row": 2, "kind": "TILE_KIND_HID", "label": "Vol -", "iconId": "sym:volume_mid", "hidActions": [{ "media": "MEDIA_KEY_VOLUME_DOWN" }] },
+          { "keyId": "vol_up", "col": 1, "row": 2, "kind": "TILE_KIND_HID", "label": "Vol +", "iconId": "sym:volume_max", "hidActions": [{ "media": "MEDIA_KEY_VOLUME_UP" }] },
+          { "keyId": "new_tab", "col": 2, "row": 2, "kind": "TILE_KIND_HID", "label": "New Tab", "iconId": "sym:plus", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [23] } }] },
+          { "keyId": "reopen", "col": 3, "row": 2, "kind": "TILE_KIND_HID", "label": "Reopen Tab", "iconId": "sym:refresh", "hidActions": [{ "hotkey": { "modifiers": 10, "keycodes": [23] } }] }
+        ]
+      }
+    ]
+  }
+}
