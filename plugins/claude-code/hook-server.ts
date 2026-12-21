@@ -10,9 +10,20 @@ export const HOOK_HEADER = "x-deckpult-token";
 /** A hook's input carries the whole tool input, for a file write the complete file. */
 export const MAX_HOOK_BODY = 1024 * 1024;
 
-/** One header line, read by `curl -H @file`, so the secret is neither in Claude's settings nor in a process list. */
-export function defaultSecretFile(): string {
-  return join(homedir(), ".deckpult", "claude-hook.header");
+export const DEFAULT_HOOK_PORT = 47832;
+
+/**
+ * One header line, read by `curl -H @file`, so the secret is neither in Claude's settings nor in a process list.
+ * A port of its own gets a file of its own: a second copy of DeckPult (a developer build next to the installed app)
+ * on another port must not replace the secret that the first one's hooks send.
+ */
+export function defaultSecretFile(port: number = DEFAULT_HOOK_PORT, home: string = homedir()): string {
+  return join(home, ".deckpult", secretFileName(port));
+}
+
+/** Keep in step with `editor/src/lib/host/claude-hook.ts`. */
+export function secretFileName(port: number): string {
+  return port === DEFAULT_HOOK_PORT ? "claude-hook.header" : `claude-hook-${port}.header`;
 }
 
 export type HookHandler = (kind: string, body: Record<string, unknown>, aborted: AbortSignal) => Promise<object>;
@@ -24,8 +35,15 @@ export interface HookServer {
 
 export const HOOK_KINDS = new Set(["pre-tool", "post-tool", "working", "idle", "notification", "stop"]);
 
-/** Binds to 127.0.0.1 and writes a new secret. Rejects when the port is taken; the secret file is then untouched. */
-export async function startHookServer(port: number, handler: HookHandler, secretFile = defaultSecretFile()): Promise<HookServer> {
+/**
+ * Binds to 127.0.0.1 and writes a new secret. Rejects when the port is taken; the secret file is then untouched.
+ * `secretFile` is a path or names one for the bound port (default: the file for that port in `~/.deckpult`).
+ */
+export async function startHookServer(
+  port: number,
+  handler: HookHandler,
+  secretFile: string | ((boundPort: number) => string) = (p) => defaultSecretFile(p),
+): Promise<HookServer> {
   const secret = randomBytes(32).toString("hex");
   let boundPort = port;
   const server = createServer((req, res) => {
@@ -46,7 +64,7 @@ export async function startHookServer(port: number, handler: HookHandler, secret
   const address = server.address();
   if (address && typeof address === "object") boundPort = address.port;
   try {
-    await writeSecret(secretFile, secret);
+    await writeSecret(typeof secretFile === "string" ? secretFile : secretFile(boundPort), secret);
   } catch (e) {
     await closeServer(server);
     throw e;
