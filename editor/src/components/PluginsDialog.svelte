@@ -1,7 +1,7 @@
 <script lang="ts">
   // Manage installed DeckPult plugins and edit their local computer-only settings (D-060).
   import type { PluginField, PluginManifest } from "../lib/bridge/types";
-  import { claudeHookSettings } from "../lib/host/claude-hook";
+  import { claudeHookSettings, hookPortFrom } from "../lib/host/claude-hook";
   import type { Editor } from "../lib/store/editor.svelte";
   import Dialog from "./Dialog.svelte";
 
@@ -79,7 +79,7 @@
     }
   }
 
-  const claudeHookSnippet = $derived(claudeHookSettings(Number(draft.hookPort) || 47832));
+  const claudeHookSnippet = $derived(claudeHookSettings(hookPortFrom(draft.hookPort)));
 
   async function copySnippet() {
     try {

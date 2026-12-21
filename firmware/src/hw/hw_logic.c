@@ -53,6 +53,30 @@ deck_point_t deck_touch_map(deck_point_t raw, int32_t width, int32_t height, boo
     return p;
 }
 
+static bool farther(deck_point_t a, deck_point_t b, int32_t px) {
+    int32_t dx = a.x - b.x, dy = a.y - b.y;
+    return dx >= px || dx <= -px || dy >= px || dy <= -px;
+}
+
+bool deck_touch_filter(deck_touch_filter_t *f, bool touching, deck_point_t *p, uint32_t now_ms) {
+    if (touching && !f->down) {
+        *f = (deck_touch_filter_t){.down = true, .start = *p, .last = *p};
+    } else if (touching) {
+        if (f->lost && farther(*p, f->last, DECK_TOUCH_OTHER_PX)) {
+            f->down = f->lost = false;  // another finger: end this contact now, the next reading starts the new one
+        } else {
+            f->lost = false;
+            f->last = *p;
+            if (farther(*p, f->start, DECK_TOUCH_MOVE_PX)) f->moved = true;
+        }
+    } else if (f->down) {
+        if (!f->lost) f->lost = true, f->lost_ms = now_ms;
+        if (f->moved || now_ms - f->lost_ms >= DECK_TOUCH_HOLD_MS) f->down = f->lost = false;
+    }
+    *p = f->last;
+    return f->down;
+}
+
 void deck_align_x(int32_t *x1, int32_t *x2, int32_t align) {
     if (align <= 1) return;
     *x1 -= *x1 % align;
