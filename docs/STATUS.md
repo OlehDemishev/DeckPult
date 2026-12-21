@@ -2,10 +2,11 @@
 
 <!-- summary:start -->
 **Stage:** Phases 3 and 4 work on the ES3C35P; Phase 5 (plugins) starts on macOS in tests, not yet tried in the running app
-**Updated:** 2026-12-20
+**Updated:** 2026-12-21
 
 **Now:**
-- Panels over the page: weather on a swipe down, all pages on a swipe up (`feat/swipe-panels`, stacked on pull/34)
+- Panels over the page: weather on a swipe down, all pages on a swipe up (`feat/swipe-panels`, pull/35): confirmed on the
+  ES3C35P on 2026-12-21
 - Side strips beside the grid: volume, music, lock, screen off (`feat/side-strips`, stacked on pull/32)
 - One tap fires once (`fix/touch-double-press`, pull/32): confirmed on the ES3C35P on 2026-12-20, ready to merge after pull/29
 - Smooth page swipes on the ES3C35P (`fix/smooth-swipes`, pull/26): "на экране ок" given on 2026-12-19, ready to merge in order
@@ -21,7 +22,7 @@
 **Needs Oleh:**
 - Try "next" on the side strips (volume, home, lock, screen off and pausing YouTube in Safari are confirmed)
 - 🔧 Pause a muted YouTube video from the deck with the new firmware and Mac app ("на экране ок")
-- 🔧 Try the two panels on the ES3C35P ("на экране ок"), choose the weather city in the Mac app's menu, and decide on D-052
+- Decide on D-052 (panels over the page) by merging pull/35
 - Merge the stacked pull requests in order, pull/21 to the newest
 - Try Matter with a real device (share one from Apple Home or Google Home, paste the code into the Smart Home settings)
 - Read the German and Ukrainian plugin texts
@@ -46,7 +47,8 @@ On the ES3C35P on 2026-12-20 (Oleh): swipes look clean, but pulled back in one d
 opposite panel. Fixed: a vertical drag now stops at the page. The simulator has `--presenter`, which runs the board's swipe code.
 Checked: 122 simulator tests (the panels on the ES3C35P and the ESP32-2424S012), screenshots on three screens with the real
 nine-page layout, firmware for all three boards, all Swift tests, 132 virtual deck tests.
-Left: "на экране ок" for the fixed version. Before this firmware the board froze during a reset for flashing, and Oleh once saw
+On 2026-12-21 Oleh confirmed the fixed version: "на экране ок". The weather city is set in the Mac app.
+Left: before this firmware the board froze during a reset for flashing, and Oleh once saw
 the picture fall apart while swiping; neither came back, cause unknown (the panel bus runs at 80 MHz, above the datasheet's
 62.5). Without PSRAM (ESP32-2424S012) long page names are cut on the overview. The Windows app has
 no weather yet. The editor does not mention the panels when up/down is not configured.
