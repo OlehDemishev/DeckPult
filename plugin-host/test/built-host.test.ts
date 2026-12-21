@@ -11,6 +11,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 import { WebSocketServer, type WebSocket } from "ws";
 import { PluginBridgeClient } from "../src/client.js";
 import { PluginRuntime } from "../src/host.js";
+import { secretFileName } from "../../plugins/claude-code/hook-server.js";
 
 // A copy far from any `node_modules`, as it will be in the app: the build must not need them.
 let dist = "";
@@ -85,7 +86,7 @@ test("registers all first-party plugins and takes a key press through to one of 
   send({ event: "willAppear", ...tile("confirm") });
   await message((m) => m.event === "setTile" && m.valueText === "Bereit");
 
-  const [name, secret] = (await readFile(join(home, ".deckpult", "claude-hook.header"), "utf8")).trim().split(": ");
+  const [name, secret] = (await readFile(join(home, ".deckpult", secretFileName(hookPort)), "utf8")).trim().split(": ");
   const answer = fetch(`http://127.0.0.1:${hookPort}/hook/pre-tool`, {
     method: "POST", headers: { [name!]: secret! }, body: JSON.stringify({ session_id: "s", tool_name: "Bash" }),
   });
@@ -99,7 +100,11 @@ test("loads the bundled Matter controller when it gets a pairing code", async ()
   const { home, message, send } = await launch();
   await message((m) => m.event === "register");
   // No Matter code, so nothing is looked for on the network.
-  send({ event: "registered", devices: [], settings: { "smart-home": { matterPairingCode: "12345678901" } } });
+  // A free hook port: the default one may belong to a DeckPult running on this computer.
+  const hookPort = await freePort();
+  send({ event: "registered", devices: [], settings: {
+    "smart-home": { matterPairingCode: "12345678901" }, "claude-code": { hookPort },
+  } });
   const saved = (ok: (s: Record<string, unknown>) => boolean) =>
     message((m) => m.event === "saveSettings" && m.pluginId === "smart-home" && ok(m.settings as Record<string, unknown>));
   await saved((s) => s.matterPairingCode === "");
