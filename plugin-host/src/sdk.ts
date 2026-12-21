@@ -1,4 +1,8 @@
 // DeckPult Plugin SDK (D-060, D-061). Shared by the plugin-host runtime and all first-party plugins.
+//
+// Texts for the user in a manifest (name, description, label, placeholder) are keys of `i18n/*.json`. The editor shows a
+// text that is no key as it is: that is for third-party plugins, first-party ones have no text of their own.
+import type { Translate } from "./text.js";
 
 export type FieldType = "text" | "password" | "number" | "boolean" | "select" | "textarea";
 
@@ -10,6 +14,10 @@ export interface SchemaField {
   defaultValue?: string | number | boolean;
   options?: Array<{ value: string; label: string }>;
   required?: boolean;
+  /** Settings only: the plugin fills it in, the user reads it. */
+  readOnly?: boolean;
+  /** Settings only: an order to the plugin (a pairing code, say). The editor sends it once and empties the field. */
+  once?: boolean;
 }
 
 export interface PluginActionDef {
@@ -59,12 +67,45 @@ export interface EncoderActionEvent extends KeyActionEvent {
   pressed: boolean;
 }
 
+/**
+ * Something a plugin waits on the user for, shown in the app (the menu bar panel) beside the keys that answer it. Texts
+ * are final, in the app's language.
+ */
+export interface PluginRequest {
+  /** Names this request in `answerRequest`. */
+  id: string;
+  /** What is asked, e.g. "Approve Bash". */
+  title: string;
+  /** Where it comes from, e.g. a project folder. May be empty. */
+  source: string;
+  /** The command, file or address it is about. May be empty. */
+  detail: string;
+  /** 1-based place of this request among those waiting, and how many wait. */
+  position: number;
+  count: number;
+  /** When it answers itself (denied), from now. */
+  expiresInMs: number;
+}
+
+export interface RequestAnswerEvent {
+  requestId: string;
+  verdict: "allow" | "deny";
+}
+
 export interface PluginContext {
   readonly pluginId: string;
   setTile(update: TileUpdatePayload): void;
   switchPage(deviceId: string, pageId: string): void;
+  /** Shows what waits on the user in the app, or (null) that nothing waits any more. */
+  showRequest(request: PluginRequest | null): void;
   getSettings(): Record<string, unknown>;
-  saveSettings(settings: Record<string, unknown>): void;
+  /**
+   * Saves the given fields; the others stay as they are. A field whose name starts with `_` is for the plugin only: the
+   * editor neither gets nor changes it.
+   */
+  saveSettings(changes: Record<string, unknown>): void;
+  /** A text of the catalogs in the app's language, for tiles. Log messages stay English. */
+  readonly t: Translate;
   log(level: "info" | "warn" | "error", message: string): void;
 }
 
@@ -79,22 +120,26 @@ export interface DeckPultPlugin {
   onKeyUp?(ctx: PluginContext, ev: KeyActionEvent): void | Promise<void>;
   onKeyLong?(ctx: PluginContext, ev: KeyActionEvent): void | Promise<void>;
   onEncoder?(ctx: PluginContext, ev: EncoderActionEvent): void | Promise<void>;
+  /** The user answered the request shown with `showRequest` in the app. */
+  onRequestAnswer?(ctx: PluginContext, ev: RequestAnswerEvent): void | Promise<void>;
 }
 
 /** Messages sent from host app -> plugin host over local WebSocket. */
 export type HostToPluginMessage =
-  | { event: "registered"; devices: Array<{ deviceId: string; name: string }>; settings: Record<string, Record<string, unknown>> }
+  | { event: "registered"; language?: string; devices: Array<{ deviceId: string; name: string }>; settings: Record<string, Record<string, unknown>> }
   | { event: "keyDown"; deviceId: string; pageId: string; keyId: string; pluginId: string; actionId: string; params: Record<string, unknown> }
   | { event: "keyUp"; deviceId: string; pageId: string; keyId: string; pluginId: string; actionId: string; params: Record<string, unknown> }
   | { event: "keyLong"; deviceId: string; pageId: string; keyId: string; pluginId: string; actionId: string; params: Record<string, unknown> }
   | { event: "encoder"; deviceId: string; pageId: string; keyId: string; pluginId: string; actionId: string; delta: number; layer: number; pressed: boolean; params: Record<string, unknown> }
   | { event: "willAppear"; deviceId: string; pageId: string; keyId: string; pluginId: string; actionId: string; params: Record<string, unknown> }
   | { event: "willDisappear"; deviceId: string; pageId: string; keyId: string; pluginId: string; actionId: string; params: Record<string, unknown> }
-  | { event: "settingsChanged"; pluginId: string; settings: Record<string, unknown> };
+  | { event: "settingsChanged"; pluginId: string; settings: Record<string, unknown> }
+  | { event: "answerRequest"; pluginId: string; requestId: string; verdict: "allow" | "deny" };
 
 /** Messages sent from plugin host -> host app over local WebSocket. */
 export type PluginToHostMessage =
   | { event: "register"; token: string; plugins: PluginManifest[] }
   | ({ event: "setTile" } & TileUpdatePayload)
   | { event: "switchPage"; deviceId: string; pageId: string }
-  | { event: "saveSettings"; pluginId: string; settings: Record<string, unknown> };
+  | { event: "saveSettings"; pluginId: string; settings: Record<string, unknown> }
+  | { event: "request"; pluginId: string; request: PluginRequest | null };

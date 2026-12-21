@@ -74,54 +74,16 @@ async function applyMacOS(command: WindowCommand): Promise<void> {
     await execFileAsync("/usr/bin/osascript", ["-e", script]);
     return;
   }
+  const { screens, window } = parseScreens((await execFileAsync("/usr/bin/osascript", ["-l", "JavaScript", "-e", SCREENS_SCRIPT])).stdout);
+  if (screens.length === 0) return;
+  const current = screenOf(screens, window);
+  let rect: ScreenRect;
   if (command === "next_display") {
-    const script = `
-use framework "AppKit"
-set screens to current application's NSScreen's screens()
-if (count of screens) < 2 then return
-tell application "System Events"
-  set frontApp to first application process whose frontmost is true
-  tell front window of frontApp
-    set {wx, wy} to position
-    set {ww, wh} to size
-  end tell
-end tell
-set idx to 1
-repeat with i from 1 to (count of screens)
-  set f to item i of screens's visibleFrame()
-  set sx to (item 1 of item 1 of f) as integer
-  set sw to (item 1 of item 2 of f) as integer
-  if wx >= sx and wx < sx + sw then
-    set idx to i
-    exit repeat
-  end if
-end repeat
-set nextIdx to (idx mod (count of screens)) + 1
-set nf to item nextIdx of screens's visibleFrame()
-set nx to (item 1 of item 1 of nf) as integer
-set nw to (item 1 of item 2 of nf) as integer
-set nh to (item 2 of item 2 of nf) as integer
-tell application "System Events"
-  set frontApp to first application process whose frontmost is true
-  tell front window of frontApp
-    set position to {nx, 25}
-    set size to {nw, nh}
-  end tell
-end tell`;
-    await execFileAsync("/usr/bin/osascript", ["-e", script]);
-    return;
+    if (screens.length < 2) return;
+    rect = screens[(current + 1) % screens.length]!;
+  } else {
+    rect = computeWindowRect(screens[current]!, command);
   }
-
-  // Read main screen visible bounds via Finder/AppKit and resize frontmost window via System Events.
-  const boundsScript = 'tell application "Finder" to get bounds of window of desktop';
-  const { stdout } = await execFileAsync("/usr/bin/osascript", ["-e", boundsScript]);
-  const nums = stdout.trim().split(",").map((s) => Number(s.trim()));
-  const screen: ScreenRect =
-    nums.length === 4 && nums.every(Number.isFinite)
-      ? { x: nums[0]!, y: nums[1]! + 25, width: nums[2]! - nums[0]!, height: Math.max(200, nums[3]! - nums[1]! - 25) }
-      : { x: 0, y: 25, width: 1440, height: 875 };
-
-  const rect = computeWindowRect(screen, command);
   const moveScript = `tell application "System Events"
   set frontApp to first application process whose frontmost is true
   tell front window of frontApp
@@ -130,6 +92,50 @@ end tell`;
   end tell
 end tell`;
   await execFileAsync("/usr/bin/osascript", ["-e", moveScript]);
+}
+
+/**
+ * The usable part of every screen (without menu bar and Dock) in the coordinates System Events uses: from the top left of the
+ * main screen, y downwards. AppKit counts y upwards from the bottom of the main screen. Also the front window's position.
+ */
+export const SCREENS_SCRIPT = `ObjC.import("AppKit");
+const all = $.NSScreen.screens;
+const mainHeight = all.objectAtIndex(0).frame.size.height;
+const screens = [];
+for (let i = 0; i < all.count; i++) {
+  const f = all.objectAtIndex(i).visibleFrame;
+  screens.push({ x: f.origin.x, y: mainHeight - (f.origin.y + f.size.height), width: f.size.width, height: f.size.height });
+}
+let window = null;
+try {
+  const p = Application("System Events").processes.whose({ frontmost: true })[0].windows[0].position();
+  window = { x: p[0], y: p[1] };
+} catch (e) {}
+JSON.stringify({ screens, window });`;
+
+export function parseScreens(text: string): { screens: ScreenRect[]; window: { x: number; y: number } | null } {
+  try {
+    const parsed = JSON.parse(text) as { screens?: unknown; window?: { x?: unknown; y?: unknown } | null };
+    const screens = (Array.isArray(parsed.screens) ? parsed.screens : [])
+      .map((r: Record<string, unknown>) => ({
+        x: Math.round(Number(r.x)), y: Math.round(Number(r.y)), width: Math.round(Number(r.width)), height: Math.round(Number(r.height)),
+      }))
+      .filter((r) => [r.x, r.y, r.width, r.height].every(Number.isFinite) && r.width > 0 && r.height > 0);
+    const w = parsed.window;
+    const window = w && Number.isFinite(Number(w.x)) && Number.isFinite(Number(w.y)) ? { x: Number(w.x), y: Number(w.y) } : null;
+    return { screens, window };
+  } catch {
+    return { screens: [], window: null };
+  }
+}
+
+/** The screen the window's top left corner is on (a little inside, as a title bar may start above a screen); else the main one. */
+export function screenOf(screens: ScreenRect[], window: { x: number; y: number } | null): number {
+  if (!window) return 0;
+  const x = window.x + 10;
+  const y = window.y + 10;
+  const i = screens.findIndex((s) => x >= s.x && x < s.x + s.width && y >= s.y - 40 && y < s.y + s.height);
+  return i < 0 ? 0 : i;
 }
 
 async function applyWindows(command: WindowCommand): Promise<void> {
@@ -180,19 +186,19 @@ ${
 
 export const WINDOW_MANAGEMENT_MANIFEST: PluginManifest = {
   id: "window-management",
-  name: "Window Management",
+  name: "plugin.window-management.name",
   version: "0.5.0",
-  description: "Tile windows into halves or thirds, maximize, move across displays, minimize all, and cycle app windows.",
+  description: "plugin.window-management.desc",
   actions: [
-    { id: "left_half", name: "Left half", description: "Snap active window to the left half", params: [] },
-    { id: "right_half", name: "Right half", description: "Snap active window to the right half", params: [] },
-    { id: "left_third", name: "Left third", description: "Snap active window to the left third", params: [] },
-    { id: "center_third", name: "Center third", description: "Snap active window to the center third", params: [] },
-    { id: "right_third", name: "Right third", description: "Snap active window to the right third", params: [] },
-    { id: "maximize", name: "Maximize", description: "Expand active window to fill the screen", params: [] },
-    { id: "next_display", name: "Move to next display", description: "Send active window to the next monitor", params: [] },
-    { id: "minimize_all", name: "Minimize others", description: "Hide background windows", params: [] },
-    { id: "cycle_windows", name: "Cycle app windows", description: "Switch between windows of the current app", params: [] },
+    { id: "left_half", name: "plugin.window-management.action.left_half.name", description: "plugin.window-management.action.left_half.desc", params: [] },
+    { id: "right_half", name: "plugin.window-management.action.right_half.name", description: "plugin.window-management.action.right_half.desc", params: [] },
+    { id: "left_third", name: "plugin.window-management.action.left_third.name", description: "plugin.window-management.action.left_third.desc", params: [] },
+    { id: "center_third", name: "plugin.window-management.action.center_third.name", description: "plugin.window-management.action.center_third.desc", params: [] },
+    { id: "right_third", name: "plugin.window-management.action.right_third.name", description: "plugin.window-management.action.right_third.desc", params: [] },
+    { id: "maximize", name: "plugin.window-management.action.maximize.name", description: "plugin.window-management.action.maximize.desc", params: [] },
+    { id: "next_display", name: "plugin.window-management.action.next_display.name", description: "plugin.window-management.action.next_display.desc", params: [] },
+    { id: "minimize_all", name: "plugin.window-management.action.minimize_all.name", description: "plugin.window-management.action.minimize_all.desc", params: [] },
+    { id: "cycle_windows", name: "plugin.window-management.action.cycle_windows.name", description: "plugin.window-management.action.cycle_windows.desc", params: [] },
   ],
   settings: [],
 };

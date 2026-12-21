@@ -64,6 +64,10 @@ export interface PluginField {
   defaultValue?: string | number | boolean;
   options?: Array<{ value: string; label: string }>;
   required?: boolean;
+  /** Settings: the plugin fills it in, the user reads it. */
+  readOnly?: boolean;
+  /** Settings: an order to the plugin, sent once and then emptied (a pairing code). */
+  once?: boolean;
 }
 
 export interface PluginActionDef {
@@ -83,6 +87,9 @@ export interface PluginManifest {
   actions: PluginActionDef[];
   settings: PluginField[];
 }
+
+/** Why the host app has no plugins running. */
+export type PluginProblem = "node_missing" | "host_missing" | "crashed";
 
 export type HostAction =
   | { kind: "openApp"; app: string; switchPageId?: string }
@@ -133,7 +140,10 @@ export interface Methods {
   "actions.revoke": { params: { hash: string }; result: { approvedHashes: string[] } };
   "actions.test": { params: { deviceId: string; pageId: string; keyId: string }; result: { ok: boolean; error?: string } };
   "apps.list": { params: Record<string, never>; result: { apps: InstalledAppInfo[] } };
-  "plugins.list": { params: Record<string, never>; result: { plugins: PluginManifest[]; connected: boolean } };
+  "apps.approval": { params: { app: string }; result: { needed: boolean; approved: boolean } };
+  "apps.approve": { params: { app: string }; result: { needed: boolean; approved: boolean } };
+  "apps.revoke": { params: { app: string }; result: { needed: boolean; approved: boolean } };
+  "plugins.list": { params: Record<string, never>; result: { plugins: PluginManifest[]; connected: boolean; problem?: PluginProblem | null } };
   "plugins.getSettings": { params: { pluginId: string }; result: { settings: Record<string, unknown> } };
   "plugins.saveSettings": { params: { pluginId: string; settings: Record<string, unknown> }; result: { settings: Record<string, unknown> } };
 }

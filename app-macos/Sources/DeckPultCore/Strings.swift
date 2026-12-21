@@ -67,9 +67,14 @@ extension Strings {
         try loadCatalogs(from: .module)
     }
 
-    /// The bundled catalogs in the user's system language.
-    public static func system() throws -> Strings {
-        Strings(catalogs: try bundledCatalogs(), preferredLanguages: Locale.preferredLanguages)
+    /// The bundled catalogs in the language chosen in DeckPult, else the user's system language.
+    public static func system(preferences: AppPreferences = AppPreferences()) throws -> Strings {
+        Strings(catalogs: try bundledCatalogs(), preferredLanguages: preferences.preferredLanguages(system: Locale.preferredLanguages))
+    }
+
+    /// The languages DeckPult has texts in.
+    public static func bundledLanguages() -> [String] {
+        ((try? bundledCatalogs()) ?? [:]).keys.sorted()
     }
 }
 

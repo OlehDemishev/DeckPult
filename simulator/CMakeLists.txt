@@ -282,6 +282,31 @@ foreach(profile ${BOARD_PROFILES})
         COMMAND deckpult-sim --board ${board} --test-screen --script "${SCRIPTS}/test_screen_hotkey.json"
                 --screenshot "${SHOTS}/test-screen-hotkey-${board}.png")
 endforeach()
+# Side strips: volume, mute, home / lock or play / next, screen off; swipes still work from them. None on a round screen.
+add_test(NAME script_side_strips
+    COMMAND deckpult-sim --board lcdwiki-es3c35p --layout "${SCRIPTS}/../layouts/side_strips.json"
+            --script "${SCRIPTS}/side_strips.json" --screenshot "${SHOTS}/side-strips.png")
+# Panels: weather on a swipe down, all pages on a swipe up; closing, a page switch by the host, and a board without PSRAM.
+add_test(NAME script_panels
+    COMMAND deckpult-sim --board lcdwiki-es3c35p --layout "${SCRIPTS}/../layouts/showcase.json"
+            --script "${SCRIPTS}/panels.json" --screenshot "${SHOTS}/panels.png")
+add_test(NAME script_panels_small
+    COMMAND deckpult-sim --board esp32-2424s012 --layout "${SCRIPTS}/../layouts/showcase.json"
+            --script "${SCRIPTS}/panels_small.json" --screenshot "${SHOTS}/panels-small.png")
+# One drag never goes from one panel through the page into the other; with both swipe paths of the firmware.
+foreach(path overlay presenter)
+    if(path STREQUAL presenter)
+        set(PATH_ARG --presenter)
+    else()
+        set(PATH_ARG)
+    endif()
+    add_test(NAME script_panels_pull_back_${path}
+        COMMAND deckpult-sim --board lcdwiki-es3c35p ${PATH_ARG} --layout "${SCRIPTS}/../layouts/showcase.json"
+                --script "${SCRIPTS}/panels_pull_back.json" --screenshot "${SHOTS}/panels-pull-back-${path}.png")
+endforeach()
+add_test(NAME script_panels_presenter
+    COMMAND deckpult-sim --board lcdwiki-es3c35p --presenter --layout "${SCRIPTS}/../layouts/showcase.json"
+            --script "${SCRIPTS}/panels.json" --screenshot "${SHOTS}/panels-presenter.png")
 # Link choice and stuck-key safety with the deck: USB before BLE, hint without a computer, link lost mid-text.
 add_test(NAME script_hid_links_usb
     COMMAND deckpult-sim --board lcdwiki-es3c35p --layout "${SCRIPTS}/../layouts/hid.json"

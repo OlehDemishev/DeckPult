@@ -11,8 +11,27 @@ import {
   tuyaEncrypt,
   tuyaPackV33,
 } from "../../plugins/smart-home/index.js";
-import { createSystemMediaPlugin } from "../../plugins/system-media/index.js";
-import { computeWindowRect, createWindowManagementPlugin, type WindowCommand } from "../../plugins/window-management/index.js";
+import {
+  busyPercent,
+  createSystemMediaPlugin,
+  playerScript,
+  PLAYERS,
+  RUNNING_PLAYERS_SCRIPT,
+  usedMemoryPercent,
+} from "../../plugins/system-media/index.js";
+import { execFile } from "node:child_process";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import {
+  computeWindowRect,
+  createWindowManagementPlugin,
+  parseScreens,
+  SCREENS_SCRIPT,
+  screenOf,
+  type WindowCommand,
+} from "../../plugins/window-management/index.js";
 
 function harness() {
   const sent: PluginToHostMessage[] = [];
@@ -51,17 +70,42 @@ describe("PluginRuntime & fault isolation", () => {
   });
 });
 
+describe("Start order", () => {
+  test("events that arrive while a plugin starts are delivered afterwards, and a hanging plugin holds up only itself", async () => {
+    const { runtime } = harness();
+    const seen: string[] = [];
+    let release = () => {};
+    const manifest = { name: "", version: "1", description: "", actions: [], settings: [] };
+    runtime.register({ manifest: { id: "hangs", ...manifest }, onStart: () => new Promise(() => {}) });
+    runtime.register({
+      manifest: { id: "slow", ...manifest },
+      onStart: () => new Promise((r) => (release = () => { seen.push("started"); r(); })),
+      onWillAppear: () => void seen.push("appear"),
+      onKeyDown: () => void seen.push("key"),
+    });
+    void runtime.handleMessage({ event: "registered", devices: [], settings: {} });
+    const tile = { deviceId: "dp-1", pageId: "p1", keyId: "k1", pluginId: "slow", actionId: "x", params: {} };
+    const appear = runtime.handleMessage({ event: "willAppear", ...tile });
+    const key = runtime.handleMessage({ event: "keyDown", ...tile });
+    release();
+    await Promise.all([appear, key]);
+    expect(seen).toEqual(["started", "appear", "key"]);
+  });
+});
+
 describe("Claude Code plugin (D-062)", () => {
   test("PreToolUse hook waits for Confirm/Cancel key on deck and reads AI Hub Bar limits", async () => {
     const { runtime, sent } = harness();
     const claude = createClaudeCodePlugin({
       hookPort: -1,
+      approvals: { settleMs: 0 },
       readLimitsFile: async () => JSON.stringify({ claude: { usedPercent: 42 } }),
     });
     runtime.register(claude);
     await runtime.handleMessage({ event: "registered", devices: [], settings: {} });
     await runtime.handleMessage({ event: "willAppear", deviceId: "dp-1", pageId: "claude", keyId: "st", pluginId: "claude-code", actionId: "status", params: {} });
     await runtime.handleMessage({ event: "willAppear", deviceId: "dp-1", pageId: "claude", keyId: "lim", pluginId: "claude-code", actionId: "limits", params: {} });
+    await runtime.handleMessage({ event: "willAppear", deviceId: "dp-1", pageId: "claude", keyId: "ok", pluginId: "claude-code", actionId: "confirm", params: {} });
 
     expect(sent.some((m) => m.event === "setTile" && m.keyId === "lim" && m.valueText === "42%" && m.progress === 0.42)).toBe(true);
 
@@ -69,12 +113,14 @@ describe("Claude Code plugin (D-062)", () => {
     const hookPromise = claude.submitHookEvent("pre-tool", { tool_name: "Bash" });
     expect(sent.some((m) => m.event === "setTile" && m.keyId === "st" && m.valueText === "Approve Bash")).toBe(true);
     await runtime.handleMessage({ event: "keyDown", deviceId: "dp-1", pageId: "claude", keyId: "ok", pluginId: "claude-code", actionId: "confirm", params: {} });
-    expect(await hookPromise).toEqual({ decision: "approve" });
+    expect(await hookPromise).toMatchObject({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow" } });
 
     // Second PreToolUse hook -> user presses Cancel
     const denyPromise = claude.submitHookEvent("pre-tool", { tool_name: "Edit" });
     await runtime.handleMessage({ event: "keyDown", deviceId: "dp-1", pageId: "claude", keyId: "no", pluginId: "claude-code", actionId: "cancel", params: {} });
-    expect(await denyPromise).toEqual({ decision: "block", reason: "Denied from DeckPult" });
+    expect(await denyPromise).toMatchObject({
+      hookSpecificOutput: { permissionDecision: "deny", permissionDecisionReason: "Denied from DeckPult" },
+    });
 
     await runtime.stopAll();
   });
@@ -146,6 +192,58 @@ describe("System & Media plugin", () => {
   });
 });
 
+describe("System & Media readings", () => {
+  test("CPU is the busy share of time between two readings, not the load average", () => {
+    expect(busyPercent({ idle: 1000, total: 2000 }, { idle: 1300, total: 3000 })).toBe(70);
+    expect(busyPercent({ idle: 5, total: 10 }, { idle: 5, total: 10 })).toBe(0);
+  });
+
+  // Taken from a Mac mini with 16 GB: Node's freemem() said 99 % used, Activity Monitor about three quarters.
+  const vmStat = [
+    "Mach Virtual Memory Statistics: (page size of 16384 bytes)",
+    "Pages free:                                    13084.",
+    "Pages active:                                 242306.",
+    "Pages inactive:                               235903.",
+    "Pages wired down:                             209002.",
+    "Pages purgeable:                                7441.",
+    "File-backed pages:                            188171.",
+    "Anonymous pages:                              279367.",
+    "Pages occupied by compressor:                 297985.",
+  ].join("\n");
+
+  test("RAM counts app memory, wired and compressed, as Activity Monitor does", () => {
+    expect(usedMemoryPercent(vmStat, 17179869184)).toBe(74);
+    expect(usedMemoryPercent("nothing useful", 17179869184)).toBeNull();
+    // Older macOS without "Anonymous pages": active pages instead.
+    expect(usedMemoryPercent(vmStat.replace(/^Anonymous.*$/m, ""), 17179869184)).toBe(percentOf(242306 + 209002 + 297985));
+    function percentOf(pages: number) {
+      return Math.round((pages * 16384 * 100) / 17179869184);
+    }
+  });
+
+  test("each player gets a script of its own, so a missing Spotify does not break Music", () => {
+    for (const what of ["title", "play_pause", "next", "prev"] as const) {
+      expect(playerScript("Music", what)).not.toContain("Spotify");
+    }
+    expect(PLAYERS).toEqual(["Spotify", "Music"]);
+  });
+
+  // Compiles only, runs nothing: running a "tell" would start Music.
+  test.skipIf(process.platform !== "darwin")("the scripts compile on this Mac (Music ships with macOS)", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "deckpult-osa-"));
+    try {
+      const compile = async (script: string) => {
+        await writeFile(join(folder, "s.applescript"), script);
+        await promisify(execFile)("/usr/bin/osacompile", ["-o", join(folder, "s.scpt"), join(folder, "s.applescript")]);
+      };
+      await compile(RUNNING_PLAYERS_SCRIPT);
+      for (const what of ["title", "play_pause", "next", "prev"] as const) await compile(playerScript("Music", what));
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("Window Management plugin (D-065)", () => {
   test("computes halves/thirds/maximize geometry and dispatches commands", async () => {
     const screen = { x: 0, y: 25, width: 1500, height: 900 };
@@ -211,7 +309,7 @@ describe("Smart Home plugin (D-066, D-067)", () => {
     expect(frame.readUInt32BE(frame.length - 4)).toBe(0x0000aa55);
   });
 
-  test("Home Assistant toggle/dimmer, Tuya local toggle, and Matter control work", async () => {
+  test("Home Assistant toggle/dimmer and Tuya local toggle work", async () => {
     const { runtime, sent } = harness();
     const haCalls: string[] = [];
     const tuyaCalls: Array<{ ip: string; dps: Record<string, unknown> }> = [];
@@ -227,17 +325,19 @@ describe("Smart Home plugin (D-066, D-067)", () => {
         tuyaSet: async (dev, dps) => {
           tuyaCalls.push({ ip: dev.ip, dps });
         },
-        matter: {
-          toggle: async () => true,
-          setLevel: async (_n, _e, pct) => pct,
-        },
       }),
     );
 
     await runtime.handleMessage({
       event: "registered",
       devices: [],
-      settings: { "smart-home": { haUrl: "http://ha.local:8123", haToken: "tok" } },
+      settings: {
+        "smart-home": {
+          haUrl: "http://ha.local:8123",
+          haToken: "tok",
+          tuyaDevicesJson: JSON.stringify([{ id: "bf999", ip: "192.168.1.42", localKey: "0123456789abcdef" }]),
+        },
+      },
     });
 
     // HA toggle + encoder dim
@@ -256,22 +356,42 @@ describe("Smart Home plugin (D-066, D-067)", () => {
       keyId: "t1",
       pluginId: "smart-home",
       actionId: "tuya_toggle",
-      params: { deviceId: "bf999", ip: "192.168.1.42", localKey: "0123456789abcdef", dps: "20" },
+      params: { deviceId: "bf999" },
     });
     expect(tuyaCalls).toEqual([{ ip: "192.168.1.42", dps: { "20": true } }]);
 
-    // Matter toggle
-    await runtime.handleMessage({
-      event: "keyDown",
-      deviceId: "dp-1",
-      pageId: "sh",
-      keyId: "m1",
-      pluginId: "smart-home",
-      actionId: "matter_toggle",
-      params: { nodeId: "1", endpoint: 1 },
-    });
-    expect(sent.some((m) => m.event === "setTile" && m.keyId === "m1" && m.toggleState === true)).toBe(true);
-
     await runtime.stopAll();
+  });
+});
+
+describe("Window Management screens (macOS)", () => {
+  // A 2560 × 1080 screen with the Dock on the left and a 30-point menu bar, a second screen to its right.
+  const text = JSON.stringify({
+    screens: [{ x: 67, y: 30, width: 2493, height: 1050 }, { x: 2560, y: 0, width: 1920.4, height: 1080 }],
+    window: { x: 2700, y: 0 },
+  });
+
+  test("halves stay beside the Dock and below the menu bar", () => {
+    const { screens } = parseScreens(text);
+    expect(computeWindowRect(screens[0]!, "left_half")).toEqual({ x: 67, y: 30, width: 1246, height: 1050 });
+  });
+
+  test("the window's own screen is used, else the main one", () => {
+    const { screens, window } = parseScreens(text);
+    expect(screens[1]!.width).toBe(1920);
+    expect(screenOf(screens, window)).toBe(1);
+    expect(screenOf(screens, null)).toBe(0);
+    expect(screenOf(screens, { x: -5000, y: 0 })).toBe(0);
+  });
+
+  test("bad output gives no screens, so nothing is moved", () => {
+    expect(parseScreens("not json").screens).toEqual([]);
+    expect(parseScreens(JSON.stringify({ screens: [{ x: 0, y: 0, width: 0, height: 10 }] })).screens).toEqual([]);
+  });
+
+  // Reads only: the screens, and the front window's position if this process may ask System Events.
+  test.skipIf(process.platform !== "darwin")("the screens script runs on this Mac", async () => {
+    const { stdout } = await promisify(execFile)("/usr/bin/osascript", ["-l", "JavaScript", "-e", SCREENS_SCRIPT]);
+    expect(parseScreens(stdout).screens.length).toBeGreaterThan(0);
   });
 });
