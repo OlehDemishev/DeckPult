@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Forms;
 using DeckPult.Core;
+using DeckPult.Core.Actions;
 using DeckPult.Core.Bluetooth;
 using DeckPult.Core.Editor;
 using DeckPult.Core.Layouts;
@@ -39,6 +40,9 @@ public partial class App : System.Windows.Application
     private WifiSetup? _wifiSetup;
     private LayoutSync? _layouts;
     private EditorWindow? _editor;
+    private ActionEngine? _actions;
+    private WindowsActions? _windowsActions;
+    private ForegroundAppWatcher? _foreground;
     private string _dataDirectory = "";
     private string _version = "0.0.0";
     private readonly Dictionary<string, WifiSetupWindow> _setupWindows = new(StringComparer.Ordinal);
@@ -95,6 +99,8 @@ public partial class App : System.Windows.Application
             _layouts = null;
         }
 
+        StartActions(dataDirectory);
+
         _serialPorts = new WindowsSerialPorts(_log);
         _usb = new UsbLinkManager(_serialPorts, _registry, host, time, _log);
         _usb.DeviceLog += (port, line) => _log.Write(LogLevel.Debug, $"deck log {port}: {line}");
@@ -108,6 +114,27 @@ public partial class App : System.Windows.Application
         _wifiSetup = new WifiSetup(_registry, keys, _wifi, host, LocalAddress.ChooseForThisComputer, _log);
 
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
+    }
+
+    /// <summary>
+    /// What keys do on this computer: open an application or link, run an approved command, switch pages. Stored in the
+    /// local data folder, not the roaming one: an approval is for this computer only (D-034). Started before any link.
+    /// </summary>
+    private void StartActions(string dataDirectory)
+    {
+        try
+        {
+            _windowsActions = new WindowsActions(_log!);
+            _actions = new ActionEngine(new HostActionStore(dataDirectory), _registry!, _windowsActions);
+            var actions = _actions;
+            // The watcher calls on this (UI) thread; the engine only looks up a rule and queues a message.
+            _foreground = new ForegroundAppWatcher(_log!, (program, name) => actions.HandleActiveAppChanged(program, name));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _log!.Write(LogLevel.Error, $"host actions disabled: data folder not usable ({ex.GetType().Name})");
+            _actions = null;
+        }
     }
 
     /// <summary>Bluetooth is optional: missing, off or failing, USB and Wi-Fi carry on without it.</summary>
@@ -205,7 +232,8 @@ public partial class App : System.Windows.Application
         if (_editor is null)
         {
             var info = new AppInfo("windows", _version, _strings.Language);
-            _editor = new EditorWindow(_strings, _layouts, info, Path.Combine(_dataDirectory, "WebView2"), _log);
+            _editor = new EditorWindow(_strings, _layouts, info, Path.Combine(_dataDirectory, "WebView2"), _log, _actions,
+                _windowsActions is { } windowsActions ? windowsActions.ListApps : null);
             _editor.Closed += (_, _) => _editor = null;
         }
         _editor.ShowFor(deviceId);
@@ -229,6 +257,8 @@ public partial class App : System.Windows.Application
     protected override void OnExit(ExitEventArgs e)
     {
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        _foreground?.Dispose();
+        _actions?.Dispose();
         _tray?.Dispose(); // removes the icon from the tray immediately
         // Close links cleanly, but never hang the exit on a stuck driver.
         var shutdown = Task.Run(async () =>

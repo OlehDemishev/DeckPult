@@ -97,7 +97,7 @@
             </div>
           {:else}
             <button class="pick" onclick={() => void ed.selectDevice(d.deviceId)} ondblclick={() => startRenameDeck(d)}>
-              <span class="shape" class:round={d.shape === "round"} class:portrait={d.height > d.width} aria-hidden="true"></span>
+              <span class="shape" class:round={d.shape === "round"} class:portrait={d.deviceId === ed.deviceId && ed.screen ? ed.screen.height > ed.screen.width : d.height > d.width} aria-hidden="true"></span>
               <span class="text">
                 <span class="name">{d.name}</span>
                 <span class="sub">
@@ -231,8 +231,9 @@
         class="btn danger solid"
         disabled={d.connected}
         onclick={() => {
+          const deviceId = d.deviceId;
           confirmForget = null;
-          void ed.forgetDevice(d.deviceId);
+          void ed.forgetDevice(deviceId);
         }}>{ed.t("editor.deck.forget")}</button
       >
     {/snippet}
@@ -251,8 +252,9 @@
       <button
         class="btn danger solid"
         onclick={() => {
+          const index = i;
           confirmDelete = null;
-          ed.deletePage(i);
+          ed.deletePage(index);
         }}>{ed.t("editor.page.delete")}</button
       >
     {/snippet}
@@ -300,13 +302,18 @@
     align-items: center;
     gap: 2px;
     padding-right: 4px;
-    border-radius: 7px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    transition:
+      background-color 120ms var(--ease),
+      border-color 120ms var(--ease);
   }
   .row:hover {
     background: var(--hover);
   }
   .row.active {
     background: var(--accent-soft);
+    border-color: var(--accent-border);
   }
   .row :global(.trigger) {
     opacity: 0;

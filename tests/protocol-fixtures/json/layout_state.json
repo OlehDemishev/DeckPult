@@ -9,6 +9,9 @@
     "missingIcons": [
       "i-0123456789abcdef0123",
       "i-fedcba98765432100000"
-    ]
+    ],
+    "rotation": 270,
+    "wallpaper": "wp:nebula",
+    "transition": "PAGE_TRANSITION_FADE"
   }
 }

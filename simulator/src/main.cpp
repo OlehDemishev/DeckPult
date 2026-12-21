@@ -39,8 +39,11 @@
 #include "pb_decode.h"
 #include "png_write.h"
 #include "sim_link.h"
+#include "ui/deck_curve.h"
+#include "ui/deck_presenter.h"
 #include "ui/deck_ui.h"
 #include "ui/link_ui.h"
+#include "hw/hw_logic.h"
 #include "ui/test_screen.h"
 
 using nlohmann::json;
@@ -107,6 +110,7 @@ deck_ui_config_t load_profile(const std::string &path, const std::string &board_
 // ---- Sinks: print what the firmware would do --------------------------------------------------------------------------
 
 int g_hid_count, g_key_count, g_backlight = -1;
+int g_encoder_count;
 std::string g_last_hid;  // actions of the latest HID call, as printed
 
 std::string action_text(const deckpult_v0_HidAction &a) {
@@ -196,6 +200,13 @@ void send_key_event(void *, const deckpult_v0_KeyEvent *e) {
     if (!sim_link_key_event(e)) link_ui_hint_no_computer();
 }
 
+void send_encoder_event(void *, const deckpult_v0_EncoderEvent *e) {
+    g_encoder_count++;
+    std::printf("encoder_event %s/%s delta=%ld layer=%u pressed=%d\n", e->page_id, e->encoder_id, (long)e->delta,
+                (unsigned)e->layer, e->pressed ? 1 : 0);
+    if (!sim_link_encoder_event(e)) link_ui_hint_no_computer();
+}
+
 bool g_ui_ready;
 void changed(void *, deck_change_t what, const char *key_id) {
     if (g_ui_ready) deck_ui_changed(what, key_id);
@@ -222,9 +233,14 @@ uint32_t tick() {
     return (uint32_t)duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
 }
 
-void touch_read(lv_indev_t *, lv_indev_data_t *data) {
-    data->point.x = g_touch.x;
-    data->point.y = g_touch.y;
+// g_touch is a place in the picture; LVGL wants the panel's own coordinates and turns them back, as on the device.
+void touch_read(lv_indev_t *indev, lv_indev_data_t *data) {
+    lv_display_t *display = lv_indev_get_display(indev);
+    int turns = lv_display_get_rotation(display);
+    int32_t w = lv_display_get_horizontal_resolution(display), h = lv_display_get_vertical_resolution(display);
+    deck_area_t p = deck_turn_area({g_touch.x, g_touch.y, g_touch.x, g_touch.y}, turns % 2 ? h : w, turns % 2 ? w : h, turns);
+    data->point.x = p.x1;
+    data->point.y = p.y1;
     data->state = g_touch.pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
 
@@ -235,6 +251,63 @@ void advance(uint32_t ms) {
         sim_link_poll(g_ms);
         lv_timer_handler();
     }
+}
+
+// ---- Page presenter (--presenter) -------------------------------------------------------------------------------------
+// The timing of the ES3C35P's presenter (firmware/src/hw/display_spi.cpp) without its pictures, so that scripts run the
+// same swipe code as that board. Frames are not shown: take screenshots only after a swipe has settled.
+struct {
+    bool active;
+    deck_pres_phase_t phase;
+    int32_t off;
+    deck_settle_t settle;
+    uint32_t t0;
+} g_pres;
+
+void pres_start_settle(int32_t x0, int32_t x1, int32_t v0, uint32_t min_ms, uint32_t max_ms) {
+    deck_settle_init(&g_pres.settle, x0, x1, v0, min_ms, max_ms);
+    g_pres.t0 = g_ms;
+    g_pres.phase = DECK_PRES_PHASE_SETTLE;
+}
+
+deck_pres_phase_t pres_state(int32_t *off, int32_t *vel) {
+    if (vel) *vel = 0;
+    if (g_pres.phase == DECK_PRES_PHASE_SETTLE) {
+        uint32_t t = g_ms - g_pres.t0;
+        g_pres.off = deck_settle_pos(&g_pres.settle, t);
+        if (vel) *vel = deck_settle_vel(&g_pres.settle, t);
+        if (t >= g_pres.settle.dur_ms) g_pres.phase = DECK_PRES_PHASE_HOLD;
+    }
+    if (off) *off = g_pres.off;
+    return g_pres.phase;
+}
+
+const deck_presenter_ops_t *sim_presenter(int32_t panel_w, int32_t panel_h) {
+    static deck_presenter_ops_t ops;
+    ops.pic_slots = 5;
+    ops.panel_w = panel_w;
+    ops.panel_h = panel_h;
+    ops.screen_clean = [] { return true; };
+    ops.pic_put = [](int, const lv_area_t *, uint8_t *, int32_t) {};
+    ops.pic_from_screen = [](int, int, int) {};
+    ops.start = [](int, const deck_pres_view_t *v) { g_pres = {true, DECK_PRES_PHASE_DRAG, v->off, {}, 0}; };
+    ops.set_view = [](const deck_pres_view_t *v, int) {
+        if (g_pres.phase == DECK_PRES_PHASE_DRAG) g_pres.off = v->off;
+    };
+    ops.settle = [](int32_t x1, int32_t v0, uint32_t min_ms, uint32_t max_ms) {
+        pres_start_settle(g_pres.off, x1, v0, min_ms, max_ms);
+    };
+    ops.settle_fast = [] {
+        int32_t off, vel;
+        if (pres_state(&off, &vel) == DECK_PRES_PHASE_SETTLE && g_pres.settle.dur_ms > g_ms - g_pres.t0 + 70)
+            pres_start_settle(off, g_pres.settle.x1, vel, 40, 60);
+    };
+    ops.rebase = [](int, const deck_pres_view_t *v) {
+        if (g_pres.active) g_pres.phase = DECK_PRES_PHASE_DRAG, g_pres.off = v->off;
+    };
+    ops.state = pres_state;
+    ops.finish = [] { g_pres = {}; };
+    return &ops;
 }
 
 // ---- Host messages ----------------------------------------------------------------------------------------------------
@@ -276,11 +349,14 @@ void send_host_pb(const std::string &path) {
 void upload_layout(const json &layout) {
     const json &pages = layout.at("pages");
     uint32_t revision = layout.value("revision", 1u);
-    send_host_json({{"layoutBegin",
-                     {{"layoutId", layout.value("layoutId", "sim")},
-                      {"revision", revision},
-                      {"pageCount", pages.size()},
-                      {"startPageId", layout.value("startPageId", "")}}}});
+    json begin = {{"layoutId", layout.value("layoutId", "sim")},
+                  {"revision", revision},
+                  {"pageCount", pages.size()},
+                  {"startPageId", layout.value("startPageId", "")},
+                  {"rotation", layout.value("rotation", 0u)},
+                  {"wallpaper", layout.value("wallpaper", "")}};
+    if (layout.contains("transition")) begin["transition"] = layout["transition"];
+    send_host_json({{"layoutBegin", begin}});
     for (size_t i = 0; i < pages.size(); i++)
         send_host_json({{"layoutPage", {{"revision", revision}, {"index", i}, {"page", pages[i]}}}});
     send_host_json({{"layoutCommit", {{"revision", revision}}}});
@@ -353,25 +429,28 @@ std::vector<std::string> stored_icons() {
 
 uint8_t *g_fb;
 uint32_t g_stride;
+uint32_t g_fb_size;
 
-int write_screenshot(const deck_ui_config_t &cfg, const std::string &out_path) {
+int write_screenshot(const std::string &out_path) {
     lv_refr_now(nullptr);
-    std::vector<uint8_t> rgb((size_t)cfg.width * cfg.height * 3);
-    for (int32_t y = 0; y < cfg.height; y++) {
+    const int32_t width = lv_display_get_horizontal_resolution(lv_display_get_default());
+    const int32_t height = lv_display_get_vertical_resolution(lv_display_get_default());
+    std::vector<uint8_t> rgb((size_t)width * height * 3);
+    for (int32_t y = 0; y < height; y++) {
         const uint16_t *src = reinterpret_cast<const uint16_t *>(g_fb + (size_t)y * g_stride);
-        for (int32_t x = 0; x < cfg.width; x++) {
+        for (int32_t x = 0; x < width; x++) {
             uint16_t c = src[x];
-            uint8_t *d = &rgb[((size_t)y * cfg.width + x) * 3];
+            uint8_t *d = &rgb[((size_t)y * width + x) * 3];
             d[0] = (uint8_t)(((c >> 11) & 0x1F) * 255 / 31);
             d[1] = (uint8_t)(((c >> 5) & 0x3F) * 255 / 63);
             d[2] = (uint8_t)((c & 0x1F) * 255 / 31);
         }
     }
-    if (png_write_rgb(out_path.c_str(), rgb.data(), (uint32_t)cfg.width, (uint32_t)cfg.height) != 0) {
+    if (png_write_rgb(out_path.c_str(), rgb.data(), (uint32_t)width, (uint32_t)height) != 0) {
         std::fprintf(stderr, "deckpult-sim: cannot write %s\n", out_path.c_str());
         return 1;
     }
-    std::printf("wrote %s (%dx%d)\n", out_path.c_str(), (int)cfg.width, (int)cfg.height);
+    std::printf("wrote %s (%dx%d)\n", out_path.c_str(), (int)width, (int)height);
     return 0;
 }
 
@@ -485,6 +564,14 @@ void point_of(const json &target, int32_t *x, int32_t *y) {
         if (!deck_test_screen_button_center(x, y)) throw std::runtime_error("no test screen button");
     } else if (target.is_string()) {
         std::string key = target.get<std::string>();
+        if (key.rfind("side:", 0) == 0) {  // "side:volume", "side:mute", ... (deck_ui_side_center)
+            if (!deck_ui_side_center(key.c_str() + 5, x, y)) throw std::runtime_error("no side control '" + key + "'");
+            return;
+        }
+        if (key.rfind("panel:", 0) == 0) {  // "panel:<page id>": a button of the pages panel
+            if (!deck_ui_panel_center(key.c_str() + 6, x, y)) throw std::runtime_error("no page button '" + key + "'");
+            return;
+        }
         if (!deck_ui_tile_center(key.c_str(), x, y)) throw std::runtime_error("no tile '" + key + "' on screen");
     } else {
         *x = target.at(0).get<int32_t>();
@@ -511,9 +598,19 @@ int check(const json &want) {
     if (g_deck) {
         expect("page", deck_current_page(g_deck)->page_id);
         expect("layout", deck_manifest(g_deck)->layout_id);
+        float volume = deck_side(g_deck)->volume;
+        expect("volume", volume < 0 ? -1 : (int)std::lround(volume * 100));
+        json side = json::array();  // the side controls on screen
+        for (const char *name : {"volume", "mute", "top", "middle", "off"}) {
+            int32_t x, y;
+            if (deck_ui_side_center(name, &x, &y)) side.push_back(name);
+        }
+        expect("side", side);
+        expect("panel", deck_ui_panel());
     }
     expect("hid", g_hid_count);
     expect("keyEvents", g_key_count);
+    expect("encoderEvents", g_encoder_count);
     expect("sleeping", deck_ui_sleeping());
     expect("backlight", g_backlight);
     expect("lastHid", g_last_hid);
@@ -558,19 +655,31 @@ int run_script(const json &steps, const deck_ui_config_t &cfg, bool headless, co
             point_of(step["long"], &x, &y);
             touch(x, y, 800);
         } else if (step.contains("drag")) {  // {"from": key or [x, y], "by": [dx, dy]} over 300 ms
+            // Optional: "ms" (duration), "then": [[dx, dy], ...] (further places, same duration each, finger stays
+            // down), "after" (ms to wait once it is lifted).
             const json &d = step["drag"];
             int32_t x1, y1;
             point_of(d.at("from"), &x1, &y1);
             int32_t x2 = x1 + d.at("by").at(0).get<int32_t>(), y2 = y1 + d.at("by").at(1).get<int32_t>();
+            int steps = std::max(1, d.value("ms", 300) / 20);
             g_touch = {x1, y1, true};
             advance(20);
-            for (int i = 1; i <= 15; i++) {
-                g_touch.x = x1 + (x2 - x1) * i / 15;
-                g_touch.y = y1 + (y2 - y1) * i / 15;
-                advance(20);
+            auto move = [&](int32_t xa, int32_t ya, int32_t xb, int32_t yb) {
+                for (int i = 1; i <= steps; i++) {
+                    g_touch.x = xa + (xb - xa) * i / steps;
+                    g_touch.y = ya + (yb - ya) * i / steps;
+                    advance(20);
+                }
+            };
+            move(x1, y1, x2, y2);
+            for (const json &by : d.value("then", json::array())) {
+                int32_t x3 = x1 + by.at(0).get<int32_t>(), y3 = y1 + by.at(1).get<int32_t>();
+                move(x2, y2, x3, y3);
+                x2 = x3;
+                y2 = y3;
             }
             g_touch.pressed = false;
-            advance(600);  // let the scroll settle
+            advance(d.value("after", 600));  // let the scroll settle
         } else if (step.contains("down")) {  // finger stays on the screen until {"up": true}
             point_of(step["down"], &x, &y);
             g_touch = {x, y, true};
@@ -652,7 +761,7 @@ int run_script(const json &steps, const deck_ui_config_t &cfg, bool headless, co
         } else if (step.contains("screenshot")) {  // saved as <main screenshot>-<name>.png
             fs::path main(out_path);
             fs::path path = main.parent_path() / (main.stem().string() + "-" + step["screenshot"].get<std::string>() + ".png");
-            if (headless) failures += write_screenshot(cfg, path.string());
+            if (headless) failures += write_screenshot(path.string());
         } else {
             throw std::runtime_error("unknown script step " + step.dump());
         }
@@ -677,18 +786,29 @@ void add_round_mask(lv_display_t *display, int32_t diameter) {
     lv_obj_center(mask);
 }
 
+// Screenshots show the picture as the user sees it, so a turned deck just gets a buffer of the other shape.
+void headless_resized(lv_event_t *e) {
+    lv_display_t *display = static_cast<lv_display_t *>(lv_event_get_target(e));
+    g_stride = lv_draw_buf_width_to_stride(lv_display_get_horizontal_resolution(display), LV_COLOR_FORMAT_RGB565);
+    // Automatic stride: LVGL checks a given one against the size before turning.
+    lv_display_set_buffers(display, g_fb, nullptr, g_fb_size, LV_DISPLAY_RENDER_MODE_DIRECT);
+}
+
 void flush_keep(lv_display_t *display, const lv_area_t *, uint8_t *) { lv_display_flush_ready(display); }
 
 lv_display_t *create_headless(const deck_ui_config_t &cfg, std::vector<uint8_t> &fb) {
     // Direct mode into one full-screen RGB565 buffer, same pixel format as the device.
     g_stride = lv_draw_buf_width_to_stride(cfg.width, LV_COLOR_FORMAT_RGB565);
-    fb.resize(g_stride * cfg.height + LV_DRAW_BUF_ALIGN);
+    uint32_t turned = lv_draw_buf_width_to_stride(cfg.height, LV_COLOR_FORMAT_RGB565) * cfg.width;
+    g_fb_size = std::max(g_stride * cfg.height, turned);
+    fb.resize(g_fb_size + LV_DRAW_BUF_ALIGN);
     g_fb = reinterpret_cast<uint8_t *>(lv_draw_buf_align(fb.data(), LV_COLOR_FORMAT_RGB565));
     lv_display_t *display = lv_display_create(cfg.width, cfg.height);
     lv_display_set_color_format(display, LV_COLOR_FORMAT_RGB565);
     lv_display_set_buffers_with_stride(display, g_fb, nullptr, g_stride * cfg.height, g_stride,
                                        LV_DISPLAY_RENDER_MODE_DIRECT);
     lv_display_set_flush_cb(display, flush_keep);
+    lv_display_add_event_cb(display, headless_resized, LV_EVENT_RESOLUTION_CHANGED, nullptr);
     lv_indev_t *pointer = lv_indev_create();
     lv_indev_set_type(pointer, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(pointer, touch_read);
@@ -721,10 +841,15 @@ int main(int argc, char **argv) {
     std::string board, out, geometry, flash_dir, layout_path, script_path, boards_dir = std::string(DECKPULT_REPO_DIR) + "/boards";
     std::vector<std::string> host_files, connect, icon_files;
     bool test_screen = false, pty = false;
+    bool presenter = false;  // swipes as on boards with the page presenter
     for (int i = 1; i < argc; i++) {
         std::string arg = argv[i];
         if (arg == "--test-screen") {
             test_screen = true;
+            continue;
+        }
+        if (arg == "--presenter") {
+            presenter = true;
             continue;
         }
         if (arg == "--pty") {
@@ -816,7 +941,7 @@ int main(int argc, char **argv) {
             // Show the touch marker as if a finger were near the bottom of the screen.
             deck_test_screen_show_touch(cfg.width / 3, cfg.height * 7 / 8, true);
         }
-        if (!failures) failures += write_screenshot(cfg, out);
+        if (!failures) failures += write_screenshot(out);
         return failures ? 1 : 0;
     }
 
@@ -843,12 +968,13 @@ int main(int argc, char **argv) {
     deck_store_open(&store, &flash);
     g_store = &store;
     const deck_screen_t screen = {cfg.width, cfg.height, cfg.round, cfg.screen_class};
-    const deck_sinks_t sinks = {nullptr, run_hid, send_key_event, changed};
+    const deck_sinks_t sinks = {nullptr, run_hid, send_key_event, changed, send_encoder_event};
     g_deck = deck_create(&store, &screen, &sinks);
     int failures = 0;
     if (!g_deck) return 1;
 
     if (!test_screen) {
+        if (presenter) deck_ui_set_presenter(sim_presenter(cfg.width, cfg.height));
         deck_ui_build(lv_display_get_screen_active(display), &cfg, g_deck, backlight);
         g_ui_ready = true;
         // The USB port exists on every board (CDC next to HID on the S3, USB Serial/JTAG on the C3): listening.
@@ -870,7 +996,7 @@ int main(int argc, char **argv) {
         }
         if (!headless) run_window();
         if (!failures && !geometry.empty()) failures += write_geometry(cfg, board, layout_path, geometry);
-        if (!failures && !out.empty()) failures += write_screenshot(cfg, out);
+        if (!failures && !out.empty()) failures += write_screenshot(out);
     }
 
     sim_link_free();

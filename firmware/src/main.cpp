@@ -27,6 +27,7 @@
 #include "hw/links.h"
 #include "hw/log.h"
 #include "link/link_manager.h"
+#include "perf/perf.h"
 #include "proto/deckpult.pb.h"
 #include "ui/deck_ui.h"
 #include "ui/link_ui.h"
@@ -223,6 +224,28 @@ void send_key_event(void *, const deckpult_v0_KeyEvent *e) {
     }
 }
 
+void send_encoder_event(void *, const deckpult_v0_EncoderEvent *e) {
+    if (!link_manager_send_encoder_event(&link_mgr, e)) {
+        deck_log("encoder event %s/%s not sent: no computer connected", e->page_id, e->encoder_id);
+        link_ui_hint_no_computer();
+    }
+}
+
+#if DECKPULT_PERF
+// Perf builds (DECKPULT_PERF=1, env es3c35p-perf): synthetic touches drive the real tiles, so every sink that could
+// reach the computer only counts. Nothing below calls link_send / link_manager_send_*.
+void perf_run_hid(void *, const char *, const char *, const deckpult_v0_HidAction *, pb_size_t, const uint32_t *,
+                  pb_size_t) {
+    perf_count_hid();
+}
+void perf_key_event(void *, const deckpult_v0_KeyEvent *) { perf_count_key_event(); }
+void perf_encoder_event(void *, const deckpult_v0_EncoderEvent *) { perf_count_encoder_event(); }
+bool perf_hid_report(void *, hid_link_t, const hid_report_t *) {  // the HID engine's own sink: also a counter
+    perf_count_hid();
+    return true;
+}
+#endif
+
 void deck_changed(void *, deck_change_t what, const char *key_id) { deck_ui_changed(what, key_id); }
 
 void ui_backlight(uint8_t percent) {
@@ -260,7 +283,11 @@ void setup() {
 #if DECKPULT_USB_HID
     if (!usb_ok) deck_log("ERROR: TinyUSB did not start; USB HID is not available");
 #endif
+#if DECKPULT_PERF
+    const hid_sink_t hid_sink = {nullptr, perf_hid_report};  // PERF: no HID report can leave the device
+#else
     const hid_sink_t hid_sink = {nullptr, link_send};
+#endif
     hid_engine_init(&hid_engine, &hid_sink);
     hid_link_init(&hid_engine);
 
@@ -294,12 +321,19 @@ void setup() {
 #else
     storage_init();
     const deck_screen_t screen = {config.width, config.height, config.round, config.screen_class};
-    const deck_sinks_t sinks = {nullptr, hid_link_run, send_key_event, deck_changed};
+#if DECKPULT_PERF
+    // PERF: the only place the deck gets its sinks. HID, KeyEvent and EncoderEvent are counters, so a synthetic touch
+    // can never type or run anything on the computer.
+    const deck_sinks_t sinks = {nullptr, perf_run_hid, perf_key_event, deck_changed, perf_encoder_event};
+#else
+    const deck_sinks_t sinks = {nullptr, hid_link_run, send_key_event, deck_changed, send_encoder_event};
+#endif
     the_deck = deck_create(&deck_store, &screen, &sinks);
     if (!the_deck) {
         deck_log("ERROR: out of memory for the deck; nothing will be shown");
         return;
     }
+    deck_ui_set_presenter(hw::display_presenter());
     deck_ui_build(lv_display_get_screen_active(display), &config, the_deck, ui_backlight);
     backlight_want = (uint8_t)deck_settings(the_deck)->brightness;
     links_start();
@@ -330,12 +364,25 @@ void loop() {
 #if DECKPULT_BLE && !DECKPULT_TEST_SCREEN
     if (the_deck) ble_link_pump();  // after the HID engine: key reports go first
 #endif
+#if DECKPULT_PERF
+    perf_poll();
+#endif
     uint32_t idle_ms = lv_timer_handler();
+    // Internal RAM is what Bluetooth and Wi-Fi need when a computer connects: one line after boot shows how close
+    // it came to running out.
+    static bool ram_logged;
+    if (!ram_logged && millis() > 25000) {
+        ram_logged = true;
+        deck_log("internal RAM after 25 s: free %u, lowest %u, largest block %u",
+                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                 (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+    }
     // Backlight stays off until the first frame is on the panel (no flash of uninitialised panel memory).
     if (!backlight_on && hw::display_frame_shown()) {
         hw::backlight_set(backlight_want);
         backlight_on = true;
         deck_log("backlight on (%u %%)", backlight_want);
     }
-    delay(idle_ms < 5 ? idle_ms : 5);
+    delay(idle_ms < 2 ? idle_ms : 2);
 }

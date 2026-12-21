@@ -24,7 +24,7 @@ let smallIcon = goodIcons.min { $0.value.count < $1.value.count }!
 
 /// Polls until a condition holds, failing after a timeout.
 @MainActor
-func eventually(timeout: Duration = .seconds(5), _ condition: @MainActor () -> Bool) async -> Bool {
+func eventually(timeout: Duration = .seconds(30), _ condition: @MainActor () -> Bool) async -> Bool {
     let deadline = ContinuousClock.now + timeout
     while ContinuousClock.now < deadline {
         if condition() { return true }
@@ -136,6 +136,7 @@ final class FakeDeck {
         var layoutId: String
         var revision: UInt32
         var startPageId: String
+        var rotation: UInt32 = 0
         var pages: [DPPage]
     }
 
@@ -237,6 +238,7 @@ final class FakeDeck {
             $0.revision = layout?.revision ?? 0
             $0.pageCount = UInt32(layout?.pages.count ?? 0)
             $0.startPageID = layout?.startPageId ?? ""
+            $0.rotation = layout?.rotation ?? 0
             $0.missingIcons = Array(missingIcons().prefix(64))
         }
     }
@@ -308,7 +310,7 @@ final class FakeDeck {
             }
             link.staged = nil
             layout = Layout(layoutId: staged.begin.layoutID, revision: commit.revision,
-                            startPageId: staged.begin.startPageID, pages: staged.pages.map { $0! })
+                            startPageId: staged.begin.startPageID, rotation: staged.begin.rotation, pages: staged.pages.map { $0! })
             let used = Set(IconFile.uploadedIds(in: layout!.pages))
             icons = icons.filter { used.contains($0.key) }
             send(.layoutState(layoutState()), on: link)

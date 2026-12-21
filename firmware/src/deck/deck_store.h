@@ -1,7 +1,8 @@
 // Layout and settings storage on flash (LittleFS on the device, a temp directory in tests). Plain C.
 //
 // Files under the store root:
-//   layout          manifest of the active layout: generation, layout id, revision, start page, page ids (+ CRC32)
+//   layout          manifest of the active layout: generation, layout id, revision, start page, page ids,
+//                   quarter turns if turned (+ CRC32)
 //   l<gen>/p<i>     page i of generation <gen>: an encoded deckpult.v0.Page (+ CRC32)
 //   settings        an encoded deckpult.v0.SettingsUpdate with every field set (+ CRC32)
 //   icons/<id>      an uploaded icon file, docs/EDITOR.md "Icons" (+ CRC32); <id> is "i-" + 20 hex digits
@@ -35,6 +36,9 @@ typedef char deck_page_id_t[DECK_ID_SIZE];
 typedef struct {
     char layout_id[40];
     uint32_t revision;
+    uint16_t rotation;                 // 0, 90, 180 or 270: how far the deck is turned clockwise
+    uint8_t transition;                // deckpult_v0_PageTransition (0 = default slide)
+    char wallpaper[DECK_ID_SIZE];      // "" = solid dark, or "wp:<name>"
     char start_page_id[DECK_ID_SIZE];  // never empty in a stored manifest
     uint16_t page_count;
     deck_page_id_t *page_ids;          // malloc'd, page_count entries

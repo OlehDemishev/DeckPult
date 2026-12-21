@@ -4,6 +4,9 @@
     "layoutId": "desk",
     "revision": 42,
     "pageCount": 2,
-    "startPageId": "main"
+    "startPageId": "main",
+    "rotation": 90,
+    "wallpaper": "wp:aurora",
+    "transition": "PAGE_TRANSITION_SLIDE"
   }
 }

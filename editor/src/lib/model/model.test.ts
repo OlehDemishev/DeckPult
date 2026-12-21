@@ -1,13 +1,13 @@
 import { describe, expect, test } from "vitest";
 import { repoFile, repoText } from "../test-files";
-import type { Screen } from "../geometry/screen";
+import { type Screen, turned } from "../geometry/screen";
 import {
   actionKind, addPage, addTile, deletePage, deleteTile, dropKind, foldersTo, moveTile, movePage, reflowOrdered,
   reorderTile, resizeTile, setActionKind, setLook, setPageGrid, setSteps,
 } from "./commands";
-import { cutToBytes, emptyDocument, isEditable, placeOf, stepsOf, utf8Bytes } from "./doc";
+import { cutToBytes, emptyDocument, isEditable, placeOf, rotationOf, stepsOf, utf8Bytes } from "./doc";
 import { MAX_ENVELOPE_BYTES, layoutPageEnvelopeSize } from "./protoSize";
-import { reflowLayout } from "./reflow";
+import { reflowLayout, turnLayout } from "./reflow";
 import type { LayoutDoc, Page, Tile } from "./types";
 import { hasErrors, validate } from "./validate";
 
@@ -89,7 +89,9 @@ describe("actions", () => {
   });
   test("unknown kinds and fields are not editable", () => {
     expect(isEditable(tile("a", 0, 0))).toBe(true);
-    expect(isEditable(tile("a", 0, 0, { kind: "TILE_KIND_WIDGET" }))).toBe(false);
+    expect(isEditable(tile("a", 0, 0, { kind: "TILE_KIND_WIDGET" }))).toBe(true);
+    expect(isEditable(tile("a", 0, 0, { kind: "TILE_KIND_ENCODER" }))).toBe(true);
+    expect(isEditable(tile("a", 0, 0, { kind: 99 }))).toBe(false);
     expect(isEditable(tile("a", 0, 0, { future: 1 }))).toBe(false);
     expect(isEditable(tile("a", 0, 0, { hidActions: [{ mouse: {} }] }))).toBe(false);
   });
@@ -211,5 +213,47 @@ describe("copy from another deck", () => {
     const r = reflowLayout(many, { width: 400, height: 300, round: false, screenClass: "medium" }, {}, name);
     expect(r.doc.pages).toHaveLength(32);
     expect(r.droppedPages).toBeGreaterThan(0);
+  });
+});
+
+describe("turning the deck", () => {
+  const native: Screen = { width: 320, height: 480, round: false, screenClass: "medium" }; // 3 x 4, sideways 4 x 3
+  const ok = (d: LayoutDoc) => expect(validate(d, turned(native, rotationOf(d))).filter((i) => i.level === "error")).toEqual([]);
+
+  test("upside down changes nothing but the rotation", () => {
+    const d = doc({ pageId: "p", tiles: [tile("a", 2, 3)] });
+    expect(turnLayout(d, native, 180)).toEqual({ ...d, rotation: 180 });
+  });
+
+  test("tiles that still fit stay where they are", () => {
+    const d = doc({ pageId: "p", tiles: [tile("a", 0, 0), tile("b", 2, 2)] });
+    const r = turnLayout(d, native, 90);
+    expect(keys(r)).toEqual(["a@0,0", "b@2,2"]);
+    expect(turnLayout(r, native, 0)).toEqual({ ...d, rotation: 0 });
+  });
+
+  test("others are laid out again in reading order", () => {
+    const d = doc({ pageId: "p", tiles: Array.from({ length: 12 }, (_, i) => tile(`k${i}`, i % 3, Math.floor(i / 3))) });
+    const r = turnLayout(d, native, 270);
+    expect(keys(r)).toEqual(Array.from({ length: 12 }, (_, i) => `k${i}@${i % 4},${Math.floor(i / 4)}`));
+    ok(r);
+  });
+
+  test("a full page with large tiles keeps every tile", () => {
+    // Three wide tiles side by side with singles: in reading order this does not fit 4 x 3.
+    const d = doc({ pageId: "p", cols: 3, rows: 4, tiles: [
+      tile("t1", 0, 0, { rowSpan: 2 }), tile("t2", 1, 0, { rowSpan: 2 }), tile("t3", 2, 0, { rowSpan: 2 }),
+      tile("t4", 0, 2, { rowSpan: 2 }), tile("t5", 1, 2, { rowSpan: 2 }), tile("t6", 2, 2, { rowSpan: 2 }),
+    ] });
+    const r = turnLayout(d, native, 90);
+    expect(r.pages).toHaveLength(1);
+    expect([r.pages[0]!.cols, r.pages[0]!.rows]).toEqual([4, 3]);
+    expect(r.pages[0]!.tiles).toHaveLength(6);
+    ok(r);
+  });
+
+  test("ring and carousel pages keep their order", () => {
+    const d = doc({ pageId: "p", mode: "PAGE_MODE_CAROUSEL", tiles: [tile("a", 0, 0), tile("b", 7, 0)] });
+    expect(turnLayout(d, native, 90).pages).toEqual(d.pages);
   });
 });

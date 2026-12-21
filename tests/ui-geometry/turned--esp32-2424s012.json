@@ -1,0 +1,466 @@
+{
+ "format": 1,
+ "board": {
+  "id": "esp32-2424s012",
+  "width": 240,
+  "height": 240,
+  "shape": "round",
+  "screenClass": "small"
+ },
+ "layout": {
+  "layoutId": "geometry-turned",
+  "revision": 1,
+  "startPageId": "auto",
+  "rotation": 90,
+  "pages": [
+   {
+    "pageId": "auto",
+    "name": "Auto",
+    "tiles": [
+     {
+      "keyId": "a",
+      "kind": "TILE_KIND_HOST",
+      "label": "Play",
+      "iconId": "sym:play"
+     },
+     {
+      "keyId": "b",
+      "col": 1,
+      "kind": "TILE_KIND_HOST",
+      "label": "Home",
+      "iconId": "sym:home"
+     },
+     {
+      "keyId": "c",
+      "col": 2,
+      "kind": "TILE_KIND_HOST",
+      "label": "Settings",
+      "iconId": "sym:settings"
+     },
+     {
+      "keyId": "d",
+      "row": 1,
+      "kind": "TILE_KIND_HOST",
+      "label": "Sound",
+      "iconId": "sym:audio"
+     },
+     {
+      "keyId": "e",
+      "col": 1,
+      "row": 1,
+      "kind": "TILE_KIND_HOST",
+      "label": "Wi-Fi",
+      "iconId": "sym:wifi"
+     },
+     {
+      "keyId": "f",
+      "col": 2,
+      "row": 1,
+      "kind": "TILE_KIND_HOST",
+      "label": "Edit",
+      "iconId": "sym:edit"
+     },
+     {
+      "keyId": "g",
+      "col": 4,
+      "row": 2,
+      "kind": "TILE_KIND_HOST",
+      "label": "Far corner",
+      "iconId": "sym:save"
+     }
+    ]
+   },
+   {
+    "pageId": "g53",
+    "name": "A page name too long for a small status bar",
+    "mode": "PAGE_MODE_GRID",
+    "cols": 5,
+    "rows": 3,
+    "tiles": [
+     {
+      "keyId": "wide",
+      "colSpan": 2,
+      "kind": "TILE_KIND_HOST",
+      "label": "Two wide",
+      "iconId": "sym:play"
+     },
+     {
+      "keyId": "tall",
+      "col": 2,
+      "rowSpan": 2,
+      "kind": "TILE_KIND_HOST",
+      "label": "Two high",
+      "iconId": "sym:audio"
+     },
+     {
+      "keyId": "big",
+      "col": 3,
+      "colSpan": 2,
+      "rowSpan": 2,
+      "kind": "TILE_KIND_HOST",
+      "label": "Two by two",
+      "iconId": "sym:home"
+     },
+     {
+      "keyId": "one",
+      "row": 1,
+      "kind": "TILE_KIND_HOST",
+      "label": "One",
+      "iconId": "sym:edit"
+     },
+     {
+      "keyId": "noicon",
+      "col": 1,
+      "row": 1,
+      "kind": "TILE_KIND_HOST",
+      "label": "No icon"
+     },
+     {
+      "keyId": "r0",
+      "row": 2,
+      "kind": "TILE_KIND_HOST",
+      "label": "Row 3",
+      "iconId": "sym:save"
+     },
+     {
+      "keyId": "r1",
+      "col": 1,
+      "row": 2,
+      "kind": "TILE_KIND_HOST",
+      "iconId": "sym:trash"
+     },
+     {
+      "keyId": "r2",
+      "col": 2,
+      "row": 2,
+      "kind": "TILE_KIND_HOST",
+      "label": "Middle",
+      "iconId": "sym:wifi"
+     },
+     {
+      "keyId": "nofit",
+      "col": 4,
+      "row": 2,
+      "colSpan": 2,
+      "kind": "TILE_KIND_HOST",
+      "label": "Does not fit",
+      "iconId": "sym:settings"
+     },
+     {
+      "keyId": "outside",
+      "col": 5,
+      "kind": "TILE_KIND_HOST",
+      "label": "Outside",
+      "iconId": "sym:ok"
+     }
+    ]
+   },
+   {
+    "pageId": "g22",
+    "name": "2x2",
+    "mode": "PAGE_MODE_GRID",
+    "cols": 2,
+    "rows": 2,
+    "tiles": [
+     {
+      "keyId": "big",
+      "colSpan": 2,
+      "rowSpan": 2,
+      "kind": "TILE_KIND_HOST",
+      "label": "Fills the grid",
+      "iconId": "sym:power"
+     }
+    ]
+   },
+   {
+    "pageId": "g11",
+    "name": "1x1",
+    "mode": "PAGE_MODE_GRID",
+    "cols": 1,
+    "rows": 1,
+    "tiles": [
+     {
+      "keyId": "only",
+      "kind": "TILE_KIND_HOST",
+      "label": "Alone",
+      "iconId": "sym:ok"
+     }
+    ]
+   },
+   {
+    "pageId": "carousel",
+    "name": "Carousel",
+    "mode": "PAGE_MODE_CAROUSEL",
+    "tiles": [
+     {
+      "keyId": "c0",
+      "kind": "TILE_KIND_HOST",
+      "label": "First card",
+      "iconId": "sym:play"
+     },
+     {
+      "keyId": "c1",
+      "kind": "TILE_KIND_HOST",
+      "label": "Second card with a long label that wraps",
+      "iconId": "sym:audio"
+     },
+     {
+      "keyId": "c2",
+      "kind": "TILE_KIND_HOST",
+      "iconId": "sym:home"
+     },
+     {
+      "keyId": "c3",
+      "kind": "TILE_KIND_HOST",
+      "label": "No icon"
+     }
+    ]
+   }
+  ]
+ },
+ "pages": [
+  {
+   "pageId": "auto",
+   "mode": "PAGE_MODE_RING",
+   "ringPages": 1,
+   "ringCentre": {"x": 58, "y": 58, "w": 124, "h": 124},
+   "statusBar": null,
+   "tiles": [
+    {
+     "keyId": "a",
+     "rect": {"x": 98, "y": 8, "w": 44, "h": 44},
+     "shape": "circle",
+     "icon": {"x": 111, "y": 19, "w": 18, "h": 22},
+     "label": null
+    },
+    {
+     "keyId": "b",
+     "rect": {"x": 168, "y": 42, "w": 44, "h": 44},
+     "shape": "circle",
+     "icon": {"x": 178, "y": 53, "w": 23, "h": 22},
+     "label": null
+    },
+    {
+     "keyId": "c",
+     "rect": {"x": 186, "y": 118, "w": 44, "h": 44},
+     "shape": "circle",
+     "icon": {"x": 198, "y": 129, "w": 20, "h": 22},
+     "label": null
+    },
+    {
+     "keyId": "d",
+     "rect": {"x": 137, "y": 179, "w": 44, "h": 44},
+     "shape": "circle",
+     "icon": {"x": 149, "y": 190, "w": 20, "h": 22},
+     "label": null
+    },
+    {
+     "keyId": "e",
+     "rect": {"x": 59, "y": 179, "w": 44, "h": 44},
+     "shape": "circle",
+     "icon": {"x": 68, "y": 190, "w": 25, "h": 22},
+     "label": null
+    },
+    {
+     "keyId": "f",
+     "rect": {"x": 10, "y": 118, "w": 44, "h": 44},
+     "shape": "circle",
+     "icon": {"x": 22, "y": 129, "w": 20, "h": 22},
+     "label": null
+    },
+    {
+     "keyId": "g",
+     "rect": {"x": 28, "y": 42, "w": 44, "h": 44},
+     "shape": "circle",
+     "icon": {"x": 41, "y": 53, "w": 18, "h": 22},
+     "label": null
+    }
+   ],
+   "hidden": []
+  },
+  {
+   "pageId": "g53",
+   "mode": "PAGE_MODE_GRID",
+   "cols": 5,
+   "rows": 3,
+   "statusBar": null,
+   "tiles": [
+    {
+     "keyId": "wide",
+     "rect": {"x": 38, "y": 72, "w": 62, "h": 28},
+     "shape": "rect",
+     "icon": null,
+     "label": {
+      "rect": {"x": 41, "y": 75, "w": 56, "h": 21},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "tall",
+     "rect": {"x": 106, "y": 72, "w": 28, "h": 62},
+     "shape": "rect",
+     "icon": {"x": 110, "y": 81, "w": 20, "h": 22},
+     "label": {
+      "rect": {"x": 109, "y": 104, "w": 22, "h": 21},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "big",
+     "rect": {"x": 140, "y": 72, "w": 62, "h": 62},
+     "shape": "rect",
+     "icon": {"x": 159, "y": 80, "w": 23, "h": 22},
+     "label": {
+      "rect": {"x": 146, "y": 104, "w": 50, "h": 21},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "one",
+     "rect": {"x": 38, "y": 106, "w": 28, "h": 28},
+     "shape": "rect",
+     "icon": null,
+     "label": {
+      "rect": {"x": 41, "y": 109, "w": 22, "h": 21},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "noicon",
+     "rect": {"x": 72, "y": 106, "w": 28, "h": 28},
+     "shape": "rect",
+     "icon": null,
+     "label": {
+      "rect": {"x": 75, "y": 109, "w": 22, "h": 21},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "r0",
+     "rect": {"x": 38, "y": 140, "w": 28, "h": 28},
+     "shape": "rect",
+     "icon": null,
+     "label": {
+      "rect": {"x": 41, "y": 143, "w": 22, "h": 21},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "r1",
+     "rect": {"x": 72, "y": 140, "w": 28, "h": 28},
+     "shape": "rect",
+     "icon": {"x": 77, "y": 143, "w": 18, "h": 22},
+     "label": null
+    },
+    {
+     "keyId": "r2",
+     "rect": {"x": 106, "y": 140, "w": 28, "h": 28},
+     "shape": "rect",
+     "icon": null,
+     "label": {
+      "rect": {"x": 109, "y": 143, "w": 22, "h": 21},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "nofit",
+     "rect": {"x": 174, "y": 140, "w": 28, "h": 28},
+     "shape": "rect",
+     "icon": null,
+     "label": {
+      "rect": {"x": 177, "y": 143, "w": 22, "h": 21},
+      "lines": 1
+     }
+    }
+   ],
+   "hidden": [
+    "outside"
+   ]
+  },
+  {
+   "pageId": "g22",
+   "mode": "PAGE_MODE_GRID",
+   "cols": 2,
+   "rows": 2,
+   "statusBar": null,
+   "tiles": [
+    {
+     "keyId": "big",
+     "rect": {"x": 36, "y": 36, "w": 168, "h": 168},
+     "shape": "rect",
+     "icon": {"x": 110, "y": 95, "w": 20, "h": 22},
+     "label": {
+      "rect": {"x": 51, "y": 124, "w": 138, "h": 21},
+      "lines": 1
+     }
+    }
+   ],
+   "hidden": []
+  },
+  {
+   "pageId": "g11",
+   "mode": "PAGE_MODE_GRID",
+   "cols": 1,
+   "rows": 1,
+   "statusBar": null,
+   "tiles": [
+    {
+     "keyId": "only",
+     "rect": {"x": 36, "y": 36, "w": 168, "h": 168},
+     "shape": "rect",
+     "icon": {"x": 110, "y": 95, "w": 20, "h": 22},
+     "label": {
+      "rect": {"x": 51, "y": 124, "w": 138, "h": 21},
+      "lines": 1
+     }
+    }
+   ],
+   "hidden": []
+  },
+  {
+   "pageId": "carousel",
+   "mode": "PAGE_MODE_CAROUSEL",
+   "statusBar": null,
+   "tiles": [
+    {
+     "keyId": "c0",
+     "rect": {"x": 36, "y": 46, "w": 168, "h": 139},
+     "shape": "rect",
+     "icon": {"x": 111, "y": 91, "w": 18, "h": 22},
+     "label": {
+      "rect": {"x": 48, "y": 118, "w": 144, "h": 21},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "c1",
+     "rect": {"x": 210, "y": 46, "w": 168, "h": 139},
+     "shape": "rect",
+     "icon": {"x": 284, "y": 81, "w": 20, "h": 22},
+     "label": {
+      "rect": {"x": 222, "y": 108, "w": 144, "h": 42},
+      "lines": 2
+     }
+    },
+    {
+     "keyId": "c2",
+     "rect": {"x": 384, "y": 46, "w": 168, "h": 139},
+     "shape": "rect",
+     "icon": {"x": 456, "y": 104, "w": 23, "h": 22},
+     "label": null
+    },
+    {
+     "keyId": "c3",
+     "rect": {"x": 558, "y": 46, "w": 168, "h": 139},
+     "shape": "rect",
+     "icon": null,
+     "label": {
+      "rect": {"x": 570, "y": 105, "w": 144, "h": 21},
+      "lines": 1
+     }
+    }
+   ],
+   "hidden": []
+  }
+ ]
+}

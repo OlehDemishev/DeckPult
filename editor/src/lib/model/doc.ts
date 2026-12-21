@@ -1,5 +1,6 @@
 // Reading and writing the parts of a layout document the editor understands. Writers keep every field they do not
 // touch and leave default values out, as the canonical proto3 JSON form does.
+import { ROTATIONS, type Rotation } from "../geometry/screen";
 import type { Mode } from "../geometry/screen";
 import {
   type HidAction,
@@ -70,7 +71,7 @@ export function mediaValue(n: number): string {
   return MEDIA_KEYS[n] ?? "MEDIA_KEY_UNSPECIFIED";
 }
 
-const EDITABLE_KINDS = new Set<number>([KIND.none, KIND.hid, KIND.folder, KIND.toggle]);
+const EDITABLE_KINDS = new Set<number>([KIND.none, KIND.hid, KIND.host, KIND.folder, KIND.toggle, KIND.widget, KIND.encoder]);
 const TILE_FIELDS = new Set([
   "keyId", "col", "row", "colSpan", "rowSpan", "kind", "label", "iconId", "bgColor", "hidActions", "delaysMs",
   "targetPageId", "toggleOn",
@@ -199,6 +200,11 @@ export function newTileId(page: Page): string {
 export function newPageId(doc: LayoutDoc): string {
   const taken = pageIds(doc);
   for (let n = doc.pages.length + 1; ; n++) if (!taken.has(`page-${n}`)) return `page-${n}`;
+}
+
+/** How the deck stands; anything unexpected counts as not turned. */
+export function rotationOf(doc: LayoutDoc | null): Rotation {
+  return ROTATIONS.find((r) => r === doc?.rotation) ?? 0;
 }
 
 /** The start page: startPageId, or the first page when it is empty. */

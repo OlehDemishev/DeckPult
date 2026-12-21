@@ -57,6 +57,19 @@ import Testing
         #expect(refused(document(pages, start: "two")) == nil)
     }
 
+    @Test func rotationIsQuarterTurnsAndPartOfTheContent() throws {
+        var turned = document([page("home")])
+        turned.rotation = 90
+        #expect(refused(turned) == nil)
+        #expect(try LayoutDocument(json: turned.json()) == turned)
+        #expect(!turned.hasSameContent(as: document([page("home")])))
+        turned.rotation = 45
+        #expect(refused(turned) != nil)
+        #expect(throws: LayoutError.self) {
+            try LayoutDocument(json: ["format": 1, "rotation": "90", "pages": []])
+        }
+    }
+
     @Test func limitsAreChecked() {
         #expect(refused(document([])) != nil)
         #expect(refused(document((0..<33).map { page("p\($0)") })) != nil)
@@ -116,6 +129,22 @@ import Testing
         #expect(throws: LayoutError.self) { try LayoutDocument(json: badRevision) }
         let boolFormat: JSONValue = ["format": true, "pages": []]
         #expect(throws: LayoutError.self) { try LayoutDocument(json: boolFormat) }
+    }
+
+    @Test func wallpaperAndTransitionRoundTripAndValidation() throws {
+        for transition in DPPageTransition.allCases {
+            let doc = LayoutDocument(layoutId: ourId, revision: 1, startPageId: "home", rotation: 90,
+                                     wallpaper: "wp:aurora", transition: transition, pages: [page("home")])
+            try doc.validate()
+            let decoded = try LayoutDocument(json: doc.json())
+            #expect(decoded == doc)
+            #expect(decoded.transition == transition)
+            #expect(decoded.wallpaper == "wp:aurora")
+        }
+        let tooLong = LayoutDocument(layoutId: ourId, wallpaper: String(repeating: "a", count: 24), pages: [page("home")])
+        #expect(throws: LayoutError.self) { try tooLong.validate() }
+        let badTransition: JSONValue = ["format": 1, "transition": "PAGE_TRANSITION_UNKNOWN", "pages": []]
+        #expect(throws: LayoutError.self) { try LayoutDocument(json: badTransition) }
     }
 }
 

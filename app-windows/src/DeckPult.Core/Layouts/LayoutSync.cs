@@ -706,6 +706,7 @@ public sealed class LayoutSync : IAsyncDisposable
                 LayoutBegin = new LayoutBegin
                 {
                     LayoutId = doc.LayoutId, Revision = transfer.Revision, PageCount = (uint)doc.Pages.Count, StartPageId = doc.StartPageId,
+                    Rotation = doc.Rotation, Wallpaper = doc.Wallpaper, Transition = doc.Transition,
                 },
             };
         else if (next <= doc.Pages.Count)
@@ -865,7 +866,8 @@ public sealed class LayoutSync : IAsyncDisposable
         }
         var pullBase = transfer.PullBase!;
         var fromDefault = pullBase.LayoutId is "" or LayoutDocument.DefaultLayoutId;
-        var doc = new LayoutDocument(fromDefault ? NewLayoutId() : pullBase.LayoutId, pullBase.Revision, pullBase.StartPageId, transfer.Pages);
+        var doc = new LayoutDocument(fromDefault ? NewLayoutId() : pullBase.LayoutId, pullBase.Revision, pullBase.StartPageId, transfer.Pages,
+            pullBase.Rotation, pullBase.Wallpaper, pullBase.Transition);
         var before = (record.Layout, record.SyncedRevision, record.Edited, record.SendRequested);
         record.Layout = doc;
         record.SyncedRevision = fromDefault ? 0 : pullBase.Revision;

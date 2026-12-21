@@ -22,18 +22,30 @@ public struct LayoutDocument: Sendable, Equatable {
     public var layoutId: String
     public var revision: UInt32
     public var startPageId: String
+    /// How far the deck is turned clockwise from its native position: 0, 90, 180 or 270.
+    public var rotation: UInt32
+    /// Abstract background wallpaper id (e.g. `wp:aurora`), or empty for the solid dark background.
+    public var wallpaper: String
+    /// Page-switch animation style.
+    public var transition: DPPageTransition
     public var pages: [DPPage]
 
-    public init(layoutId: String = "", revision: UInt32 = 0, startPageId: String = "", pages: [DPPage]) {
+    public init(layoutId: String = "", revision: UInt32 = 0, startPageId: String = "", rotation: UInt32 = 0,
+                wallpaper: String = "", transition: DPPageTransition = .unspecified, pages: [DPPage]) {
         self.layoutId = layoutId
         self.revision = revision
         self.startPageId = startPageId
+        self.rotation = rotation
+        self.wallpaper = wallpaper
+        self.transition = transition
         self.pages = pages
     }
 
     // MARK: - JSON
 
-    private static let keys: Set<String> = ["format", "layoutId", "revision", "startPageId", "pages"]
+    private static let keys: Set<String> = [
+        "format", "layoutId", "revision", "startPageId", "rotation", "wallpaper", "transition", "pages",
+    ]
 
     /// Reads a document. Unknown keys, an unknown `format` and pages that are not valid `Page` JSON are refused.
     /// Limits are checked separately by `validate()`.
@@ -61,6 +73,28 @@ public struct LayoutDocument: Sendable, Equatable {
         case .string(let id): startPageId = id
         default: throw LayoutError("startPageId is not a string")
         }
+        switch object["rotation"] {
+        case nil, .null: rotation = 0
+        case let value?:
+            guard let number = value.integer(UInt32.self) else { throw LayoutError("rotation is not a uint32") }
+            rotation = number
+        }
+        switch object["wallpaper"] {
+        case nil, .null: wallpaper = ""
+        case .string(let id): wallpaper = id
+        default: throw LayoutError("wallpaper is not a string")
+        }
+        switch object["transition"] {
+        case nil, .null: transition = .unspecified
+        case .string(let name):
+            guard let parsed = Self.parseTransition(name) else { throw LayoutError("bad transition") }
+            transition = parsed
+        case let value?:
+            guard let raw = value.integer(Int.self), (0...4).contains(raw),
+                  let parsed = DPPageTransition(rawValue: raw)
+            else { throw LayoutError("bad transition") }
+            transition = parsed
+        }
         guard case .array(let list)? = object["pages"] else { throw LayoutError("pages missing") }
         guard list.count <= Limits.maxPages else { throw LayoutError("more than \(Limits.maxPages) pages") }
         var pages: [DPPage] = []
@@ -87,13 +121,39 @@ public struct LayoutDocument: Sendable, Equatable {
             "layoutId": .string(layoutId),
             "revision": .number(Double(revision)),
             "startPageId": .string(startPageId),
+            "rotation": .number(Double(rotation)),
+            "wallpaper": .string(wallpaper),
+            "transition": .string(Self.transitionName(transition)),
             "pages": .array(pages),
         ]
     }
 
-    /// Same pages and start page (what the user edits; id and revision belong to the app).
+    private static func parseTransition(_ name: String) -> DPPageTransition? {
+        switch name {
+        case "", "PAGE_TRANSITION_UNSPECIFIED": DPPageTransition.unspecified
+        case "PAGE_TRANSITION_SLIDE": DPPageTransition.slide
+        case "PAGE_TRANSITION_FADE": DPPageTransition.fade
+        case "PAGE_TRANSITION_ZOOM": DPPageTransition.zoom
+        case "PAGE_TRANSITION_NONE": DPPageTransition.none
+        default: nil
+        }
+    }
+
+    private static func transitionName(_ value: DPPageTransition) -> String {
+        switch value {
+        case .unspecified: "PAGE_TRANSITION_UNSPECIFIED"
+        case .slide: "PAGE_TRANSITION_SLIDE"
+        case .fade: "PAGE_TRANSITION_FADE"
+        case .zoom: "PAGE_TRANSITION_ZOOM"
+        case .none: "PAGE_TRANSITION_NONE"
+        case .UNRECOGNIZED: "PAGE_TRANSITION_UNSPECIFIED"
+        }
+    }
+
+    /// Same pages, start page, rotation, wallpaper and transition (what the user edits; id and revision belong to the app).
     public func hasSameContent(as other: LayoutDocument) -> Bool {
-        startPageId == other.startPageId && pages == other.pages
+        startPageId == other.startPageId && rotation == other.rotation
+            && wallpaper == other.wallpaper && transition == other.transition && pages == other.pages
     }
 
     // MARK: - Limits
@@ -122,6 +182,9 @@ public struct LayoutDocument: Sendable, Equatable {
     public func validate() throws(LayoutError) {
         guard (1...Limits.maxPages).contains(pages.count) else { throw LayoutError("\(pages.count) pages") }
         guard layoutId.utf8.count <= Limits.maxLayoutIdBytes else { throw LayoutError("layoutId too long") }
+        guard [0, 90, 180, 270].contains(rotation) else { throw LayoutError("rotation \(rotation)") }
+        guard wallpaper.utf8.count <= Limits.maxIdBytes else { throw LayoutError("wallpaper id too long") }
+        if case .UNRECOGNIZED = transition { throw LayoutError("bad transition") }
         var pageIds = Set<String>()
         for (index, page) in pages.enumerated() {
             guard Self.isValidId(page.pageID) else { throw LayoutError("page \(index): bad page id") }
@@ -164,6 +227,17 @@ public struct LayoutDocument: Sendable, Equatable {
                 else { throw LayoutError("\(tileAt): icon id too long") }
                 if tile.kind == .folder, !tile.targetPageID.isEmpty, !pageIds.contains(tile.targetPageID) {
                     throw LayoutError("\(tileAt): unknown folder target")
+                }
+            }
+            var swipeDirs = Set<DPSwipeDirection>()
+            for swipe in page.swipes {
+                guard swipe.direction != .unspecified, swipeDirs.insert(swipe.direction).inserted else {
+                    throw LayoutError("\(at): bad or duplicate swipe direction")
+                }
+                if swipe.action == .openPage {
+                    guard !swipe.targetPageID.isEmpty, pageIds.contains(swipe.targetPageID) else {
+                        throw LayoutError("\(at): unknown swipe target")
+                    }
                 }
             }
             // A LayoutPage envelope with the largest numbers must fit (docs/LINK.md, rule 5).

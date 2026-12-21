@@ -9,9 +9,19 @@
   import { pageMode, placeOf } from "../lib/model/doc";
   import type { Tile } from "../lib/model/types";
   import type { Editor } from "../lib/store/editor.svelte";
+  import { wallpaperById } from "../lib/wallpapers";
   import TileFace from "./TileFace.svelte";
+  import WallpaperLayer from "./WallpaperLayer.svelte";
 
   let { ed }: { ed: Editor } = $props();
+
+  const hasWallpaper = $derived(!!wallpaperById(ed.wallpaper));
+  const animClass = $derived.by(() => {
+    if (ed.navDir === "none" || ed.transition === "none") return "";
+    if (ed.transition === "fade") return "anim-fade";
+    if (ed.transition === "zoom") return "anim-zoom";
+    return `anim-slide-${ed.navDir}`;
+  });
 
   let stageW = $state(600);
   let stageH = $state(400);
@@ -285,6 +295,7 @@
       style:height="{screen.height * scale}px"
       style:background={css(DECK_BG)}
     >
+      <WallpaperLayer wallpaper={ed.wallpaper} width={screen.width} height={screen.height} />
       <div
         class="canvas"
         bind:this={root}
@@ -297,6 +308,8 @@
         onpointerup={endDrag}
         onpointercancel={cancelDrag}
       >
+        {#key ed.navSeq}
+        <div class="page-layer {animClass}">
         {#if geo.statusBar}
           {@const sb = geo.statusBar}
           <div
@@ -394,7 +407,7 @@
             class:target={orderDrop === b.index}
             style:transform={dragging && drag ? `translate(${drag.dx}px, ${drag.dy}px)` : "none"}
           >
-            <TileFace {ed} {screen} box={bx} tile={t} on={selected && ed.showOnState} />
+            <TileFace {ed} {screen} box={bx} tile={t} on={selected && ed.showOnState} {hasWallpaper} />
             <button
               class="hit"
               class:selected
@@ -446,6 +459,8 @@
             <span>+</span>
           </button>
         {/if}
+        </div>
+        {/key}
       </div>
     </div>
   </div>
@@ -459,21 +474,28 @@
     display: grid;
     place-items: center;
     background-color: var(--stage);
-    background-image: radial-gradient(var(--stage-dot) 1px, transparent 1px);
-    background-size: 18px 18px;
+    background-image:
+      radial-gradient(circle at 50% 38%, var(--stage-glow), transparent 62%),
+      radial-gradient(var(--stage-dot) 1px, transparent 1px);
+    background-size:
+      100% 100%,
+      18px 18px;
     overflow: hidden;
   }
   .device {
-    background: linear-gradient(160deg, color-mix(in srgb, var(--bezel), #fff 10%), var(--bezel));
+    background: linear-gradient(160deg, color-mix(in srgb, var(--bezel), #fff 12%), var(--bezel));
+    border: 1px solid rgb(255 255 255 / 0.11);
     box-shadow:
-      0 1px 0 rgb(255 255 255 / 0.06) inset,
-      0 24px 60px -18px rgb(0 0 0 / 0.55),
-      0 4px 12px rgb(0 0 0 / 0.2);
+      0 1px 0 rgb(255 255 255 / 0.08) inset,
+      0 26px 64px -18px rgb(0 0 0 / 0.68),
+      0 6px 16px rgb(0 0 0 / 0.35);
+    transition: border-radius 220ms var(--ease);
   }
   .screen {
     position: relative;
     overflow: hidden;
-    border-radius: 3px;
+    border-radius: 5px;
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.06);
   }
   .screen.round {
     border-radius: 50%;
@@ -483,6 +505,96 @@
     left: 0;
     top: 0;
     transform-origin: 0 0;
+  }
+  .page-layer {
+    position: absolute;
+    inset: 0;
+    will-change: transform, opacity;
+  }
+  .page-layer.anim-slide-left {
+    animation: deck-slide-left 200ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  }
+  .page-layer.anim-slide-right {
+    animation: deck-slide-right 200ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  }
+  .page-layer.anim-slide-up {
+    animation: deck-slide-up 200ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  }
+  .page-layer.anim-slide-down {
+    animation: deck-slide-down 200ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  }
+  .page-layer.anim-fade {
+    animation: deck-fade 180ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  }
+  .page-layer.anim-zoom {
+    animation: deck-zoom 210ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  }
+  @keyframes deck-slide-left {
+    from {
+      opacity: 0.15;
+      transform: translate3d(28px, 0, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+  @keyframes deck-slide-right {
+    from {
+      opacity: 0.15;
+      transform: translate3d(-28px, 0, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+  @keyframes deck-slide-up {
+    from {
+      opacity: 0.15;
+      transform: translate3d(0, 24px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+  @keyframes deck-slide-down {
+    from {
+      opacity: 0.15;
+      transform: translate3d(0, -24px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+  @keyframes deck-fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes deck-zoom {
+    from {
+      opacity: 0;
+      transform: scale(0.95) translate3d(0, 12px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1) translate3d(0, 0, 0);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .page-layer.anim-slide-left,
+    .page-layer.anim-slide-right,
+    .page-layer.anim-slide-up,
+    .page-layer.anim-slide-down,
+    .page-layer.anim-zoom {
+      animation: deck-fade 120ms linear both;
+    }
   }
   .title {
     position: absolute;
@@ -580,7 +692,7 @@
   }
   .hit.selected {
     box-shadow:
-      0 0 0 3px #0f1318,
+      0 0 0 3px #0d0f12,
       0 0 0 6px #4c9aff;
   }
   .lock {
@@ -607,7 +719,7 @@
     height: 16px;
     border-radius: 50%;
     background: #4c9aff;
-    border: 3px solid #0f1318;
+    border: 3px solid #0d0f12;
     cursor: nwse-resize;
     touch-action: none;
   }

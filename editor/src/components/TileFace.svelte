@@ -13,7 +13,8 @@
     box,
     tile,
     on = false,
-  }: { ed: Editor; screen: Screen; box: TileBox; tile: Tile; on?: boolean } = $props();
+    hasWallpaper = false,
+  }: { ed: Editor; screen: Screen; box: TileBox; tile: Tile; on?: boolean; hasWallpaper?: boolean } = $props();
 
   const look = $derived(on && tile.toggleOn ? { label: tile.toggleOn.label ?? "", iconId: tile.toggleOn.iconId, bgColor: tile.toggleOn.bgColor } : { label: tile.label ?? "", iconId: tile.iconId, bgColor: tile.bgColor });
   const colors = $derived(tileColors(look.bgColor, box.index));
@@ -28,21 +29,32 @@
       : image && { ...image, picture: true },
   );
   const content = $derived(tileContent(screen, box, { label: look.label, icon: iconBox, ownBg: colors.ownBg }));
+  const accentHeight = $derived(Math.max(2, Math.trunc(Math.min(box.w, box.h) / 36)));
+  const tileBg = $derived(!colors.ownBg && hasWallpaper ? "rgb(26 31 39 / 0.8)" : css(colors.bg));
 </script>
 
 <div
   class="tile"
+  class:keycap={!colors.ownBg}
   style:left="{box.x}px"
   style:top="{box.y}px"
   style:width="{box.w}px"
   style:height="{box.h}px"
   style:border-radius="{content.radius}px"
-  style:background={css(colors.bg)}
+  style:background={tileBg}
   style:border="{content.border}px solid {css(TILE_BORDER)}"
   style:outline={on ? `${m.outline}px solid ${css(ON_OUTLINE)}` : "none"}
   style:outline-offset="1px"
   aria-hidden="true"
 >
+  {#if !colors.ownBg && !box.circle}
+    <span
+      class="accent-bar"
+      style:height="{accentHeight}px"
+      style:background={css(colors.accent)}
+      style:opacity={on ? 1 : 0.8}
+    ></span>
+  {/if}
   {#if content.icon}
     {#if glyph}
       <span
@@ -91,6 +103,17 @@
     position: absolute;
     box-sizing: border-box;
     overflow: hidden;
+  }
+  .tile.keycap {
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
+  }
+  .accent-bar {
+    position: absolute;
+    top: 1px;
+    left: 12%;
+    width: 76%;
+    border-radius: 999px;
+    pointer-events: none;
   }
   .glyph,
   .picture,

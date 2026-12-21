@@ -1,10 +1,10 @@
 // Colours of the deck's UI (firmware/src/ui/deck_ui.c).
-export const DECK_BG = 0x0f1318;
-export const TILE_BG = 0x1c232b;
-export const TILE_BORDER = 0x2b3540;
-export const TEXT_LIGHT = 0xe6ebf0;
+export const DECK_BG = 0x0d0f12;
+export const TILE_BG = 0x1a1f27;
+export const TILE_BORDER = 0x2d3542;
+export const TEXT_LIGHT = 0xe8edf2;
 export const TEXT_DARK = 0x14181d;
-export const MUTED = 0x7d8994;
+export const MUTED = 0x7d8794;
 export const ON_OUTLINE = 0x4c9aff;
 /** Icon colours of tiles without their own background, by tile index. */
 export const ACCENTS = [0x4c9aff, 0x2ec4b6, 0xffb547, 0xff6b6b, 0x9b7bff];

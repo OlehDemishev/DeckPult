@@ -145,6 +145,34 @@ void page(const json &j, deckpult_v0_Page *p) {
         p->tiles_count = (pb_size_t)tiles.size();
         for (size_t i = 0; i < tiles.size(); i++) tile(tiles[i], &p->tiles[i]);
     }
+    if (j.contains("swipes")) {
+        const json &swipes = j["swipes"];
+        p->swipes = alloc_array<deckpult_v0_SwipeBinding>(swipes.size());
+        p->swipes_count = (pb_size_t)swipes.size();
+        for (size_t i = 0; i < swipes.size(); i++) {
+            const json &s = swipes[i];
+            deckpult_v0_SwipeBinding *b = &p->swipes[i];
+            b->direction = enum_value<deckpult_v0_SwipeDirection>(
+                s, "direction",
+                {{"SWIPE_DIRECTION_UNSPECIFIED", deckpult_v0_SwipeDirection_SWIPE_DIRECTION_UNSPECIFIED},
+                 {"SWIPE_DIRECTION_LEFT", deckpult_v0_SwipeDirection_SWIPE_DIRECTION_LEFT},
+                 {"SWIPE_DIRECTION_RIGHT", deckpult_v0_SwipeDirection_SWIPE_DIRECTION_RIGHT},
+                 {"SWIPE_DIRECTION_UP", deckpult_v0_SwipeDirection_SWIPE_DIRECTION_UP},
+                 {"SWIPE_DIRECTION_DOWN", deckpult_v0_SwipeDirection_SWIPE_DIRECTION_DOWN}});
+            b->action = enum_value<deckpult_v0_SwipeAction>(
+                s, "action",
+                {{"SWIPE_ACTION_UNSPECIFIED", deckpult_v0_SwipeAction_SWIPE_ACTION_UNSPECIFIED},
+                 {"SWIPE_ACTION_NONE", deckpult_v0_SwipeAction_SWIPE_ACTION_NONE},
+                 {"SWIPE_ACTION_NEXT_PAGE", deckpult_v0_SwipeAction_SWIPE_ACTION_NEXT_PAGE},
+                 {"SWIPE_ACTION_PREV_PAGE", deckpult_v0_SwipeAction_SWIPE_ACTION_PREV_PAGE},
+                 {"SWIPE_ACTION_BACK", deckpult_v0_SwipeAction_SWIPE_ACTION_BACK},
+                 {"SWIPE_ACTION_OPEN_PAGE", deckpult_v0_SwipeAction_SWIPE_ACTION_OPEN_PAGE},
+                 {"SWIPE_ACTION_HID", deckpult_v0_SwipeAction_SWIPE_ACTION_HID}});
+            str(s, "targetPageId", b->target_page_id);
+            hid_actions(s, &b->hid_actions_count, &b->hid_actions);
+            delays(s, &b->delays_ms_count, &b->delays_ms);
+        }
+    }
 }
 
 // Proto3 JSON bytes: standard base64 (padding optional).
@@ -179,6 +207,15 @@ void body(const json &j, deckpult_v0_Envelope *e) {
         e->body.layout_begin.revision = u32(b, "revision");
         e->body.layout_begin.page_count = u32(b, "pageCount");
         str(b, "startPageId", e->body.layout_begin.start_page_id);
+        e->body.layout_begin.rotation = u32(b, "rotation");
+        str(b, "wallpaper", e->body.layout_begin.wallpaper);
+        e->body.layout_begin.transition = enum_value<deckpult_v0_PageTransition>(
+            b, "transition",
+            {{"PAGE_TRANSITION_UNSPECIFIED", deckpult_v0_PageTransition_PAGE_TRANSITION_UNSPECIFIED},
+             {"PAGE_TRANSITION_SLIDE", deckpult_v0_PageTransition_PAGE_TRANSITION_SLIDE},
+             {"PAGE_TRANSITION_FADE", deckpult_v0_PageTransition_PAGE_TRANSITION_FADE},
+             {"PAGE_TRANSITION_ZOOM", deckpult_v0_PageTransition_PAGE_TRANSITION_ZOOM},
+             {"PAGE_TRANSITION_NONE", deckpult_v0_PageTransition_PAGE_TRANSITION_NONE}});
     } else if (j.contains("layoutPage")) {
         const json &p = j["layoutPage"];
         e->which_body = deckpult_v0_Envelope_layout_page_tag;

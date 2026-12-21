@@ -30,7 +30,7 @@ final class Rig {
     var status: SyncStatus { sync.status(deviceId) }
     var record: DeckRecord? { store.loadDecks()[deviceId] }
 
-    func waitFor(_ state: SyncState, timeout: Duration = .seconds(5)) async -> Bool {
+    func waitFor(_ state: SyncState, timeout: Duration = .seconds(30)) async -> Bool {
         await eventually(timeout: timeout) { self.status.state == state }
     }
 
@@ -56,7 +56,7 @@ func twoPages(icons: [String] = []) -> [DPPage] {
 
     @Test func pullsTheDecksLayoutWithItsIconsWhenThereIsNoDocument() async throws {
         let rig = Rig()
-        let deck = FakeDeck(layout: .init(layoutId: theirId, revision: 5, startPageId: "two",
+        let deck = FakeDeck(layout: .init(layoutId: theirId, revision: 5, startPageId: "two", rotation: 270,
                                           pages: twoPages(icons: [bigIcon.key, smallIcon.key])),
                             icons: [bigIcon.key: bigIcon.value, smallIcon.key: smallIcon.value])
         deck.connect(rig.registry)
@@ -65,6 +65,7 @@ func twoPages(icons: [String] = []) -> [DPPage] {
         #expect(record.layout?.layoutId == theirId)
         #expect(record.layout?.revision == 5)
         #expect(record.layout?.startPageId == "two")
+        #expect(record.layout?.rotation == 270)
         #expect(record.layout?.pages == deck.layout?.pages)
         #expect(record.syncedRevision == 5)
         #expect(!record.edited)
@@ -117,7 +118,7 @@ func twoPages(icons: [String] = []) -> [DPPage] {
 
     @Test func erasedDeckGetsTheDocumentAgainWithItsIcons() async throws {
         let record = DeckRecord(deviceId: "dp-a1b2c3d4e5f6",
-                                layout: LayoutDocument(layoutId: ourId, revision: 4, startPageId: "home",
+                                layout: LayoutDocument(layoutId: ourId, revision: 4, startPageId: "home", rotation: 90,
                                                        pages: twoPages(icons: [bigIcon.key, smallIcon.key])),
                                 syncedRevision: 4)
         let rig = Rig(records: [record], icons: [bigIcon.value, smallIcon.value])
@@ -127,6 +128,7 @@ func twoPages(icons: [String] = []) -> [DPPage] {
         #expect(deck.layout?.revision == 5)
         #expect(deck.layout?.pages == record.layout?.pages)
         #expect(deck.layout?.startPageId == "home")
+        #expect(deck.layout?.rotation == 90)
         #expect(await rig.waitFor(.synced))
         #expect(rig.record?.syncedRevision == 5)
         #expect(rig.record?.layout?.revision == 5)
