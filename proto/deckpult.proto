@@ -28,6 +28,8 @@ message Envelope {
     Pong pong = 13;
     KeyEvent key_event = 20;
     EncoderEvent encoder_event = 21;
+    WifiStatus wifi_status = 22;
+    LayoutState layout_state = 23;
     LayoutBegin layout_begin = 30;
     TileUpdate tile_update = 31;
     IconChunk icon_chunk = 32;
@@ -35,6 +37,9 @@ message Envelope {
     ActivePage active_page = 34;
     LayoutPage layout_page = 35;
     LayoutCommit layout_commit = 36;
+    WifiConfig wifi_config = 37;
+    LayoutPageRequest layout_page_request = 38;
+    IconRequest icon_request = 39;
     Error error = 90;
   }
 }
@@ -82,6 +87,35 @@ message HelloAck {
   string host_name = 2;
   string app_version = 3;
   bool firmware_update_available = 4;
+  string host_id = 5;             // stable unique id of this installation (docs/LINK.md)
+}
+
+// host -> device, accepted only over USB or BLE (docs/LINK.md, "Wi-Fi"). Never log password or link_key.
+// The device stores it and answers with WifiStatus, again whenever the state changes.
+message WifiConfig {
+  string ssid = 1;                // empty = forget the network and the key, Wi-Fi off
+  string password = 2;            // empty = open network
+  string host_id = 3;             // HelloAck.host_id of the host to connect to
+  bytes link_key = 4;             // 32 random bytes, made by the host for this device only
+  string host_address = 5;        // last known IP address, used when mDNS finds nothing
+  uint32 port = 6;                // the host's WebSocket port
+}
+
+enum WifiState {
+  WIFI_STATE_UNSPECIFIED = 0;
+  WIFI_STATE_OFF = 1;             // not set up
+  WIFI_STATE_CONNECTING = 2;      // joining the network
+  WIFI_STATE_WRONG_PASSWORD = 3;
+  WIFI_STATE_NETWORK_NOT_FOUND = 4;
+  WIFI_STATE_SEARCHING_HOST = 5;  // in the network, host not reached yet
+  WIFI_STATE_CONNECTED = 6;       // authenticated link to the host
+}
+
+// device -> host, after HelloAck and on every change
+message WifiStatus {
+  WifiState state = 1;
+  string ssid = 2;
+  string ip = 3;
 }
 
 // either side; the receiver answers with Pong carrying the same timestamp
@@ -113,7 +147,7 @@ message EncoderEvent {
   bool pressed = 5;
 }
 
-// ---- layout (host -> device) ----
+// ---- layout (host -> device; LayoutPage and IconChunk also device -> host, as answers to a request) ----
 
 message HidAction {
   oneof kind {
@@ -185,6 +219,32 @@ enum PageMode {
   PAGE_MODE_SINGLE_WIDGET = 4;
 }
 
+enum SwipeDirection {
+  SWIPE_DIRECTION_UNSPECIFIED = 0;
+  SWIPE_DIRECTION_LEFT = 1;   // finger moves right -> left
+  SWIPE_DIRECTION_RIGHT = 2;  // finger moves left -> right
+  SWIPE_DIRECTION_UP = 3;     // finger moves bottom -> top
+  SWIPE_DIRECTION_DOWN = 4;   // finger moves top -> bottom
+}
+
+enum SwipeAction {
+  SWIPE_ACTION_UNSPECIFIED = 0;  // default: LEFT -> next page, RIGHT -> previous page, UP/DOWN -> none
+  SWIPE_ACTION_NONE = 1;         // explicitly disabled
+  SWIPE_ACTION_NEXT_PAGE = 2;
+  SWIPE_ACTION_PREV_PAGE = 3;
+  SWIPE_ACTION_BACK = 4;         // returns from a folder, or to the start page
+  SWIPE_ACTION_OPEN_PAGE = 5;    // opens target_page_id
+  SWIPE_ACTION_HID = 6;          // runs hid_actions (+ delays_ms) on the device
+}
+
+message SwipeBinding {
+  SwipeDirection direction = 1;
+  SwipeAction action = 2;
+  string target_page_id = 3;             // OPEN_PAGE
+  repeated HidAction hid_actions = 4;    // HID
+  repeated uint32 delays_ms = 5;         // delay after each hid_action
+}
+
 message Page {
   string page_id = 1;
   string name = 2;
@@ -192,6 +252,15 @@ message Page {
   uint32 cols = 4;
   uint32 rows = 5;
   repeated Tile tiles = 6;
+  repeated SwipeBinding swipes = 7;      // optional per-direction overrides (at most 4, unique direction)
+}
+
+enum PageTransition {
+  PAGE_TRANSITION_UNSPECIFIED = 0;  // default: smooth directional slide + fade
+  PAGE_TRANSITION_SLIDE = 1;
+  PAGE_TRANSITION_FADE = 2;
+  PAGE_TRANSITION_ZOOM = 3;         // subtle lift + fade
+  PAGE_TRANSITION_NONE = 4;         // instant switch
 }
 
 // A layout is sent page by page so that a board without PSRAM never decodes more than one page at a time:
@@ -205,6 +274,9 @@ message LayoutBegin {
   uint32 revision = 2;
   uint32 page_count = 3;
   string start_page_id = 4;
+  uint32 rotation = 5;            // how far the deck is turned clockwise: 0, 90, 180 or 270 degrees, others BAD_LAYOUT
+  string wallpaper = 6;           // "" = solid dark, or "wp:<name>" built-in abstract wallpaper
+  PageTransition transition = 7;  // page switch animation
 }
 
 message LayoutPage {
@@ -214,6 +286,32 @@ message LayoutPage {
 }
 
 message LayoutCommit { uint32 revision = 1; }
+
+// device -> host: which layout is active and which of its icons are not stored. Sent on the best link after its HelloAck,
+// when another link becomes the best one, after every LayoutCommit that took effect and after every icon that was stored. How the host uses it: docs/EDITOR.md.
+message LayoutState {
+  string layout_id = 1;           // "default" = the firmware's first-boot layout, empty = none
+  uint32 revision = 2;
+  uint32 page_count = 3;
+  string start_page_id = 4;
+  repeated string missing_icons = 5;  // uploaded-icon ids the layout uses, without duplicates, at most 64
+  uint32 rotation = 6;            // as in LayoutBegin
+  string wallpaper = 7;           // as in LayoutBegin
+  PageTransition transition = 8;  // as in LayoutBegin
+}
+
+// host -> device: read the active layout back, one page at a time. The answer is LayoutPage with the same index, or Error
+// UNKNOWN_PAGE (no such index) or BAD_LAYOUT (another revision is active).
+message LayoutPageRequest {
+  uint32 revision = 1;
+  uint32 index = 2;
+}
+
+// host -> device: read a stored icon back. The answer is one IconChunk that starts at offset, or Error UNKNOWN_ICON.
+message IconRequest {
+  string icon_id = 1;
+  uint32 offset = 2;
+}
 
 // host -> device, live state for a tile; absent fields stay as they are on the device.
 // label, bg_color and icon_id override the layout's values in whichever toggle state is showing. A new layout clears
@@ -229,12 +327,13 @@ message TileUpdate {
   optional bool toggle_state = 8;
 }
 
-// Chunks of one icon arrive in order; offset 0 (re)starts it. Stored once total_size bytes have arrived.
+// Chunks of one icon arrive in order; offset 0 (re)starts it. Stored once total_size bytes have arrived and icon_id fits the
+// content. Image format, ids and limits: docs/EDITOR.md, "Icons".
 message IconChunk {
   string icon_id = 1;
   uint32 offset = 2;
   uint32 total_size = 3;
-  bytes data = 4;                 // image format decided in Phase 3
+  bytes data = 4;                 // 1..4096 bytes
 }
 
 // host -> device; absent fields stay as they are on the device
@@ -256,6 +355,8 @@ enum ErrorCode {
   ERROR_CODE_UNKNOWN_TILE = 3;
   ERROR_CODE_BAD_ICON_CHUNK = 4;
   ERROR_CODE_BAD_LAYOUT = 5;
+  ERROR_CODE_STORAGE_FULL = 6;        // a valid page or icon could not be written
+  ERROR_CODE_UNKNOWN_ICON = 7;
 }
 
 message Error {

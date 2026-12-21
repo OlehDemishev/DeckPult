@@ -1,0 +1,140 @@
+{
+ "format": 1,
+ "board": {
+  "id": "waveshare-esp32-s3-touch-lcd-7b",
+  "width": 1024,
+  "height": 600,
+  "shape": "rect",
+  "screenClass": "large"
+ },
+ "layout": {
+  "layoutId": "geometry-3x2",
+  "revision": 1,
+  "startPageId": "g32",
+  "pages": [
+   {
+    "pageId": "g32",
+    "name": "Parts",
+    "mode": "PAGE_MODE_GRID",
+    "cols": 3,
+    "rows": 2,
+    "tiles": [
+     {
+      "keyId": "both",
+      "kind": "TILE_KIND_HOST",
+      "label": "Play",
+      "iconId": "sym:play"
+     },
+     {
+      "keyId": "icon",
+      "col": 1,
+      "kind": "TILE_KIND_HOST",
+      "iconId": "sym:home"
+     },
+     {
+      "keyId": "label",
+      "col": 2,
+      "kind": "TILE_KIND_HOST",
+      "label": "Label only"
+     },
+     {
+      "keyId": "long",
+      "row": 1,
+      "kind": "TILE_KIND_HOST",
+      "label": "Open the project folder in Finder",
+      "iconId": "sym:directory"
+     },
+     {
+      "keyId": "unknown",
+      "col": 1,
+      "row": 1,
+      "kind": "TILE_KIND_HOST",
+      "label": "Unknown symbol",
+      "iconId": "sym:no_such_symbol"
+     },
+     {
+      "keyId": "missing",
+      "col": 2,
+      "row": 1,
+      "kind": "TILE_KIND_HOST",
+      "label": "Missing upload",
+      "iconId": "i-0123456789abcdef0123"
+     }
+    ]
+   }
+  ]
+ },
+ "pages": [
+  {
+   "pageId": "g32",
+   "mode": "PAGE_MODE_GRID",
+   "cols": 3,
+   "rows": 2,
+   "statusBar": {
+    "rect": {"x": 0, "y": 0, "w": 1024, "h": 56},
+    "title": {"x": 115, "y": 11, "w": 688, "h": 35},
+    "icons": {"x": 819, "y": 17, "w": 90, "h": 22}
+   },
+   "tiles": [
+    {
+     "keyId": "both",
+     "rect": {"x": 115, "y": 56, "w": 254, "h": 254},
+     "shape": "rect",
+     "icon": {"x": 221, "y": 139, "w": 42, "h": 52},
+     "label": {
+      "rect": {"x": 137, "y": 201, "w": 210, "h": 25},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "icon",
+     "rect": {"x": 385, "y": 56, "w": 254, "h": 254},
+     "shape": "rect",
+     "icon": {"x": 485, "y": 157, "w": 54, "h": 52},
+     "label": null
+    },
+    {
+     "keyId": "label",
+     "rect": {"x": 655, "y": 56, "w": 254, "h": 254},
+     "shape": "rect",
+     "icon": null,
+     "label": {
+      "rect": {"x": 677, "y": 170, "w": 210, "h": 25},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "long",
+     "rect": {"x": 115, "y": 326, "w": 254, "h": 254},
+     "shape": "rect",
+     "icon": {"x": 218, "y": 397, "w": 48, "h": 52},
+     "label": {
+      "rect": {"x": 137, "y": 459, "w": 210, "h": 50},
+      "lines": 2
+     }
+    },
+    {
+     "keyId": "unknown",
+     "rect": {"x": 385, "y": 326, "w": 254, "h": 254},
+     "shape": "rect",
+     "icon": null,
+     "label": {
+      "rect": {"x": 407, "y": 440, "w": 210, "h": 25},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "missing",
+     "rect": {"x": 655, "y": 326, "w": 254, "h": 254},
+     "shape": "rect",
+     "icon": null,
+     "label": {
+      "rect": {"x": 677, "y": 440, "w": 210, "h": 25},
+      "lines": 1
+     }
+    }
+   ],
+   "hidden": []
+  }
+ ]
+}

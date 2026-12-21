@@ -1,0 +1,560 @@
+{
+ "format": 1,
+ "board": {
+  "id": "waveshare-esp32-s3-touch-lcd-7b",
+  "width": 1024,
+  "height": 600,
+  "shape": "rect",
+  "screenClass": "large"
+ },
+ "layout": {
+  "layoutId": "geometry-ring",
+  "revision": 1,
+  "startPageId": "ring1",
+  "pages": [
+   {
+    "pageId": "ring1",
+    "name": "One",
+    "mode": "PAGE_MODE_RING",
+    "tiles": [
+     {
+      "keyId": "r0",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 1",
+      "iconId": "sym:play"
+     }
+    ]
+   },
+   {
+    "pageId": "ring4",
+    "name": "Four",
+    "mode": "PAGE_MODE_RING",
+    "tiles": [
+     {
+      "keyId": "r0",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 1",
+      "iconId": "sym:play"
+     },
+     {
+      "keyId": "r1",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 2",
+      "iconId": "sym:home"
+     },
+     {
+      "keyId": "r2",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 3",
+      "iconId": "sym:settings"
+     },
+     {
+      "keyId": "r3",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 4",
+      "iconId": "sym:audio"
+     }
+    ]
+   },
+   {
+    "pageId": "ring8",
+    "name": "Eight",
+    "mode": "PAGE_MODE_RING",
+    "tiles": [
+     {
+      "keyId": "r0",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 1",
+      "iconId": "sym:play"
+     },
+     {
+      "keyId": "r1",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 2",
+      "iconId": "sym:home"
+     },
+     {
+      "keyId": "r2",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 3",
+      "iconId": "sym:settings"
+     },
+     {
+      "keyId": "r3",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 4",
+      "iconId": "sym:audio"
+     },
+     {
+      "keyId": "r4",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 5"
+     },
+     {
+      "keyId": "r5",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 6",
+      "iconId": "sym:edit"
+     },
+     {
+      "keyId": "r6",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 7",
+      "iconId": "sym:save"
+     },
+     {
+      "keyId": "r7",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 8",
+      "iconId": "sym:trash"
+     }
+    ]
+   },
+   {
+    "pageId": "ring20",
+    "name": "Twenty",
+    "mode": "PAGE_MODE_RING",
+    "tiles": [
+     {
+      "keyId": "r0",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 1",
+      "iconId": "sym:play"
+     },
+     {
+      "keyId": "r1",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 2",
+      "iconId": "sym:home"
+     },
+     {
+      "keyId": "r2",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 3",
+      "iconId": "sym:settings"
+     },
+     {
+      "keyId": "r3",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 4",
+      "iconId": "sym:audio"
+     },
+     {
+      "keyId": "r4",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 5"
+     },
+     {
+      "keyId": "r5",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 6",
+      "iconId": "sym:edit"
+     },
+     {
+      "keyId": "r6",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 7",
+      "iconId": "sym:save"
+     },
+     {
+      "keyId": "r7",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 8",
+      "iconId": "sym:trash"
+     },
+     {
+      "keyId": "r8",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 9",
+      "iconId": "sym:play"
+     },
+     {
+      "keyId": "r9",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 10"
+     },
+     {
+      "keyId": "r10",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 11",
+      "iconId": "sym:settings"
+     },
+     {
+      "keyId": "r11",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 12",
+      "iconId": "sym:audio"
+     },
+     {
+      "keyId": "r12",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 13",
+      "iconId": "sym:wifi"
+     },
+     {
+      "keyId": "r13",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 14",
+      "iconId": "sym:edit"
+     },
+     {
+      "keyId": "r14",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 15"
+     },
+     {
+      "keyId": "r15",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 16",
+      "iconId": "sym:trash"
+     },
+     {
+      "keyId": "r16",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 17",
+      "iconId": "sym:play"
+     },
+     {
+      "keyId": "r17",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 18",
+      "iconId": "sym:home"
+     },
+     {
+      "keyId": "r18",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 19",
+      "iconId": "sym:settings"
+     },
+     {
+      "keyId": "r19",
+      "kind": "TILE_KIND_HOST",
+      "label": "Ring 20"
+     }
+    ]
+   }
+  ]
+ },
+ "pages": [
+  {
+   "pageId": "ring1",
+   "mode": "PAGE_MODE_RING",
+   "ringPages": 1,
+   "ringCentre": {"x": 358, "y": 146, "w": 308, "h": 308},
+   "statusBar": null,
+   "tiles": [
+    {
+     "keyId": "r0",
+     "rect": {"x": 457, "y": 20, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": {"x": 491, "y": 49, "w": 42, "h": 52},
+     "label": null
+    }
+   ],
+   "hidden": []
+  },
+  {
+   "pageId": "ring4",
+   "mode": "PAGE_MODE_RING",
+   "ringPages": 1,
+   "ringCentre": {"x": 358, "y": 146, "w": 308, "h": 308},
+   "statusBar": null,
+   "tiles": [
+    {
+     "keyId": "r0",
+     "rect": {"x": 457, "y": 20, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": {"x": 491, "y": 49, "w": 42, "h": 52},
+     "label": null
+    },
+    {
+     "keyId": "r1",
+     "rect": {"x": 682, "y": 245, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": {"x": 710, "y": 274, "w": 54, "h": 52},
+     "label": null
+    },
+    {
+     "keyId": "r2",
+     "rect": {"x": 457, "y": 470, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": {"x": 488, "y": 499, "w": 48, "h": 52},
+     "label": null
+    },
+    {
+     "keyId": "r3",
+     "rect": {"x": 232, "y": 245, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": {"x": 263, "y": 274, "w": 48, "h": 52},
+     "label": null
+    }
+   ],
+   "hidden": []
+  },
+  {
+   "pageId": "ring8",
+   "mode": "PAGE_MODE_RING",
+   "ringPages": 1,
+   "ringCentre": {"x": 358, "y": 146, "w": 308, "h": 308},
+   "statusBar": null,
+   "tiles": [
+    {
+     "keyId": "r0",
+     "rect": {"x": 457, "y": 20, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": {"x": 491, "y": 49, "w": 42, "h": 52},
+     "label": null
+    },
+    {
+     "keyId": "r1",
+     "rect": {"x": 616, "y": 86, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": {"x": 644, "y": 115, "w": 54, "h": 52},
+     "label": null
+    },
+    {
+     "keyId": "r2",
+     "rect": {"x": 682, "y": 245, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": {"x": 713, "y": 274, "w": 48, "h": 52},
+     "label": null
+    },
+    {
+     "keyId": "r3",
+     "rect": {"x": 616, "y": 404, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": {"x": 647, "y": 433, "w": 48, "h": 52},
+     "label": null
+    },
+    {
+     "keyId": "r4",
+     "rect": {"x": 457, "y": 470, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": null,
+     "label": {
+      "rect": {"x": 474, "y": 512, "w": 76, "h": 25},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "r5",
+     "rect": {"x": 298, "y": 404, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": {"x": 329, "y": 433, "w": 48, "h": 52},
+     "label": null
+    },
+    {
+     "keyId": "r6",
+     "rect": {"x": 232, "y": 245, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": {"x": 266, "y": 274, "w": 42, "h": 52},
+     "label": null
+    },
+    {
+     "keyId": "r7",
+     "rect": {"x": 298, "y": 86, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": {"x": 332, "y": 115, "w": 42, "h": 52},
+     "label": null
+    }
+   ],
+   "hidden": []
+  },
+  {
+   "pageId": "ring20",
+   "mode": "PAGE_MODE_RING",
+   "ringPages": 2,
+   "ringCentre": {"x": 358, "y": 146, "w": 308, "h": 308},
+   "statusBar": null,
+   "tiles": [
+    {
+     "keyId": "r0",
+     "rect": {"x": 457, "y": 20, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": {"x": 491, "y": 49, "w": 42, "h": 52},
+     "label": null
+    },
+    {
+     "keyId": "r1",
+     "rect": {"x": 589, "y": 63, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": {"x": 617, "y": 92, "w": 54, "h": 52},
+     "label": null
+    },
+    {
+     "keyId": "r2",
+     "rect": {"x": 671, "y": 175, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": {"x": 702, "y": 204, "w": 48, "h": 52},
+     "label": null
+    },
+    {
+     "keyId": "r3",
+     "rect": {"x": 671, "y": 315, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": {"x": 702, "y": 344, "w": 48, "h": 52},
+     "label": null
+    },
+    {
+     "keyId": "r4",
+     "rect": {"x": 589, "y": 427, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": null,
+     "label": {
+      "rect": {"x": 606, "y": 469, "w": 76, "h": 25},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "r5",
+     "rect": {"x": 457, "y": 470, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": {"x": 488, "y": 499, "w": 48, "h": 52},
+     "label": null
+    },
+    {
+     "keyId": "r6",
+     "rect": {"x": 325, "y": 427, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": {"x": 359, "y": 456, "w": 42, "h": 52},
+     "label": null
+    },
+    {
+     "keyId": "r7",
+     "rect": {"x": 243, "y": 315, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": {"x": 277, "y": 344, "w": 42, "h": 52},
+     "label": null
+    },
+    {
+     "keyId": "r8",
+     "rect": {"x": 243, "y": 175, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": {"x": 277, "y": 204, "w": 42, "h": 52},
+     "label": null
+    },
+    {
+     "keyId": "r9",
+     "rect": {"x": 325, "y": 63, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": null,
+     "label": {
+      "rect": {"x": 342, "y": 105, "w": 76, "h": 25},
+      "lines": 1
+     }
+    }
+   ],
+   "hidden": [
+    "r10",
+    "r11",
+    "r12",
+    "r13",
+    "r14",
+    "r15",
+    "r16",
+    "r17",
+    "r18",
+    "r19"
+   ],
+   "ringPage": 0
+  },
+  {
+   "pageId": "ring20",
+   "mode": "PAGE_MODE_RING",
+   "ringPages": 2,
+   "ringCentre": {"x": 358, "y": 146, "w": 308, "h": 308},
+   "statusBar": null,
+   "tiles": [
+    {
+     "keyId": "r10",
+     "rect": {"x": 457, "y": 20, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": {"x": 488, "y": 49, "w": 48, "h": 52},
+     "label": null
+    },
+    {
+     "keyId": "r11",
+     "rect": {"x": 589, "y": 63, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": {"x": 620, "y": 92, "w": 48, "h": 52},
+     "label": null
+    },
+    {
+     "keyId": "r12",
+     "rect": {"x": 671, "y": 175, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": {"x": 696, "y": 204, "w": 60, "h": 52},
+     "label": null
+    },
+    {
+     "keyId": "r13",
+     "rect": {"x": 671, "y": 315, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": {"x": 702, "y": 344, "w": 48, "h": 52},
+     "label": null
+    },
+    {
+     "keyId": "r14",
+     "rect": {"x": 589, "y": 427, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": null,
+     "label": {
+      "rect": {"x": 606, "y": 469, "w": 76, "h": 25},
+      "lines": 1
+     }
+    },
+    {
+     "keyId": "r15",
+     "rect": {"x": 457, "y": 470, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": {"x": 491, "y": 499, "w": 42, "h": 52},
+     "label": null
+    },
+    {
+     "keyId": "r16",
+     "rect": {"x": 325, "y": 427, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": {"x": 359, "y": 456, "w": 42, "h": 52},
+     "label": null
+    },
+    {
+     "keyId": "r17",
+     "rect": {"x": 243, "y": 315, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": {"x": 271, "y": 344, "w": 54, "h": 52},
+     "label": null
+    },
+    {
+     "keyId": "r18",
+     "rect": {"x": 243, "y": 175, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": {"x": 274, "y": 204, "w": 48, "h": 52},
+     "label": null
+    },
+    {
+     "keyId": "r19",
+     "rect": {"x": 325, "y": 63, "w": 110, "h": 110},
+     "shape": "circle",
+     "icon": null,
+     "label": {
+      "rect": {"x": 342, "y": 105, "w": 76, "h": 25},
+      "lines": 1
+     }
+    }
+   ],
+   "hidden": [
+    "r0",
+    "r1",
+    "r2",
+    "r3",
+    "r4",
+    "r5",
+    "r6",
+    "r7",
+    "r8",
+    "r9"
+   ],
+   "ringPage": 1
+  }
+ ]
+}

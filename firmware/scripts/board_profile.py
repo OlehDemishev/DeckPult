@@ -112,10 +112,25 @@ height = need("display.height", is_pos_int, "a positive integer")
 shape = choice("display.shape", SHAPES)
 screen_class = choice("screen_class", SCREEN_CLASSES)
 usb_hid = need("capabilities.usb_hid", is_bool, "true or false")
+ble = need("capabilities.ble", is_bool, "true or false")
+wifi = need("capabilities.wifi", is_bool, "true or false")
+touch_points = need("touch.points", lambda v: is_int(v) and v >= 0, "a number >= 0")
+# USB HID needs USB OTG (TinyUSB device); BLE HID needs a chip with Bluetooth LE (docs/BOARDS.md).
+if usb_hid and chip not in ("esp32s2", "esp32s3", "esp32p4"):
+    fail("%s: capabilities.usb_hid is true but %s has no USB OTG" % (profile_path, chip))
+if ble and chip in ("esp32s2", "esp32p4"):
+    fail("%s: capabilities.ble is true but %s has no Bluetooth LE radio" % (profile_path, chip))
 
 defines = []    # (name, value) -> #define, usable from C and #if
 constants = []  # (type, name, value) -> constexpr in namespace deckpult::board
-sources = ["hw_logic.c", "log.cpp", "board.cpp", "touch.cpp", "i2c_bus.cpp"]  # always compiled from src/hw
+# always compiled from src/hw
+sources = ["hw_logic.c", "log.cpp", "board.cpp", "touch.cpp", "i2c_bus.cpp", "links.cpp", "usb_link.cpp"]
+if usb_hid:
+    sources.append("usb_hid.cpp")
+if ble:
+    sources.append("ble_hid.c")
+if wifi:
+    sources.append("wifi_link.cpp")
 vendor = []
 
 
@@ -160,6 +175,8 @@ else:
         const("int", "kLcdDc", gpio("display.pins.dc"))
     rst = get("display.pins.rst", None)
     const("int", "kLcdRst", gpio("display.pins.rst") if rst is not None else -1)  # absent: software reset only
+    te = get("display.pins.te", None)
+    const("int", "kLcdTe", gpio("display.pins.te") if te is not None else -1)  # absent: no hardware VSync/TE
     const("uint32_t", "kLcdSpiHz", need("display.spi_hz", is_pos_int, "a positive integer"))
     const("int", "kLcdSpiMode", need("display.spi_mode", lambda v: v in (0, 1, 2, 3), "0..3"))
     const("bool", "kLcdBgr", choice("display.color_order", {"rgb", "bgr"}) == "bgr")
@@ -263,6 +280,10 @@ lines = [
     "#define DECKPULT_SCREEN_ROUND %d" % SHAPES[shape],
     "#define DECKPULT_SCREEN_CLASS %s" % SCREEN_CLASSES[screen_class],
     "#define DECKPULT_USB_HID %d" % int(usb_hid),
+    "#define DECKPULT_BLE %d" % int(ble),
+    "#define DECKPULT_WIFI %d" % int(wifi),
+    "#define DECKPULT_PSRAM %d  // memory.psram_mb > 0" % int(psram_mb > 0),
+    "#define DECKPULT_TOUCH_POINTS %d" % touch_points,
     '// From i18n/en.json "app.name" (the product name, not translated).',
     "#define DECKPULT_APP_NAME %s" % c_string(app_name),
     "// Drivers for this board",
@@ -298,6 +319,6 @@ for component in vendor:
                            for i, part in enumerate(("MAJOR", "MINOR", "PATCH"))])
 env.Replace(SRC_FILTER=src_filter)  # noqa: F821
 
-print("DeckPult board profile: %s (%dx%d %s, %s, usb_hid=%s); display %s/%s, touch %s, backlight %s%s"
-      % (board_id, width, height, shape, screen_class, usb_hid, bus, driver, touch, pwm,
+print("DeckPult board profile: %s (%dx%d %s, %s, usb_hid=%s, ble=%s); display %s/%s, touch %s, backlight %s%s"
+      % (board_id, width, height, shape, screen_class, usb_hid, ble, bus, driver, touch, pwm,
          ", expander " + expander["driver"] if expander else ""))

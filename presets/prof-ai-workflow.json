@@ -1,0 +1,33 @@
+{
+  "presetVersion": 1,
+  "id": "prof-ai-workflow",
+  "category": "professions",
+  "apps": ["Claude Code", "Gemini CLI", "AI Assistants"],
+  "adaptPrimaryModifier": true,
+  "layout": {
+    "format": 1,
+    "startPageId": "ai",
+    "pages": [
+      {
+        "pageId": "ai",
+        "name": "Claude & AI",
+        "cols": 4,
+        "rows": 3,
+        "tiles": [
+          { "keyId": "confirm", "col": 0, "row": 0, "kind": "TILE_KIND_HID", "label": "Confirm", "iconId": "sym:ok", "bgColor": 3054939, "hidActions": [{ "hotkey": { "keycodes": [40] } }] },
+          { "keyId": "cancel", "col": 1, "row": 0, "kind": "TILE_KIND_HID", "label": "Cancel", "iconId": "sym:close", "bgColor": 14042429, "hidActions": [{ "hotkey": { "keycodes": [41] } }] },
+          { "keyId": "stop", "col": 2, "row": 0, "kind": "TILE_KIND_HID", "label": "Interrupt", "iconId": "sym:stop", "hidActions": [{ "hotkey": { "modifiers": 1, "keycodes": [6] } }] },
+          { "keyId": "mode", "col": 3, "row": 0, "kind": "TILE_KIND_HID", "label": "Cycle Mode", "iconId": "sym:shuffle", "hidActions": [{ "hotkey": { "modifiers": 2, "keycodes": [43] } }] },
+          { "keyId": "compact", "col": 0, "row": 1, "kind": "TILE_KIND_HID", "label": "/compact", "iconId": "sym:refresh", "hidActions": [{ "text": "/compact\n" }] },
+          { "keyId": "diff", "col": 1, "row": 1, "kind": "TILE_KIND_HID", "label": "/diff", "iconId": "sym:file", "hidActions": [{ "text": "/diff\n" }] },
+          { "keyId": "clear", "col": 2, "row": 1, "kind": "TILE_KIND_HID", "label": "/clear", "iconId": "sym:trash", "hidActions": [{ "text": "/clear\n" }] },
+          { "keyId": "status", "col": 3, "row": 1, "kind": "TILE_KIND_HID", "label": "/status", "iconId": "sym:charge", "hidActions": [{ "text": "/status\n" }] },
+          { "keyId": "copy", "col": 0, "row": 2, "kind": "TILE_KIND_HID", "label": "Copy", "iconId": "sym:copy", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [6] } }] },
+          { "keyId": "paste", "col": 1, "row": 2, "kind": "TILE_KIND_HID", "label": "Paste", "iconId": "sym:paste", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [25] } }] },
+          { "keyId": "shot", "col": 2, "row": 2, "kind": "TILE_KIND_HID", "label": "Screenshot", "iconId": "sym:image", "hidActions": [{ "hotkey": { "modifiers": 10, "keycodes": [33] } }] },
+          { "keyId": "search", "col": 3, "row": 2, "kind": "TILE_KIND_HID", "label": "Search", "iconId": "sym:gps", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [44] } }] }
+        ]
+      }
+    ]
+  }
+}

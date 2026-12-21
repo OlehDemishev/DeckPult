@@ -1,8 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Platform-neutral logic shared by the WPF app and the tests (runs on macOS too). -->
+  <!-- Platform-neutral logic shared by the WPF app and the tests (runs on macOS too): strings, link layer
+       (USB frames, Wi-Fi channel and server, sessions, deck registry). -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="DeckPult.Tests" />
+    <ProjectReference Include="..\DeckPult.Protocol\DeckPult.Protocol.csproj" />
+  </ItemGroup>
   <ItemGroup>
     <!-- The shared catalogs in <repo>/i18n are embedded at build time; no copies live in app-windows/. -->
     <EmbeddedResource Include="..\..\..\i18n\*.json" LogicalName="i18n/%(Filename)%(Extension)" Link="i18n\%(Filename)%(Extension)" />

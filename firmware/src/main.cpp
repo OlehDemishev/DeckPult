@@ -1,6 +1,12 @@
 // DeckPult firmware: boot, display + touch for the board's profile, LVGL, the deck (layout + settings on LittleFS, tile
-// grid UI; or the hardware test screen in the *-test envs), serial log.
-// Phase 1: no transport yet. HID actions and KeyEvents for the host are only logged (sinks below).
+// grid UI; or the hardware test screen in the *-test envs), HID over USB (S3 boards) and BLE (all boards), serial log,
+// and the links to the host app (docs/LINK.md): USB serial on every board, Bluetooth data next to BLE HID, Wi-Fi where
+// the board has it.
+// HID tiles act on the device (hid/); KeyEvents for the host go out on the best link (link/link_manager.h).
+//
+// Threads: everything here, LVGL, the deck and the link manager run on the Arduino loop task. TinyUSB and NimBLE call
+// back on their own tasks and only post events (hw/links.h); the USB port and Wi-Fi have their own tasks, Bluetooth data
+// is decoded on NimBLE's task (hw/device_link.h); they hand over received envelopes through queues, which loop() takes.
 //
 // Nothing here reboots on a hardware error: a failed step is logged with what exactly failed, and the firmware keeps
 // running with what works (no touch -> display only; no display -> log only).
@@ -14,10 +20,19 @@
 #include "deck/deck_fs.h"
 #include "deck/deck_store.h"
 #include "deckpult_board.h"  // generated from boards/<id>.json by scripts/board_profile.py
+#include "hid/hid_engine.h"
+#include "hid/hid_link.h"
+#include "hw/device_link.h"
 #include "hw/hw.h"
+#include "hw/links.h"
 #include "hw/log.h"
+#include "link/link_manager.h"
+#include "perf/perf.h"
 #include "proto/deckpult.pb.h"
 #include "ui/deck_ui.h"
+#include "ui/link_ui.h"
+#include "version.h"
+#include <esp_mac.h>
 #ifndef DECKPULT_TEST_SCREEN
 #define DECKPULT_TEST_SCREEN 0  // 1 in the *-test envs (platformio.ini)
 #endif
@@ -43,21 +58,193 @@ deck_fs_t deck_fs;
 deck_fs_posix_t deck_fs_state;
 deck_store_t deck_store;
 deck_t *the_deck;
+hid_engine_t hid_engine;  // queue of HID reports, ~2 KB
 
 uint32_t tick_ms() { return millis(); }
 
-void log_lvgl(lv_log_level_t, const char *message) { Serial.print(message); }
+// Through deck_log: on the ES3C35P and the ESP32-C3 the log shares the USB port with frames (hw/usb_link.cpp).
+void log_lvgl(lv_log_level_t, const char *message) {
+    size_t n = strlen(message);
+    deck_log("%.*s", (int)(n && message[n - 1] == '\n' ? n - 1 : n), message);
+}
 
 #if !DECKPULT_TEST_SCREEN
-// ---- Sinks (Phase 1: log only; HID and the host link come with the transports) ----------------------------------------
-void run_hid(void *, const char *page_id, const char *key_id, const deckpult_v0_HidAction *, pb_size_t count,
-             const uint32_t *, pb_size_t) {
-    deck_log("hid: %s/%s, %u action(s) (no HID transport yet)", page_id, key_id, (unsigned)count);
+link_manager_t link_mgr;
+
+// ---- Link manager io (loop task) ---------------------------------------------------------------------------------------
+bool io_send(void *, link_id_t link, const uint8_t *data, size_t len) {
+    switch (link) {
+        case LINK_USB: return usb_link_send(data, len);
+#if DECKPULT_BLE
+        case LINK_BLE: return ble_link_send(data, len);
+#endif
+#if DECKPULT_WIFI_LINK
+        case LINK_WIFI: return wifi_link_send(data, len);
+#endif
+        default: return false;
+    }
 }
 
-void send_key_event(void *, const deckpult_v0_KeyEvent *e) {
-    deck_log("key event: %s/%s press %d (no host link yet)", e->page_id, e->key_id, (int)e->press);
+bool io_send_owned(void *, link_id_t link, uint8_t *data, size_t len) {
+    switch (link) {
+        case LINK_USB: return usb_link_send_owned(data, len);
+#if DECKPULT_BLE
+        case LINK_BLE: return ble_link_send_owned(data, len);
+#endif
+#if DECKPULT_WIFI_LINK
+        case LINK_WIFI: return wifi_link_send_owned(data, len);
+#endif
+        default: free(data); return false;
+    }
 }
+
+bool io_deck_state(void *, bool due_only, deckpult_v0_LayoutState *out) {
+    if (due_only && !deck_take_state_due(the_deck)) return false;
+    return deck_layout_state(the_deck, out);
+}
+
+bool io_deck_read_page(void *, const deckpult_v0_LayoutPageRequest *req, size_t headroom, uint8_t **buf, size_t *len,
+                       deckpult_v0_Error *error) {
+    return deck_read_page(the_deck, req, headroom, buf, len, error);
+}
+
+bool io_deck_read_icon(void *, const deckpult_v0_IconRequest *req, uint8_t *out, size_t max, size_t *n,
+                       uint32_t *total, deckpult_v0_Error *error) {
+    return deck_read_icon(the_deck, req, out, max, n, total, error);
+}
+
+void io_drop(void *, link_id_t link) {
+#if DECKPULT_WIFI_LINK
+    if (link == LINK_WIFI) wifi_link_drop();
+#endif
+    (void)link;
+}
+
+bool io_deck_message(void *, const deckpult_v0_Envelope *msg, deckpult_v0_Error *error) {
+    return deck_handle_host_message(the_deck, msg, error);
+}
+
+void io_deck_link_lost(void *) { deck_link_lost(the_deck); }
+
+bool io_wifi_config(void *, const deckpult_v0_WifiConfig *config, deckpult_v0_Error *error) {
+#if DECKPULT_WIFI_LINK
+    return wifi_link_config(config, error);
+#else
+    (void)config;
+    error->code = deckpult_v0_ErrorCode_ERROR_CODE_UNEXPECTED_MESSAGE;
+    snprintf(error->message, sizeof(error->message), "this board has no Wi-Fi");
+    return false;
+#endif
+}
+
+void io_changed(void *) { link_ui_set_usb_data(link_manager_ready(&link_mgr, LINK_USB)); }
+
+void links_start() {
+    link_device_info_t info = {};
+    uint8_t mac[6];
+    esp_read_mac(mac, ESP_MAC_WIFI_STA);  // the same MAC on every link (docs/LINK.md: device_id)
+    link_device_id(mac, info.device_id, sizeof(info.device_id));
+    snprintf(info.board_id, sizeof(info.board_id), "%s", DECKPULT_BOARD_ID);
+    snprintf(info.firmware_version, sizeof(info.firmware_version), "%s", DECKPULT_FIRMWARE_VERSION);
+    info.width = DECKPULT_SCREEN_WIDTH;
+    info.height = DECKPULT_SCREEN_HEIGHT;
+    info.shape = DECKPULT_SCREEN_ROUND ? deckpult_v0_ScreenShape_SCREEN_SHAPE_ROUND : deckpult_v0_ScreenShape_SCREEN_SHAPE_RECT;
+    info.capabilities.usb_hid = DECKPULT_USB_HID != 0;
+    info.capabilities.ble = DECKPULT_BLE != 0;
+    info.capabilities.wifi = DECKPULT_WIFI_LINK != 0;
+    info.capabilities.touch_points = DECKPULT_TOUCH_POINTS;
+    info.capabilities.psram = DECKPULT_PSRAM != 0;
+    const link_manager_io_t io = {nullptr,         io_send,          io_drop,       io_deck_message,
+                                  io_deck_link_lost, io_wifi_config, io_changed,    io_send_owned,
+                                  io_deck_state,   io_deck_read_page, io_deck_read_icon};
+    link_manager_init(&link_mgr, &info, &io);
+    link_manager_up(&link_mgr, LINK_USB, millis());  // listening: the app opens the session (Ping seq 1)
+    deck_log("links: device id %s, firmware %s", info.device_id, DECKPULT_FIRMWARE_VERSION);
+#if DECKPULT_BLE
+    ble_link_start();  // before ble_hid_start() in setup()
+#endif
+#if DECKPULT_WIFI_LINK
+    wifi_link_start();
+#endif
+}
+
+#if DECKPULT_BLE
+// Bluetooth transport up = authenticated and subscribed to TX: the session listens for the host's Ping seq 1.
+void ble_transport(void *, bool up) {
+    deck_log("link ble: %s", up ? "computer subscribed to data; waiting for Ping seq 1" : "data transport gone");
+    if (up) link_manager_up(&link_mgr, LINK_BLE, millis());
+    else link_manager_down(&link_mgr, LINK_BLE);
+}
+
+void ble_envelope(void *, const uint8_t *data, size_t len) { link_manager_receive(&link_mgr, LINK_BLE, data, len, millis()); }
+#endif
+
+void links_loop() {
+    uint32_t now = millis();
+    int ev = usb_link_port_event();
+    if (ev < 0) {  // the app closed the port: end that session, listen for the next one
+        link_manager_down(&link_mgr, LINK_USB);
+        link_manager_up(&link_mgr, LINK_USB, now);
+    }
+    link_rx_t rx;
+    for (int i = 0; i < 8 && usb_link_next(&rx); i++) {
+        link_manager_receive(&link_mgr, LINK_USB, rx.data, rx.len, now);
+        link_rx_free(&rx);
+    }
+#if DECKPULT_BLE
+    const link_ble_sink_t ble_sink = {nullptr, ble_transport, ble_envelope};
+    ble_link_poll(8, &ble_sink);
+#endif
+#if DECKPULT_WIFI_LINK
+    wifi_link_event_t we;
+    for (int i = 0; i < 8 && wifi_link_next(&we); i++) {
+        switch (we.type) {
+            case WIFI_LINK_STATUS:
+                link_manager_set_wifi_status(&link_mgr, &we.status);
+                link_ui_set_wifi(we.status.state);
+                break;
+            case WIFI_LINK_UP: link_manager_up(&link_mgr, LINK_WIFI, now); break;
+            case WIFI_LINK_DOWN: link_manager_down(&link_mgr, LINK_WIFI); break;
+            case WIFI_LINK_RX:
+                link_manager_receive(&link_mgr, LINK_WIFI, we.rx.data, we.rx.len, now);
+                link_rx_free(&we.rx);
+                break;
+        }
+    }
+#endif
+    link_manager_poll(&link_mgr, now);
+}
+
+// ---- Sinks: HID tiles go to hid_link_run (the HID engine copies the actions at once) ----------------------------------
+// KeyEvents go to the host on the best link, once; without one the screen says that no computer is connected.
+void send_key_event(void *, const deckpult_v0_KeyEvent *e) {
+    if (!link_manager_send_key_event(&link_mgr, e)) {
+        deck_log("key event %s/%s not sent: no computer connected", e->page_id, e->key_id);
+        link_ui_hint_no_computer();
+    }
+}
+
+void send_encoder_event(void *, const deckpult_v0_EncoderEvent *e) {
+    if (!link_manager_send_encoder_event(&link_mgr, e)) {
+        deck_log("encoder event %s/%s not sent: no computer connected", e->page_id, e->encoder_id);
+        link_ui_hint_no_computer();
+    }
+}
+
+#if DECKPULT_PERF
+// Perf builds (DECKPULT_PERF=1, env es3c35p-perf): synthetic touches drive the real tiles, so every sink that could
+// reach the computer only counts. Nothing below calls link_send / link_manager_send_*.
+void perf_run_hid(void *, const char *, const char *, const deckpult_v0_HidAction *, pb_size_t, const uint32_t *,
+                  pb_size_t) {
+    perf_count_hid();
+}
+void perf_key_event(void *, const deckpult_v0_KeyEvent *) { perf_count_key_event(); }
+void perf_encoder_event(void *, const deckpult_v0_EncoderEvent *) { perf_count_encoder_event(); }
+bool perf_hid_report(void *, hid_link_t, const hid_report_t *) {  // the HID engine's own sink: also a counter
+    perf_count_hid();
+    return true;
+}
+#endif
 
 void deck_changed(void *, deck_change_t what, const char *key_id) { deck_ui_changed(what, key_id); }
 
@@ -83,11 +270,26 @@ void storage_init() {
 }  // namespace
 
 void setup() {
+    links_init();
+#if DECKPULT_USB_HID
+    bool usb_ok = usb_hid_start();  // first: the data (and on the ES3C35P log) port is part of this USB device
+#endif
+    usb_link_start(!DECKPULT_TEST_SCREEN);  // the data port; before the first log line where the log shares it
     deck_log_init();
     deck_log("DeckPult firmware, board %s (%s)", DECKPULT_BOARD_ID, DECKPULT_BOARD_NAME);
     deck_log("screen %dx%d %s, usb_hid %d, LVGL %d.%d.%d%s", DECKPULT_SCREEN_WIDTH, DECKPULT_SCREEN_HEIGHT,
              DECKPULT_SCREEN_ROUND ? "round" : "rect", DECKPULT_USB_HID, LVGL_VERSION_MAJOR, LVGL_VERSION_MINOR,
              LVGL_VERSION_PATCH, DECKPULT_TEST_SCREEN ? ", test screen" : "");
+#if DECKPULT_USB_HID
+    if (!usb_ok) deck_log("ERROR: TinyUSB did not start; USB HID is not available");
+#endif
+#if DECKPULT_PERF
+    const hid_sink_t hid_sink = {nullptr, perf_hid_report};  // PERF: no HID report can leave the device
+#else
+    const hid_sink_t hid_sink = {nullptr, link_send};
+#endif
+    hid_engine_init(&hid_engine, &hid_sink);
+    hid_link_init(&hid_engine);
 
     lv_init();
     lv_tick_set_cb(tick_ms);
@@ -113,23 +315,37 @@ void setup() {
         .app_name = DECKPULT_APP_NAME,
     };
 #if DECKPULT_TEST_SCREEN
-    deck_test_screen_build(lv_display_get_screen_active(display), &config, touch_ok);
+    link_ui_init(&config, nullptr);
+    deck_test_screen_build(lv_display_get_screen_active(display), &config, touch_ok, hid_link_send_test_hotkey);
     backlight_want = 100;
 #else
     storage_init();
     const deck_screen_t screen = {config.width, config.height, config.round, config.screen_class};
-    const deck_sinks_t sinks = {nullptr, run_hid, send_key_event, deck_changed};
+#if DECKPULT_PERF
+    // PERF: the only place the deck gets its sinks. HID, KeyEvent and EncoderEvent are counters, so a synthetic touch
+    // can never type or run anything on the computer.
+    const deck_sinks_t sinks = {nullptr, perf_run_hid, perf_key_event, deck_changed, perf_encoder_event};
+#else
+    const deck_sinks_t sinks = {nullptr, hid_link_run, send_key_event, deck_changed, send_encoder_event};
+#endif
     the_deck = deck_create(&deck_store, &screen, &sinks);
     if (!the_deck) {
         deck_log("ERROR: out of memory for the deck; nothing will be shown");
         return;
     }
+    deck_ui_set_presenter(hw::display_presenter());
     deck_ui_build(lv_display_get_screen_active(display), &config, the_deck, ui_backlight);
     backlight_want = (uint8_t)deck_settings(the_deck)->brightness;
+    links_start();
 #endif
     lv_refr_now(display);
-    deck_log("UI ready, touch %s, free heap %u bytes (internal %u)", touch_ok ? hw::touch_chip_name() : "none",
-             (unsigned)ESP.getFreeHeap(), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+#if DECKPULT_BLE
+    if (ble_hid_start(DECKPULT_APP_NAME) != ESP_OK) deck_log("ERROR: Bluetooth did not start (see above)");
+#endif
+    deck_log("UI ready, touch %s, free memory %u bytes (largest block %u), PSRAM %u of %u",
+             touch_ok ? hw::touch_chip_name() : "none", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM), (unsigned)heap_caps_get_total_size(MALLOC_CAP_SPIRAM));
 }
 
 void loop() {
@@ -138,12 +354,35 @@ void loop() {
         delay(100);
         return;
     }
+    link_event_t ev;
+    while (link_event_next(&ev)) hid_link_event(&ev);
+    links_poll();
+#if !DECKPULT_TEST_SCREEN
+    if (the_deck) links_loop();
+#endif
+    hid_engine_poll(&hid_engine, millis());
+#if DECKPULT_BLE && !DECKPULT_TEST_SCREEN
+    if (the_deck) ble_link_pump();  // after the HID engine: key reports go first
+#endif
+#if DECKPULT_PERF
+    perf_poll();
+#endif
     uint32_t idle_ms = lv_timer_handler();
+    // Internal RAM is what Bluetooth and Wi-Fi need when a computer connects: one line after boot shows how close
+    // it came to running out.
+    static bool ram_logged;
+    if (!ram_logged && millis() > 25000) {
+        ram_logged = true;
+        deck_log("internal RAM after 25 s: free %u, lowest %u, largest block %u",
+                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                 (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+    }
     // Backlight stays off until the first frame is on the panel (no flash of uninitialised panel memory).
     if (!backlight_on && hw::display_frame_shown()) {
         hw::backlight_set(backlight_want);
         backlight_on = true;
         deck_log("backlight on (%u %%)", backlight_want);
     }
-    delay(idle_ms < 5 ? idle_ms : 5);
+    delay(idle_ms < 2 ? idle_ms : 2);
 }

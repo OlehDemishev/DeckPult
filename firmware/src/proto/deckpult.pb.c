@@ -18,6 +18,12 @@ PB_BIND(deckpult_v0_Hello, deckpult_v0_Hello, AUTO)
 PB_BIND(deckpult_v0_HelloAck, deckpult_v0_HelloAck, AUTO)
 
 
+PB_BIND(deckpult_v0_WifiConfig, deckpult_v0_WifiConfig, AUTO)
+
+
+PB_BIND(deckpult_v0_WifiStatus, deckpult_v0_WifiStatus, AUTO)
+
+
 PB_BIND(deckpult_v0_Ping, deckpult_v0_Ping, AUTO)
 
 
@@ -42,6 +48,9 @@ PB_BIND(deckpult_v0_Tile, deckpult_v0_Tile, AUTO)
 PB_BIND(deckpult_v0_ToggleOn, deckpult_v0_ToggleOn, AUTO)
 
 
+PB_BIND(deckpult_v0_SwipeBinding, deckpult_v0_SwipeBinding, AUTO)
+
+
 PB_BIND(deckpult_v0_Page, deckpult_v0_Page, AUTO)
 
 
@@ -52,6 +61,15 @@ PB_BIND(deckpult_v0_LayoutPage, deckpult_v0_LayoutPage, AUTO)
 
 
 PB_BIND(deckpult_v0_LayoutCommit, deckpult_v0_LayoutCommit, AUTO)
+
+
+PB_BIND(deckpult_v0_LayoutState, deckpult_v0_LayoutState, AUTO)
+
+
+PB_BIND(deckpult_v0_LayoutPageRequest, deckpult_v0_LayoutPageRequest, AUTO)
+
+
+PB_BIND(deckpult_v0_IconRequest, deckpult_v0_IconRequest, AUTO)
 
 
 PB_BIND(deckpult_v0_TileUpdate, deckpult_v0_TileUpdate, AUTO)
@@ -67,6 +85,14 @@ PB_BIND(deckpult_v0_ActivePage, deckpult_v0_ActivePage, AUTO)
 
 
 PB_BIND(deckpult_v0_Error, deckpult_v0_Error, AUTO)
+
+
+
+
+
+
+
+
 
 
 

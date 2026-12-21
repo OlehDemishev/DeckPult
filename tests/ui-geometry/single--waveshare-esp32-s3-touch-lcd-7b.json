@@ -1,0 +1,96 @@
+{
+ "format": 1,
+ "board": {
+  "id": "waveshare-esp32-s3-touch-lcd-7b",
+  "width": 1024,
+  "height": 600,
+  "shape": "rect",
+  "screenClass": "large"
+ },
+ "layout": {
+  "layoutId": "geometry-single",
+  "revision": 1,
+  "startPageId": "single",
+  "pages": [
+   {
+    "pageId": "single",
+    "name": "Single widget",
+    "mode": "PAGE_MODE_SINGLE_WIDGET",
+    "tiles": [
+     {
+      "keyId": "w",
+      "kind": "TILE_KIND_HOST",
+      "label": "Widget",
+      "iconId": "sym:charge"
+     },
+     {
+      "keyId": "ignored",
+      "kind": "TILE_KIND_HOST",
+      "label": "Not shown",
+      "iconId": "sym:ok"
+     }
+    ]
+   },
+   {
+    "pageId": "single2",
+    "name": "Label only",
+    "mode": "PAGE_MODE_SINGLE_WIDGET",
+    "tiles": [
+     {
+      "keyId": "w2",
+      "kind": "TILE_KIND_HOST",
+      "label": "Only a label"
+     }
+    ]
+   }
+  ]
+ },
+ "pages": [
+  {
+   "pageId": "single",
+   "mode": "PAGE_MODE_SINGLE_WIDGET",
+   "statusBar": {
+    "rect": {"x": 0, "y": 0, "w": 1024, "h": 56},
+    "title": {"x": 20, "y": 11, "w": 878, "h": 35},
+    "icons": {"x": 914, "y": 17, "w": 90, "h": 22}
+   },
+   "tiles": [
+    {
+     "keyId": "w",
+     "rect": {"x": 20, "y": 56, "w": 984, "h": 524},
+     "shape": "rect",
+     "icon": {"x": 497, "y": 269, "w": 30, "h": 52},
+     "label": {
+      "rect": {"x": 64, "y": 342, "w": 896, "h": 25},
+      "lines": 1
+     }
+    }
+   ],
+   "hidden": [
+    "ignored"
+   ]
+  },
+  {
+   "pageId": "single2",
+   "mode": "PAGE_MODE_SINGLE_WIDGET",
+   "statusBar": {
+    "rect": {"x": 0, "y": 0, "w": 1024, "h": 56},
+    "title": {"x": 20, "y": 11, "w": 878, "h": 35},
+    "icons": {"x": 914, "y": 17, "w": 90, "h": 22}
+   },
+   "tiles": [
+    {
+     "keyId": "w2",
+     "rect": {"x": 20, "y": 56, "w": 984, "h": 524},
+     "shape": "rect",
+     "icon": null,
+     "label": {
+      "rect": {"x": 64, "y": 305, "w": 896, "h": 25},
+      "lines": 1
+     }
+    }
+   ],
+   "hidden": []
+  }
+ ]
+}

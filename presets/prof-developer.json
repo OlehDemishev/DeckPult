@@ -1,0 +1,49 @@
+{
+  "presetVersion": 1,
+  "id": "prof-developer",
+  "category": "professions",
+  "apps": ["VS Code", "JetBrains", "Xcode", "Terminal & Git"],
+  "adaptPrimaryModifier": true,
+  "layout": {
+    "format": 1,
+    "startPageId": "ide",
+    "pages": [
+      {
+        "pageId": "ide",
+        "name": "Developer",
+        "cols": 4,
+        "rows": 3,
+        "tiles": [
+          { "keyId": "palette", "col": 0, "row": 0, "kind": "TILE_KIND_HID", "label": "Commands", "iconId": "sym:list", "bgColor": 2985215, "hidActions": [{ "hotkey": { "modifiers": 10, "keycodes": [19] } }] },
+          { "keyId": "open", "col": 1, "row": 0, "kind": "TILE_KIND_HID", "label": "Quick Open", "iconId": "sym:file", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [19] } }] },
+          { "keyId": "search", "col": 2, "row": 0, "kind": "TILE_KIND_HID", "label": "Find All", "iconId": "sym:gps", "hidActions": [{ "hotkey": { "modifiers": 10, "keycodes": [9] } }] },
+          { "keyId": "term", "col": 3, "row": 0, "kind": "TILE_KIND_HID", "label": "Terminal", "iconId": "sym:keyboard", "hidActions": [{ "hotkey": { "modifiers": 1, "keycodes": [53] } }] },
+          { "keyId": "format", "col": 0, "row": 1, "kind": "TILE_KIND_HID", "label": "Format", "iconId": "sym:edit", "hidActions": [{ "hotkey": { "modifiers": 6, "keycodes": [9] } }] },
+          { "keyId": "comment", "col": 1, "row": 1, "kind": "TILE_KIND_HID", "label": "Comment", "iconId": "sym:minus", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [56] } }] },
+          { "keyId": "rename", "col": 2, "row": 1, "kind": "TILE_KIND_HID", "label": "Rename", "iconId": "sym:refresh", "hidActions": [{ "hotkey": { "keycodes": [59] } }] },
+          { "keyId": "def", "col": 3, "row": 1, "kind": "TILE_KIND_HID", "label": "Definition", "iconId": "sym:right", "hidActions": [{ "hotkey": { "keycodes": [69] } }] },
+          { "keyId": "run", "col": 0, "row": 2, "kind": "TILE_KIND_HID", "label": "Run", "iconId": "sym:play", "bgColor": 3054939, "hidActions": [{ "hotkey": { "keycodes": [62] } }] },
+          { "keyId": "stop", "col": 1, "row": 2, "kind": "TILE_KIND_HID", "label": "Stop", "iconId": "sym:stop", "hidActions": [{ "hotkey": { "modifiers": 2, "keycodes": [62] } }] },
+          { "keyId": "save_all", "col": 2, "row": 2, "kind": "TILE_KIND_HID", "label": "Save", "iconId": "sym:save", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [22] } }] },
+          { "keyId": "git_dir", "col": 3, "row": 2, "kind": "TILE_KIND_FOLDER", "label": "Git", "iconId": "sym:directory", "targetPageId": "git" }
+        ]
+      },
+      {
+        "pageId": "git",
+        "name": "Git & Shell",
+        "cols": 4,
+        "rows": 2,
+        "tiles": [
+          { "keyId": "back", "col": 0, "row": 0, "kind": "TILE_KIND_FOLDER", "label": "Back", "iconId": "sym:left" },
+          { "keyId": "g_stat", "col": 1, "row": 0, "kind": "TILE_KIND_HID", "label": "git status", "iconId": "sym:list", "hidActions": [{ "text": "git status\n" }] },
+          { "keyId": "g_diff", "col": 2, "row": 0, "kind": "TILE_KIND_HID", "label": "git diff", "iconId": "sym:edit", "hidActions": [{ "text": "git diff\n" }] },
+          { "keyId": "g_pull", "col": 3, "row": 0, "kind": "TILE_KIND_HID", "label": "git pull", "iconId": "sym:download", "hidActions": [{ "text": "git pull\n" }] },
+          { "keyId": "g_push", "col": 0, "row": 1, "kind": "TILE_KIND_HID", "label": "git push", "iconId": "sym:upload", "hidActions": [{ "text": "git push\n" }] },
+          { "keyId": "clear", "col": 1, "row": 1, "kind": "TILE_KIND_HID", "label": "Clear", "iconId": "sym:trash", "hidActions": [{ "hotkey": { "modifiers": 1, "keycodes": [15] } }] },
+          { "keyId": "sigint", "col": 2, "row": 1, "kind": "TILE_KIND_HID", "label": "Ctrl+C", "iconId": "sym:close", "bgColor": 14042429, "hidActions": [{ "hotkey": { "modifiers": 1, "keycodes": [6] } }] },
+          { "keyId": "new_tab", "col": 3, "row": 1, "kind": "TILE_KIND_HID", "label": "New Tab", "iconId": "sym:plus", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [23] } }] }
+        ]
+      }
+    ]
+  }
+}

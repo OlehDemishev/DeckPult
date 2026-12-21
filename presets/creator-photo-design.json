@@ -1,0 +1,47 @@
+{
+  "presetVersion": 1,
+  "id": "creator-photo-design",
+  "category": "creator",
+  "apps": ["Figma", "Photoshop", "Lightroom"],
+  "adaptPrimaryModifier": true,
+  "layout": {
+    "format": 1,
+    "startPageId": "canvas",
+    "pages": [
+      {
+        "pageId": "canvas",
+        "name": "Design",
+        "cols": 4,
+        "rows": 3,
+        "tiles": [
+          { "keyId": "move", "col": 0, "row": 0, "kind": "TILE_KIND_HID", "label": "Move", "iconId": "sym:gps", "hidActions": [{ "hotkey": { "keycodes": [25] } }] },
+          { "keyId": "frame", "col": 1, "row": 0, "kind": "TILE_KIND_HID", "label": "Frame", "iconId": "sym:image", "hidActions": [{ "hotkey": { "keycodes": [9] } }] },
+          { "keyId": "pen", "col": 2, "row": 0, "kind": "TILE_KIND_HID", "label": "Pen", "iconId": "sym:edit", "hidActions": [{ "hotkey": { "keycodes": [19] } }] },
+          { "keyId": "text", "col": 3, "row": 0, "kind": "TILE_KIND_HID", "label": "Text", "iconId": "sym:keyboard", "hidActions": [{ "hotkey": { "keycodes": [23] } }] },
+          { "keyId": "undo", "col": 0, "row": 1, "kind": "TILE_KIND_HID", "label": "Undo", "iconId": "sym:left", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [29] } }] },
+          { "keyId": "redo", "col": 1, "row": 1, "kind": "TILE_KIND_HID", "label": "Redo", "iconId": "sym:right", "hidActions": [{ "hotkey": { "modifiers": 10, "keycodes": [29] } }] },
+          { "keyId": "dup", "col": 2, "row": 1, "kind": "TILE_KIND_HID", "label": "Duplicate", "iconId": "sym:copy", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [7] } }] },
+          { "keyId": "group", "col": 3, "row": 1, "kind": "TILE_KIND_HID", "label": "Group", "iconId": "sym:list", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [10] } }] },
+          { "keyId": "fit", "col": 0, "row": 2, "kind": "TILE_KIND_HID", "label": "Zoom 100%", "iconId": "sym:refresh", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [39] } }] },
+          { "keyId": "ui", "col": 1, "row": 2, "kind": "TILE_KIND_HID", "label": "Hide UI", "iconId": "sym:eye_close", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [49] } }] },
+          { "keyId": "export", "col": 2, "row": 2, "kind": "TILE_KIND_HID", "label": "Export", "iconId": "sym:download", "bgColor": 2985215, "hidActions": [{ "hotkey": { "modifiers": 10, "keycodes": [8] } }] },
+          { "keyId": "layers", "col": 3, "row": 2, "kind": "TILE_KIND_FOLDER", "label": "Layers", "iconId": "sym:directory", "targetPageId": "layers" }
+        ]
+      },
+      {
+        "pageId": "layers",
+        "name": "Layers",
+        "cols": 3,
+        "rows": 2,
+        "tiles": [
+          { "keyId": "back", "col": 0, "row": 0, "kind": "TILE_KIND_FOLDER", "label": "Back", "iconId": "sym:left" },
+          { "keyId": "front", "col": 1, "row": 0, "kind": "TILE_KIND_HID", "label": "Forward", "iconId": "sym:up", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [48] } }] },
+          { "keyId": "send_back", "col": 2, "row": 0, "kind": "TILE_KIND_HID", "label": "Backward", "iconId": "sym:down", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [47] } }] },
+          { "keyId": "copy_p", "col": 0, "row": 1, "kind": "TILE_KIND_HID", "label": "Copy", "iconId": "sym:copy", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [6] } }] },
+          { "keyId": "paste_p", "col": 1, "row": 1, "kind": "TILE_KIND_HID", "label": "Paste", "iconId": "sym:paste", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [25] } }] },
+          { "keyId": "save_p", "col": 2, "row": 1, "kind": "TILE_KIND_HID", "label": "Save", "iconId": "sym:save", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [22] } }] }
+        ]
+      }
+    ]
+  }
+}
