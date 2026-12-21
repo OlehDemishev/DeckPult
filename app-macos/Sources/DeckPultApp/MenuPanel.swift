@@ -10,7 +10,6 @@ struct MenuPanel: View {
     let model: AppModel
     @State private var chosen: String?
     /// The page last shown from here, per deck: the deck does not report its page.
-    @State private var shownPage: [String: String] = [:]
     @State private var brightness: Double?
 
     private var strings: Strings { model.strings }
@@ -81,13 +80,8 @@ struct MenuPanel: View {
 
     private func deckCard(_ device: DeckDevice) -> some View {
         let pages = (try? model.layouts.document(for: device.id))?.layout?.pages ?? []
-        let page = pages.first { $0.pageID == shownPage[device.id] }
-            ?? pages.first { $0.pageID == (try? model.layouts.document(for: device.id))?.layout?.startPageId }
-            ?? pages.first
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 12) {
-                PagePreview(page: page)
-                    .frame(width: 92, height: 62)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(model.name(of: device.id)).font(.headline).lineLimit(1)
                     HStack(spacing: 5) {
@@ -107,7 +101,6 @@ struct MenuPanel: View {
                     ForEach(pages, id: \.pageID) { page in
                         Button(title(of: page)) {
                             model.actions.showPage(page.pageID, on: device.id)
-                            shownPage[device.id] = page.pageID
                         }
                     }
                 } label: {
@@ -188,39 +181,6 @@ struct MenuPanel: View {
     /// The panel stays open while another window comes to the front; close it as a menu would.
     private func closePanel() {
         NSApplication.shared.keyWindow?.close()
-    }
-}
-
-/// A small drawing of a page: its grid and the tiles' colors, so the deck can be recognized at a glance.
-private struct PagePreview: View {
-    let page: DPPage?
-
-    var body: some View {
-        GeometryReader { geometry in
-            let cols = max(1, Int(page?.cols ?? 3))
-            let rows = max(1, Int(page?.rows ?? 2))
-            let gap: CGFloat = 3
-            let width = (geometry.size.width - gap * CGFloat(cols + 1)) / CGFloat(cols)
-            let height = (geometry.size.height - gap * CGFloat(rows + 1)) / CGFloat(rows)
-            ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 6).fill(Color.black)
-                ForEach(Array((page?.tiles ?? []).enumerated()), id: \.offset) { _, tile in
-                    let spanX = CGFloat(max(1, tile.colSpan))
-                    let spanY = CGFloat(max(1, tile.rowSpan))
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(color(tile.bgColor))
-                        .frame(width: width * spanX + gap * (spanX - 1), height: height * spanY + gap * (spanY - 1))
-                        .offset(x: gap + CGFloat(tile.col) * (width + gap), y: gap + CGFloat(tile.row) * (height + gap))
-                }
-            }
-        }
-        .accessibilityHidden(true)
-    }
-
-    /// 0 is the firmware's default tile color.
-    private func color(_ rgb: UInt32) -> Color {
-        guard rgb != 0 else { return Color(white: 0.22) }
-        return Color(red: Double((rgb >> 16) & 0xFF) / 255, green: Double((rgb >> 8) & 0xFF) / 255, blue: Double(rgb & 0xFF) / 255)
     }
 }
 
