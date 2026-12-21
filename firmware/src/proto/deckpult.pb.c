@@ -84,6 +84,9 @@ PB_BIND(deckpult_v0_SettingsUpdate, deckpult_v0_SettingsUpdate, AUTO)
 PB_BIND(deckpult_v0_ActivePage, deckpult_v0_ActivePage, AUTO)
 
 
+PB_BIND(deckpult_v0_ScreenPower, deckpult_v0_ScreenPower, AUTO)
+
+
 PB_BIND(deckpult_v0_Error, deckpult_v0_Error, AUTO)
 
 

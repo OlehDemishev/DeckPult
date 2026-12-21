@@ -77,6 +77,17 @@ public final class DeckDisplaySettingsService {
         send(to: deviceId)
     }
 
+    /// Turns the deck's screen off now (as its own "screen off" key does) or wakes it. Nothing is kept: a touch on the
+    /// deck wakes it as well. A deck with older firmware answers that it does not know the message.
+    public func setScreen(on: Bool, for deviceId: String) {
+        guard registry.devices.contains(where: { $0.id == deviceId && !$0.firmwareMismatch }) else { return }
+        do {
+            try registry.send(.screenPower(.with { $0.on = on }), to: deviceId)
+        } catch {
+            Self.log.debug("cannot turn the screen of \(deviceId, privacy: .public) \(on ? "on" : "off", privacy: .public): \(String(describing: error), privacy: .public)")
+        }
+    }
+
     /// A deck this Mac never set anything on keeps its own values.
     private func send(to deviceId: String) {
         guard let settings = stored[deviceId],

@@ -43,6 +43,26 @@ struct DeckDisplaySettingsTests {
         #expect(await eventually { updates().count >= sent + 1 })
     }
 
+    @Test @MainActor func theScreenGoesOffAndOnAtOnceAndNothingIsKept() async throws {
+        let root = scratchFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let registry = DeviceRegistry(identity: testIdentity, autoTick: false)
+        let service = DeckDisplaySettingsService(root: root, registry: registry)
+        let deck = FakeDeck(layout: .init(layoutId: "l", revision: 1, startPageId: "home", pages: [page("home")]))
+        func power() -> [Bool] {
+            deck.received.compactMap { if case .screenPower(let p) = $0.body { p.on } else { nil } }
+        }
+        // No deck: nothing to send to.
+        service.setScreen(on: false, for: deck.deviceId)
+        _ = deck.connect(registry, kind: .usb)
+        #expect(await eventually { registry.devices.count == 1 })
+        service.setScreen(on: false, for: deck.deviceId)
+        service.setScreen(on: true, for: deck.deviceId)
+        #expect(await eventually { power() == [false, true] })
+        #expect(service.stored.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: root.appending(path: "deck-settings.json").path))
+    }
+
     @Test func valuesStayInTheDecksRange() {
         #expect(DeckDisplaySettings(brightness: 0, sleepAfterSeconds: -5) == DeckDisplaySettings(brightness: 5, sleepAfterSeconds: 0))
         #expect(DeckDisplaySettings(brightness: 300, sleepAfterSeconds: 999_999).brightness == 100)

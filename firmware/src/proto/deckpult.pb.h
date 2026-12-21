@@ -364,6 +364,13 @@ typedef struct _deckpult_v0_ActivePage {
     char page_id[24];
 } deckpult_v0_ActivePage;
 
+/* host -> device: off turns the screen off now, as the deck's own "screen off" key does (the first touch then only
+ wakes it); on wakes it. Not stored: the next touch or sleep_after_s still applies. Older firmware answers
+ ERROR_CODE_UNEXPECTED_MESSAGE. (D-029) */
+typedef struct _deckpult_v0_ScreenPower {
+    bool on;
+} deckpult_v0_ScreenPower;
+
 typedef struct _deckpult_v0_Error {
     deckpult_v0_ErrorCode code;
     char message[96]; /* English, for logs only — never shown in the UI */
@@ -393,6 +400,7 @@ typedef struct _deckpult_v0_Envelope {
         deckpult_v0_WifiConfig wifi_config;
         deckpult_v0_LayoutPageRequest layout_page_request;
         deckpult_v0_IconRequest icon_request;
+        deckpult_v0_ScreenPower screen_power;
         deckpult_v0_Error error;
     } body;
 } deckpult_v0_Envelope;
@@ -488,6 +496,7 @@ extern "C" {
 
 
 
+
 #define deckpult_v0_Error_code_ENUMTYPE deckpult_v0_ErrorCode
 
 
@@ -518,6 +527,7 @@ extern "C" {
 #define deckpult_v0_IconChunk_init_default       {"", 0, 0, NULL}
 #define deckpult_v0_SettingsUpdate_init_default  {false, 0, false, 0, false, "", false, "", false, ""}
 #define deckpult_v0_ActivePage_init_default      {""}
+#define deckpult_v0_ScreenPower_init_default     {0}
 #define deckpult_v0_Error_init_default           {_deckpult_v0_ErrorCode_MIN, "", 0}
 #define deckpult_v0_Envelope_init_zero           {0, 0, 0, {deckpult_v0_Hello_init_zero}}
 #define deckpult_v0_Capabilities_init_zero       {0, 0, 0, 0, 0}
@@ -545,6 +555,7 @@ extern "C" {
 #define deckpult_v0_IconChunk_init_zero          {"", 0, 0, NULL}
 #define deckpult_v0_SettingsUpdate_init_zero     {false, 0, false, 0, false, "", false, "", false, ""}
 #define deckpult_v0_ActivePage_init_zero         {""}
+#define deckpult_v0_ScreenPower_init_zero        {0}
 #define deckpult_v0_Error_init_zero              {_deckpult_v0_ErrorCode_MIN, "", 0}
 
 /* Field tags (for use in manual encoding/decoding) */
@@ -663,6 +674,7 @@ extern "C" {
 #define deckpult_v0_SettingsUpdate_host_switch_mode_tag 4
 #define deckpult_v0_SettingsUpdate_language_tag  5
 #define deckpult_v0_ActivePage_page_id_tag       1
+#define deckpult_v0_ScreenPower_on_tag           1
 #define deckpult_v0_Error_code_tag               1
 #define deckpult_v0_Error_message_tag            2
 #define deckpult_v0_Error_in_reply_to_tag        3
@@ -686,6 +698,7 @@ extern "C" {
 #define deckpult_v0_Envelope_wifi_config_tag     37
 #define deckpult_v0_Envelope_layout_page_request_tag 38
 #define deckpult_v0_Envelope_icon_request_tag    39
+#define deckpult_v0_Envelope_screen_power_tag    40
 #define deckpult_v0_Envelope_error_tag           90
 
 /* Struct field encoding specification for nanopb */
@@ -710,6 +723,7 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (body,layout_commit,body.layout_commit),  36)
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,wifi_config,body.wifi_config),  37) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,layout_page_request,body.layout_page_request),  38) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,icon_request,body.icon_request),  39) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (body,screen_power,body.screen_power),  40) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,error,body.error),  90)
 #define deckpult_v0_Envelope_CALLBACK NULL
 #define deckpult_v0_Envelope_DEFAULT NULL
@@ -731,6 +745,7 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (body,error,body.error),  90)
 #define deckpult_v0_Envelope_body_wifi_config_MSGTYPE deckpult_v0_WifiConfig
 #define deckpult_v0_Envelope_body_layout_page_request_MSGTYPE deckpult_v0_LayoutPageRequest
 #define deckpult_v0_Envelope_body_icon_request_MSGTYPE deckpult_v0_IconRequest
+#define deckpult_v0_Envelope_body_screen_power_MSGTYPE deckpult_v0_ScreenPower
 #define deckpult_v0_Envelope_body_error_MSGTYPE deckpult_v0_Error
 
 #define deckpult_v0_Capabilities_FIELDLIST(X, a) \
@@ -957,6 +972,11 @@ X(a, STATIC,   SINGULAR, STRING,   page_id,           1)
 #define deckpult_v0_ActivePage_CALLBACK NULL
 #define deckpult_v0_ActivePage_DEFAULT NULL
 
+#define deckpult_v0_ScreenPower_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, BOOL,     on,                1)
+#define deckpult_v0_ScreenPower_CALLBACK NULL
+#define deckpult_v0_ScreenPower_DEFAULT NULL
+
 #define deckpult_v0_Error_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, UENUM,    code,              1) \
 X(a, STATIC,   SINGULAR, STRING,   message,           2) \
@@ -990,6 +1010,7 @@ extern const pb_msgdesc_t deckpult_v0_TileUpdate_msg;
 extern const pb_msgdesc_t deckpult_v0_IconChunk_msg;
 extern const pb_msgdesc_t deckpult_v0_SettingsUpdate_msg;
 extern const pb_msgdesc_t deckpult_v0_ActivePage_msg;
+extern const pb_msgdesc_t deckpult_v0_ScreenPower_msg;
 extern const pb_msgdesc_t deckpult_v0_Error_msg;
 
 /* Defines for backwards compatibility with code written before nanopb-0.4.0 */
@@ -1019,6 +1040,7 @@ extern const pb_msgdesc_t deckpult_v0_Error_msg;
 #define deckpult_v0_IconChunk_fields &deckpult_v0_IconChunk_msg
 #define deckpult_v0_SettingsUpdate_fields &deckpult_v0_SettingsUpdate_msg
 #define deckpult_v0_ActivePage_fields &deckpult_v0_ActivePage_msg
+#define deckpult_v0_ScreenPower_fields &deckpult_v0_ScreenPower_msg
 #define deckpult_v0_Error_fields &deckpult_v0_Error_msg
 
 /* Maximum encoded size of messages (where known) */
@@ -1046,6 +1068,7 @@ extern const pb_msgdesc_t deckpult_v0_Error_msg;
 #define deckpult_v0_LayoutPageRequest_size       12
 #define deckpult_v0_Ping_size                    11
 #define deckpult_v0_Pong_size                    11
+#define deckpult_v0_ScreenPower_size             2
 #define deckpult_v0_SettingsUpdate_size          47
 #define deckpult_v0_TileUpdate_size              170
 #define deckpult_v0_WifiConfig_size              228

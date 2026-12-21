@@ -249,7 +249,16 @@ private struct DeckSettings: View {
                         set: { set(DeckDisplaySettings(brightness: current.brightness, sleepAfterSeconds: $0), deck) })) {
                         ForEach(sleepChoices(including: current.sleepAfterSeconds), id: \.self) { Text(sleepTitle($0)).tag($0) }
                     }
-                    if !deck.connected {
+                    if deck.connected {
+                        HStack {
+                            Button(strings["settings.decks.screen_off"]) {
+                                model.displaySettings.setScreen(on: false, for: deck.deviceId)
+                            }
+                            Button(strings["menu.screen.wake"]) {
+                                model.displaySettings.setScreen(on: true, for: deck.deviceId)
+                            }
+                        }
+                    } else {
                         Text(strings["settings.decks.sent_later"]).font(.footnote).foregroundStyle(.secondary)
                     }
                 }

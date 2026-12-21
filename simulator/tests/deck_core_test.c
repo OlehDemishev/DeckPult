@@ -20,6 +20,7 @@ static hid_record_t g_hid[32];
 static int g_hid_count;
 static deckpult_v0_KeyEvent g_keys[32];
 static int g_key_count;
+static char g_screen[8];
 static int g_weather_changes, g_side_changes, g_page_changes, g_tile_changes, g_settings_changes, g_other_page_changes;
 static char g_other_page_id[24];
 
@@ -58,6 +59,7 @@ static void changed(void *ctx, deck_change_t what, const char *key_id) {
     if (what == DECK_CHANGED_SIDE) g_side_changes++;
     if (what == DECK_CHANGED_WEATHER) g_weather_changes++;
     if (what == DECK_CHANGED_SETTINGS) g_settings_changes++;
+    if (what == DECK_CHANGED_SCREEN) snprintf(g_screen, sizeof(g_screen), "%s", key_id ? key_id : "");
     if (what == DECK_CHANGED_OTHER_PAGE) {
         g_other_page_changes++;
         snprintf(g_other_page_id, sizeof(g_other_page_id), "%s", key_id ? key_id : "");
@@ -613,6 +615,15 @@ static void test_envelope_dispatch(void) {
         pb_release(deckpult_v0_Envelope_fields, &env);
     }
     CHECK_STR(deck_manifest(e.deck)->layout_id, "desk");
+    // The screen goes off and on at the host's word; nothing about it is stored.
+    g_settings_changes = 0;
+    load_fixture("screen_power_off", &env);
+    CHECK(deck_handle_host_message(e.deck, &env, &e.error));
+    CHECK_STR(g_screen, "off");
+    load_fixture("screen_power_on", &env);
+    CHECK(deck_handle_host_message(e.deck, &env, &e.error));
+    CHECK_STR(g_screen, "on");
+    CHECK(g_settings_changes == 0);
     load_fixture("ping", &env);
     CHECK(!deck_handle_host_message(e.deck, &env, &e.error) &&
           error_is(&e, deckpult_v0_ErrorCode_ERROR_CODE_UNEXPECTED_MESSAGE));

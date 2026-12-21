@@ -6,7 +6,9 @@
 **Updated:** 2026-12-21
 
 **Now:**
-- Mac app: Updates in Settings → General (`feat/mac-design-rest`)
+- Mac app: Updates in Settings → General (`feat/mac-design-rest`, pull/41)
+- Screen off and wake from the Mac: new protocol message `ScreenPower`, proposed as D-029 (`feat/screen-off-now`,
+  stacked on pull/41)
 
 **Next:**
 - Try the Claude Code tiles and the menu bar card on the ES3C35P itself
@@ -14,6 +16,8 @@
 - Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- Approve D-029 (a new protocol message after the freeze) by merging the screen-off pull request; then press Off and
+  Wake in the menu bar panel with the ES3C35P connected
 - 🔧 Connect the 7B and ESP32-2424S012 and check them (pull/3, pull/4, pull/5 were merged on 2026-12-21 by Oleh's decision
   with only the ES3C35P checked)
 - Look at the Mac app's Settings and menu bar panel; approve a Claude Code request from the panel; try brightness on the board
@@ -25,6 +29,17 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-21 — Turn the deck's screen off from the Mac (branch `feat/screen-off-now`)
+
+Done: new host → deck message `ScreenPower { on }` (proposed decision D-029, no version bump: older firmware answers
+"unexpected message"). Off runs the same code as the deck's own "screen off" key, on wakes it; nothing is stored.
+Regenerated nanopb, Swift and C# code, two new fixtures, the virtual deck accepts it. The Mac app sends it from the
+menu bar panel (Screen: Off / Wake) and Settings → Decks (Turn Screen Off Now / Wake).
+Checked: `scripts/gen-proto.sh`, virtual deck `gen:check`, typecheck and 135 tests (1 new); simulator build and 122
+C++ tests (dispatch test sends both fixtures); `swift test` 221 (1 new); i18n 845 keys; firmware for all three boards
+(see the pull request); the panel captured with the virtual deck.
+Left: not pressed on a board yet; the Windows app does not send it.
 
 ## 2026-12-21 — Updates in the Mac app's settings (branch `feat/mac-design-rest`)
 

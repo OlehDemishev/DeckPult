@@ -26,6 +26,7 @@ typedef enum {
     DECK_CHANGED_OTHER_PAGE,  // a tile of a page that is NOT shown changed (key_id = that page's id): its picture is stale
     DECK_CHANGED_SIDE,      // the side strips show something else (volume, mute, music, computer gone)
     DECK_CHANGED_WEATHER,   // the host sent a new weather report
+    DECK_CHANGED_SCREEN,    // the host turns the screen off (key_id "off") or wakes it ("on"); nothing is stored
 } deck_change_t;
 
 typedef struct {
