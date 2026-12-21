@@ -6,7 +6,7 @@
 **Updated:** 2026-12-21
 
 **Now:**
-- Nothing in flight: the whole stack (pull/3 to pull/40) is merged
+- Mac app: Updates in Settings → General (`feat/mac-design-rest`)
 
 **Next:**
 - Try the Claude Code tiles and the menu bar card on the ES3C35P itself
@@ -25,6 +25,17 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-21 — Updates in the Mac app's settings (branch `feat/mac-design-rest`)
+
+Done: Settings → General has an Updates group: the app's version, each known deck's firmware version (from its
+`Hello`), and "Check for Updates", which asks GitHub's API for the newest release only when pressed and links to its
+page (built by the app from a checked tag, never taken from the answer). The repository has no release yet, so today it
+says so. "New decks" from design A is left out: following the app in front is already on for every new deck, and when a
+key fires is still Oleh's open decision (firmware).
+Checked: `swift test --package-path app-macos` 220 (2 new), i18n 841 keys; the group captured with the virtual deck
+(firmware 0.0.0-virtual); GitHub answers 404 for the latest release today.
+Left: firmware is not updated from the app; there is no release pipeline yet.
 
 ## 2026-12-21 — Merge the whole stack into main (branch `feat/mac-language-icon`)
 
