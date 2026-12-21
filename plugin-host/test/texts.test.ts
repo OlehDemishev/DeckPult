@@ -73,13 +73,13 @@ test("the app's language reaches the tiles and the answers for Claude Code", asy
   await runtime.handleMessage({ event: "willAppear", ...tile("confirm") });
   expect(shown()).toBe("Очікує");
 
-  const first = claude.submitHookEvent("pre-tool", { session_id: "a", cwd: "/work/alpha" });
+  const first = claude.submitHookEvent("permission", { session_id: "a", cwd: "/work/alpha" });
   expect(shown()).toBe("Дозвіл: дія · alpha");
-  const second = claude.submitHookEvent("pre-tool", { session_id: "b", tool_name: "Bash" });
+  const second = claude.submitHookEvent("permission", { session_id: "b", tool_name: "Bash" });
   expect(shown()).toBe("Дозвіл: дія · a (1/2)");
   await runtime.handleMessage({ event: "keyDown", ...tile("cancel") });
-  expect(await first).toMatchObject({ hookSpecificOutput: { permissionDecisionReason: "Відхилено на DeckPult" } });
+  expect(await first).toMatchObject({ hookSpecificOutput: { decision: { behavior: "deny", message: "Відхилено на DeckPult" } } });
   await runtime.handleMessage({ event: "keyDown", ...tile("stop") });
-  expect(await second).toMatchObject({ continue: false, stopReason: "Зупинено на DeckPult" });
+  expect(await second).toMatchObject({ hookSpecificOutput: { decision: { interrupt: true, message: "Зупинено на DeckPult" } } });
   await runtime.stopAll();
 });

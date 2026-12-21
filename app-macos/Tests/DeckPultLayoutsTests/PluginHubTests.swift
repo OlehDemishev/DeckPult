@@ -287,7 +287,7 @@ private final class PluginClient {
         // A port other than 47832 has a secret file of its own (docs/PLUGINS.md).
         let secret = try String(contentsOf: home.appending(path: ".deckpult/claude-hook-\(hookPort).header"), encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ": ")
-        var request = URLRequest(url: URL(string: "http://127.0.0.1:\(hookPort)/hook/pre-tool")!)
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:\(hookPort)/hook/permission")!)
         request.httpMethod = "POST"
         request.setValue(String(secret[1]), forHTTPHeaderField: String(secret[0]))
         request.httpBody = Data(#"{"session_id":"s1","tool_name":"Bash"}"#.utf8)
@@ -296,7 +296,7 @@ private final class PluginClient {
         try await Task.sleep(for: .milliseconds(500))  // Confirm is ignored in the first 400 ms.
         rig.press("ok")
         let decision = try JSONValue.parse(try await answer.value)
-        #expect(decision["hookSpecificOutput"]?["permissionDecision"] == "allow")
+        #expect(decision["hookSpecificOutput"]?["decision"]?["behavior"] == "allow")
 
         // The menu bar panel sees the same request and can deny it.
         request.httpBody = Data(#"{"session_id":"s1","tool_name":"Bash","cwd":"/w/alpha","tool_input":{"command":"rm -rf build"}}"#.utf8)
@@ -306,7 +306,7 @@ private final class PluginClient {
         #expect(waiting.title == "Дозвіл: Bash" && waiting.source == "alpha")
         rig.hub.answer(waiting, allow: false)
         let denied = try JSONValue.parse(try await second.value)
-        #expect(denied["hookSpecificOutput"]?["permissionDecision"] == "deny")
+        #expect(denied["hookSpecificOutput"]?["decision"]?["behavior"] == "deny")
         #expect(await eventually { rig.hub.requests.waiting.isEmpty })
 
         let pid = try #require(process.processIdentifier)

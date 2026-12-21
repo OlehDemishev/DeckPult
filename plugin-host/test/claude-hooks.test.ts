@@ -68,17 +68,17 @@ const until = async (ok: () => boolean) => {
   expect(ok()).toBe(true);
 };
 const decision = (r: { json: unknown }) =>
-  (r.json as { hookSpecificOutput?: { permissionDecision?: string } }).hookSpecificOutput?.permissionDecision;
+  (r.json as { hookSpecificOutput?: { decision?: { behavior?: string } } }).hookSpecificOutput?.decision?.behavior;
 
 test("refuses requests without the secret, from web pages and for other host names", async () => {
   const { port, token, shown } = await start();
   const auth = { "x-deckpult-token": token };
   const body = JSON.stringify({ tool_name: "Bash" });
-  expect((await post(port, "/hook/pre-tool", {}, body)).status).toBe(403);
-  expect((await post(port, "/hook/pre-tool", { "x-deckpult-token": "0".repeat(64) }, body)).status).toBe(403);
-  expect((await post(port, "/hook/pre-tool", { ...auth, origin: "https://evil.example" }, body)).status).toBe(403);
-  expect((await post(port, "/hook/pre-tool", { ...auth, origin: "null" }, body)).status).toBe(403);
-  expect((await post(port, "/hook/pre-tool", { ...auth, host: `evil.example:${port}` }, body)).status).toBe(403);
+  expect((await post(port, "/hook/permission", {}, body)).status).toBe(403);
+  expect((await post(port, "/hook/permission", { "x-deckpult-token": "0".repeat(64) }, body)).status).toBe(403);
+  expect((await post(port, "/hook/permission", { ...auth, origin: "https://evil.example" }, body)).status).toBe(403);
+  expect((await post(port, "/hook/permission", { ...auth, origin: "null" }, body)).status).toBe(403);
+  expect((await post(port, "/hook/permission", { ...auth, host: `evil.example:${port}` }, body)).status).toBe(403);
   expect((await post(port, "/hook/other", auth)).status).toBe(404);
   expect((await post(port, "/hook/stop", auth, "[1]")).status).toBe(400);
   expect((await post(port, "/hook/stop", auth, "{")).status).toBe(400);
@@ -108,7 +108,7 @@ test("two sessions wait side by side and each gets its own answer", async () => 
   const { port, token, shown, press } = await start();
   const auth = { "x-deckpult-token": token };
   const ask = (session_id: string, tool_name: string, cwd: string) =>
-    post(port, "/hook/pre-tool", auth, JSON.stringify({ session_id, tool_name, cwd }));
+    post(port, "/hook/permission", auth, JSON.stringify({ session_id, tool_name, cwd }));
   const first = ask("s1", "Bash", "/work/alpha");
   await until(() => shown() === "Approve Bash · alpha");
   const second = ask("s2", "Edit", "/work/beta");
@@ -121,9 +121,10 @@ test("two sessions wait side by side and each gets its own answer", async () => 
   expect(shown()).toBe("Approve Edit · beta");
   await press("stop");
   expect((await second).json).toEqual({
-    continue: false,
-    stopReason: "Stopped from DeckPult",
-    hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "Stopped from DeckPult" },
+    hookSpecificOutput: {
+      hookEventName: "PermissionRequest",
+      decision: { behavior: "deny", message: "Stopped from DeckPult", interrupt: true },
+    },
   });
 });
 
@@ -134,7 +135,7 @@ test("the app shows the waiting request and can answer it, but not one that has 
   const answer = (requestId: string, verdict: "allow" | "deny") =>
     runtime.handleMessage({ event: "answerRequest", pluginId: "claude-code", requestId, verdict });
   const ask = (session_id: string, tool_input: object) =>
-    post(port, "/hook/pre-tool", auth, JSON.stringify({ session_id, tool_name: "Bash", cwd: "/work/alpha", tool_input }));
+    post(port, "/hook/permission", auth, JSON.stringify({ session_id, tool_name: "Bash", cwd: "/work/alpha", tool_input }));
 
   const first = ask("s1", { command: "npm test", description: "Run the tests" });
   await until(() => requests().at(-1)?.detail === "npm test");
@@ -159,7 +160,7 @@ test("the app shows the waiting request and can answer it, but not one that has 
 test("a second tap right after Confirm does not approve the request that came up behind it", async () => {
   let now = 0;
   const { port, token, shown, press } = await start({ approvals: { settleMs: 400, now: () => now } });
-  const ask = (tool_name: string) => post(port, "/hook/pre-tool", { "x-deckpult-token": token }, JSON.stringify({ tool_name }));
+  const ask = (tool_name: string) => post(port, "/hook/permission", { "x-deckpult-token": token }, JSON.stringify({ tool_name }));
   const first = ask("Read");
   await until(() => shown() === "Approve Read");
   const second = ask("Bash");
@@ -175,20 +176,55 @@ test("a second tap right after Confirm does not approve the request that came up
   expect(decision(await second)).toBe("allow");
 });
 
-test("a hook that goes away takes its request off the deck; a timeout denies", async () => {
+test("a hook that goes away takes its request off the deck; a timeout leaves the question to Claude", async () => {
   const { port, token, shown } = await start({ approvals: { settleMs: 0, timeoutMs: 300 } });
   const auth = { "x-deckpult-token": token };
-  const gone = post(port, "/hook/pre-tool", auth, JSON.stringify({ tool_name: "Bash" }));
+  const gone = post(port, "/hook/permission", auth, JSON.stringify({ tool_name: "Bash" }));
   gone.catch(() => {});
   await until(() => shown() === "Approve Bash");
   gone.abort();
   await until(() => shown() === "Idle");
-  expect(decision(await post(port, "/hook/pre-tool", auth, JSON.stringify({ tool_name: "Bash" })))).toBe("deny");
+  expect((await post(port, "/hook/permission", auth, JSON.stringify({ tool_name: "Bash" }))).json).toEqual({});
+  expect(shown()).toBe("Idle");
+});
+
+test("a request answered in Claude leaves the deck when its tool has run, or with the next prompt", async () => {
+  const { port, token, shown, press } = await start();
+  const send = (kind: string, body: object) => post(port, `/hook/${kind}`, { "x-deckpult-token": token }, JSON.stringify({ session_id: "s1", ...body }));
+  const first = send("permission", { tool_name: "Bash", tool_input: { command: "npm test", description: "d" } });
+  await until(() => shown() === "Approve Bash");
+  const second = send("permission", { tool_name: "Edit", tool_input: { file_path: "/a" } });
+  await until(() => shown() === "Approve Bash (1/2)");
+  // Another command, or the same one in another session, is not the answer.
+  await send("post-tool", { tool_name: "Bash", tool_input: { command: "ls" } });
+  await send("post-tool", { session_id: "s2", tool_name: "Bash", tool_input: { command: "npm test", description: "d" } });
+  expect(shown()).toBe("Approve Bash (1/2)");
+  await send("post-tool", { tool_name: "Bash", tool_input: { description: "d", command: "npm test" }, tool_response: {} });
+  expect((await first).json).toEqual({});
+  expect(shown()).toBe("Approve Edit");
+  await send("prompt", { prompt: "never mind" });
+  expect((await second).json).toEqual({});
+  expect(shown()).toBe("Working…");
+  await press("confirm");
+  await send("stop", {});
+  await send("stop", { session_id: "s2" });
+  expect(shown()).toBe("Idle");
+});
+
+test("closing DeckPult denies nothing, and Claude's own questions do not come to the deck", async () => {
+  const { port, token, shown, runtime } = await start();
+  const ask = (tool_name: string) => post(port, "/hook/permission", { "x-deckpult-token": token }, JSON.stringify({ tool_name }));
+  expect((await ask("AskUserQuestion")).json).toEqual({});
+  expect((await ask("ExitPlanMode")).json).toEqual({});
+  const waiting = ask("Bash");
+  await until(() => shown() === "Approve Bash");
+  await runtime.stopAll();
+  expect((await waiting).json).toEqual({});
 });
 
 test("without a Confirm tile on a deck Claude is not held up", async () => {
   const { port, token } = await start({}, false);
-  expect((await post(port, "/hook/pre-tool", { "x-deckpult-token": token }, JSON.stringify({ tool_name: "Bash" }))).json).toEqual({});
+  expect((await post(port, "/hook/permission", { "x-deckpult-token": token }, JSON.stringify({ tool_name: "Bash" }))).json).toEqual({});
 });
 
 test("a taken port is reported, leaves the secret alone, and another port in the settings works", async () => {
@@ -231,13 +267,13 @@ test.skipIf(process.platform === "win32")("the command from the editor's snippet
   };
   // The plugin's own file name for the port: the editor's command has to find it.
   const { port, shown, press, runtime } = await start({ secretFile: (p) => defaultSecretFile(p, home) });
-  const answer = run(claudeHookCommand("pre-tool", port));
+  const answer = run(claudeHookCommand("permission", port));
   await until(() => shown() === "Approve Bash · alpha");
   await press("confirm");
   expect(decision({ json: JSON.parse((await answer).stdout) })).toBe("allow");
   expect((await run(claudeHookCommand("stop", port))).stdout).toBe("{}");
   await runtime.stopAll();
-  expect((await run(claudeHookCommand("pre-tool", port))).stdout).toBe("");
+  expect((await run(claudeHookCommand("permission", port))).stdout).toBe("");
 });
 
 test("each port keeps its secret in a file of its own, so a second copy of DeckPult leaves the first one's alone", async () => {

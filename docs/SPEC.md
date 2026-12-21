@@ -42,7 +42,7 @@ Plus: per-app profile auto-switching, macro recorder, virtual encoders.
   re-flows the grid automatically.
 
 ### Plugins (TypeScript, run in the shared plugin host)
-- Claude Code: session status via hooks; Confirm / Cancel / Stop through the PreToolUse hook; usage limits (from AI Hub Bar
+- Claude Code: session status via hooks; Confirm / Cancel / Stop through the PermissionRequest hook (D-069); usage limits (from AI Hub Bar
   if installed — optional bonus).
 - Gemini: limits, Gemini CLI session status, quick AI prompt (generic "AI prompt" action).
 - System & media: volume, play/pause, CPU/RAM, now playing.

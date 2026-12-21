@@ -87,13 +87,13 @@ test("registers all first-party plugins and takes a key press through to one of 
   await message((m) => m.event === "setTile" && m.valueText === "Bereit");
 
   const [name, secret] = (await readFile(join(home, ".deckpult", secretFileName(hookPort)), "utf8")).trim().split(": ");
-  const answer = fetch(`http://127.0.0.1:${hookPort}/hook/pre-tool`, {
+  const answer = fetch(`http://127.0.0.1:${hookPort}/hook/permission`, {
     method: "POST", headers: { [name!]: secret! }, body: JSON.stringify({ session_id: "s", tool_name: "Bash" }),
   });
   await message((m) => m.event === "setTile" && m.valueText === "Freigabe: Bash");
   await new Promise((r) => setTimeout(r, 500)); // Confirm is ignored in the first 400 ms.
   send({ event: "keyDown", ...tile("confirm") });
-  expect(await (await answer).json()).toMatchObject({ hookSpecificOutput: { permissionDecision: "allow" } });
+  expect(await (await answer).json()).toMatchObject({ hookSpecificOutput: { decision: { behavior: "allow" } } });
 });
 
 test("loads the bundled Matter controller when it gets a pairing code", async () => {

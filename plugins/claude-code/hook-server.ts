@@ -33,7 +33,7 @@ export interface HookServer {
   close(): Promise<void>;
 }
 
-export const HOOK_KINDS = new Set(["pre-tool", "post-tool", "working", "idle", "notification", "stop"]);
+export const HOOK_KINDS = new Set(["permission", "post-tool", "prompt", "idle", "notification", "stop"]);
 
 /**
  * Binds to 127.0.0.1 and writes a new secret. Rejects when the port is taken; the secret file is then untouched.

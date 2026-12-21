@@ -1,4 +1,4 @@
-// Claude Code plugin (D-062): local hook server for PreToolUse Confirm/Cancel/Stop + session status + AI Hub Bar limits.
+// Claude Code plugin (D-062): local hook server for PermissionRequest Confirm/Cancel/Stop (D-069) + session status + AI Hub Bar limits.
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -39,6 +39,9 @@ export const CLAUDE_CODE_MANIFEST: PluginManifest = {
     { key: "aiHubBarPath", label: "plugin.claude-code.setting.aiHubBarPath.label", type: "text", placeholder: "plugin.claude-code.setting.aiHubBarPath.placeholder" },
   ],
 };
+
+/** Claude's questions and plans need a choice or a text, not a yes. */
+const OWN_QUESTIONS = new Set(["AskUserQuestion", "ExitPlanMode"]);
 
 export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPlugin & {
   readonly boundPort: number | null;
@@ -143,9 +146,9 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
   /** The answer is Claude Code's hook output; `{}` means "no decision", and Claude asks in its own way. */
   async function submitHookEvent(kind: string, body: Record<string, unknown>, aborted?: AbortSignal): Promise<object> {
     const session = sessionId(body);
-    if (kind === "pre-tool") {
-      if (confirmTiles.size === 0) {
-        // Nobody could press Confirm: waiting here would only hold Claude up and then deny.
+    if (kind === "permission") {
+      if (confirmTiles.size === 0 || OWN_QUESTIONS.has(String(body.tool_name))) {
+        // Nobody could press Confirm, or a yes alone would be no answer: the question stays in Claude only.
         approvals.working(session);
         return {};
       }
@@ -154,15 +157,17 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
       const { verdict } = answer;
       const reason = ctxRef.t(answer.reason);
       return {
-        ...(verdict === "stop" ? { continue: false, stopReason: reason } : {}),
         hookSpecificOutput: {
-          hookEventName: "PreToolUse",
-          permissionDecision: verdict === "allow" ? "allow" : "deny",
-          permissionDecisionReason: reason,
+          hookEventName: "PermissionRequest",
+          decision:
+            verdict === "allow"
+              ? { behavior: "allow" }
+              : { behavior: "deny", message: reason, ...(verdict === "stop" ? { interrupt: true } : {}) },
         },
       };
     }
-    if (kind === "working" || kind === "post-tool") approvals.working(session);
+    if (kind === "post-tool") approvals.ran(toolRequest(body));
+    else if (kind === "prompt") approvals.prompted(session);
     else if (kind === "stop") approvals.ended(session);
     else approvals.idle(session);
     return {};
@@ -211,7 +216,7 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
 
     async onStop() {
       clearInterval(limitsTimer);
-      approvals.clear("plugin.claude-code.reason.app_closed");
+      approvals.clear();
       if (ctxRef) pushRequest(ctxRef);
       await server?.close();
       server = null;

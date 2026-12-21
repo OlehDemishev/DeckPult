@@ -94,7 +94,7 @@ describe("Start order", () => {
 });
 
 describe("Claude Code plugin (D-062)", () => {
-  test("PreToolUse hook waits for Confirm/Cancel key on deck and reads AI Hub Bar limits", async () => {
+  test("PermissionRequest hook waits for Confirm/Cancel key on deck and reads AI Hub Bar limits", async () => {
     const { runtime, sent } = harness();
     const claude = createClaudeCodePlugin({
       hookPort: -1,
@@ -109,17 +109,17 @@ describe("Claude Code plugin (D-062)", () => {
 
     expect(sent.some((m) => m.event === "setTile" && m.keyId === "lim" && m.valueText === "42%" && m.progress === 0.42)).toBe(true);
 
-    // PreToolUse hook arrives -> tile shows "Approve Bash" -> user presses Confirm on deck
-    const hookPromise = claude.submitHookEvent("pre-tool", { tool_name: "Bash" });
+    // PermissionRequest hook arrives -> tile shows "Approve Bash" -> user presses Confirm on deck
+    const hookPromise = claude.submitHookEvent("permission", { tool_name: "Bash" });
     expect(sent.some((m) => m.event === "setTile" && m.keyId === "st" && m.valueText === "Approve Bash")).toBe(true);
     await runtime.handleMessage({ event: "keyDown", deviceId: "dp-1", pageId: "claude", keyId: "ok", pluginId: "claude-code", actionId: "confirm", params: {} });
-    expect(await hookPromise).toMatchObject({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow" } });
+    expect(await hookPromise).toMatchObject({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow" } } });
 
-    // Second PreToolUse hook -> user presses Cancel
-    const denyPromise = claude.submitHookEvent("pre-tool", { tool_name: "Edit" });
+    // Second PermissionRequest hook -> user presses Cancel
+    const denyPromise = claude.submitHookEvent("permission", { tool_name: "Edit" });
     await runtime.handleMessage({ event: "keyDown", deviceId: "dp-1", pageId: "claude", keyId: "no", pluginId: "claude-code", actionId: "cancel", params: {} });
     expect(await denyPromise).toMatchObject({
-      hookSpecificOutput: { permissionDecision: "deny", permissionDecisionReason: "Denied from DeckPult" },
+      hookSpecificOutput: { decision: { behavior: "deny", message: "Denied from DeckPult" } },
     });
 
     await runtime.stopAll();

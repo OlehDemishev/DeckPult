@@ -3,11 +3,11 @@
 <!-- summary:start -->
 **Stage:** Phases 0–5 merged into `main`; the Mac app has Settings and a menu bar panel. ES3C35P checked on the device; the
 7B and the ESP32-2424S012 never ran yet
-**Updated:** 2026-12-21
+**Updated:** 2026-12-22
 
 **Now:**
-- Mac app: menu bar panel without the page preview (`fix/menu-drop-preview`); Updates (pull/41) and Screen off /
-  Wake (pull/42, D-029) are merged and checked on the ES3C35P
+- Claude Code: the deck asks only when Claude itself asks for permission (`feat/claude-permission-requests`, D-069); next
+  the tiles go on Oleh's ES3C35P
 
 **Next:**
 - Try the Claude Code tiles and the menu bar card on the ES3C35P itself
@@ -26,6 +26,18 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-22 — The deck asks when Claude Code asks (branch `feat/claude-permission-requests`)
+
+Done: the `claude-code` plugin and the editor's snippet use Claude Code's `PermissionRequest` hook instead of PreToolUse
+(D-069, approved by Oleh). Reads and other calls that need no permission no longer reach the deck. The question is open in
+Claude and on the deck at once, the first answer counts; no answer, a timeout or closing DeckPult denies nothing. New hooks
+PostToolUse, UserPromptSubmit and SessionEnd take a request answered in Claude off the deck and feed the status tile.
+Snippets copied before this change go to an address that no longer exists: Claude then asks as usual.
+Checked: plugin host typecheck and 51 tests; editor check and 203 tests; `swift test` 221 with the built host; i18n 842 keys.
+Live with Claude Code 2.1.337 and the editor's snippet in a scratch project, simulated deck keys: Confirm ran the command,
+Cancel denied it, Stop ended the turn, an answer in Claude cleared the deck; a Read did not ask.
+Left: not on a real deck yet; a "no" given in Claude can leave the request on the deck for up to 2 minutes.
 
 ## 2026-12-21 — Drop the page preview from the menu bar panel (branch `fix/menu-drop-preview`)
 

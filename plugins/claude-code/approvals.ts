@@ -3,7 +3,7 @@
 import { basename } from "node:path";
 import type { TextKey } from "../../plugin-host/src/text.js";
 
-/** `none`: nobody is left to answer. A reason goes back to Claude Code, which shows it to the user. */
+/** `none`: no answer from here; the question stays open in Claude. A reason goes back to Claude Code, which shows it. */
 export type Answer = { verdict: "allow" | "deny" | "stop"; reason: TextKey } | { verdict: "none" };
 
 export interface ToolRequest {
@@ -14,6 +14,8 @@ export interface ToolRequest {
   project: string;
   /** The command, file or address the tool is about; empty if none. */
   detail: string;
+  /** The whole tool input, to recognise the call when it has run. */
+  input: string;
 }
 
 export interface WaitingRequest extends ToolRequest {
@@ -28,6 +30,13 @@ interface Waiting extends WaitingRequest {
 }
 
 const DETAIL_CHARS = 500;
+
+/** The same input always gives the same text, whatever the order of its fields. */
+function canonical(value: unknown): string {
+  return JSON.stringify(value ?? null, (_key, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v,
+  );
+}
 
 /** What the tool works on, as Claude Code names it in `tool_input`. */
 function detailOf(input: unknown): string {
@@ -54,6 +63,7 @@ export function toolRequest(body: Record<string, unknown>): ToolRequest {
     toolName: typeof body.tool_name === "string" ? body.tool_name : "",
     project: typeof body.cwd === "string" ? basename(body.cwd) : "",
     detail: detailOf(body.tool_input),
+    input: canonical(body.tool_input),
   };
 }
 
@@ -109,10 +119,7 @@ export class Approvals {
           this.opts.onChange();
         },
       };
-      const timer = setTimeout(
-        () => entry.settle({ verdict: "deny", reason: "plugin.claude-code.reason.timed_out" }),
-        timeoutMs,
-      );
+      const timer = setTimeout(() => entry.settle({ verdict: "none" }), timeoutMs);
       this.queue.push(entry);
       if (this.queue.length === 1) this.shownAt = this.now();
       aborted?.addEventListener("abort", () => entry.settle({ verdict: "none" }), { once: true });
@@ -143,18 +150,36 @@ export class Approvals {
     this.opts.onChange();
   }
 
+  /**
+   * A tool has run. If its request still waits here, it was answered in Claude, which does not tell the hook: take one
+   * such request off the deck. Others of the session (parallel calls, subagents) still wait.
+   */
+  ran(tool: ToolRequest): void {
+    const same = (e: Waiting) => e.sessionId === tool.sessionId && e.toolName === tool.toolName && e.input === tool.input;
+    this.queue.find(same)?.settle({ verdict: "none" });
+    this.working(tool.sessionId);
+  }
+
+  /** A new prompt: whatever the session asked before has been answered or given up. */
+  prompted(session: string): void {
+    this.withdraw(session);
+    this.working(session);
+  }
+
   /** The session finished its turn: only its own requests go. */
   ended(session: string): void {
-    for (const entry of this.queue.filter((e) => e.sessionId === session)) {
-      entry.settle({ verdict: "deny", reason: "plugin.claude-code.reason.session_ended" });
-    }
+    this.withdraw(session);
     if (this.sessions.get(session)?.state !== "stopped") this.sessions.delete(session);
     this.opts.onChange();
   }
 
-  clear(reason: TextKey): void {
-    for (const entry of [...this.queue]) entry.settle({ verdict: "deny", reason });
+  clear(): void {
+    for (const entry of [...this.queue]) entry.settle({ verdict: "none" });
     this.sessions.clear();
+  }
+
+  private withdraw(session: string): void {
+    for (const entry of this.queue.filter((e) => e.sessionId === session)) entry.settle({ verdict: "none" });
   }
 
   private mark(session: string, state: "working" | "stopped"): void {

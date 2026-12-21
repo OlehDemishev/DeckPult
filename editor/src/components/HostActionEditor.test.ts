@@ -218,7 +218,7 @@ test("PluginsDialog loads, displays Claude hook snippet, and saves plugin settin
   flushSync();
 
   const snippet = document.querySelector(".snippet");
-  expect(snippet?.textContent).toContain("http://127.0.0.1:47999/hook/pre-tool");
+  expect(snippet?.textContent).toContain("http://127.0.0.1:47999/hook/permission");
 
   const portInput = document.querySelector("#plugin-set-hookPort") as HTMLInputElement;
   expect(portInput.value).toBe("47999");
