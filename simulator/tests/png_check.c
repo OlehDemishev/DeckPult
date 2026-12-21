@@ -1,6 +1,7 @@
-// Screenshot smoke check: png_check <file.png> <width> <height> <rect|round>
+// Screenshot smoke check: png_check <file.png> <width> <height> <rect|round> [test-screen]
 // Reads a PNG written by deckpult-sim (8-bit RGB, stored deflate blocks), checks its size and that it is not blank.
-// For round screens it also checks that the corners are masked black.
+// For round screens it also checks that the corners are masked black. With test-screen it checks the hardware test
+// screen: pure red, green and blue areas, and a white outline on the outermost pixels.
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,10 +15,11 @@ static int fail(const char *msg) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 5) {
-        fprintf(stderr, "usage: %s <file.png> <width> <height> <rect|round>\n", argv[0]);
+    if (argc != 5 && !(argc == 6 && strcmp(argv[5], "test-screen") == 0)) {
+        fprintf(stderr, "usage: %s <file.png> <width> <height> <rect|round> [test-screen]\n", argv[0]);
         return 2;
     }
+    int test_screen = argc == 6;
     uint32_t want_w = (uint32_t)atoi(argv[2]), want_h = (uint32_t)atoi(argv[3]);
     int round = strcmp(argv[4], "round") == 0;
 
@@ -95,7 +97,33 @@ int main(int argc, char **argv) {
         const uint8_t *corner = raw + 1;  // pixel (0, 0)
         const uint8_t *centre = raw + (h / 2) * row + 1 + (w / 2) * 3;
         if (corner[0] | corner[1] | corner[2]) return fail("round screen: corner is not masked");
-        if (!(centre[0] | centre[1] | centre[2])) return fail("round screen: centre is black");
+        if (!test_screen && !(centre[0] | centre[1] | centre[2])) return fail("round screen: centre is black");
+    }
+    if (test_screen) {
+        // Each primary must cover a real area (at least 2 % of the screen), in exactly 255/0/0, 0/255/0, 0/0/255.
+        static const uint32_t primaries[3] = {0xFF0000, 0x00FF00, 0x0000FF};
+        for (int k = 0; k < 3; k++) {
+            uint32_t count = 0;
+            for (size_t i = 0; i < n_colours; i++)
+                if (colours[i] == primaries[k]) count = counts[i];
+            printf("colour %06X: %.1f%%\n", primaries[k], 100.0 * count / ((double)w * h));
+            if (count < (double)w * h * 0.02) return fail("test screen: a primary colour area is missing");
+        }
+        // Outline: the outermost pixels are white (rect), or the circle's outermost pixels are bright (round).
+        const uint32_t edge[4][2] = {{w / 2, 0}, {w / 2, h - 1}, {0, h / 2}, {w - 1, h / 2}};
+        for (int k = 0; k < 4; k++) {
+            const uint8_t *px = raw + edge[k][1] * row + 1 + edge[k][0] * 3;
+            int min = round ? 160 : 255;
+            if (px[0] < min || px[1] < min || px[2] < min) {
+                printf("pixel (%u, %u) = %u/%u/%u\n", edge[k][0], edge[k][1], px[0], px[1], px[2]);
+                return fail("test screen: no outline on the outermost pixels");
+            }
+        }
+        if (!round) {
+            const uint8_t *first = raw + 1, *last = raw + (h - 1) * row + 1 + (w - 1) * 3;
+            if ((first[0] & first[1] & first[2] & last[0] & last[1] & last[2]) != 255)
+                return fail("test screen: corners are not white");
+        }
     }
     printf("ok\n");
     return 0;

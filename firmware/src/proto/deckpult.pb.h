@@ -29,6 +29,16 @@ typedef enum _deckpult_v0_ScreenShape {
     deckpult_v0_ScreenShape_SCREEN_SHAPE_ROUND = 2
 } deckpult_v0_ScreenShape;
 
+typedef enum _deckpult_v0_WifiState {
+    deckpult_v0_WifiState_WIFI_STATE_UNSPECIFIED = 0,
+    deckpult_v0_WifiState_WIFI_STATE_OFF = 1, /* not set up */
+    deckpult_v0_WifiState_WIFI_STATE_CONNECTING = 2, /* joining the network */
+    deckpult_v0_WifiState_WIFI_STATE_WRONG_PASSWORD = 3,
+    deckpult_v0_WifiState_WIFI_STATE_NETWORK_NOT_FOUND = 4,
+    deckpult_v0_WifiState_WIFI_STATE_SEARCHING_HOST = 5, /* in the network, host not reached yet */
+    deckpult_v0_WifiState_WIFI_STATE_CONNECTED = 6 /* authenticated link to the host */
+} deckpult_v0_WifiState;
+
 typedef enum _deckpult_v0_PressType {
     deckpult_v0_PressType_PRESS_TYPE_UNSPECIFIED = 0,
     deckpult_v0_PressType_PRESS_TYPE_DOWN = 1,
@@ -64,13 +74,41 @@ typedef enum _deckpult_v0_PageMode {
     deckpult_v0_PageMode_PAGE_MODE_SINGLE_WIDGET = 4
 } deckpult_v0_PageMode;
 
+typedef enum _deckpult_v0_SwipeDirection {
+    deckpult_v0_SwipeDirection_SWIPE_DIRECTION_UNSPECIFIED = 0,
+    deckpult_v0_SwipeDirection_SWIPE_DIRECTION_LEFT = 1, /* finger moves right -> left */
+    deckpult_v0_SwipeDirection_SWIPE_DIRECTION_RIGHT = 2, /* finger moves left -> right */
+    deckpult_v0_SwipeDirection_SWIPE_DIRECTION_UP = 3, /* finger moves bottom -> top */
+    deckpult_v0_SwipeDirection_SWIPE_DIRECTION_DOWN = 4 /* finger moves top -> bottom */
+} deckpult_v0_SwipeDirection;
+
+typedef enum _deckpult_v0_SwipeAction {
+    deckpult_v0_SwipeAction_SWIPE_ACTION_UNSPECIFIED = 0, /* default: LEFT -> next page, RIGHT -> previous page, UP/DOWN -> none */
+    deckpult_v0_SwipeAction_SWIPE_ACTION_NONE = 1, /* explicitly disabled */
+    deckpult_v0_SwipeAction_SWIPE_ACTION_NEXT_PAGE = 2,
+    deckpult_v0_SwipeAction_SWIPE_ACTION_PREV_PAGE = 3,
+    deckpult_v0_SwipeAction_SWIPE_ACTION_BACK = 4, /* returns from a folder, or to the start page */
+    deckpult_v0_SwipeAction_SWIPE_ACTION_OPEN_PAGE = 5, /* opens target_page_id */
+    deckpult_v0_SwipeAction_SWIPE_ACTION_HID = 6 /* runs hid_actions (+ delays_ms) on the device */
+} deckpult_v0_SwipeAction;
+
+typedef enum _deckpult_v0_PageTransition {
+    deckpult_v0_PageTransition_PAGE_TRANSITION_UNSPECIFIED = 0, /* default: smooth directional slide + fade */
+    deckpult_v0_PageTransition_PAGE_TRANSITION_SLIDE = 1,
+    deckpult_v0_PageTransition_PAGE_TRANSITION_FADE = 2,
+    deckpult_v0_PageTransition_PAGE_TRANSITION_ZOOM = 3, /* subtle lift + fade */
+    deckpult_v0_PageTransition_PAGE_TRANSITION_NONE = 4 /* instant switch */
+} deckpult_v0_PageTransition;
+
 typedef enum _deckpult_v0_ErrorCode {
     deckpult_v0_ErrorCode_ERROR_CODE_UNSPECIFIED = 0,
     deckpult_v0_ErrorCode_ERROR_CODE_UNEXPECTED_MESSAGE = 1, /* undecodable, or not allowed at this point */
     deckpult_v0_ErrorCode_ERROR_CODE_UNKNOWN_PAGE = 2,
     deckpult_v0_ErrorCode_ERROR_CODE_UNKNOWN_TILE = 3,
     deckpult_v0_ErrorCode_ERROR_CODE_BAD_ICON_CHUNK = 4,
-    deckpult_v0_ErrorCode_ERROR_CODE_BAD_LAYOUT = 5
+    deckpult_v0_ErrorCode_ERROR_CODE_BAD_LAYOUT = 5,
+    deckpult_v0_ErrorCode_ERROR_CODE_STORAGE_FULL = 6, /* a valid page or icon could not be written */
+    deckpult_v0_ErrorCode_ERROR_CODE_UNKNOWN_ICON = 7
 } deckpult_v0_ErrorCode;
 
 /* Struct definitions */
@@ -105,7 +143,27 @@ typedef struct _deckpult_v0_HelloAck {
     char host_name[64];
     char app_version[24];
     bool firmware_update_available;
+    char host_id[40]; /* stable unique id of this installation (docs/LINK.md) */
 } deckpult_v0_HelloAck;
+
+typedef PB_BYTES_ARRAY_T(32) deckpult_v0_WifiConfig_link_key_t;
+/* host -> device, accepted only over USB or BLE (docs/LINK.md, "Wi-Fi"). Never log password or link_key.
+ The device stores it and answers with WifiStatus, again whenever the state changes. */
+typedef struct _deckpult_v0_WifiConfig {
+    char ssid[33]; /* empty = forget the network and the key, Wi-Fi off */
+    char password[65]; /* empty = open network */
+    char host_id[40]; /* HelloAck.host_id of the host to connect to */
+    deckpult_v0_WifiConfig_link_key_t link_key; /* 32 random bytes, made by the host for this device only */
+    char host_address[46]; /* last known IP address, used when mDNS finds nothing */
+    uint32_t port; /* the host's WebSocket port */
+} deckpult_v0_WifiConfig;
+
+/* device -> host, after HelloAck and on every change */
+typedef struct _deckpult_v0_WifiStatus {
+    deckpult_v0_WifiState state;
+    char ssid[33];
+    char ip[46];
+} deckpult_v0_WifiStatus;
 
 /* either side; the receiver answers with Pong carrying the same timestamp */
 typedef struct _deckpult_v0_Ping {
@@ -182,6 +240,16 @@ typedef struct _deckpult_v0_ToggleOn {
     uint32_t *delays_ms;
 } deckpult_v0_ToggleOn;
 
+typedef struct _deckpult_v0_SwipeBinding {
+    deckpult_v0_SwipeDirection direction;
+    deckpult_v0_SwipeAction action;
+    char target_page_id[24]; /* OPEN_PAGE */
+    pb_size_t hid_actions_count;
+    struct _deckpult_v0_HidAction *hid_actions; /* HID */
+    pb_size_t delays_ms_count;
+    uint32_t *delays_ms; /* delay after each hid_action */
+} deckpult_v0_SwipeBinding;
+
 typedef struct _deckpult_v0_Page {
     char page_id[24];
     char name[48];
@@ -190,6 +258,8 @@ typedef struct _deckpult_v0_Page {
     uint32_t rows;
     pb_size_t tiles_count;
     struct _deckpult_v0_Tile *tiles;
+    pb_size_t swipes_count;
+    struct _deckpult_v0_SwipeBinding *swipes; /* optional per-direction overrides (at most 4, unique direction) */
 } deckpult_v0_Page;
 
 /* A layout is sent page by page so that a board without PSRAM never decodes more than one page at a time:
@@ -203,6 +273,9 @@ typedef struct _deckpult_v0_LayoutBegin {
     uint32_t revision;
     uint32_t page_count;
     char start_page_id[24];
+    uint32_t rotation; /* how far the deck is turned clockwise: 0, 90, 180 or 270 degrees, others BAD_LAYOUT */
+    char wallpaper[24]; /* "" = solid dark, or "wp:<name>" built-in abstract wallpaper */
+    deckpult_v0_PageTransition transition; /* page switch animation */
 } deckpult_v0_LayoutBegin;
 
 typedef struct _deckpult_v0_LayoutPage {
@@ -215,6 +288,33 @@ typedef struct _deckpult_v0_LayoutPage {
 typedef struct _deckpult_v0_LayoutCommit {
     uint32_t revision;
 } deckpult_v0_LayoutCommit;
+
+/* device -> host: which layout is active and which of its icons are not stored. Sent on the best link after its HelloAck,
+ when another link becomes the best one, after every LayoutCommit that took effect and after every icon that was stored. How the host uses it: docs/EDITOR.md. */
+typedef struct _deckpult_v0_LayoutState {
+    char layout_id[40]; /* "default" = the firmware's first-boot layout, empty = none */
+    uint32_t revision;
+    uint32_t page_count;
+    char start_page_id[24];
+    pb_size_t missing_icons_count;
+    char **missing_icons; /* uploaded-icon ids the layout uses, without duplicates, at most 64 */
+    uint32_t rotation; /* as in LayoutBegin */
+    char wallpaper[24]; /* as in LayoutBegin */
+    deckpult_v0_PageTransition transition; /* as in LayoutBegin */
+} deckpult_v0_LayoutState;
+
+/* host -> device: read the active layout back, one page at a time. The answer is LayoutPage with the same index, or Error
+ UNKNOWN_PAGE (no such index) or BAD_LAYOUT (another revision is active). */
+typedef struct _deckpult_v0_LayoutPageRequest {
+    uint32_t revision;
+    uint32_t index;
+} deckpult_v0_LayoutPageRequest;
+
+/* host -> device: read a stored icon back. The answer is one IconChunk that starts at offset, or Error UNKNOWN_ICON. */
+typedef struct _deckpult_v0_IconRequest {
+    char icon_id[24];
+    uint32_t offset;
+} deckpult_v0_IconRequest;
 
 /* host -> device, live state for a tile; absent fields stay as they are on the device.
  label, bg_color and icon_id override the layout's values in whichever toggle state is showing. A new layout clears
@@ -236,12 +336,13 @@ typedef struct _deckpult_v0_TileUpdate {
     bool toggle_state;
 } deckpult_v0_TileUpdate;
 
-/* Chunks of one icon arrive in order; offset 0 (re)starts it. Stored once total_size bytes have arrived. */
+/* Chunks of one icon arrive in order; offset 0 (re)starts it. Stored once total_size bytes have arrived and icon_id fits the
+ content. Image format, ids and limits: docs/EDITOR.md, "Icons". */
 typedef struct _deckpult_v0_IconChunk {
     char icon_id[24];
     uint32_t offset;
     uint32_t total_size;
-    pb_bytes_array_t *data; /* image format decided in Phase 3 */
+    pb_bytes_array_t *data; /* 1..4096 bytes */
 } deckpult_v0_IconChunk;
 
 /* host -> device; absent fields stay as they are on the device */
@@ -280,6 +381,8 @@ typedef struct _deckpult_v0_Envelope {
         deckpult_v0_Pong pong;
         deckpult_v0_KeyEvent key_event;
         deckpult_v0_EncoderEvent encoder_event;
+        deckpult_v0_WifiStatus wifi_status;
+        deckpult_v0_LayoutState layout_state;
         deckpult_v0_LayoutBegin layout_begin;
         deckpult_v0_TileUpdate tile_update;
         deckpult_v0_IconChunk icon_chunk;
@@ -287,6 +390,9 @@ typedef struct _deckpult_v0_Envelope {
         deckpult_v0_ActivePage active_page;
         deckpult_v0_LayoutPage layout_page;
         deckpult_v0_LayoutCommit layout_commit;
+        deckpult_v0_WifiConfig wifi_config;
+        deckpult_v0_LayoutPageRequest layout_page_request;
+        deckpult_v0_IconRequest icon_request;
         deckpult_v0_Error error;
     } body;
 } deckpult_v0_Envelope;
@@ -309,6 +415,10 @@ extern "C" {
 #define _deckpult_v0_ScreenShape_MAX deckpult_v0_ScreenShape_SCREEN_SHAPE_ROUND
 #define _deckpult_v0_ScreenShape_ARRAYSIZE ((deckpult_v0_ScreenShape)(deckpult_v0_ScreenShape_SCREEN_SHAPE_ROUND+1))
 
+#define _deckpult_v0_WifiState_MIN deckpult_v0_WifiState_WIFI_STATE_UNSPECIFIED
+#define _deckpult_v0_WifiState_MAX deckpult_v0_WifiState_WIFI_STATE_CONNECTED
+#define _deckpult_v0_WifiState_ARRAYSIZE ((deckpult_v0_WifiState)(deckpult_v0_WifiState_WIFI_STATE_CONNECTED+1))
+
 #define _deckpult_v0_PressType_MIN deckpult_v0_PressType_PRESS_TYPE_UNSPECIFIED
 #define _deckpult_v0_PressType_MAX deckpult_v0_PressType_PRESS_TYPE_LONG
 #define _deckpult_v0_PressType_ARRAYSIZE ((deckpult_v0_PressType)(deckpult_v0_PressType_PRESS_TYPE_LONG+1))
@@ -325,15 +435,30 @@ extern "C" {
 #define _deckpult_v0_PageMode_MAX deckpult_v0_PageMode_PAGE_MODE_SINGLE_WIDGET
 #define _deckpult_v0_PageMode_ARRAYSIZE ((deckpult_v0_PageMode)(deckpult_v0_PageMode_PAGE_MODE_SINGLE_WIDGET+1))
 
+#define _deckpult_v0_SwipeDirection_MIN deckpult_v0_SwipeDirection_SWIPE_DIRECTION_UNSPECIFIED
+#define _deckpult_v0_SwipeDirection_MAX deckpult_v0_SwipeDirection_SWIPE_DIRECTION_DOWN
+#define _deckpult_v0_SwipeDirection_ARRAYSIZE ((deckpult_v0_SwipeDirection)(deckpult_v0_SwipeDirection_SWIPE_DIRECTION_DOWN+1))
+
+#define _deckpult_v0_SwipeAction_MIN deckpult_v0_SwipeAction_SWIPE_ACTION_UNSPECIFIED
+#define _deckpult_v0_SwipeAction_MAX deckpult_v0_SwipeAction_SWIPE_ACTION_HID
+#define _deckpult_v0_SwipeAction_ARRAYSIZE ((deckpult_v0_SwipeAction)(deckpult_v0_SwipeAction_SWIPE_ACTION_HID+1))
+
+#define _deckpult_v0_PageTransition_MIN deckpult_v0_PageTransition_PAGE_TRANSITION_UNSPECIFIED
+#define _deckpult_v0_PageTransition_MAX deckpult_v0_PageTransition_PAGE_TRANSITION_NONE
+#define _deckpult_v0_PageTransition_ARRAYSIZE ((deckpult_v0_PageTransition)(deckpult_v0_PageTransition_PAGE_TRANSITION_NONE+1))
+
 #define _deckpult_v0_ErrorCode_MIN deckpult_v0_ErrorCode_ERROR_CODE_UNSPECIFIED
-#define _deckpult_v0_ErrorCode_MAX deckpult_v0_ErrorCode_ERROR_CODE_BAD_LAYOUT
-#define _deckpult_v0_ErrorCode_ARRAYSIZE ((deckpult_v0_ErrorCode)(deckpult_v0_ErrorCode_ERROR_CODE_BAD_LAYOUT+1))
+#define _deckpult_v0_ErrorCode_MAX deckpult_v0_ErrorCode_ERROR_CODE_UNKNOWN_ICON
+#define _deckpult_v0_ErrorCode_ARRAYSIZE ((deckpult_v0_ErrorCode)(deckpult_v0_ErrorCode_ERROR_CODE_UNKNOWN_ICON+1))
 
 
 
 #define deckpult_v0_Hello_shape_ENUMTYPE deckpult_v0_ScreenShape
 #define deckpult_v0_Hello_transport_ENUMTYPE deckpult_v0_Transport
 
+
+
+#define deckpult_v0_WifiStatus_state_ENUMTYPE deckpult_v0_WifiState
 
 
 
@@ -346,8 +471,16 @@ extern "C" {
 #define deckpult_v0_Tile_kind_ENUMTYPE deckpult_v0_TileKind
 
 
+#define deckpult_v0_SwipeBinding_direction_ENUMTYPE deckpult_v0_SwipeDirection
+#define deckpult_v0_SwipeBinding_action_ENUMTYPE deckpult_v0_SwipeAction
+
 #define deckpult_v0_Page_mode_ENUMTYPE deckpult_v0_PageMode
 
+#define deckpult_v0_LayoutBegin_transition_ENUMTYPE deckpult_v0_PageTransition
+
+
+
+#define deckpult_v0_LayoutState_transition_ENUMTYPE deckpult_v0_PageTransition
 
 
 
@@ -362,7 +495,9 @@ extern "C" {
 #define deckpult_v0_Envelope_init_default        {0, 0, 0, {deckpult_v0_Hello_init_default}}
 #define deckpult_v0_Capabilities_init_default    {0, 0, 0, 0, 0}
 #define deckpult_v0_Hello_init_default           {0, "", "", "", 0, 0, _deckpult_v0_ScreenShape_MIN, false, deckpult_v0_Capabilities_init_default, _deckpult_v0_Transport_MIN, 0}
-#define deckpult_v0_HelloAck_init_default        {0, "", "", 0}
+#define deckpult_v0_HelloAck_init_default        {0, "", "", 0, ""}
+#define deckpult_v0_WifiConfig_init_default      {"", "", "", {0, {0}}, "", 0}
+#define deckpult_v0_WifiStatus_init_default      {_deckpult_v0_WifiState_MIN, "", ""}
 #define deckpult_v0_Ping_init_default            {0}
 #define deckpult_v0_Pong_init_default            {0}
 #define deckpult_v0_KeyEvent_init_default        {"", "", _deckpult_v0_PressType_MIN}
@@ -371,10 +506,14 @@ extern "C" {
 #define deckpult_v0_Hotkey_init_default          {0, 0, {0, 0, 0, 0, 0, 0}}
 #define deckpult_v0_Tile_init_default            {"", 0, 0, 0, 0, _deckpult_v0_TileKind_MIN, "", "", 0, 0, NULL, 0, NULL, "", NULL}
 #define deckpult_v0_ToggleOn_init_default        {"", "", 0, 0, NULL, 0, NULL}
-#define deckpult_v0_Page_init_default            {"", "", _deckpult_v0_PageMode_MIN, 0, 0, 0, NULL}
-#define deckpult_v0_LayoutBegin_init_default     {"", 0, 0, ""}
+#define deckpult_v0_SwipeBinding_init_default    {_deckpult_v0_SwipeDirection_MIN, _deckpult_v0_SwipeAction_MIN, "", 0, NULL, 0, NULL}
+#define deckpult_v0_Page_init_default            {"", "", _deckpult_v0_PageMode_MIN, 0, 0, 0, NULL, 0, NULL}
+#define deckpult_v0_LayoutBegin_init_default     {"", 0, 0, "", 0, "", _deckpult_v0_PageTransition_MIN}
 #define deckpult_v0_LayoutPage_init_default      {0, 0, false, deckpult_v0_Page_init_default}
 #define deckpult_v0_LayoutCommit_init_default    {0}
+#define deckpult_v0_LayoutState_init_default     {"", 0, 0, "", 0, NULL, 0, "", _deckpult_v0_PageTransition_MIN}
+#define deckpult_v0_LayoutPageRequest_init_default {0, 0}
+#define deckpult_v0_IconRequest_init_default     {"", 0}
 #define deckpult_v0_TileUpdate_init_default      {"", "", false, "", false, "", false, 0, false, 0, false, "", false, 0}
 #define deckpult_v0_IconChunk_init_default       {"", 0, 0, NULL}
 #define deckpult_v0_SettingsUpdate_init_default  {false, 0, false, 0, false, "", false, "", false, ""}
@@ -383,7 +522,9 @@ extern "C" {
 #define deckpult_v0_Envelope_init_zero           {0, 0, 0, {deckpult_v0_Hello_init_zero}}
 #define deckpult_v0_Capabilities_init_zero       {0, 0, 0, 0, 0}
 #define deckpult_v0_Hello_init_zero              {0, "", "", "", 0, 0, _deckpult_v0_ScreenShape_MIN, false, deckpult_v0_Capabilities_init_zero, _deckpult_v0_Transport_MIN, 0}
-#define deckpult_v0_HelloAck_init_zero           {0, "", "", 0}
+#define deckpult_v0_HelloAck_init_zero           {0, "", "", 0, ""}
+#define deckpult_v0_WifiConfig_init_zero         {"", "", "", {0, {0}}, "", 0}
+#define deckpult_v0_WifiStatus_init_zero         {_deckpult_v0_WifiState_MIN, "", ""}
 #define deckpult_v0_Ping_init_zero               {0}
 #define deckpult_v0_Pong_init_zero               {0}
 #define deckpult_v0_KeyEvent_init_zero           {"", "", _deckpult_v0_PressType_MIN}
@@ -392,10 +533,14 @@ extern "C" {
 #define deckpult_v0_Hotkey_init_zero             {0, 0, {0, 0, 0, 0, 0, 0}}
 #define deckpult_v0_Tile_init_zero               {"", 0, 0, 0, 0, _deckpult_v0_TileKind_MIN, "", "", 0, 0, NULL, 0, NULL, "", NULL}
 #define deckpult_v0_ToggleOn_init_zero           {"", "", 0, 0, NULL, 0, NULL}
-#define deckpult_v0_Page_init_zero               {"", "", _deckpult_v0_PageMode_MIN, 0, 0, 0, NULL}
-#define deckpult_v0_LayoutBegin_init_zero        {"", 0, 0, ""}
+#define deckpult_v0_SwipeBinding_init_zero       {_deckpult_v0_SwipeDirection_MIN, _deckpult_v0_SwipeAction_MIN, "", 0, NULL, 0, NULL}
+#define deckpult_v0_Page_init_zero               {"", "", _deckpult_v0_PageMode_MIN, 0, 0, 0, NULL, 0, NULL}
+#define deckpult_v0_LayoutBegin_init_zero        {"", 0, 0, "", 0, "", _deckpult_v0_PageTransition_MIN}
 #define deckpult_v0_LayoutPage_init_zero         {0, 0, false, deckpult_v0_Page_init_zero}
 #define deckpult_v0_LayoutCommit_init_zero       {0}
+#define deckpult_v0_LayoutState_init_zero        {"", 0, 0, "", 0, NULL, 0, "", _deckpult_v0_PageTransition_MIN}
+#define deckpult_v0_LayoutPageRequest_init_zero  {0, 0}
+#define deckpult_v0_IconRequest_init_zero        {"", 0}
 #define deckpult_v0_TileUpdate_init_zero         {"", "", false, "", false, "", false, 0, false, 0, false, "", false, 0}
 #define deckpult_v0_IconChunk_init_zero          {"", 0, 0, NULL}
 #define deckpult_v0_SettingsUpdate_init_zero     {false, 0, false, 0, false, "", false, "", false, ""}
@@ -422,6 +567,16 @@ extern "C" {
 #define deckpult_v0_HelloAck_host_name_tag       2
 #define deckpult_v0_HelloAck_app_version_tag     3
 #define deckpult_v0_HelloAck_firmware_update_available_tag 4
+#define deckpult_v0_HelloAck_host_id_tag         5
+#define deckpult_v0_WifiConfig_ssid_tag          1
+#define deckpult_v0_WifiConfig_password_tag      2
+#define deckpult_v0_WifiConfig_host_id_tag       3
+#define deckpult_v0_WifiConfig_link_key_tag      4
+#define deckpult_v0_WifiConfig_host_address_tag  5
+#define deckpult_v0_WifiConfig_port_tag          6
+#define deckpult_v0_WifiStatus_state_tag         1
+#define deckpult_v0_WifiStatus_ssid_tag          2
+#define deckpult_v0_WifiStatus_ip_tag            3
 #define deckpult_v0_Ping_timestamp_ms_tag        1
 #define deckpult_v0_Pong_timestamp_ms_tag        1
 #define deckpult_v0_KeyEvent_page_id_tag         1
@@ -455,20 +610,41 @@ extern "C" {
 #define deckpult_v0_ToggleOn_bg_color_tag        3
 #define deckpult_v0_ToggleOn_hid_actions_tag     4
 #define deckpult_v0_ToggleOn_delays_ms_tag       5
+#define deckpult_v0_SwipeBinding_direction_tag   1
+#define deckpult_v0_SwipeBinding_action_tag      2
+#define deckpult_v0_SwipeBinding_target_page_id_tag 3
+#define deckpult_v0_SwipeBinding_hid_actions_tag 4
+#define deckpult_v0_SwipeBinding_delays_ms_tag   5
 #define deckpult_v0_Page_page_id_tag             1
 #define deckpult_v0_Page_name_tag                2
 #define deckpult_v0_Page_mode_tag                3
 #define deckpult_v0_Page_cols_tag                4
 #define deckpult_v0_Page_rows_tag                5
 #define deckpult_v0_Page_tiles_tag               6
+#define deckpult_v0_Page_swipes_tag              7
 #define deckpult_v0_LayoutBegin_layout_id_tag    1
 #define deckpult_v0_LayoutBegin_revision_tag     2
 #define deckpult_v0_LayoutBegin_page_count_tag   3
 #define deckpult_v0_LayoutBegin_start_page_id_tag 4
+#define deckpult_v0_LayoutBegin_rotation_tag     5
+#define deckpult_v0_LayoutBegin_wallpaper_tag    6
+#define deckpult_v0_LayoutBegin_transition_tag   7
 #define deckpult_v0_LayoutPage_revision_tag      1
 #define deckpult_v0_LayoutPage_index_tag         2
 #define deckpult_v0_LayoutPage_page_tag          3
 #define deckpult_v0_LayoutCommit_revision_tag    1
+#define deckpult_v0_LayoutState_layout_id_tag    1
+#define deckpult_v0_LayoutState_revision_tag     2
+#define deckpult_v0_LayoutState_page_count_tag   3
+#define deckpult_v0_LayoutState_start_page_id_tag 4
+#define deckpult_v0_LayoutState_missing_icons_tag 5
+#define deckpult_v0_LayoutState_rotation_tag     6
+#define deckpult_v0_LayoutState_wallpaper_tag    7
+#define deckpult_v0_LayoutState_transition_tag   8
+#define deckpult_v0_LayoutPageRequest_revision_tag 1
+#define deckpult_v0_LayoutPageRequest_index_tag  2
+#define deckpult_v0_IconRequest_icon_id_tag      1
+#define deckpult_v0_IconRequest_offset_tag       2
 #define deckpult_v0_TileUpdate_page_id_tag       1
 #define deckpult_v0_TileUpdate_key_id_tag        2
 #define deckpult_v0_TileUpdate_label_tag         3
@@ -498,6 +674,8 @@ extern "C" {
 #define deckpult_v0_Envelope_pong_tag            13
 #define deckpult_v0_Envelope_key_event_tag       20
 #define deckpult_v0_Envelope_encoder_event_tag   21
+#define deckpult_v0_Envelope_wifi_status_tag     22
+#define deckpult_v0_Envelope_layout_state_tag    23
 #define deckpult_v0_Envelope_layout_begin_tag    30
 #define deckpult_v0_Envelope_tile_update_tag     31
 #define deckpult_v0_Envelope_icon_chunk_tag      32
@@ -505,6 +683,9 @@ extern "C" {
 #define deckpult_v0_Envelope_active_page_tag     34
 #define deckpult_v0_Envelope_layout_page_tag     35
 #define deckpult_v0_Envelope_layout_commit_tag   36
+#define deckpult_v0_Envelope_wifi_config_tag     37
+#define deckpult_v0_Envelope_layout_page_request_tag 38
+#define deckpult_v0_Envelope_icon_request_tag    39
 #define deckpult_v0_Envelope_error_tag           90
 
 /* Struct field encoding specification for nanopb */
@@ -517,6 +698,8 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (body,ping,body.ping),  12) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,pong,body.pong),  13) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,key_event,body.key_event),  20) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,encoder_event,body.encoder_event),  21) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (body,wifi_status,body.wifi_status),  22) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (body,layout_state,body.layout_state),  23) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,layout_begin,body.layout_begin),  30) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,tile_update,body.tile_update),  31) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,icon_chunk,body.icon_chunk),  32) \
@@ -524,6 +707,9 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (body,settings_update,body.settings_update), 
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,active_page,body.active_page),  34) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,layout_page,body.layout_page),  35) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,layout_commit,body.layout_commit),  36) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (body,wifi_config,body.wifi_config),  37) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (body,layout_page_request,body.layout_page_request),  38) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (body,icon_request,body.icon_request),  39) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,error,body.error),  90)
 #define deckpult_v0_Envelope_CALLBACK NULL
 #define deckpult_v0_Envelope_DEFAULT NULL
@@ -533,6 +719,8 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (body,error,body.error),  90)
 #define deckpult_v0_Envelope_body_pong_MSGTYPE deckpult_v0_Pong
 #define deckpult_v0_Envelope_body_key_event_MSGTYPE deckpult_v0_KeyEvent
 #define deckpult_v0_Envelope_body_encoder_event_MSGTYPE deckpult_v0_EncoderEvent
+#define deckpult_v0_Envelope_body_wifi_status_MSGTYPE deckpult_v0_WifiStatus
+#define deckpult_v0_Envelope_body_layout_state_MSGTYPE deckpult_v0_LayoutState
 #define deckpult_v0_Envelope_body_layout_begin_MSGTYPE deckpult_v0_LayoutBegin
 #define deckpult_v0_Envelope_body_tile_update_MSGTYPE deckpult_v0_TileUpdate
 #define deckpult_v0_Envelope_body_icon_chunk_MSGTYPE deckpult_v0_IconChunk
@@ -540,6 +728,9 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (body,error,body.error),  90)
 #define deckpult_v0_Envelope_body_active_page_MSGTYPE deckpult_v0_ActivePage
 #define deckpult_v0_Envelope_body_layout_page_MSGTYPE deckpult_v0_LayoutPage
 #define deckpult_v0_Envelope_body_layout_commit_MSGTYPE deckpult_v0_LayoutCommit
+#define deckpult_v0_Envelope_body_wifi_config_MSGTYPE deckpult_v0_WifiConfig
+#define deckpult_v0_Envelope_body_layout_page_request_MSGTYPE deckpult_v0_LayoutPageRequest
+#define deckpult_v0_Envelope_body_icon_request_MSGTYPE deckpult_v0_IconRequest
 #define deckpult_v0_Envelope_body_error_MSGTYPE deckpult_v0_Error
 
 #define deckpult_v0_Capabilities_FIELDLIST(X, a) \
@@ -570,9 +761,27 @@ X(a, STATIC,   SINGULAR, UINT32,   host_slot,        10)
 X(a, STATIC,   SINGULAR, UINT32,   protocol_version,   1) \
 X(a, STATIC,   SINGULAR, STRING,   host_name,         2) \
 X(a, STATIC,   SINGULAR, STRING,   app_version,       3) \
-X(a, STATIC,   SINGULAR, BOOL,     firmware_update_available,   4)
+X(a, STATIC,   SINGULAR, BOOL,     firmware_update_available,   4) \
+X(a, STATIC,   SINGULAR, STRING,   host_id,           5)
 #define deckpult_v0_HelloAck_CALLBACK NULL
 #define deckpult_v0_HelloAck_DEFAULT NULL
+
+#define deckpult_v0_WifiConfig_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, STRING,   ssid,              1) \
+X(a, STATIC,   SINGULAR, STRING,   password,          2) \
+X(a, STATIC,   SINGULAR, STRING,   host_id,           3) \
+X(a, STATIC,   SINGULAR, BYTES,    link_key,          4) \
+X(a, STATIC,   SINGULAR, STRING,   host_address,      5) \
+X(a, STATIC,   SINGULAR, UINT32,   port,              6)
+#define deckpult_v0_WifiConfig_CALLBACK NULL
+#define deckpult_v0_WifiConfig_DEFAULT NULL
+
+#define deckpult_v0_WifiStatus_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UENUM,    state,             1) \
+X(a, STATIC,   SINGULAR, STRING,   ssid,              2) \
+X(a, STATIC,   SINGULAR, STRING,   ip,                3)
+#define deckpult_v0_WifiStatus_CALLBACK NULL
+#define deckpult_v0_WifiStatus_DEFAULT NULL
 
 #define deckpult_v0_Ping_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, UINT64,   timestamp_ms,      1)
@@ -643,22 +852,37 @@ X(a, POINTER,  REPEATED, UINT32,   delays_ms,         5)
 #define deckpult_v0_ToggleOn_DEFAULT NULL
 #define deckpult_v0_ToggleOn_hid_actions_MSGTYPE deckpult_v0_HidAction
 
+#define deckpult_v0_SwipeBinding_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UENUM,    direction,         1) \
+X(a, STATIC,   SINGULAR, UENUM,    action,            2) \
+X(a, STATIC,   SINGULAR, STRING,   target_page_id,    3) \
+X(a, POINTER,  REPEATED, MESSAGE,  hid_actions,       4) \
+X(a, POINTER,  REPEATED, UINT32,   delays_ms,         5)
+#define deckpult_v0_SwipeBinding_CALLBACK NULL
+#define deckpult_v0_SwipeBinding_DEFAULT NULL
+#define deckpult_v0_SwipeBinding_hid_actions_MSGTYPE deckpult_v0_HidAction
+
 #define deckpult_v0_Page_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, STRING,   page_id,           1) \
 X(a, STATIC,   SINGULAR, STRING,   name,              2) \
 X(a, STATIC,   SINGULAR, UENUM,    mode,              3) \
 X(a, STATIC,   SINGULAR, UINT32,   cols,              4) \
 X(a, STATIC,   SINGULAR, UINT32,   rows,              5) \
-X(a, POINTER,  REPEATED, MESSAGE,  tiles,             6)
+X(a, POINTER,  REPEATED, MESSAGE,  tiles,             6) \
+X(a, POINTER,  REPEATED, MESSAGE,  swipes,            7)
 #define deckpult_v0_Page_CALLBACK NULL
 #define deckpult_v0_Page_DEFAULT NULL
 #define deckpult_v0_Page_tiles_MSGTYPE deckpult_v0_Tile
+#define deckpult_v0_Page_swipes_MSGTYPE deckpult_v0_SwipeBinding
 
 #define deckpult_v0_LayoutBegin_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, STRING,   layout_id,         1) \
 X(a, STATIC,   SINGULAR, UINT32,   revision,          2) \
 X(a, STATIC,   SINGULAR, UINT32,   page_count,        3) \
-X(a, STATIC,   SINGULAR, STRING,   start_page_id,     4)
+X(a, STATIC,   SINGULAR, STRING,   start_page_id,     4) \
+X(a, STATIC,   SINGULAR, UINT32,   rotation,          5) \
+X(a, STATIC,   SINGULAR, STRING,   wallpaper,         6) \
+X(a, STATIC,   SINGULAR, UENUM,    transition,        7)
 #define deckpult_v0_LayoutBegin_CALLBACK NULL
 #define deckpult_v0_LayoutBegin_DEFAULT NULL
 
@@ -674,6 +898,30 @@ X(a, STATIC,   OPTIONAL, MESSAGE,  page,              3)
 X(a, STATIC,   SINGULAR, UINT32,   revision,          1)
 #define deckpult_v0_LayoutCommit_CALLBACK NULL
 #define deckpult_v0_LayoutCommit_DEFAULT NULL
+
+#define deckpult_v0_LayoutState_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, STRING,   layout_id,         1) \
+X(a, STATIC,   SINGULAR, UINT32,   revision,          2) \
+X(a, STATIC,   SINGULAR, UINT32,   page_count,        3) \
+X(a, STATIC,   SINGULAR, STRING,   start_page_id,     4) \
+X(a, POINTER,  REPEATED, STRING,   missing_icons,     5) \
+X(a, STATIC,   SINGULAR, UINT32,   rotation,          6) \
+X(a, STATIC,   SINGULAR, STRING,   wallpaper,         7) \
+X(a, STATIC,   SINGULAR, UENUM,    transition,        8)
+#define deckpult_v0_LayoutState_CALLBACK NULL
+#define deckpult_v0_LayoutState_DEFAULT NULL
+
+#define deckpult_v0_LayoutPageRequest_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   revision,          1) \
+X(a, STATIC,   SINGULAR, UINT32,   index,             2)
+#define deckpult_v0_LayoutPageRequest_CALLBACK NULL
+#define deckpult_v0_LayoutPageRequest_DEFAULT NULL
+
+#define deckpult_v0_IconRequest_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, STRING,   icon_id,           1) \
+X(a, STATIC,   SINGULAR, UINT32,   offset,            2)
+#define deckpult_v0_IconRequest_CALLBACK NULL
+#define deckpult_v0_IconRequest_DEFAULT NULL
 
 #define deckpult_v0_TileUpdate_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, STRING,   page_id,           1) \
@@ -720,6 +968,8 @@ extern const pb_msgdesc_t deckpult_v0_Envelope_msg;
 extern const pb_msgdesc_t deckpult_v0_Capabilities_msg;
 extern const pb_msgdesc_t deckpult_v0_Hello_msg;
 extern const pb_msgdesc_t deckpult_v0_HelloAck_msg;
+extern const pb_msgdesc_t deckpult_v0_WifiConfig_msg;
+extern const pb_msgdesc_t deckpult_v0_WifiStatus_msg;
 extern const pb_msgdesc_t deckpult_v0_Ping_msg;
 extern const pb_msgdesc_t deckpult_v0_Pong_msg;
 extern const pb_msgdesc_t deckpult_v0_KeyEvent_msg;
@@ -728,10 +978,14 @@ extern const pb_msgdesc_t deckpult_v0_HidAction_msg;
 extern const pb_msgdesc_t deckpult_v0_Hotkey_msg;
 extern const pb_msgdesc_t deckpult_v0_Tile_msg;
 extern const pb_msgdesc_t deckpult_v0_ToggleOn_msg;
+extern const pb_msgdesc_t deckpult_v0_SwipeBinding_msg;
 extern const pb_msgdesc_t deckpult_v0_Page_msg;
 extern const pb_msgdesc_t deckpult_v0_LayoutBegin_msg;
 extern const pb_msgdesc_t deckpult_v0_LayoutPage_msg;
 extern const pb_msgdesc_t deckpult_v0_LayoutCommit_msg;
+extern const pb_msgdesc_t deckpult_v0_LayoutState_msg;
+extern const pb_msgdesc_t deckpult_v0_LayoutPageRequest_msg;
+extern const pb_msgdesc_t deckpult_v0_IconRequest_msg;
 extern const pb_msgdesc_t deckpult_v0_TileUpdate_msg;
 extern const pb_msgdesc_t deckpult_v0_IconChunk_msg;
 extern const pb_msgdesc_t deckpult_v0_SettingsUpdate_msg;
@@ -743,6 +997,8 @@ extern const pb_msgdesc_t deckpult_v0_Error_msg;
 #define deckpult_v0_Capabilities_fields &deckpult_v0_Capabilities_msg
 #define deckpult_v0_Hello_fields &deckpult_v0_Hello_msg
 #define deckpult_v0_HelloAck_fields &deckpult_v0_HelloAck_msg
+#define deckpult_v0_WifiConfig_fields &deckpult_v0_WifiConfig_msg
+#define deckpult_v0_WifiStatus_fields &deckpult_v0_WifiStatus_msg
 #define deckpult_v0_Ping_fields &deckpult_v0_Ping_msg
 #define deckpult_v0_Pong_fields &deckpult_v0_Pong_msg
 #define deckpult_v0_KeyEvent_fields &deckpult_v0_KeyEvent_msg
@@ -751,10 +1007,14 @@ extern const pb_msgdesc_t deckpult_v0_Error_msg;
 #define deckpult_v0_Hotkey_fields &deckpult_v0_Hotkey_msg
 #define deckpult_v0_Tile_fields &deckpult_v0_Tile_msg
 #define deckpult_v0_ToggleOn_fields &deckpult_v0_ToggleOn_msg
+#define deckpult_v0_SwipeBinding_fields &deckpult_v0_SwipeBinding_msg
 #define deckpult_v0_Page_fields &deckpult_v0_Page_msg
 #define deckpult_v0_LayoutBegin_fields &deckpult_v0_LayoutBegin_msg
 #define deckpult_v0_LayoutPage_fields &deckpult_v0_LayoutPage_msg
 #define deckpult_v0_LayoutCommit_fields &deckpult_v0_LayoutCommit_msg
+#define deckpult_v0_LayoutState_fields &deckpult_v0_LayoutState_msg
+#define deckpult_v0_LayoutPageRequest_fields &deckpult_v0_LayoutPageRequest_msg
+#define deckpult_v0_IconRequest_fields &deckpult_v0_IconRequest_msg
 #define deckpult_v0_TileUpdate_fields &deckpult_v0_TileUpdate_msg
 #define deckpult_v0_IconChunk_fields &deckpult_v0_IconChunk_msg
 #define deckpult_v0_SettingsUpdate_fields &deckpult_v0_SettingsUpdate_msg
@@ -766,24 +1026,30 @@ extern const pb_msgdesc_t deckpult_v0_Error_msg;
 /* deckpult_v0_HidAction_size depends on runtime parameters */
 /* deckpult_v0_Tile_size depends on runtime parameters */
 /* deckpult_v0_ToggleOn_size depends on runtime parameters */
+/* deckpult_v0_SwipeBinding_size depends on runtime parameters */
 /* deckpult_v0_Page_size depends on runtime parameters */
 /* deckpult_v0_LayoutPage_size depends on runtime parameters */
+/* deckpult_v0_LayoutState_size depends on runtime parameters */
 /* deckpult_v0_IconChunk_size depends on runtime parameters */
-#define DECKPULT_V0_DECKPULT_PB_H_MAX_SIZE       deckpult_v0_TileUpdate_size
+#define DECKPULT_V0_DECKPULT_PB_H_MAX_SIZE       deckpult_v0_WifiConfig_size
 #define deckpult_v0_ActivePage_size              25
 #define deckpult_v0_Capabilities_size            14
 #define deckpult_v0_EncoderEvent_size            64
 #define deckpult_v0_Error_size                   105
-#define deckpult_v0_HelloAck_size                98
+#define deckpult_v0_HelloAck_size                139
 #define deckpult_v0_Hello_size                   159
 #define deckpult_v0_Hotkey_size                  42
+#define deckpult_v0_IconRequest_size             31
 #define deckpult_v0_KeyEvent_size                52
-#define deckpult_v0_LayoutBegin_size             78
+#define deckpult_v0_LayoutBegin_size             111
 #define deckpult_v0_LayoutCommit_size            6
+#define deckpult_v0_LayoutPageRequest_size       12
 #define deckpult_v0_Ping_size                    11
 #define deckpult_v0_Pong_size                    11
 #define deckpult_v0_SettingsUpdate_size          47
 #define deckpult_v0_TileUpdate_size              170
+#define deckpult_v0_WifiConfig_size              228
+#define deckpult_v0_WifiStatus_size              83
 
 #ifdef __cplusplus
 } /* extern "C" */

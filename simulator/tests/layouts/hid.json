@@ -1,0 +1,25 @@
+{
+ "layoutId": "hid",
+ "revision": 1,
+ "startPageId": "keys",
+ "pages": [
+  {
+   "pageId": "keys",
+   "name": "HID",
+   "cols": 3,
+   "rows": 2,
+   "tiles": [
+    {"keyId": "search", "col": 0, "row": 0, "kind": "TILE_KIND_HID", "label": "Cmd+Space", "iconId": "sym:keyboard",
+     "hidActions": [{"hotkey": {"modifiers": 8, "keycodes": [44]}}]},
+    {"keyId": "type", "col": 1, "row": 0, "kind": "TILE_KIND_HID", "label": "Grüße", "iconId": "sym:edit",
+     "hidActions": [{"text": "Hi! Grüße\n"}]},
+    {"keyId": "mute", "col": 2, "row": 0, "kind": "TILE_KIND_HID", "label": "Mute", "iconId": "sym:mute",
+     "hidActions": [{"media": "MEDIA_KEY_MUTE"}]},
+    {"keyId": "bad", "col": 0, "row": 1, "kind": "TILE_KIND_HID", "label": "Invalid", "iconId": "sym:warning",
+     "hidActions": [{"hotkey": {"modifiers": 8, "keycodes": [4]}}, {"hotkey": {"modifiers": 16, "keycodes": [4]}}]},
+    {"keyId": "macro", "col": 1, "row": 1, "kind": "TILE_KIND_HID", "label": "Macro", "iconId": "sym:loop",
+     "hidActions": [{"hotkey": {"modifiers": 8, "keycodes": [4]}}, {"text": "x"}], "delaysMs": [500, 0]}
+   ]
+  }
+ ]
+}

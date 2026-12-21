@@ -1,0 +1,20 @@
+[
+  {"tap": "search"},
+  {"expect": {"hid": 1, "reports": [], "hint": true}},
+  {"screenshot": "no-computer"},
+  {"wait": 2500},
+  {"link": {"ble": true}},
+  {"expect": {"link": "BLE", "hint": false}},
+  {"screenshot": "ble"},
+  {"tap": "search"},
+  {"expect": {"reports": ["ble kb 08", "ble kb 08 2c", "ble kb 08", "ble kb 00"], "idle": true}},
+  {"clearReports": true},
+  {"busy": {"ble": 1}},
+  {"tap": "mute"},
+  {"expect": {"reports": ["ble cc 00e2"], "idle": false}},
+  {"link": {"ble": false}},
+  {"expect": {"link": "none"}},
+  {"busy": {"ble": false}},
+  {"link": {"ble": true}},
+  {"expect": {"reports": ["ble cc 00e2", "ble cc 0000"], "idle": true}}
+]

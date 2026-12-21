@@ -1,0 +1,264 @@
+{
+ "layoutId": "showcase",
+ "revision": 7,
+ "startPageId": "main",
+ "pages": [
+  {
+   "pageId": "main",
+   "name": "Головна · Übersicht",
+   "cols": 4,
+   "rows": 3,
+   "tiles": [
+    {
+     "keyId": "k1",
+     "col": 0,
+     "row": 0,
+     "colSpan": 1,
+     "rowSpan": 1,
+     "kind": "TILE_KIND_HID",
+     "label": "Головна сторінка",
+     "iconId": "sym:home",
+     "hidActions": [
+      {
+       "hotkey": {
+        "modifiers": 8,
+        "keycodes": [
+         44
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "keyId": "k2",
+     "col": 1,
+     "row": 0,
+     "colSpan": 2,
+     "rowSpan": 1,
+     "kind": "TILE_KIND_HID",
+     "label": "Grüße aus München",
+     "iconId": "sym:keyboard",
+     "bgColor": 16765286,
+     "hidActions": [
+      {
+       "text": "Viele Grüße\n"
+      }
+     ]
+    },
+    {
+     "keyId": "k7",
+     "col": 3,
+     "row": 0,
+     "colSpan": 1,
+     "rowSpan": 1,
+     "kind": "TILE_KIND_WIDGET",
+     "label": "Звук",
+     "iconId": "sym:audio",
+     "bgColor": 16777215
+    },
+    {
+     "keyId": "k3",
+     "col": 0,
+     "row": 1,
+     "colSpan": 2,
+     "rowSpan": 2,
+     "kind": "TILE_KIND_WIDGET",
+     "label": "CPU",
+     "iconId": "sym:charge",
+     "bgColor": 16053492
+    },
+    {
+     "keyId": "k4",
+     "col": 2,
+     "row": 1,
+     "colSpan": 1,
+     "rowSpan": 1,
+     "kind": "TILE_KIND_TOGGLE",
+     "label": "Мікрофон",
+     "iconId": "sym:mute",
+     "toggleOn": {
+      "label": "Мікрофон увімкнено",
+      "iconId": "sym:audio",
+      "bgColor": 3065014
+     }
+    },
+    {
+     "keyId": "k6",
+     "col": 3,
+     "row": 1,
+     "colSpan": 1,
+     "rowSpan": 1,
+     "kind": "TILE_KIND_HOST",
+     "label": "Lautstärke",
+     "iconId": "sym:volume_max",
+     "bgColor": 3835647
+    },
+    {
+     "keyId": "k5",
+     "col": 2,
+     "row": 2,
+     "colSpan": 1,
+     "rowSpan": 1,
+     "kind": "TILE_KIND_FOLDER",
+     "label": "Ґанок і їжак",
+     "iconId": "sym:directory",
+     "targetPageId": "more"
+    },
+    {
+     "keyId": "k8",
+     "col": 3,
+     "row": 2,
+     "colSpan": 1,
+     "rowSpan": 1,
+     "kind": "TILE_KIND_TOGGLE",
+     "label": "Stumm",
+     "iconId": "sym:volume_mid",
+     "hidActions": [
+      {
+       "media": "MEDIA_KEY_MUTE"
+      }
+     ],
+     "toggleOn": {
+      "label": "Stumm an",
+      "iconId": "sym:mute",
+      "bgColor": 16739179,
+      "hidActions": [
+       {
+        "media": "MEDIA_KEY_MUTE"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "pageId": "more",
+   "name": "Карусель",
+   "mode": "PAGE_MODE_CAROUSEL",
+   "tiles": [
+    {
+     "keyId": "c1",
+     "kind": "TILE_KIND_HOST",
+     "label": "Перший",
+     "iconId": "sym:play"
+    },
+    {
+     "keyId": "c2",
+     "kind": "TILE_KIND_HOST",
+     "label": "Zweiter",
+     "iconId": "sym:next"
+    },
+    {
+     "keyId": "back",
+     "kind": "TILE_KIND_FOLDER",
+     "label": "Назад",
+     "iconId": "sym:left"
+    }
+   ]
+  },
+  {
+   "pageId": "single",
+   "name": "Widget",
+   "mode": "PAGE_MODE_SINGLE_WIDGET",
+   "tiles": [
+    {
+     "keyId": "w1",
+     "kind": "TILE_KIND_WIDGET",
+     "label": "Claude Code",
+     "iconId": "sym:bell"
+    }
+   ]
+  },
+  {
+   "pageId": "ring",
+   "name": "Kreis",
+   "mode": "PAGE_MODE_RING",
+   "tiles": [
+    {
+     "keyId": "r1",
+     "kind": "TILE_KIND_HOST",
+     "label": "R1",
+     "iconId": "sym:bell"
+    },
+    {
+     "keyId": "r2",
+     "kind": "TILE_KIND_HOST",
+     "label": "R2",
+     "iconId": "sym:home"
+    },
+    {
+     "keyId": "r3",
+     "kind": "TILE_KIND_HOST",
+     "label": "R3",
+     "iconId": "sym:wifi"
+    },
+    {
+     "keyId": "r4",
+     "kind": "TILE_KIND_HOST",
+     "label": "R4",
+     "iconId": "sym:play"
+    },
+    {
+     "keyId": "r5",
+     "kind": "TILE_KIND_HOST",
+     "label": "R5",
+     "iconId": "sym:bell"
+    },
+    {
+     "keyId": "r6",
+     "kind": "TILE_KIND_HOST",
+     "label": "R6",
+     "iconId": "sym:home"
+    },
+    {
+     "keyId": "r7",
+     "kind": "TILE_KIND_HOST",
+     "label": "R7",
+     "iconId": "sym:wifi"
+    },
+    {
+     "keyId": "r8",
+     "kind": "TILE_KIND_HOST",
+     "label": "R8",
+     "iconId": "sym:play"
+    },
+    {
+     "keyId": "r9",
+     "kind": "TILE_KIND_HOST",
+     "label": "R9",
+     "iconId": "sym:bell"
+    },
+    {
+     "keyId": "r10",
+     "kind": "TILE_KIND_HOST",
+     "label": "R10",
+     "iconId": "sym:home"
+    },
+    {
+     "keyId": "r11",
+     "kind": "TILE_KIND_HOST",
+     "label": "R11",
+     "iconId": "sym:wifi"
+    },
+    {
+     "keyId": "r12",
+     "kind": "TILE_KIND_HOST",
+     "label": "R12",
+     "iconId": "sym:play"
+    },
+    {
+     "keyId": "r13",
+     "kind": "TILE_KIND_HOST",
+     "label": "R13",
+     "iconId": "sym:bell"
+    },
+    {
+     "keyId": "r14",
+     "kind": "TILE_KIND_HOST",
+     "label": "R14",
+     "iconId": "sym:home"
+    }
+   ]
+  }
+ ]
+}

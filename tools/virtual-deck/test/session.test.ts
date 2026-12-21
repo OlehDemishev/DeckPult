@@ -1,4 +1,5 @@
-// End-to-end session behaviour: VirtualDeck (global WebSocket client) <-> MockHost over a real local WebSocket.
+// End-to-end session behaviour: VirtualDeck (global WebSocket client) <-> MockHost over a real local WebSocket,
+// encrypted with a test link key unless a test says otherwise.
 import { create, fromBinary, fromJsonString, toBinary } from "@bufbuild/protobuf";
 import type { AddressInfo } from "node:net";
 import { WebSocketServer } from "ws";
@@ -11,7 +12,6 @@ import {
   EnvelopeSchema,
   ErrorCode,
   HelloAckSchema,
-  IconChunkSchema,
   LayoutBeginSchema,
   LayoutCommitSchema,
   LayoutPageSchema,
@@ -43,15 +43,21 @@ const LAYOUT: Layout = {
   layoutId: "desk",
   revision: 42,
   startPageId: "main",
+  rotation: 0,
   pages: [pageOf("layout_page_first"), pageOf("layout_page_toggles")],
 };
+
+const DECK_ID = "dp-a1b2c3d4e5f6";
+const KEY = new Uint8Array(32).map((_, i) => i);
+const keys = () => new Map([[DECK_ID, KEY]]);
+const newDeck = (board = "esp32-2424s012", slot = 0) => new VirtualDeck({ board: loadBoard(board), slot, deviceId: DECK_ID, linkKey: KEY });
 
 let host: MockHost;
 let deck: VirtualDeck;
 
 async function setup(layout: Layout | undefined = LAYOUT): Promise<void> {
-  host = await MockHost.start({ layout, hostName: "test-host" });
-  deck = new VirtualDeck({ board: loadBoard("esp32-2424s012"), slot: 2 });
+  host = await MockHost.start({ layout, hostName: "test-host", keys: keys() });
+  deck = newDeck("esp32-2424s012", 2);
   await deck.connect(host.url);
   if (layout) await waitFor(deck, { layout: layout.layoutId, revision: layout.revision });
 }
@@ -83,6 +89,7 @@ describe("handshake", () => {
     expect(hello.ack).toBe(0);
     expect(hello.body.value).toMatchObject({
       protocolVersion: 1,
+      deviceId: DECK_ID,
       boardId: "esp32-2424s012",
       width: 240,
       height: 240,
@@ -102,13 +109,16 @@ describe("handshake", () => {
   });
 
   it("answers Ping with Pong and keeps seq/ack", async () => {
-    await setup();
+    host = await MockHost.start({ keys: keys() }); // no layout, whose confirming Pings would count too
+    deck = newDeck();
+    await deck.connect(host.url);
+    await host.take("wifiStatus"); // sent after the HelloAck
     const pingSeq = host.send({ case: "ping", value: create(PingSchema, { timestampMs: 1797480000123n }) });
     const pong = await host.take("pong");
     expect(pong.body.value.timestampMs).toBe(1797480000123n);
-    expect(pong.seq).toBe(2); // Hello was 1
+    expect(pong.seq).toBe(4); // Hello was 1, WifiStatus after the HelloAck 2
     expect(pong.ack).toBe(pingSeq);
-    expect(deck.hostAck).toBe(1); // host has seen our Hello
+    expect(deck.hostAck).toBe(2); // host has seen our Hello and WifiStatus
   });
 
   it("rejects host messages before HelloAck", async () => {
@@ -126,12 +136,14 @@ describe("handshake", () => {
         send(2, { case: "helloAck", value: create(HelloAckSchema, { protocolVersion: 1 }) });
       });
     });
-    deck = new VirtualDeck({ board: loadBoard("esp32-2424s012") });
-    await deck.connect(`ws://127.0.0.1:${(server.address() as AddressInfo).port}`);
+    deck = new VirtualDeck({ board: loadBoard("esp32-2424s012"), insecure: true });
+    await deck.connect(`ws://127.0.0.1:${(server.address() as AddressInfo).port}/deck`);
     await new Promise((r) => setTimeout(r, 50));
     expect(replies.map((e) => [e.body.case, e.body.case === "error" ? e.body.value.inReplyTo : 0])).toEqual([
       ["hello", 0],
       ["error", 1],
+      ["wifiStatus", 0],
+      ["layoutState", 0],
     ]);
     await deck.close();
     server.close();
@@ -143,7 +155,27 @@ describe("layout upload", () => {
     await setup();
     expect(deck.layout?.pages.map((p) => p.pageId)).toEqual(["main", "claude"]);
     expect(deck.currentPageId).toBe("main");
-    expect(host.pending()).toEqual(["hello"]); // no errors
+    expect(host.pending().filter((kind) => kind !== "pong")).toEqual(["hello", "wifiStatus", "layoutState", "layoutState"]); // no errors
+  });
+
+  it("sends the next page only after the deck has handled the last one", async () => {
+    const order: string[] = [];
+    let lastPage = 0;
+    host = await MockHost.start({
+      keys: keys(),
+      onEnvelope: (direction, { seq, ack, body }) => {
+        if (direction === "out" && body.case?.startsWith("layout")) {
+          if (body.case !== "layoutBegin" && lastPage) order.push("sent early");
+          if (body.case === "layoutPage") lastPage = seq;
+          order.push(body.case);
+        } else if (direction === "in" && lastPage && ack >= lastPage) lastPage = 0;
+      },
+    });
+    deck = newDeck();
+    await deck.connect(host.url);
+    await host.sendLayout(LAYOUT);
+    expect(deck.layout?.revision).toBe(42); // resolves only after the commit
+    expect(order).toEqual(["layoutBegin", "layoutPage", "layoutPage", "layoutCommit"]);
   });
 
   it("keeps the current layout when a page is missing", async () => {
@@ -208,11 +240,10 @@ describe("layout upload", () => {
   });
 
   it("discards staged pages when the link is lost", async () => {
-    host = await MockHost.start(); // no automatic layout on reconnect
-    deck = new VirtualDeck({ board: loadBoard("esp32-2424s012") });
+    host = await MockHost.start({ keys: keys() }); // no automatic layout on reconnect
+    deck = newDeck();
     await deck.connect(host.url);
-    host.sendLayout(LAYOUT);
-    await waitFor(deck, { revision: 42 });
+    await host.sendLayout(LAYOUT);
     host.send(begin(43, 1));
     host.send(page(43, 0));
     await new Promise((r) => setTimeout(r, 50));
@@ -307,10 +338,29 @@ describe("host updates", () => {
     await waitFor(deck, { tile: { key: "k1", label: "", valueText: "", progress: -1, bgColor: 0, iconId: "" } });
   });
 
+  it("keeps the weather report", async () => {
+    await setup();
+    const send = (fields: object) =>
+      host.send({ case: "tileUpdate", value: create(TileUpdateSchema, { pageId: "@weather", ...fields }) });
+    send({ keyId: "now", label: "Berlin", valueText: "5°", iconId: "rain" });
+    send({ keyId: "now", valueText: "6°" });
+    await expect.poll(() => deck.weather.get("now")).toEqual({ label: "Berlin", value: "6°", icon: "rain" });
+  });
+
+  it("keeps the state of the side strips", async () => {
+    await setup();
+    const update = (fields: object) =>
+      host.send({ case: "tileUpdate", value: create(TileUpdateSchema, { pageId: "@side", ...fields }) });
+    update({ keyId: "volume", progress: 0.5, toggleState: true });
+    update({ keyId: "media", valueText: "playing", toggleState: true });
+    await expect.poll(() => deck.side).toEqual({ volume: 0.5, muted: true, media: "playing", mediaHost: true });
+  });
+
   it("answers an unknown page or tile with Error", async () => {
     await setup();
     await expectError({ case: "tileUpdate", value: create(TileUpdateSchema, { pageId: "nope", keyId: "k1" }) }, ErrorCode.UNKNOWN_PAGE);
     await expectError({ case: "tileUpdate", value: create(TileUpdateSchema, { pageId: "main", keyId: "nope" }) }, ErrorCode.UNKNOWN_TILE);
+    await expectError({ case: "tileUpdate", value: create(TileUpdateSchema, { pageId: "@side", keyId: "nope" }) }, ErrorCode.UNKNOWN_TILE);
     await expectError({ case: "activePage", value: create(ActivePageSchema, { pageId: "nope" }) }, ErrorCode.UNKNOWN_PAGE);
   });
 
@@ -328,20 +378,6 @@ describe("host updates", () => {
     await waitFor(deck, { settings: { brightness: 80, screensaver: "clock", language: "uk" } });
     expect(deck.settings.sleepAfterS).toBeUndefined();
   });
-
-  it("reassembles IconChunks and rejects a gap", async () => {
-    await setup();
-    const chunk = (iconId: string, offset: number, data: number[]) =>
-      ({ case: "iconChunk", value: create(IconChunkSchema, { iconId, offset, totalSize: 6, data: new Uint8Array(data) }) }) as const;
-    host.send(chunk("ic-a", 0, [1, 2, 3, 4]));
-    host.send(chunk("ic-a", 4, [5, 6]));
-    await waitFor(deck, { icon: { id: "ic-a", size: 6 } });
-    expect([...deck.icons.get("ic-a")!]).toEqual([1, 2, 3, 4, 5, 6]);
-
-    host.send(chunk("ic-b", 0, [1, 2]));
-    await expectError(chunk("ic-b", 4, [5, 6]), ErrorCode.BAD_ICON_CHUNK);
-    expect(deck.icons.has("ic-b")).toBe(false);
-  });
 });
 
 describe("scripts and CLI", () => {
@@ -354,7 +390,7 @@ describe("scripts and CLI", () => {
   });
 
   it("exits 0 when the script passes and 1 when it fails", async () => {
-    host = await MockHost.start({ layout: LAYOUT });
+    host = await MockHost.start({ layout: LAYOUT, insecure: true });
     const dir = mkdtempSync(join(tmpdir(), "vdeck-"));
     const script = (steps: unknown) => {
       const file = join(dir, `s${Math.random()}.json`);
@@ -362,12 +398,12 @@ describe("scripts and CLI", () => {
       return file;
     };
     const quiet = () => {};
-    const args = ["--url", host.url, "--board", "lcdwiki-es3c35p", "--script"];
+    const args = ["--url", host.url, "--insecure", "--board", "lcdwiki-es3c35p", "--script"];
     const pass = script([{ expect: { layout: "desk" } }, { press: "k4" }, { press: "stop" }, { expect: { page: "claude" } }]);
     expect(await deckMain([...args, pass], quiet)).toBe(0);
     expect((await host.take("keyEvent")).body.value.keyId).toBe("stop");
     const fail = script([{ expect: { page: "claude" }, timeoutMs: 100 }]);
     expect(await deckMain([...args, fail], quiet)).toBe(1);
-    expect(await deckMain(["--url", "ws://127.0.0.1:1", "--board", "lcdwiki-es3c35p", "--script", pass], quiet)).toBe(1);
+    expect(await deckMain(["--url", "ws://127.0.0.1:1/deck", "--insecure", "--board", "lcdwiki-es3c35p", "--script", pass], quiet)).toBe(1);
   });
 });

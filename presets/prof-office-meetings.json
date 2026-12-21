@@ -1,0 +1,62 @@
+{
+  "presetVersion": 1,
+  "id": "prof-office-meetings",
+  "category": "professions",
+  "apps": ["Zoom", "Google Meet", "Teams", "Docs & Mail"],
+  "adaptPrimaryModifier": true,
+  "layout": {
+    "format": 1,
+    "startPageId": "office",
+    "pages": [
+      {
+        "pageId": "office",
+        "name": "Meetings & Office",
+        "cols": 4,
+        "rows": 3,
+        "tiles": [
+          {
+            "keyId": "mic",
+            "col": 0,
+            "row": 0,
+            "kind": "TILE_KIND_TOGGLE",
+            "label": "Mic On",
+            "iconId": "sym:audio",
+            "bgColor": 3054939,
+            "hidActions": [{ "hotkey": { "modifiers": 10, "keycodes": [4] } }],
+            "toggleOn": {
+              "label": "Muted",
+              "iconId": "sym:mute",
+              "bgColor": 14042429,
+              "hidActions": [{ "hotkey": { "modifiers": 10, "keycodes": [4] } }]
+            }
+          },
+          {
+            "keyId": "cam",
+            "col": 1,
+            "row": 0,
+            "kind": "TILE_KIND_TOGGLE",
+            "label": "Cam On",
+            "iconId": "sym:video",
+            "hidActions": [{ "hotkey": { "modifiers": 10, "keycodes": [25] } }],
+            "toggleOn": {
+              "label": "Cam Off",
+              "iconId": "sym:eye_close",
+              "bgColor": 16088064,
+              "hidActions": [{ "hotkey": { "modifiers": 10, "keycodes": [25] } }]
+            }
+          },
+          { "keyId": "share", "col": 2, "row": 0, "kind": "TILE_KIND_HID", "label": "Share", "iconId": "sym:upload", "hidActions": [{ "hotkey": { "modifiers": 10, "keycodes": [22] } }] },
+          { "keyId": "leave", "col": 3, "row": 0, "kind": "TILE_KIND_HID", "label": "Leave", "iconId": "sym:call", "bgColor": 14042429, "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [26] } }] },
+          { "keyId": "copy", "col": 0, "row": 1, "kind": "TILE_KIND_HID", "label": "Copy", "iconId": "sym:copy", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [6] } }] },
+          { "keyId": "paste", "col": 1, "row": 1, "kind": "TILE_KIND_HID", "label": "Paste", "iconId": "sym:paste", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [25] } }] },
+          { "keyId": "find", "col": 2, "row": 1, "kind": "TILE_KIND_HID", "label": "Find", "iconId": "sym:gps", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [9] } }] },
+          { "keyId": "link", "col": 3, "row": 1, "kind": "TILE_KIND_HID", "label": "Add Link", "iconId": "sym:edit", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [14] } }] },
+          { "keyId": "vol_dn", "col": 0, "row": 2, "kind": "TILE_KIND_HID", "label": "Vol -", "iconId": "sym:volume_mid", "hidActions": [{ "media": "MEDIA_KEY_VOLUME_DOWN" }] },
+          { "keyId": "vol_up", "col": 1, "row": 2, "kind": "TILE_KIND_HID", "label": "Vol +", "iconId": "sym:volume_max", "hidActions": [{ "media": "MEDIA_KEY_VOLUME_UP" }] },
+          { "keyId": "undo", "col": 2, "row": 2, "kind": "TILE_KIND_HID", "label": "Undo", "iconId": "sym:left", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [29] } }] },
+          { "keyId": "save", "col": 3, "row": 2, "kind": "TILE_KIND_HID", "label": "Save", "iconId": "sym:save", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [22] } }] }
+        ]
+      }
+    ]
+  }
+}

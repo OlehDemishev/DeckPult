@@ -1,0 +1,10 @@
+# ESP32-2424S012 (ESP32-C3, 4 MB flash). Two OTA app slots, LittleFS for layouts and settings, core dump.
+# App offsets are 64 KB aligned; the table ends exactly at 0x400000 (4 MB). LittleFS uses the label "spiffs"
+# (the Arduino LittleFS default, same as default_16MB.csv on the S3 boards).
+# Name,   Type, SubType,  Offset,   Size,     Flags
+nvs,      data, nvs,      0x9000,   0x5000,
+otadata,  data, ota,      0xE000,   0x2000,
+app0,     app,  ota_0,    0x10000,  0x1C0000,
+app1,     app,  ota_1,    0x1D0000, 0x1C0000,
+spiffs,   data, spiffs,   0x390000, 0x60000,
+coredump, data, coredump, 0x3F0000, 0x10000,

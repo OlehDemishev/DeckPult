@@ -1,1 +1,1 @@
-ZMac mini – Büro0.1.0 
+ZEMac mini – Büro0.1.0 *$3f2b8c1e-5d47-4a90-9c6e-1b7a2d8e4f05

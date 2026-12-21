@@ -1,0 +1,11 @@
+[
+  {"host": {"activePage": {"pageId": "more"}}},
+  {"expect": {"page": "more"}},
+  {"drag": {"from": "c1", "by": [-150, 0]}},
+  {"expect": {"page": "more", "keyEvents": 0, "hid": 0}},
+  {"screenshot": "dragged"},
+  {"tap": "c2"},
+  {"expect": {"keyEvents": 2}},
+  {"long": "c2"},
+  {"expect": {"keyEvents": 5}}
+]

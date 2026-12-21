@@ -1,0 +1,11 @@
+[
+  {"expect": {"layout": "desk", "page": "main"}},
+  {"tap": "k1"},
+  {"expect": {"hid": 1, "lastHid": "hotkey(mods=0x08 keys=0x2c)"}},
+  {"tap": "k4"},
+  {"expect": {"page": "claude"}},
+  {"tap": "stop"},
+  {"expect": {"keyEvents": 2}},
+  {"tap": "back"},
+  {"expect": {"page": "main"}}
+]

@@ -1,3 +1,39 @@
 # presets/
-Bundled presets: macos, windows, developer, claude-ai, window-management, media, smart-home. Same format is used by the
-GitHub preset gallery (PRs welcome). Owner: Gemini.
+
+Bundled starter packs and gallery format (D-068). Each `.json` file is a self-contained preset that works over HID on any
+Tier 1 board and automatically reflows to the target deck's screen size and orientation in the editor.
+
+## Categories
+
+### Content Creators (`creator`)
+- `creator-video-editing.json` — DaVinci Resolve / Premiere Pro / Final Cut timeline, cutting, markers, audio & export.
+- `creator-streaming-obs.json` — OBS Studio live control (`F13`–`F21` global hotkeys that never collide with OS shortcuts) + audio/media folder.
+- `creator-photo-design.json` — Figma / Photoshop / Lightroom tools, zoom, layers & export.
+- `creator-audio-podcast.json` — DAW / podcast recording, transport, markers, splits & monitoring.
+
+### Other Professions (`professions`)
+- `prof-developer.json` — VS Code / JetBrains IDE shortcuts + Git & Terminal command folder.
+- `prof-ai-workflow.json` — Claude Code & AI sessions (confirm, interrupt, `/compact`, `/diff`, `/clear`, clipboard & screenshots).
+- `prof-office-meetings.json` — Video calls (Zoom / Meet / Teams) & everyday office editing.
+- `prof-system-media.json` — Everyday OS shortcuts, clipboard, screenshots and media playback.
+
+## Preset file format
+
+```json
+{
+  "presetVersion": 1,
+  "id": "creator-video-editing",
+  "category": "creator",
+  "apps": ["DaVinci Resolve", "Premiere Pro", "Final Cut"],
+  "adaptPrimaryModifier": true,
+  "layout": {
+    "format": 1,
+    "startPageId": "timeline",
+    "pages": [ ... ]
+  }
+}
+```
+
+- `layout` is a standard DeckPult `LayoutDoc` (`docs/EDITOR.md`, canonical proto3 JSON).
+- When `adaptPrimaryModifier` is `true`, the editor remaps the primary shortcut modifier (`gui` / Cmd on macOS ↔ `ctrl` on Windows) for standard shortcuts while keeping terminal interrupts and function keys intact.
+- Community presets for the GitHub gallery follow the exact same JSON schema.

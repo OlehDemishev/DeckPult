@@ -22,3 +22,5 @@ Thumbs.db
 *.pem
 *.key
 signing/
+# Agent worktrees
+.claude/worktrees/
