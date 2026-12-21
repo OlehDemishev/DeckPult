@@ -88,9 +88,13 @@ catalogs with each other.
 ## First-Party Plugins (`plugins/`)
 
 1. **`claude-code`** — session status, Confirm / Cancel / Stop for Claude Code's tool requests, optional AI Hub Bar limits (`D-062`); see below.
-2. **`gemini`** — Gemini CLI status from a JSON file, and the generic quick AI prompt action (`D-063`).
-3. **`system-media`** — CPU, RAM, volume, now playing, and playback controls.
-4. **`window-management`** — halves, thirds, maximize, next display, minimize all, cycle app windows (`D-065`).
+2. **`gemini`** — Gemini CLI status from a JSON file, and the generic quick AI prompt action (`D-063`). Nothing writes that file yet:
+   Gemini CLI does not, so the tile shows Ready until a hook or script does.
+3. **`system-media`** — CPU, RAM, volume, now playing, and playback controls. CPU is the busy share of time between two readings;
+   RAM on macOS counts app memory, wired and compressed from `vm_stat`, as Activity Monitor does. Spotify and Music each get a script of
+   their own, asked only while running: a script that names an application that is not installed does not compile. Browsers are not asked.
+4. **`window-management`** — halves, thirds, maximize, next display, minimize all, cycle app windows (`D-065`). On macOS a window is placed
+   in the usable part of its own screen (`NSScreen.visibleFrame`, so beside the Dock and below the menu bar).
 5. **`mail`** — read-only multi-account IMAP over TLS (`node:tls`): unread count, last sender/subject, open mail client (`D-064`).
 6. **`smart-home`** — Home Assistant REST API, Matter, and Tuya local LAN v3.3 (`D-066`, `D-067`). Tuya devices and their local keys are in
    the plugin settings (`tuyaDevicesJson`); a tile names the device id only. Matter: see below.
@@ -150,7 +154,8 @@ on/off, dimming, changes at the device, restart, removal. The other plugins' log
 
 By hand on 2026-12-21: the macOS app with the built host and a virtual deck on a pseudo terminal, and real `claude -p` sessions with
 the editor's hooks: Confirm let the command run, Cancel denied it, Stop ended the turn; the status tile showed Idle, the request,
-Working… and Stopped.
+Working… and Stopped. The CPU, RAM, volume, now-playing and Gemini status tiles, compared with `top`, `vm_stat` and the volume
+settings. Not pressed, as they act on the desktop in use: playback, volume changes and window moves.
 
 Not tested: a real Matter device (and with it the real network, Wi-Fi or Thread, and sharing from Apple or Google Home), real mail, Home Assistant or Tuya devices, moving windows, playback control, and anything on a
 real deck.

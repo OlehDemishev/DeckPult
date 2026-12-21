@@ -5,7 +5,9 @@
 **Updated:** 2026-12-21
 
 **Now:**
-- Claude Code plugin tried live: each hook port has its own secret file (`fix/mac-plugins-live`, stacked on pull/35)
+- Claude Code plugin tried live: each hook port has its own secret file (`fix/mac-plugins-live`, pull/36)
+- System and window plugins tried live: real CPU and RAM, playback without Spotify, windows beside the Dock
+  (`fix/mac-plugins-others`, stacked on pull/36)
 - Panels over the page: weather on a swipe down, all pages on a swipe up (`feat/swipe-panels`, pull/35): confirmed on the
   ES3C35P on 2026-12-21
 - Side strips beside the grid: volume, music, lock, screen off (`feat/side-strips`, stacked on pull/32)
@@ -21,6 +23,7 @@
 - Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- Press the playback, volume and window keys once on the deck (they act on your desktop, so they were not pressed in the test)
 - Try "next" on the side strips (volume, home, lock, screen off and pausing YouTube in Safari are confirmed)
 - Decide on D-052 (panels over the page) by merging pull/35
 - Merge the stacked pull requests in order, pull/21 to the newest
@@ -37,6 +40,20 @@
   Bluetooth), or have the app call Windows without that library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-21 — System and window plugins in the running Mac app (branch `fix/mac-plugins-others`)
+
+Done: tried system-media, window-management and gemini with the running app and a virtual deck. Found and fixed:
+- Next and Previous did nothing, and Now playing always showed Stopped, on a Mac without Spotify: one AppleScript named both
+  Spotify and Music, and Spotify's words do not compile where it is not installed. Now each running player gets its own script.
+- CPU showed the load average per core (92 % while `top` said 62 %): now the busy share between two readings, matching `top`.
+- RAM showed 99 %: Node's `freemem()` on macOS leaves out cached memory. Now from `vm_stat` as Activity Monitor counts it (77 %).
+- Window moves used the whole desktop from Finder with a fixed 25-point menu bar, so on Oleh's Mac (Dock on the left, 30-point
+  menu bar) a left half went under the Dock. Now the visible frame of the window's own screen; next display uses the same.
+Checked: plugin-host typecheck and 48 tests (readings from a real `vm_stat`, the scripts compile with `osacompile`, the screens script
+runs); live tiles against `top`, `vm_stat` and the volume settings; the computed left half on this Mac (x 67, y 30, 1246 × 1050).
+Left: playback, volume changes and window moves were not pressed (they act on the desktop in use). The Gemini tile shows Ready
+because nothing writes `~/.gemini/deckpult-status.json`; Gemini CLI does not. Browsers are not asked for Now playing.
 
 ## 2026-12-21 — Claude Code plugin in the running Mac app (branch `fix/mac-plugins-live`)
 
