@@ -6,8 +6,8 @@
 **Updated:** 2026-12-22
 
 **Now:**
-- Claude Code: the deck asks only when Claude itself asks for permission (`feat/claude-permission-requests`, D-069); next
-  the tiles go on Oleh's ES3C35P
+- Claude Code: the deck asks only when Claude itself asks for permission (`feat/claude-permission-requests`, D-069);
+  confirmed on Oleh's ES3C35P
 
 **Next:**
 - Try the Claude Code tiles and the menu bar card on the ES3C35P itself
@@ -40,7 +40,9 @@ Snippets copied before this change go to an address that no longer exists: Claud
 Checked: plugin host typecheck and 52 tests; editor check and 203 tests; `swift test` 222 with the built host; i18n 842 keys.
 Live with Claude Code 2.1.337 and the editor's snippet in a scratch project, simulated deck keys: Confirm ran the command,
 Cancel denied it, Stop ended the turn, an answer in Claude cleared the deck; a Read did not ask.
-Left: keys on the real deck not confirmed yet; the deck does not report swipes, so it can return to an older page; a "no" given in Claude can leave the request on the deck for up to 2 minutes.
+On Oleh's ES3C35P with live Claude Code (2026-12-22): the page opened by itself, Approve ran the command, Deny refused it, Stop ended
+the turn.
+Left: the hooks are only in a scratch project, not in Oleh's own Claude settings; the deck does not report swipes, so it can return to an older page; a "no" given in Claude can leave the request on the deck for up to 2 minutes.
 
 ## 2026-12-21 — Drop the page preview from the menu bar panel (branch `fix/menu-drop-preview`)
 
