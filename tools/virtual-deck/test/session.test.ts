@@ -338,6 +338,15 @@ describe("host updates", () => {
     await waitFor(deck, { tile: { key: "k1", label: "", valueText: "", progress: -1, bgColor: 0, iconId: "" } });
   });
 
+  it("keeps the weather report", async () => {
+    await setup();
+    const send = (fields: object) =>
+      host.send({ case: "tileUpdate", value: create(TileUpdateSchema, { pageId: "@weather", ...fields }) });
+    send({ keyId: "now", label: "Berlin", valueText: "5°", iconId: "rain" });
+    send({ keyId: "now", valueText: "6°" });
+    await expect.poll(() => deck.weather.get("now")).toEqual({ label: "Berlin", value: "6°", icon: "rain" });
+  });
+
   it("keeps the state of the side strips", async () => {
     await setup();
     const update = (fields: object) =>

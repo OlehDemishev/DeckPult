@@ -2,21 +2,25 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { DeckPultPlugin, KeyActionEvent, PluginContext, PluginManifest } from "../../plugin-host/src/sdk.js";
+import type {
+  DeckPultPlugin,
+  KeyActionEvent,
+  PluginContext,
+  PluginManifest,
+  PluginRequest,
+} from "../../plugin-host/src/sdk.js";
 import { fitValue } from "../../plugin-host/src/text.js";
 import { Approvals, sessionId, toolRequest, type ApprovalOptions } from "./approvals.js";
-import { startHookServer, type HookServer } from "./hook-server.js";
+import { DEFAULT_HOOK_PORT, startHookServer, type HookServer } from "./hook-server.js";
 
 export interface ClaudeCodeOptions {
   /** Override hook server bind port (0 = ephemeral for tests, -1 = disable HTTP listener). */
   hookPort?: number;
-  /** Where the hook secret goes (default: ~/.deckpult/claude-hook.header). */
-  secretFile?: string;
+  /** Where the hook secret goes, or a name for the bound port (default: `defaultSecretFile(port)` in ~/.deckpult). */
+  secretFile?: string | ((boundPort: number) => string);
   approvals?: Omit<ApprovalOptions, "onChange">;
   readLimitsFile?: (path: string) => Promise<string>;
 }
-
-const DEFAULT_HOOK_PORT = 47832;
 
 export const CLAUDE_CODE_MANIFEST: PluginManifest = {
   id: "claude-code",
@@ -49,6 +53,8 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
   let ctxRef: PluginContext | null = null;
   let limitsTimer: ReturnType<typeof setInterval> | undefined;
   const approvals = new Approvals({ ...opts.approvals, onChange: () => pushStatus() });
+  const now = opts.approvals?.now ?? (() => performance.now());
+  let shownRequest = "null";
 
   const reader = opts.readLimitsFile ?? ((p: string) => readFile(p, "utf8"));
 
@@ -72,8 +78,30 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
     }
   }
 
+  /** The request the deck shows, for the app's menu bar panel. */
+  function pushRequest(ctx: PluginContext) {
+    const head = approvals.current;
+    const request: PluginRequest | null = head
+      ? {
+          id: head.id,
+          title: ctx.t("plugin.claude-code.tile.approve", { tool: head.toolName || ctx.t("plugin.claude-code.tile.unknown_tool") }),
+          source: head.project,
+          detail: head.detail,
+          position: 1,
+          count: approvals.waiting,
+          expiresInMs: Math.max(0, Math.round(head.expiresAt - now())),
+        }
+      : null;
+    // The time left changes on every call: only a change of what is asked is news.
+    const key = JSON.stringify(request && { ...request, expiresInMs: 0 });
+    if (key === shownRequest) return;
+    shownRequest = key;
+    ctx.showRequest(request);
+  }
+
   function pushStatus() {
     if (!ctxRef) return;
+    pushRequest(ctxRef);
     const { text, bgColor } = status(ctxRef);
     for (const tile of statusTiles.values()) {
       ctxRef.setTile({
@@ -184,6 +212,7 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
     async onStop() {
       clearInterval(limitsTimer);
       approvals.clear("plugin.claude-code.reason.app_closed");
+      if (ctxRef) pushRequest(ctxRef);
       await server?.close();
       server = null;
     },
@@ -206,6 +235,11 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
       statusTiles.delete(k);
       limitTiles.delete(k);
       confirmTiles.delete(k);
+    },
+
+    onRequestAnswer(_ctx, ev) {
+      if (ev.verdict === "allow") approvals.answer("allow", "plugin.claude-code.reason.approved", ev.requestId);
+      else approvals.answer("deny", "plugin.claude-code.reason.denied", ev.requestId);
     },
 
     async onKeyDown(_ctx, ev) {

@@ -7,8 +7,8 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { createClaudeCodePlugin, type ClaudeCodeOptions } from "../../plugins/claude-code/index.js";
-import { MAX_HOOK_BODY } from "../../plugins/claude-code/hook-server.js";
-import { claudeHookCommand } from "../../editor/src/lib/host/claude-hook.js";
+import { DEFAULT_HOOK_PORT, MAX_HOOK_BODY, defaultSecretFile, secretFileName } from "../../plugins/claude-code/hook-server.js";
+import { claudeHookCommand, hookSecretFileName } from "../../editor/src/lib/host/claude-hook.js";
 import { PluginRuntime } from "../src/host.js";
 import type { PluginToHostMessage } from "../src/sdk.js";
 
@@ -41,8 +41,10 @@ async function start(opts: ClaudeCodeOptions = {}, confirmTile = true) {
     return last?.event === "setTile" ? last.valueText : undefined;
   };
   const press = (actionId: string) => runtime.handleMessage({ event: "keyDown", ...tile(actionId) });
-  const token = claude.boundPort === null ? "" : (await readFile(opts.secretFile ?? secretFile, "utf8")).trim().split(": ")[1]!;
-  return { claude, runtime, logs, shown, press, token, port: claude.boundPort! };
+  const file = opts.secretFile ?? secretFile;
+  const path = typeof file === "string" ? file : file(claude.boundPort ?? 0);
+  const token = claude.boundPort === null ? "" : (await readFile(path, "utf8")).trim().split(": ")[1]!;
+  return { claude, runtime, logs, sent, shown, press, token, port: claude.boundPort! };
 }
 
 /** fetch() does not let a test set Host or Origin. */
@@ -125,6 +127,35 @@ test("two sessions wait side by side and each gets its own answer", async () => 
   });
 });
 
+test("the app shows the waiting request and can answer it, but not one that has gone", async () => {
+  const { port, token, sent, runtime } = await start({ approvals: { settleMs: 0, timeoutMs: 60_000 } });
+  const auth = { "x-deckpult-token": token };
+  const requests = () => sent.filter((m) => m.event === "request").map((m) => (m.event === "request" ? m.request : null));
+  const answer = (requestId: string, verdict: "allow" | "deny") =>
+    runtime.handleMessage({ event: "answerRequest", pluginId: "claude-code", requestId, verdict });
+  const ask = (session_id: string, tool_input: object) =>
+    post(port, "/hook/pre-tool", auth, JSON.stringify({ session_id, tool_name: "Bash", cwd: "/work/alpha", tool_input }));
+
+  const first = ask("s1", { command: "npm test", description: "Run the tests" });
+  await until(() => requests().at(-1)?.detail === "npm test");
+  const shownFirst = requests().at(-1)!;
+  expect(shownFirst).toMatchObject({ title: "Approve Bash", source: "alpha", position: 1, count: 1 });
+  expect(shownFirst.expiresInMs).toBeGreaterThan(50_000);
+  const second = ask("s2", { command: "rm -rf build" });
+  await until(() => requests().at(-1)?.count === 2);
+
+  await answer(shownFirst.id, "deny");
+  expect(decision(await first)).toBe("deny");
+  await until(() => requests().at(-1)?.detail === "rm -rf build");
+  // An answer to the first one again (a second click) must not reach the one now shown.
+  await answer(shownFirst.id, "allow");
+  await answer("nonsense", "allow");
+  expect(requests().at(-1)?.detail).toBe("rm -rf build");
+  await answer(requests().at(-1)!.id, "allow");
+  expect(decision(await second)).toBe("allow");
+  await until(() => requests().at(-1) === null);
+});
+
 test("a second tap right after Confirm does not approve the request that came up behind it", async () => {
   let now = 0;
   const { port, token, shown, press } = await start({ approvals: { settleMs: 400, now: () => now } });
@@ -198,7 +229,8 @@ test.skipIf(process.platform === "win32")("the command from the editor's snippet
     child.child.stdin!.end(JSON.stringify({ session_id: "s", cwd: "/work/alpha", tool_name: "Bash" }));
     return child;
   };
-  const { port, shown, press, runtime } = await start({ secretFile: join(home, ".deckpult", "claude-hook.header") });
+  // The plugin's own file name for the port: the editor's command has to find it.
+  const { port, shown, press, runtime } = await start({ secretFile: (p) => defaultSecretFile(p, home) });
   const answer = run(claudeHookCommand("pre-tool", port));
   await until(() => shown() === "Approve Bash · alpha");
   await press("confirm");
@@ -206,4 +238,25 @@ test.skipIf(process.platform === "win32")("the command from the editor's snippet
   expect((await run(claudeHookCommand("stop", port))).stdout).toBe("{}");
   await runtime.stopAll();
   expect((await run(claudeHookCommand("pre-tool", port))).stdout).toBe("");
+});
+
+test("each port keeps its secret in a file of its own, so a second copy of DeckPult leaves the first one's alone", async () => {
+  const home = join(folder, "two-copies");
+  const first = await start({ secretFile: (p) => defaultSecretFile(p, home) });
+  const second = await start({ secretFile: (p) => defaultSecretFile(p, home) });
+  expect(first.port).not.toBe(second.port);
+  const read = (port: number) => readFile(defaultSecretFile(port, home), "utf8");
+  const [a, b] = [await read(first.port), await read(second.port)];
+  expect(a).not.toBe(b);
+  const token = (line: string) => line.trim().split(": ")[1]!;
+  // The first copy still accepts its own hooks after the second one started.
+  expect((await post(first.port, "/hook/stop", { "x-deckpult-token": token(a) }, "{}")).status).toBe(200);
+  expect((await post(first.port, "/hook/stop", { "x-deckpult-token": token(b) }, "{}")).status).toBe(403);
+});
+
+test("the default port keeps the file name older hook commands read", () => {
+  expect(secretFileName(DEFAULT_HOOK_PORT)).toBe("claude-hook.header");
+  expect(secretFileName(47900)).toBe("claude-hook-47900.header");
+  for (const port of [DEFAULT_HOOK_PORT, 1, 47900, 65535]) expect(hookSecretFileName(port)).toBe(secretFileName(port));
+  expect(defaultSecretFile(DEFAULT_HOOK_PORT, "/h")).toBe(join("/h", ".deckpult", "claude-hook.header"));
 });
