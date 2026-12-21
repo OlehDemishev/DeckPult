@@ -74,6 +74,7 @@ struct deck {
 
     deckpult_v0_SettingsUpdate settings;
     deck_side_t side;
+    deck_weather_t weather;
 
     // Uploaded icons the active layout uses, in the order of their first use (computed at boot and at each commit).
     used_icon_t *used;
@@ -653,7 +654,8 @@ bool deck_icon_file(const deck_t *d, const char *icon_id, uint8_t **data, size_t
 
 // ---- Live updates from the host ------------------------------------------------------------------------------------
 
-// "volume": progress (< 0 = no volume control) and toggle_state (muted). "media": value_text "playing", "paused" or "".
+// "volume": progress (< 0 = no volume control) and toggle_state (muted). "media": value_text "playing", "paused" or "", and
+// toggle_state (the host takes the music keys).
 static bool side_update(deck_t *d, const deckpult_v0_TileUpdate *u, deckpult_v0_Error *error) {
     deck_side_t next = d->side;
     if (strcmp(u->key_id, "volume") == 0) {
@@ -664,19 +666,39 @@ static bool side_update(deck_t *d, const deckpult_v0_TileUpdate *u, deckpult_v0_
             next.media = strcmp(u->value_text, "playing") == 0  ? DECK_MEDIA_PLAYING
                          : strcmp(u->value_text, "paused") == 0 ? DECK_MEDIA_PAUSED
                                                                 : DECK_MEDIA_NONE;
+        if (u->has_toggle_state) next.media_host = u->toggle_state;
     } else {
         return fail(error, deckpult_v0_ErrorCode_ERROR_CODE_UNKNOWN_TILE, "unknown side control %s", u->key_id);
     }
     next.host = true;
     bool same = d->side.host && next.volume == d->side.volume && next.muted == d->side.muted &&
-                next.media == d->side.media;
+                next.media == d->side.media && next.media_host == d->side.media_host;
     d->side = next;
     if (!same) notify(d, DECK_CHANGED_SIDE, NULL);
     return true;
 }
 
+static bool weather_update(deck_t *d, const deckpult_v0_TileUpdate *u, deckpult_v0_Error *error) {
+    deck_weather_t *w = &d->weather;
+    deck_weather_item_t *item = NULL;
+    if (strcmp(u->key_id, "now") == 0) item = &w->now;
+    else if (strcmp(u->key_id, "text") == 0) item = &w->text;
+    else if (strcmp(u->key_id, "feel") == 0) item = &w->feel;
+    else if (strcmp(u->key_id, "tomorrow") == 0) item = &w->tomorrow;
+    else if (strcmp(u->key_id, "time") == 0) item = &w->time;
+    else if (u->key_id[0] == 'h' && u->key_id[1] >= '1' && u->key_id[1] < '1' + DECK_WEATHER_HOURS && !u->key_id[2])
+        item = &w->hours[u->key_id[1] - '1'];
+    if (!item) return fail(error, deckpult_v0_ErrorCode_ERROR_CODE_UNKNOWN_TILE, "unknown weather field %s", u->key_id);
+    if (u->has_label) COPY(item->label, u->label);
+    if (u->has_value_text) COPY(item->value, u->value_text);
+    if (u->has_icon_id) COPY(item->icon, u->icon_id);
+    if (item == &w->time) notify(d, DECK_CHANGED_WEATHER, NULL);  // the report is complete
+    return true;
+}
+
 bool deck_tile_update(deck_t *d, const deckpult_v0_TileUpdate *u, deckpult_v0_Error *error) {
     if (strcmp(u->page_id, DECK_SIDE_PAGE) == 0) return side_update(d, u, error);
+    if (strcmp(u->page_id, DECK_WEATHER_PAGE) == 0) return weather_update(d, u, error);
     int page = find_page(d, u->page_id);
     if (page < 0) return fail(error, deckpult_v0_ErrorCode_ERROR_CODE_UNKNOWN_PAGE, "unknown page %s", u->page_id);
     bool exists;
@@ -894,18 +916,24 @@ void deck_side_volume(deck_t *d, int32_t delta_percent) {
 
 void deck_side_mute(deck_t *d) { side_volume_event(d, 0, true); }  // the host answers with the new state
 
-void deck_side_lock(deck_t *d) {
+static void side_key(deck_t *d, const char *key) {
     if (!d->sinks.send_key_event) return;
     deckpult_v0_KeyEvent ev = deckpult_v0_KeyEvent_init_zero;
     COPY(ev.page_id, DECK_SIDE_PAGE);
-    COPY(ev.key_id, "lock");
+    COPY(ev.key_id, key);
     ev.press = deckpult_v0_PressType_PRESS_TYPE_DOWN;
     d->sinks.send_key_event(d->sinks.ctx, &ev);
     ev.press = deckpult_v0_PressType_PRESS_TYPE_UP;
     d->sinks.send_key_event(d->sinks.ctx, &ev);
 }
 
+void deck_side_lock(deck_t *d) { side_key(d, "lock"); }
+
 void deck_side_media(deck_t *d, deckpult_v0_MediaKey key) {
+    if (d->side.media_host) {
+        side_key(d, key == deckpult_v0_MediaKey_MEDIA_KEY_NEXT ? "next" : "play");
+        return;
+    }
     if (!d->sinks.run_hid) return;
     deckpult_v0_HidAction action = deckpult_v0_HidAction_init_zero;
     action.which_kind = deckpult_v0_HidAction_media_tag;
@@ -920,6 +948,24 @@ void deck_side_home(deck_t *d) {
     d->trans_dir = DECK_TRANS_DOWN;
     open_page(d, (uint16_t)start);
     notify(d, DECK_CHANGED_PAGE, NULL);
+}
+
+const deck_weather_t *deck_weather(const deck_t *d) { return &d->weather; }
+
+bool deck_open_page(deck_t *d, uint16_t index) {
+    if (index >= manifest(d)->page_count || index == d->current) return false;
+    deck_press_cancel(d);
+    d->back_count = 0;
+    open_page(d, index);
+    notify(d, DECK_CHANGED_PAGE, NULL);
+    return true;
+}
+
+bool deck_swipe_bound(const deck_t *d, deckpult_v0_SwipeDirection dir) {
+    for (pb_size_t i = 0; i < d->page.swipes_count; i++)
+        if (d->page.swipes[i].direction == dir)
+            return d->page.swipes[i].action != deckpult_v0_SwipeAction_SWIPE_ACTION_UNSPECIFIED;
+    return false;
 }
 
 static const char *swipe_key_name(deckpult_v0_SwipeDirection dir) {

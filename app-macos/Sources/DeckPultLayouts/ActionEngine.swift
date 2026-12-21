@@ -76,6 +76,10 @@ public final class ActionEngine {
     public var side: (any SideControls)? {
         didSet { side?.onChange = { [weak self] in self?.sendSideState() } }
     }
+    /// Weather for the panel that a swipe down opens. Nil: the panel has nothing to show.
+    public var weather: WeatherService? {
+        didSet { weather?.onChange = { [weak self] in self?.sendWeather() } }
+    }
     private var lastSideState: SideState?
     private var configs: [String: HostActionsConfig] = [:]
     private var allowlist = CommandAllowlist()
@@ -252,7 +256,11 @@ public final class ActionEngine {
             let pageId = event.pageID
             let keyId = event.keyID
             if pageId == SideStrips.pageId {
-                if keyId == "lock" { runSide { try $0.lockScreen() } }
+                if keyId == "lock" {
+                    runSide { try $0.lockScreen() }
+                } else if let key = SideMediaKey(rawValue: keyId) {
+                    runSide { try $0.press(key) }
+                }
                 return
             }
             Task { [weak self] in
@@ -294,6 +302,7 @@ public final class ActionEngine {
             Task { [weak self] in await self?.pollWidgets(force: true) }
             notifyPluginTilesAppear(for: deviceId)
             if let side { sendSideState(side.state, to: deviceId) }
+            sendWeather(to: deviceId)
 
         default:
             break
@@ -325,6 +334,21 @@ public final class ActionEngine {
                 try registry.send(.tileUpdate(update), to: deviceId)
             } catch {
                 Self.log.debug("cannot send the side state to \(deviceId, privacy: .public): \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+
+    // MARK: - Weather panel (D-052)
+
+    /// To one deck, or to all. A deck with an older firmware answers `unknownPage` and goes on without the panel.
+    private func sendWeather(to deviceId: String? = nil) {
+        guard started, let weather else { return }
+        let updates = WeatherService.updates(for: weather.report)
+        for device in registry.devices where !device.firmwareMismatch && (deviceId == nil || device.id == deviceId) {
+            do {
+                for update in updates { try registry.send(.tileUpdate(update), to: device.id) }
+            } catch {
+                Self.log.debug("cannot send the weather to \(device.id, privacy: .public): \(String(describing: error), privacy: .public)")
             }
         }
     }
@@ -570,6 +594,11 @@ public final class ActionEngine {
             lastAutoSwitchedPage[deviceId] = matched.pageId
             switchDeckPage(deviceId: deviceId, pageId: matched.pageId)
         }
+    }
+
+    /// Shows a page on the deck, as a key with "go to page" would. The deck does not report its page back.
+    public func showPage(_ pageId: String, on deviceId: String) {
+        switchDeckPage(deviceId: deviceId, pageId: pageId)
     }
 
     private func switchDeckPage(deviceId: String, pageId: String) {

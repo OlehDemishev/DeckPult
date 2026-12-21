@@ -130,6 +130,86 @@ final class MacSideControls: SideControls {
         guard result == 0 else { throw HostActionError.executionFailed("locking the screen failed (\(result))") }
     }
 
+    // MARK: - Music keys while a browser plays
+
+    /// As a media key this would open the Music app whenever macOS knows no player, and Safari does not count as one while
+    /// its video is muted. So the key goes to the player only if there is one. A muted video plays only in a visible tab,
+    /// so there YouTube's own button can be pressed.
+    func press(_ key: SideMediaKey) throws {
+        let players = media.otherPlays ? [""] : Self.browsers  // "" = whatever macOS counts as the player
+        Task {
+            do {
+                let output = try await ProcessRunner.run(
+                    URL(fileURLWithPath: "/usr/bin/osascript"),
+                    ["-l", "JavaScript", "-e", Self.sendToPlayer, key == .play ? "2" : "4"] + players, timeout: .seconds(5))
+                if output.text.contains("sent") {
+                    Self.log.info("\(key.rawValue, privacy: .public) went to the player")
+                    return
+                }
+            } catch {
+                Self.log.error("cannot reach the player: \(String(describing: error), privacy: .public)")
+            }
+            var pressed = Self.pressInSafari(key)
+            if !pressed {  // Safari does not answer while it is busy
+                try? await Task.sleep(for: .milliseconds(400))
+                pressed = Self.pressInSafari(key)
+            }
+            Self.log.info("\(key.rawValue, privacy: .public) \(pressed ? "pressed in Safari" : "had no player", privacy: .public)")
+        }
+    }
+
+    /// MediaRemote has no public interface and answers Apple's own programs only, osascript among them.
+    /// Arguments: the command (2 = play/pause, 4 = next), then beginnings of the bundle ids it may go to.
+    private static let sendToPlayer = """
+        function run(args) {
+          ObjC.import('Foundation');
+          $.NSBundle.bundleWithPath('/System/Library/PrivateFrameworks/MediaRemote.framework/').load;
+          const path = $.NSClassFromString('MRNowPlayingRequest').localNowPlayingPlayerPath;
+          const id = path && path.client && path.client.bundleIdentifier ? path.client.bundleIdentifier.js : undefined;
+          if (!id || !args.slice(1).some(a => id.startsWith(a))) return 'none';
+          ObjC.bindFunction('MRMediaRemoteSendCommand', ['bool', ['int', 'id']]);
+          return $.MRMediaRemoteSendCommand(parseInt(args[0]), $()) ? 'sent' : 'refused';
+        }
+        """
+
+    /// Needs the Accessibility permission; without it nothing is found.
+    private static func pressInSafari(_ key: SideMediaKey) -> Bool {
+        let button = key == .play ? "ytp-play-button" : "ytp-next-button"
+        for app in NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Safari") {
+            let safari = AXUIElementCreateApplication(app.processIdentifier)
+            AXUIElementSetMessagingTimeout(safari, 1)
+            for window in attribute(safari, kAXWindowsAttribute) as? [AXUIElement] ?? [] {
+                guard let page = webArea(in: window) else { continue }
+                let search: [String: Any] = [
+                    "AXDirection": "AXDirectionNext", "AXImmediateDescendantsOnly": false, "AXResultsLimit": 1000,
+                    "AXVisibleOnly": false, "AXSearchKey": ["AXButtonSearchKey", "AXLinkSearchKey"],
+                ]
+                var found: AnyObject?
+                AXUIElementCopyParameterizedAttributeValue(
+                    page, "AXUIElementsForSearchPredicate" as CFString, search as CFDictionary, &found)
+                let match = (found as? [AXUIElement])?.first {
+                    (attribute($0, "AXDOMClassList") as? [String])?.contains(button) == true
+                }
+                if let match, AXUIElementPerformAction(match, kAXPressAction as CFString) == .success { return true }
+            }
+        }
+        return false
+    }
+
+    private static func webArea(in element: AXUIElement, depth: Int = 0) -> AXUIElement? {
+        if attribute(element, kAXRoleAttribute) as? String == "AXWebArea" { return element }
+        guard depth < 15 else { return nil }
+        for child in attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
+            if let area = webArea(in: child, depth: depth + 1) { return area }
+        }
+        return nil
+    }
+
+    private static func attribute(_ element: AXUIElement, _ name: String) -> AnyObject? {
+        var value: AnyObject?
+        return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+    }
+
     // MARK: - Music
 
     private func mediaChanged(_ player: String, _ playerState: String?) {
@@ -149,14 +229,17 @@ final class MacSideControls: SideControls {
     }
 
     private func publishMedia() {
-        publish { $0.media = self.media.media() }
+        publish {
+            $0.media = self.media.media()
+            $0.takesMediaKeys = self.media.browserPlays()
+        }
         Self.log.info("music: \(self.state.media.rawValue, privacy: .public)")
         pauseTask?.cancel()
         guard state.media == .paused else { return }
         pauseTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(MediaTracker.pausedFor + 1))
             guard !Task.isCancelled, let self else { return }
-            self.publish { $0.media = self.media.media() }
+            self.publishMedia()
         }
     }
 

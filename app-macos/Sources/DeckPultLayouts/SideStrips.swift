@@ -11,12 +11,19 @@ public struct SideState: Equatable, Sendable {
     public var volume: Float?
     public var muted: Bool
     public var media: Media
+    /// The deck sends the music keys here instead of pressing them as a keyboard would.
+    public var takesMediaKeys: Bool
 
-    public init(volume: Float? = nil, muted: Bool = false, media: Media = .none) {
+    public init(volume: Float? = nil, muted: Bool = false, media: Media = .none, takesMediaKeys: Bool = false) {
         self.volume = volume
         self.muted = muted
         self.media = media
+        self.takesMediaKeys = takesMediaKeys
     }
+}
+
+public enum SideMediaKey: String, Sendable {
+    case play, next
 }
 
 /// The computer's side of the strips (CoreAudio and friends in `DeckPultApp`, a fake in tests).
@@ -29,6 +36,7 @@ public protocol SideControls: AnyObject {
     func changeVolume(byPercent delta: Int) throws
     func toggleMute() throws
     func lockScreen() throws
+    func press(_ key: SideMediaKey) throws
 }
 
 enum SideStrips {
@@ -47,6 +55,7 @@ enum SideStrips {
                 $0.pageID = pageId
                 $0.keyID = "media"
                 $0.valueText = state.media.rawValue
+                $0.toggleState = state.takesMediaKeys
             },
         ]
     }
@@ -64,6 +73,7 @@ public struct MediaTracker: Sendable {
 
     private var players: [String: (state: SideState.Media, since: Date)] = [:]
     private var sounding: [String: Date] = [:]
+    private var browsers: Set<String> = []
 
     public init() {}
 
@@ -80,6 +90,7 @@ public struct MediaTracker: Sendable {
     /// - Returns: whether anything changed.
     public mutating func update(sounding browsers: Set<String>, now: Date = Date()) -> Bool {
         var changed = false
+        self.browsers.formUnion(browsers)
         for (browser, since) in sounding where !browsers.contains(browser) {
             sounding[browser] = nil
             guard players[browser] != nil else { continue }
@@ -95,6 +106,16 @@ public struct MediaTracker: Sendable {
             }
         }
         return changed
+    }
+
+    /// Whether a browser is among what plays or has just paused.
+    public func browserPlays(now: Date = Date()) -> Bool {
+        players.contains { browsers.contains($0.key) && ($0.value.state == .playing || now.timeIntervalSince($0.value.since) < Self.pausedFor) }
+    }
+
+    /// Whether Music, Spotify or the like plays now.
+    public var otherPlays: Bool {
+        players.contains { !browsers.contains($0.key) && $0.value.state == .playing }
     }
 
     public func media(now: Date = Date()) -> SideState.Media {

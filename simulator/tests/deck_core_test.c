@@ -20,7 +20,7 @@ static hid_record_t g_hid[32];
 static int g_hid_count;
 static deckpult_v0_KeyEvent g_keys[32];
 static int g_key_count;
-static int g_side_changes, g_page_changes, g_tile_changes, g_settings_changes, g_other_page_changes;
+static int g_weather_changes, g_side_changes, g_page_changes, g_tile_changes, g_settings_changes, g_other_page_changes;
 static char g_other_page_id[24];
 
 static void run_hid(void *ctx, const char *page_id, const char *key_id, const deckpult_v0_HidAction *actions,
@@ -56,6 +56,7 @@ static void changed(void *ctx, deck_change_t what, const char *key_id) {
     if (what == DECK_CHANGED_PAGE) g_page_changes++;
     if (what == DECK_CHANGED_TILE) g_tile_changes++;
     if (what == DECK_CHANGED_SIDE) g_side_changes++;
+    if (what == DECK_CHANGED_WEATHER) g_weather_changes++;
     if (what == DECK_CHANGED_SETTINGS) g_settings_changes++;
     if (what == DECK_CHANGED_OTHER_PAGE) {
         g_other_page_changes++;
@@ -693,11 +694,41 @@ static bool side(env_t *e, const char *key, float progress, int muted, const cha
         u.has_value_text = true;
         snprintf(u.value_text, sizeof(u.value_text), "%s", text);
     } else {
-        u.has_progress = u.has_toggle_state = true;
+        u.has_progress = true;
         u.progress = progress;
-        u.toggle_state = muted != 0;
     }
+    u.has_toggle_state = true;
+    u.toggle_state = muted != 0;
     return deck_tile_update(e->deck, &u, &e->error);
+}
+
+static bool weather(env_t *e, const char *key, const char *label, const char *value) {
+    deckpult_v0_TileUpdate u = deckpult_v0_TileUpdate_init_zero;
+    strcpy(u.page_id, DECK_WEATHER_PAGE);
+    strcpy(u.key_id, key);
+    u.has_label = u.has_value_text = true;
+    strcpy(u.label, label);
+    strcpy(u.value_text, value);
+    return deck_tile_update(e->deck, &u, &e->error);
+}
+
+static void test_panels(void) {
+    env_t e;
+    setup(&e, true);
+    const deck_weather_t *w = deck_weather(e.deck);
+    g_weather_changes = 0;
+    CHECK(!w->now.value[0]);
+    CHECK(weather(&e, "now", "Berlin", "5\xC2\xB0") && weather(&e, "h1", "15", "4") && weather(&e, "h5", "19", "1"));
+    CHECK(g_weather_changes == 0);  // not complete yet
+    CHECK(weather(&e, "time", "Updated 14:05", "") && g_weather_changes == 1);
+    CHECK(strcmp(w->now.label, "Berlin") == 0 && strcmp(w->hours[0].value, "4") == 0 && strcmp(w->hours[4].value, "1") == 0);
+    CHECK(!weather(&e, "h0", "", "") && !weather(&e, "h6", "", "") && !weather(&e, "h11", "", "") && !weather(&e, "x", "", ""));
+
+    uint16_t start = deck_current_page_index(e.deck), other = start == 0 ? 1 : 0;
+    g_page_changes = 0;
+    CHECK(!deck_open_page(e.deck, start) && !deck_open_page(e.deck, deck_manifest(e.deck)->page_count) && g_page_changes == 0);
+    CHECK(deck_open_page(e.deck, other) && g_page_changes == 1 && deck_current_page_index(e.deck) == other);
+    teardown(&e);
 }
 
 static void test_side_strips(void) {
@@ -733,6 +764,13 @@ static void test_side_strips(void) {
     CHECK(g_keys[1].press == deckpult_v0_PressType_PRESS_TYPE_UP);
     deck_side_media(e.deck, deckpult_v0_MediaKey_MEDIA_KEY_NEXT);
     CHECK(g_hid_count == 1 && g_hid[0].first.kind.media == deckpult_v0_MediaKey_MEDIA_KEY_NEXT);
+    CHECK(side(&e, "media", 0, true, "playing") && s->media_host);  // the host takes the music keys
+    g_key_count = 0;
+    deck_side_media(e.deck, deckpult_v0_MediaKey_MEDIA_KEY_PLAY_PAUSE);
+    deck_side_media(e.deck, deckpult_v0_MediaKey_MEDIA_KEY_NEXT);
+    CHECK(g_hid_count == 1 && g_key_count == 4);
+    CHECK(strcmp(g_keys[0].key_id, "play") == 0 && strcmp(g_keys[2].key_id, "next") == 0);
+    CHECK(strcmp(g_keys[2].page_id, "@side") == 0);
 
     deckpult_v0_ActivePage ap = deckpult_v0_ActivePage_init_zero;
     snprintf(ap.page_id, sizeof(ap.page_id), "claude");
@@ -769,6 +807,7 @@ int main(int argc, char **argv) {
     test_link_lost_discards_staged();
     test_bad_layouts();
     test_side_strips();
+    test_panels();
     test_folder_back();
     test_key_events();
     test_hid_tiles_run_on_device();

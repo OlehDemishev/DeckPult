@@ -29,11 +29,15 @@
   {"host": {"tileUpdate": {"pageId": "@side", "keyId": "media", "valueText": "paused"}}},
   {"tap": "side:middle"},
   {"expect": {"hid": 2, "lastHid": "media(2)", "keyEvents": 2}},
-  {"host": {"tileUpdate": {"pageId": "@side", "keyId": "media", "valueText": ""}}},
+  {"host": {"tileUpdate": {"pageId": "@side", "keyId": "media", "valueText": "playing", "toggleState": true}}},
+  {"tap": "side:top"},
+  {"tap": "side:middle"},
+  {"expect": {"page": "p1", "hid": 2, "keyEvents": 6}},
+  {"host": {"tileUpdate": {"pageId": "@side", "keyId": "media", "valueText": "", "toggleState": false}}},
   {"tap": "side:off"},
   {"expect": {"sleeping": true, "backlight": 0}},
   {"tap": "side:middle"},
-  {"expect": {"sleeping": false, "keyEvents": 2}},
+  {"expect": {"sleeping": false, "keyEvents": 6}},
   {"host": {"tileUpdate": {"pageId": "@side", "keyId": "volume", "progress": -1}}},
   {"expect": {"side": ["top", "middle", "off"], "volume": -1}}
 ]
