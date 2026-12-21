@@ -46,3 +46,36 @@ import Testing
         #expect(english.isSuperset(of: ["app.name", "menu.no_device", "menu.quit"]))
     }
 }
+
+@Suite("App preferences")
+struct AppPreferencesTests {
+    private func folder() -> URL {
+        FileManager.default.temporaryDirectory.appending(path: "deckpult-prefs-\(UUID().uuidString)", directoryHint: .isDirectory)
+    }
+
+    @Test func savedValuesComeBackAndTheChosenLanguageWins() throws {
+        let root = folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        #expect(AppPreferences.load(from: root) == AppPreferences())
+        try AppPreferences(language: "uk", menuBarIcon: .hidden).save(to: root)
+        let loaded = AppPreferences.load(from: root)
+        #expect(loaded == AppPreferences(language: "uk", menuBarIcon: .hidden))
+        let strings = Strings(catalogs: ["en": ["k": "Yes"], "uk": ["k": "Так"], "de": ["k": "Ja"]],
+                              preferredLanguages: loaded.preferredLanguages(system: ["de-DE"]))
+        #expect(strings.language == "uk")
+        #expect(AppPreferences().preferredLanguages(system: ["de-DE"]) == ["de-DE"])
+    }
+
+    @Test func aBrokenOrStrangeFileGivesTheDefaults() throws {
+        let root = folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let file = root.appending(path: AppPreferences.fileName)
+        try Data("{".utf8).write(to: file)
+        #expect(AppPreferences.load(from: root) == AppPreferences())
+        try Data(#"{"format":1,"language":"../x","menuBarIcon":"blinking"}"#.utf8).write(to: file)
+        #expect(AppPreferences.load(from: root) == AppPreferences())
+        try Data(#"{"format":2,"language":"de","menuBarIcon":"hidden"}"#.utf8).write(to: file)
+        #expect(AppPreferences.load(from: root) == AppPreferences())
+    }
+}

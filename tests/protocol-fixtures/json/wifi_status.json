@@ -1,0 +1,9 @@
+{
+  "seq": 4,
+  "ack": 3,
+  "wifiStatus": {
+    "state": "WIFI_STATE_SEARCHING_HOST",
+    "ssid": "Büro-WLAN",
+    "ip": "192.0.2.27"
+  }
+}

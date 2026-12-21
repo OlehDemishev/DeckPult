@@ -11,7 +11,7 @@
 |---|---|---|---|---|---|---|---|---|
 | Waveshare ESP32-S3-Touch-LCD-7B | ESP32-S3 N16R8 | 7", 1024×600 | RGB | none (plain RGB panel) | GT911, 5-point | rect | ✅ | Touch reset, backlight and USB/CAN switch on an IO expander; its bit 5 must stay 0 or USB HID is cut off |
 | LCDWIKI ES3C35P | ESP32-S3 N16R8 | 3.5" IPS, 320×480 | QSPI | ST77922 | built into ST77922, I2C | rect | ✅ | Mic, speaker, TF, RGB LED, battery charger on board |
-| ESP32-2424S012 | ESP32-C3 | 1.28", 240×240 | SPI | GC9A01 | CST816D, **single-touch** | round | ❌ | HID over BLE only; no PSRAM — watch memory (risk R2) |
+| ESP32-2424S012 | ESP32-C3 | 1.28", 240×240 | SPI | GC9A01 | CST816D, **single-touch** | round | ❌ | HID over BLE only; no Wi-Fi link (D-028); no PSRAM — watch memory (risk R2) |
 
 Sources:
 - 7B: https://www.waveshare.com/wiki/ESP32-S3-Touch-LCD-7B , https://docs.waveshare.com/ESP32-S3-Touch-LCD-7B

@@ -1,0 +1,21 @@
+[
+  {"expect": {"page": "p1", "hid": 0}},
+  {"drag": {"from": "k1", "by": [-30, 0]}},
+  {"expect": {"page": "p1", "hid": 0}},
+  {"drag": {"from": "k1", "by": [0, -30]}},
+  {"expect": {"page": "p1", "hid": 0}},
+  {"drag": {"from": "k1", "by": [-100, 0]}},
+  {"expect": {"page": "p2", "hid": 0}},
+  {"drag": {"from": [180, 120], "by": [-100, 0]}},
+  {"expect": {"page": "p2", "hid": 0}},
+  {"drag": {"from": [60, 120], "by": [100, 0]}},
+  {"expect": {"page": "p1", "hid": 0}},
+  {"drag": {"from": "k1", "by": [0, -100]}},
+  {"expect": {"page": "p1", "hid": 1, "lastHid": "media(6)"}},
+  {"drag": {"from": [120, 60], "by": [0, 100]}},
+  {"expect": {"page": "p3", "hid": 1}},
+  {"drag": {"from": [120, 180], "by": [0, -100]}},
+  {"expect": {"page": "p1", "hid": 1}},
+  {"tap": "k1"},
+  {"expect": {"page": "p1", "hid": 2}}
+]

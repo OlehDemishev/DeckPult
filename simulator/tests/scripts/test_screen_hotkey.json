@@ -1,0 +1,13 @@
+[
+  {"tap": "testButton"},
+  {"expect": {"reports": [], "hint": true}},
+  {"screenshot": "no-computer"},
+  {"wait": 2500},
+  {"link": {"ble": true}},
+  {"tap": "testButton"},
+  {"expect": {"reports": ["ble kb 08", "ble kb 08 2c", "ble kb 08", "ble kb 00"], "hint": false}},
+  {"pairing": 123456},
+  {"screenshot": "pairing"},
+  {"pairingEnd": true},
+  {"expect": {"pairing": false}}
+]

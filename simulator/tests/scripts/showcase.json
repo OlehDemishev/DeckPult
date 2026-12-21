@@ -1,0 +1,16 @@
+[
+  {"expect": {"layout": "showcase", "page": "main"}},
+  {"host": {"tileUpdate": {"pageId": "main", "keyId": "k3", "valueText": "73%", "progress": 0.73}}},
+  {"host": {"tileUpdate": {"pageId": "main", "keyId": "k7", "valueText": "40%", "progress": 0.4}}},
+  {"host": {"tileUpdate": {"pageId": "main", "keyId": "k4", "toggleState": true}}},
+  {"tap": "k8"},
+  {"expect": {"hid": 1, "keyEvents": 0, "lastHid": "media(6)"}},
+  {"host": {"activePage": {"pageId": "more"}}},
+  {"screenshot": "carousel"},
+  {"host": {"activePage": {"pageId": "single"}}},
+  {"host": {"tileUpdate": {"pageId": "single", "keyId": "w1", "valueText": "Läuft…", "progress": 0.25}}},
+  {"screenshot": "single"},
+  {"host": {"activePage": {"pageId": "ring"}}},
+  {"screenshot": "ring"},
+  {"host": {"activePage": {"pageId": "main"}}}
+]

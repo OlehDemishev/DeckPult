@@ -1,0 +1,11 @@
+[
+  {"down": "search"},
+  {"wait": 500},
+  {"expect": {"hid": 1, "page": "home"}},
+  {"host": {"activePage": {"pageId": "volume"}}},
+  {"wait": 400},
+  {"up": true},
+  {"expect": {"hid": 1, "page": "volume"}},
+  {"tap": "mute"},
+  {"expect": {"hid": 2}}
+]

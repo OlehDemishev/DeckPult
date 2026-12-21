@@ -1,0 +1,91 @@
+{
+  "layoutId": "side-strips",
+  "revision": 1,
+  "startPageId": "p1",
+  "pages": [
+    {
+      "pageId": "p1",
+      "name": "One",
+      "cols": 4,
+      "rows": 3,
+      "tiles": [
+        {
+          "keyId": "k1",
+          "col": 0,
+          "row": 0,
+          "kind": "TILE_KIND_HID",
+          "label": "Key",
+          "hidActions": [
+            {
+              "hotkey": {
+                "modifiers": 8,
+                "keycodes": [
+                  4
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "swipes": [
+        {
+          "direction": "SWIPE_DIRECTION_UP",
+          "action": "SWIPE_ACTION_HID",
+          "hidActions": [
+            {
+              "media": "MEDIA_KEY_MUTE"
+            }
+          ]
+        },
+        {
+          "direction": "SWIPE_DIRECTION_DOWN",
+          "action": "SWIPE_ACTION_OPEN_PAGE",
+          "targetPageId": "p3"
+        }
+      ]
+    },
+    {
+      "pageId": "p2",
+      "name": "Two",
+      "cols": 4,
+      "rows": 3,
+      "tiles": [
+        {
+          "keyId": "k2",
+          "col": 0,
+          "row": 0,
+          "kind": "TILE_KIND_HID",
+          "label": "Two"
+        }
+      ],
+      "swipes": [
+        {
+          "direction": "SWIPE_DIRECTION_LEFT",
+          "action": "SWIPE_ACTION_NONE"
+        }
+      ]
+    },
+    {
+      "pageId": "p3",
+      "name": "Three",
+      "cols": 4,
+      "rows": 3,
+      "tiles": [
+        {
+          "keyId": "k3",
+          "col": 0,
+          "row": 0,
+          "kind": "TILE_KIND_HID",
+          "label": "Three"
+        }
+      ],
+      "swipes": [
+        {
+          "direction": "SWIPE_DIRECTION_UP",
+          "action": "SWIPE_ACTION_BACK"
+        }
+      ]
+    }
+  ],
+  "rotation": 270
+}

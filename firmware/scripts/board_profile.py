@@ -112,10 +112,25 @@ height = need("display.height", is_pos_int, "a positive integer")
 shape = choice("display.shape", SHAPES)
 screen_class = choice("screen_class", SCREEN_CLASSES)
 usb_hid = need("capabilities.usb_hid", is_bool, "true or false")
+ble = need("capabilities.ble", is_bool, "true or false")
+wifi = need("capabilities.wifi", is_bool, "true or false")
+touch_points = need("touch.points", lambda v: is_int(v) and v >= 0, "a number >= 0")
+# USB HID needs USB OTG (TinyUSB device); BLE HID needs a chip with Bluetooth LE (docs/BOARDS.md).
+if usb_hid and chip not in ("esp32s2", "esp32s3", "esp32p4"):
+    fail("%s: capabilities.usb_hid is true but %s has no USB OTG" % (profile_path, chip))
+if ble and chip in ("esp32s2", "esp32p4"):
+    fail("%s: capabilities.ble is true but %s has no Bluetooth LE radio" % (profile_path, chip))
 
 defines = []    # (name, value) -> #define, usable from C and #if
 constants = []  # (type, name, value) -> constexpr in namespace deckpult::board
-sources = ["hw_logic.c", "log.cpp", "board.cpp", "touch.cpp", "i2c_bus.cpp"]  # always compiled from src/hw
+# always compiled from src/hw
+sources = ["hw_logic.c", "log.cpp", "board.cpp", "touch.cpp", "i2c_bus.cpp", "links.cpp", "usb_link.cpp"]
+if usb_hid:
+    sources.append("usb_hid.cpp")
+if ble:
+    sources.append("ble_hid.c")
+if wifi:
+    sources.append("wifi_link.cpp")
 vendor = []
 
 
@@ -160,6 +175,8 @@ else:
         const("int", "kLcdDc", gpio("display.pins.dc"))
     rst = get("display.pins.rst", None)
     const("int", "kLcdRst", gpio("display.pins.rst") if rst is not None else -1)  # absent: software reset only
+    te = get("display.pins.te", None)
+    const("int", "kLcdTe", gpio("display.pins.te") if te is not None else -1)  # absent: no hardware VSync/TE
     const("uint32_t", "kLcdSpiHz", need("display.spi_hz", is_pos_int, "a positive integer"))
     const("int", "kLcdSpiMode", need("display.spi_mode", lambda v: v in (0, 1, 2, 3), "0..3"))
     const("bool", "kLcdBgr", choice("display.color_order", {"rgb", "bgr"}) == "bgr")
@@ -239,8 +256,18 @@ const("bool", "kTouchSwapXY", need("touch.swap_xy", is_bool, "true or false"))
 const("bool", "kTouchMirrorX", need("touch.mirror_x", is_bool, "true or false"))
 const("bool", "kTouchMirrorY", need("touch.mirror_y", is_bool, "true or false"))
 
-with open(os.path.join(repo_dir, "i18n", "en.json"), encoding="utf-8") as f:
+# --- UI strings -------------------------------------------------------------------------------------------------------
+# i18n/ by default; DECKPULT_I18N_DIR builds against another catalog (e.g. one still under review).
+i18n_dir = os.environ.get("DECKPULT_I18N_DIR") or os.path.join(repo_dir, "i18n")
+with open(os.path.join(i18n_dir, "en.json"), encoding="utf-8") as f:
     app_name = json.load(f)["app.name"]
+sys.path.insert(0, os.path.join(project_dir, "scripts"))
+import gen_strings  # noqa: E402
+
+gen_dir = os.path.join(env.subst("$BUILD_DIR"), "generated")  # noqa: F821
+error = gen_strings.generate(i18n_dir, os.path.join(gen_dir, "deck_strings.h"))
+if error:
+    fail(error)
 
 # --- Header -----------------------------------------------------------------------------------------------------------
 lines = [
@@ -253,6 +280,10 @@ lines = [
     "#define DECKPULT_SCREEN_ROUND %d" % SHAPES[shape],
     "#define DECKPULT_SCREEN_CLASS %s" % SCREEN_CLASSES[screen_class],
     "#define DECKPULT_USB_HID %d" % int(usb_hid),
+    "#define DECKPULT_BLE %d" % int(ble),
+    "#define DECKPULT_WIFI %d" % int(wifi),
+    "#define DECKPULT_PSRAM %d  // memory.psram_mb > 0" % int(psram_mb > 0),
+    "#define DECKPULT_TOUCH_POINTS %d" % touch_points,
     '// From i18n/en.json "app.name" (the product name, not translated).',
     "#define DECKPULT_APP_NAME %s" % c_string(app_name),
     "// Drivers for this board",
@@ -263,7 +294,6 @@ lines += ["inline constexpr %s %s = %s;" % c for c in constants]
 lines += ["}  // namespace deckpult::board", "#endif", ""]
 header = "\n".join(lines)
 
-gen_dir = os.path.join(env.subst("$BUILD_DIR"), "generated")  # noqa: F821
 os.makedirs(gen_dir, exist_ok=True)
 header_path = os.path.join(gen_dir, "deckpult_board.h")
 old = open(header_path, encoding="utf-8").read() if os.path.exists(header_path) else None
@@ -271,6 +301,8 @@ if old != header:  # rewrite only on change so unchanged builds stay incremental
     with open(header_path, "w", encoding="utf-8") as f:
         f.write(header)
 env.Append(CPPPATH=[gen_dir])  # noqa: F821
+# deck_ui.c: compile the layout of this screen class only, so only its fonts are linked.
+env.Append(CPPDEFINES=["DECK_UI_ONLY_" + screen_class.upper()])  # noqa: F821
 
 # --- Sources: only this board's drivers -------------------------------------------------------------------------------
 src_filter = ["+<*>", "-<hw/>", "-<vendor/>"] + ["+<hw/%s>" % s for s in sorted(set(sources))]
@@ -287,6 +319,6 @@ for component in vendor:
                            for i, part in enumerate(("MAJOR", "MINOR", "PATCH"))])
 env.Replace(SRC_FILTER=src_filter)  # noqa: F821
 
-print("DeckPult board profile: %s (%dx%d %s, %s, usb_hid=%s); display %s/%s, touch %s, backlight %s%s"
-      % (board_id, width, height, shape, screen_class, usb_hid, bus, driver, touch, pwm,
+print("DeckPult board profile: %s (%dx%d %s, %s, usb_hid=%s, ble=%s); display %s/%s, touch %s, backlight %s%s"
+      % (board_id, width, height, shape, screen_class, usb_hid, ble, bus, driver, touch, pwm,
          ", expander " + expander["driver"] if expander else ""))
