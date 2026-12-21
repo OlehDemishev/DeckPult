@@ -307,6 +307,15 @@ Review of `8bc77d0` to `d4b3b8c`, open findings:
 - A shell widget that prints more than 64 KB or never ends blocks all widgets. Two copies of the Mac app can run at once.
 - Shell commands themselves are properly gated: no way around the approval was found.
 
+## 2026-12-18 — Push Phase 3 polish, Phase 4 and Phase 5 for review (branch `feat/phase-5-plugins`)
+
+Done: the polish commit moved off `feat/orientation` to `feat/phase-3-polish`; three stacked PRs opened: pull/23 (polish), pull/24
+(Phase 4), pull/25 (Phase 5).
+Checked: on each of the three commits: gen-proto --check, i18n, boards, virtual deck, editor, simulator (115 tests), firmware for all
+three boards, macOS and Windows tests (348): all green. Read for secrets, Russian text and new dependencies: none found.
+Left: no line-by-line review. Open points are in the PRs: light theme removed; shell approval is a button in the editor web view;
+plugin passwords and tokens are plain JSON; plugin setting labels are hard-coded English; nothing confirmed on a board.
+
 ## 2026-12-18 — Phase 5: Plugin host & 6 first-party plugins (branch `feat/phase-5-plugins`)
 
 Done:
