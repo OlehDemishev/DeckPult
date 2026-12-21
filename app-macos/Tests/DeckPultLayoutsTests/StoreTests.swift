@@ -130,6 +130,22 @@ import Testing
         let boolFormat: JSONValue = ["format": true, "pages": []]
         #expect(throws: LayoutError.self) { try LayoutDocument(json: boolFormat) }
     }
+
+    @Test func wallpaperAndTransitionRoundTripAndValidation() throws {
+        for transition in DPPageTransition.allCases {
+            let doc = LayoutDocument(layoutId: ourId, revision: 1, startPageId: "home", rotation: 90,
+                                     wallpaper: "wp:aurora", transition: transition, pages: [page("home")])
+            try doc.validate()
+            let decoded = try LayoutDocument(json: doc.json())
+            #expect(decoded == doc)
+            #expect(decoded.transition == transition)
+            #expect(decoded.wallpaper == "wp:aurora")
+        }
+        let tooLong = LayoutDocument(layoutId: ourId, wallpaper: String(repeating: "a", count: 24), pages: [page("home")])
+        #expect(throws: LayoutError.self) { try tooLong.validate() }
+        let badTransition: JSONValue = ["format": 1, "transition": "PAGE_TRANSITION_UNKNOWN", "pages": []]
+        #expect(throws: LayoutError.self) { try LayoutDocument(json: badTransition) }
+    }
 }
 
 @Suite struct DocumentStoreTests {

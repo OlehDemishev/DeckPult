@@ -34,16 +34,26 @@ import os
         let process = Process()
         private let output = OSAllocatedUnfairLock(initialState: "")
 
-        init(node: URL) throws {
+        /// Builds the virtual deck and starts it. The build takes seconds on a slow machine, and every test that runs on the
+        /// main actor at the same time would miss its deadlines if this one waited for it there.
+        static func start(node: URL) async throws -> DeckProcess {
             let tsc = VirtualDeckEndToEndTests.deckFolder.appending(path: "node_modules/.bin/tsc")
             let build = Process()
             build.executableURL = node
             build.arguments = [tsc.path, "-p", "tsconfig.build.json"]
             build.currentDirectoryURL = VirtualDeckEndToEndTests.deckFolder
-            try build.run()
-            build.waitUntilExit()
-            guard build.terminationStatus == 0 else { throw POSIXError(.ENOEXEC) }
+            let status = try await withCheckedThrowingContinuation { continuation in
+                build.terminationHandler = { continuation.resume(returning: $0.terminationStatus) }
+                do { try build.run() } catch {
+                    build.terminationHandler = nil
+                    continuation.resume(throwing: error)
+                }
+            }
+            guard status == 0 else { throw POSIXError(.ENOEXEC) }
+            return try DeckProcess(node: node)
+        }
 
+        private init(node: URL) throws {
             process.executableURL = node
             process.arguments = ["dist/bin/deck.js", "--pty", "--board", "lcdwiki-es3c35p",
                                  "--device-id", VirtualDeckEndToEndTests.deviceId]
@@ -74,7 +84,6 @@ import os
 
         func stop() {
             if process.isRunning { process.terminate() }
-            process.waitUntilExit()
         }
     }
 
@@ -109,7 +118,7 @@ import os
 
     @Test(.enabled(if: available, "needs Node and npm ci in tools/virtual-deck"))
     func sendAndReadBackOverAPseudoTerminal() async throws {
-        let deck = try DeckProcess(node: try #require(Self.node))
+        let deck = try await DeckProcess.start(node: try #require(Self.node))
         defer { deck.stop() }
         let path = try #require(await deck.ptyPath())
 

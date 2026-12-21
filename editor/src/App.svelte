@@ -3,6 +3,8 @@
   import CopyDialog from "./components/CopyDialog.svelte";
   import Inspector from "./components/Inspector.svelte";
   import MockPanel from "./components/MockPanel.svelte";
+  import PluginsDialog from "./components/PluginsDialog.svelte";
+  import PresetDialog from "./components/PresetDialog.svelte";
   import Preview from "./components/Preview.svelte";
   import Sidebar from "./components/Sidebar.svelte";
   import SyncBadge from "./components/SyncBadge.svelte";
@@ -15,6 +17,8 @@
   void ed.init();
 
   let copying = $state(false);
+  let pickingPreset = $state(false);
+  let pluginsOpen = $state(false);
 
   const mac = $derived(ed.platform === "macos");
   const mod = $derived(mac ? "⌘" : "Ctrl+");
@@ -22,6 +26,12 @@
   const progress = $derived(ed.sync.state === "sending" ? (ed.sync.progress ?? 0) : 0);
   const board = $derived(ed.device ? boardById(ed.device.boardId) : undefined);
   const errorIssues = $derived(ed.issues.filter((i) => i.level === "error").length);
+  const linkLabel = $derived.by(() => {
+    const d = ed.device;
+    if (!d) return "";
+    if (!d.connected || !d.link) return ed.t("editor.deck.offline");
+    return ed.t(d.link === "usb" ? "link.usb" : d.link === "bluetooth" ? "link.bluetooth" : "link.wifi");
+  });
 
   const sendLabel = $derived.by(() => {
     if (!ed.device) return ed.t("editor.send.button");
@@ -102,6 +112,10 @@
           <div class="title">
             <span class="deck">{ed.device.name}</span>
             {#if board}<span class="board">{board.name}</span>{/if}
+            <span class="link-pill" class:live={ed.device.connected}>
+              <span class="link-dot" aria-hidden="true"></span>
+              <span>{linkLabel}</span>
+            </span>
           </div>
         {/if}
       </div>
@@ -112,6 +126,27 @@
         <button class="btn ghost icon" disabled={!ed.canRedo} onclick={() => ed.redo()} aria-label={ed.t("editor.redo")} title="{ed.t('editor.redo')} ({mac ? '⇧⌘Z' : 'Ctrl+Y'})">
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="m10.5 3.5 3 3-3 3M13 6.5H6.5a4 4 0 0 0 0 8H9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
         </button>
+        {#if ed.doc && !ed.foreignFormat && ed.screen}
+          <span class="tool-sep" aria-hidden="true"></span>
+          <button
+            class="btn small rotate-btn"
+            disabled={!ed.editable}
+            onclick={() => ed.turnClockwise()}
+            aria-label={ed.t("editor.rotation.rotate_cw")}
+            title={ed.t("editor.rotation.rotate_cw")}
+          >
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+              <path d="M13 8a5 5 0 1 1-1.4-3.5L13 6M13 2.5V6H9.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span class="deg">{ed.rotation}°</span>
+          </button>
+          <button class="btn small" disabled={!ed.editable} onclick={() => (pickingPreset = true)}>
+            {ed.t("editor.presets.button")}
+          </button>
+          <button class="btn small" onclick={() => (pluginsOpen = true)}>
+            {ed.t("editor.plugins.button")}
+          </button>
+        {/if}
       </div>
       <div class="right">
         {#if ed.device}
@@ -169,6 +204,7 @@
             <p>{ed.t(ed.device.connected ? "editor.empty.no_layout_connected" : "editor.empty.no_layout_text")}</p>
             <div class="row">
               <button class="btn primary" onclick={() => ed.createLayout()}>{ed.t("editor.empty.create")}</button>
+              <button class="btn" onclick={() => (pickingPreset = true)}>{ed.t("editor.presets.button")}</button>
               {#if ed.devices.length > 1}
                 <button class="btn" onclick={() => (copying = true)}>{ed.t("editor.copy.menu")}</button>
               {/if}
@@ -199,6 +235,24 @@
           </div>
           <Preview {ed} />
           <div class="footer">
+            <div class="stage-pill">
+              <button
+                class="pill-action"
+                disabled={!ed.editable}
+                onclick={() => ed.turnClockwise()}
+                title={ed.t("editor.rotation.rotate_cw")}
+                aria-label={ed.t("editor.rotation.rotate_cw")}
+              >
+                <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+                  <path d="M13 8a5 5 0 1 1-1.4-3.5L13 6M13 2.5V6H9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span>{ed.rotation}°</span>
+              </button>
+              <span class="pill-sep" aria-hidden="true"></span>
+              <span>{ed.mode === "grid" ? `${ed.grid.cols}×${ed.grid.rows}` : ed.t(`editor.mode.${ed.mode}` as MessageKey)}</span>
+              <span class="pill-sep" aria-hidden="true"></span>
+              <span class="mono">{ed.screen.width}×{ed.screen.height}</span>
+            </div>
             <span class="hint">{ed.t(ed.ordered ? "editor.preview.hint_ordered" : "editor.preview.hint_grid")}</span>
           </div>
         {/if}
@@ -217,6 +271,12 @@
   {/if}
   {#if copying}
     <CopyDialog {ed} onclose={() => (copying = false)} />
+  {/if}
+  {#if pickingPreset}
+    <PresetDialog {ed} onclose={() => (pickingPreset = false)} />
+  {/if}
+  {#if pluginsOpen}
+    <PluginsDialog {ed} onclose={() => (pluginsOpen = false)} />
   {/if}
   <Toasts {ed} />
   <MockPanel {ed} />
@@ -239,7 +299,43 @@
     gap: 12px;
     padding: 0 12px 0 16px;
     border-bottom: 1px solid var(--border);
-    background: var(--panel);
+    background: var(--toolbar);
+  }
+  .tool-sep {
+    width: 1px;
+    height: 16px;
+    background: var(--border-strong);
+    margin: 0 2px;
+  }
+  .rotate-btn {
+    padding: 0 9px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  .link-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 550;
+    color: var(--muted);
+    background: var(--raised);
+    border: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  .link-pill.live {
+    color: var(--ok);
+    background: var(--ok-soft);
+    border-color: color-mix(in srgb, var(--ok), transparent 72%);
+  }
+  .link-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
   }
   .left,
   .right,
@@ -254,7 +350,7 @@
   }
   .title {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 8px;
     min-width: 0;
   }
@@ -348,8 +444,56 @@
   }
   .footer {
     flex: none;
-    padding: 8px 16px 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 16px 12px;
     text-align: center;
+  }
+  .stage-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 12px 4px 6px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--toolbar), transparent 8%);
+    border: 1px solid var(--border-strong);
+    color: var(--muted);
+    font-size: 11.5px;
+    box-shadow: var(--shadow);
+  }
+  .pill-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--hover);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    transition: background-color 120ms var(--ease);
+  }
+  .pill-action:hover:not(:disabled) {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .pill-action:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .pill-sep {
+    width: 1px;
+    height: 11px;
+    background: var(--border-strong);
+  }
+  .mono {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
   }
   .inspector-empty {
     border-left: 1px solid var(--border);

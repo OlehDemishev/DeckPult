@@ -1,0 +1,347 @@
+// @vitest-environment happy-dom
+import { createHash } from "node:crypto";
+import { flushSync, mount, unmount } from "svelte";
+import { afterEach, expect, test, vi } from "vitest";
+import type { HostAction, InstalledAppInfo, PluginManifest } from "../lib/bridge/types";
+import { commandHash } from "../lib/host/sha256";
+import { actionKind, setActionKind } from "../lib/model/commands";
+import { isEditable } from "../lib/model/doc";
+import type { Tile } from "../lib/model/types";
+import { Editor } from "../lib/store/editor.svelte";
+import AppApproval from "./AppApproval.svelte";
+import HostActionEditor from "./HostActionEditor.svelte";
+import PluginsDialog from "./PluginsDialog.svelte";
+
+let app: Record<string, unknown> | undefined;
+afterEach(() => {
+  if (app) void unmount(app);
+  app = undefined;
+  document.body.innerHTML = "";
+});
+
+test("commandHash matches Node crypto SHA-256 (matching Swift CryptoKit and C# SHA256)", () => {
+  const expected = createHash("sha256")
+    .update(Buffer.concat([Buffer.from("git status", "utf8"), Buffer.from([0]), Buffer.from("/tmp", "utf8")]))
+    .digest("hex");
+  expect(commandHash("git status", "/tmp")).toBe(expected);
+
+  const expectedEmpty = createHash("sha256")
+    .update(Buffer.concat([Buffer.from("echo hi", "utf8"), Buffer.from([0])]))
+    .digest("hex");
+  expect(commandHash("echo hi")).toBe(expectedEmpty);
+});
+
+test("TILE_KIND_HOST is editable and converts cleanly via setActionKind", () => {
+  const t: Tile = { keyId: "k1", kind: "TILE_KIND_HOST", label: "Claude" };
+  expect(isEditable(t)).toBe(true);
+  expect(actionKind(t)).toBe("host");
+
+  const hid: Tile = { keyId: "k2", kind: "TILE_KIND_HID", hidActions: [{ text: "x" }] };
+  const converted = setActionKind(hid, "host");
+  expect(converted.kind).toBe("TILE_KIND_HOST");
+  expect(converted.hidActions).toBeUndefined();
+});
+
+test("HostActionEditor configures openApp + switchPage and shell allowlist approval", () => {
+  const bindings: Record<string, HostAction> = {};
+  const approved = new Set<string>();
+  let testedKey: string | null = null;
+
+  const installedApps: InstalledAppInfo[] = [
+    { name: "Claude", bundleId: "com.anthropic.claudefordesktop", path: "/Applications/Claude.app" },
+  ];
+
+  const ed = {
+    t: (key: string) => key,
+    page: { pageId: "home", name: "Home", tiles: [] },
+    doc: {
+      format: 1,
+      pages: [
+        { pageId: "home", name: "Home", tiles: [] },
+        { pageId: "claude", name: "Claude", tiles: [] },
+      ],
+    },
+    installedApps,
+    hostBinding(pageId: string, keyId: string) {
+      return bindings[`${pageId}/${keyId}`] ?? null;
+    },
+    setHostBinding(pageId: string, keyId: string, action: HostAction | null) {
+      if (action) bindings[`${pageId}/${keyId}`] = action;
+      else delete bindings[`${pageId}/${keyId}`];
+    },
+    isCommandApproved(command: string, wd = "") {
+      return approved.has(commandHash(command, wd));
+    },
+    async approveCommand(command: string, wd = "") {
+      approved.add(commandHash(command, wd));
+      return true;
+    },
+    async revokeCommand(command: string, wd = "") {
+      approved.delete(commandHash(command, wd));
+    },
+    async testHostAction(pageId: string, keyId: string) {
+      testedKey = `${pageId}/${keyId}`;
+    },
+  } as unknown as Editor;
+
+  const tile: Tile = { keyId: "k1", kind: "TILE_KIND_HOST", label: "Claude" };
+  app = mount(HostActionEditor, { target: document.body, props: { ed, tile } });
+
+  // Pick Claude from installed apps dropdown
+  const appSelect = document.querySelector("#host-app-pick") as HTMLSelectElement;
+  expect(appSelect).toBeTruthy();
+  appSelect.value = "com.anthropic.claudefordesktop";
+  appSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  flushSync();
+  expect(bindings["home/k1"]).toEqual({ kind: "openApp", app: "com.anthropic.claudefordesktop" });
+
+  // Also switch deck to Claude page
+  const pageSelect = document.querySelector("#host-switch-page") as HTMLSelectElement;
+  pageSelect.value = "claude";
+  pageSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  flushSync();
+  expect(bindings["home/k1"]).toEqual({ kind: "openApp", app: "com.anthropic.claudefordesktop", switchPageId: "claude" });
+
+  // Trigger test button
+  const testBtn = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("editor.host.test_button"));
+  testBtn?.click();
+  expect(testedKey).toBe("home/k1");
+});
+
+test("HostActionEditor selects plugin action and updates parameters", () => {
+  const bindings: Record<string, HostAction> = {};
+  const plugins: PluginManifest[] = [
+    {
+      id: "smart-home",
+      name: "Smart Home",
+      version: "0.1.0",
+      description: "HA + Tuya Local",
+      actions: [
+        {
+          id: "ha_toggle",
+          name: "HA Toggle",
+          description: "Toggle Home Assistant entity",
+          params: [
+            { key: "entityId", label: "Entity ID", type: "text", defaultValue: "light.desk" },
+          ],
+        },
+      ],
+      settings: [],
+    },
+  ];
+
+  const ed = {
+    t: (key: string) => key,
+    pluginText: (text = "") => text,
+    page: { pageId: "home", name: "Home", tiles: [] },
+    doc: { format: 1, pages: [{ pageId: "home", name: "Home", tiles: [] }] },
+    installedApps: [],
+    plugins,
+    pluginsConnected: true,
+    hostBinding(pageId: string, keyId: string) {
+      return bindings[`${pageId}/${keyId}`] ?? null;
+    },
+    setHostBinding(pageId: string, keyId: string, action: HostAction | null) {
+      if (action) bindings[`${pageId}/${keyId}`] = action;
+      else delete bindings[`${pageId}/${keyId}`];
+    },
+    isCommandApproved: () => false,
+    approveCommand: async () => true,
+    revokeCommand: async () => {},
+    testHostAction: async () => {},
+    refreshPlugins: async () => {},
+  } as unknown as Editor;
+
+  const tile: Tile = { keyId: "k2", kind: "TILE_KIND_HOST", label: "Lamp" };
+  app = mount(HostActionEditor, { target: document.body, props: { ed, tile } });
+
+  const kindSelect = document.querySelector("#host-kind") as HTMLSelectElement;
+  kindSelect.value = "plugin";
+  kindSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  flushSync();
+
+  expect(bindings["home/k2"]).toEqual({
+    kind: "plugin",
+    pluginId: "smart-home",
+    actionId: "ha_toggle",
+    params: { entityId: "light.desk" },
+  });
+
+  // Remount with the saved plugin binding (stub is non-reactive) and update parameter value
+  void unmount(app);
+  app = mount(HostActionEditor, { target: document.body, props: { ed, tile } });
+
+  const entityInput = document.querySelector("#plugin-param-entityId") as HTMLInputElement;
+  expect(entityInput).toBeTruthy();
+  expect(entityInput.value).toBe("light.desk");
+  entityInput.value = "switch.office";
+  entityInput.dispatchEvent(new Event("input", { bubbles: true }));
+  flushSync();
+
+  expect(bindings["home/k2"]).toEqual({
+    kind: "plugin",
+    pluginId: "smart-home",
+    actionId: "ha_toggle",
+    params: { entityId: "switch.office" },
+  });
+});
+
+test("PluginsDialog loads, displays Claude hook snippet, and saves plugin settings", async () => {
+  const saved: Record<string, Record<string, unknown>> = {};
+  const plugins: PluginManifest[] = [
+    {
+      id: "claude-code",
+      name: "Claude Code",
+      version: "0.1.0",
+      description: "Claude Code integration",
+      actions: [{ id: "confirm", name: "Confirm", description: "Confirm tool", params: [] }],
+      settings: [{ key: "hookPort", label: "Hook port", type: "number", defaultValue: 47832 }],
+    },
+  ];
+
+  const ed = {
+    t: (key: string) => key,
+    pluginText: (text = "") => text,
+    plugins,
+    pluginsConnected: true,
+    refreshPlugins: async () => {},
+    getPluginSettings: async () => ({ hookPort: 47999 }),
+    savePluginSettings: async (id: string, data: Record<string, unknown>) => {
+      saved[id] = data;
+      return true;
+    },
+  } as unknown as Editor;
+
+  app = mount(PluginsDialog, { target: document.body, props: { ed, onclose: () => {} } });
+  await Promise.resolve();
+  await Promise.resolve();
+  flushSync();
+
+  const snippet = document.querySelector(".snippet");
+  expect(snippet?.textContent).toContain("http://127.0.0.1:47999/hook/pre-tool");
+
+  const portInput = document.querySelector("#plugin-set-hookPort") as HTMLInputElement;
+  expect(portInput.value).toBe("47999");
+  portInput.value = "48001";
+  portInput.dispatchEvent(new Event("input", { bubbles: true }));
+  flushSync();
+
+  const saveBtn = [...document.querySelectorAll("button")].find((b) =>
+    b.textContent?.includes("editor.plugins.save_settings"),
+  );
+  saveBtn?.click();
+  await Promise.resolve();
+  expect(saved["claude-code"]).toEqual({ hookPort: 48001 });
+});
+
+test("PluginsDialog sends a pairing code once and shows what the plugin reports", async () => {
+  vi.useFakeTimers();
+  const stored: Record<string, unknown> = { haUrl: "http://ha", matterStatus: "" };
+  const saves: Record<string, unknown>[] = [];
+  const ed = {
+    t: (key: string) => key,
+    pluginText: (text = "") => text,
+    plugins: [{
+      id: "smart-home", name: "Smart Home", version: "1", description: "", actions: [],
+      settings: [
+        { key: "haUrl", label: "URL", type: "text" },
+        { key: "matterPairingCode", label: "Code", type: "text", once: true },
+        { key: "matterStatus", label: "Status", type: "text", readOnly: true },
+      ],
+    }] satisfies PluginManifest[],
+    pluginsConnected: true,
+    refreshPlugins: async () => {},
+    getPluginSettings: async () => ({ ...stored }),
+    savePluginSettings: async (_id: string, data: Record<string, unknown>) => {
+      saves.push(data);
+      return true;
+    },
+  } as unknown as Editor;
+  app = mount(PluginsDialog, { target: document.body, props: { ed, onclose: () => {} } });
+  await vi.advanceTimersByTimeAsync(0);
+  flushSync();
+  const input = (key: string) => document.querySelector(`#plugin-set-${key}`) as HTMLInputElement;
+  const save = async () => {
+    [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("editor.plugins.save_settings"))!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    flushSync();
+  };
+  expect(input("matterStatus").readOnly).toBe(true);
+  input("matterPairingCode").value = "34970112332";
+  input("matterPairingCode").dispatchEvent(new Event("input", { bubbles: true }));
+  flushSync();
+  await save();
+  expect(saves).toEqual([{ haUrl: "http://ha", matterPairingCode: "34970112332" }]);
+  expect(input("matterPairingCode").value).toBe("");
+
+  // The plugin reports; what the user types meanwhile stays.
+  input("haUrl").value = "http://new";
+  input("haUrl").dispatchEvent(new Event("input", { bubbles: true }));
+  stored.matterStatus = "Added: Plug";
+  await vi.advanceTimersByTimeAsync(1600);
+  flushSync();
+  expect(input("matterStatus").value).toBe("Added: Plug");
+  expect(input("haUrl").value).toBe("http://new");
+  await save();
+  expect(saves[1]).toEqual({ haUrl: "http://new" });
+});
+
+test("an app outside the usual folders shows the approval box; an installed one does not", async () => {
+  vi.useFakeTimers();
+  const calls: string[] = [];
+  let approved = false;
+  const ed = {
+    t: (key: string) => key,
+    appApproval: async (method: string, name: string) => {
+      calls.push(`${method} ${name}`);
+      if (method === "apps.approve") approved = true;
+      return { needed: name.startsWith("/tmp/"), approved };
+    },
+  } as unknown as Editor;
+
+  app = mount(AppApproval, { target: document.body, props: { ed, app: "Claude" } });
+  await vi.advanceTimersByTimeAsync(300);
+  flushSync();
+  expect(document.querySelector(".allow-box")).toBeNull();
+  void unmount(app);
+
+  app = mount(AppApproval, { target: document.body, props: { ed, app: "/tmp/Other.app" } });
+  await vi.advanceTimersByTimeAsync(300);
+  flushSync();
+  const button = document.querySelector(".allow-box button") as HTMLButtonElement;
+  expect(button.textContent).toBe("editor.host.approve");
+  button.click();
+  await vi.advanceTimersByTimeAsync(0);
+  flushSync();
+  expect(document.querySelector(".allow-box.approved")).toBeTruthy();
+  expect(calls).toEqual(["apps.approval Claude", "apps.approval /tmp/Other.app", "apps.approve /tmp/Other.app"]);
+  vi.useRealTimers();
+});
+
+test("manifest texts show in the editor's language, and the plain text of a third-party plugin as it is", async () => {
+  const ed = new Editor();
+  await ed.init({ language: "uk" });
+  ed.mock!.mockPlugins.push({
+    id: "acme",
+    name: "Acme Lights",
+    version: "1.0.0",
+    description: "Third-party plugin",
+    actions: [],
+    settings: [{ key: "host", label: "Bridge address", type: "text", placeholder: "10.0.0.2" }],
+  });
+  await ed.refreshPlugins();
+  app = mount(PluginsDialog, { target: document.body, props: { ed, onclose: () => {} } });
+  flushSync();
+  const cards = [...document.querySelectorAll<HTMLElement>(".plugin-card")];
+  expect(cards.map((c) => c.querySelector(".name")?.textContent)).toEqual(["Claude Code", "Керування вікнами", "Розумний дім", "Acme Lights"]);
+  expect(document.querySelector(".chips")?.textContent).toContain("Стан сеансу");
+  expect(document.querySelector('label[for="plugin-set-hookPort"]')?.textContent).toBe("Локальний порт для хуків");
+  // No key is left on the screen, whichever plugin is open.
+  for (const card of cards) {
+    card.click();
+    flushSync();
+    expect(document.body.innerHTML).not.toMatch(/plugin\.[a-z-]+\./);
+  }
+  expect(document.querySelector('label[for="plugin-set-host"]')?.textContent).toBe("Bridge address");
+  expect(document.querySelector<HTMLInputElement>("#plugin-set-host")?.placeholder).toBe("10.0.0.2");
+});

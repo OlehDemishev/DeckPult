@@ -21,7 +21,24 @@ import {
   withPlace,
   withSteps,
 } from "./doc";
-import { KIND, type LayoutDoc, type Page, type Tile, type ToggleOn } from "./types";
+import {
+  KIND,
+  PAGE_TRANSITIONS,
+  SWIPE_ACT,
+  SWIPE_ACTIONS,
+  SWIPE_DIR,
+  SWIPE_DIRECTIONS,
+  TRANSITION_NUM,
+  type LayoutDoc,
+  type Page,
+  type SwipeActionName,
+  type SwipeBinding,
+  type SwipeDirName,
+  type Tile,
+  type ToggleOn,
+  type TransitionName,
+  enumNumber,
+} from "./types";
 
 export interface Grid {
   cols: number;
@@ -233,16 +250,22 @@ export function reorderTile(doc: LayoutDoc, pageIndex: number, keyId: string, to
 
 // ---- Tile contents ----------------------------------------------------------------------------------------------
 
-export type ActionKind = "none" | "keys" | "folder" | "back" | "toggle";
+export type ActionKind = "none" | "keys" | "host" | "folder" | "back" | "toggle" | "widget" | "encoder";
 
 export function actionKind(tile: Tile): ActionKind {
   switch (tileKind(tile)) {
     case KIND.hid:
       return (tile.hidActions ?? []).length ? "keys" : "none";
+    case KIND.host:
+      return "host";
     case KIND.folder:
       return tile.targetPageId ? "folder" : "back";
     case KIND.toggle:
       return "toggle";
+    case KIND.widget:
+      return "widget";
+    case KIND.encoder:
+      return "encoder";
     default:
       return "none";
   }
@@ -255,7 +278,7 @@ export function setActionKind(tile: Tile, kind: ActionKind, firstOtherPage = "")
   let t: Tile = { ...tile };
   delete t.targetPageId;
   if (kind !== "toggle") delete t.toggleOn;
-  if (kind === "folder" || kind === "back" || kind === "none") {
+  if (kind === "host" || kind === "folder" || kind === "back" || kind === "none" || kind === "widget" || kind === "encoder") {
     delete t.hidActions;
     delete t.delaysMs;
   }
@@ -265,6 +288,8 @@ export function setActionKind(tile: Tile, kind: ActionKind, firstOtherPage = "")
     case "keys":
       t = setField(t, "kind", kindValue(KIND.hid));
       return t.hidActions?.length ? t : withSteps(t, [{ action: { hotkey: {} }, delayMs: 0 }]);
+    case "host":
+      return setField(t, "kind", kindValue(KIND.host));
     case "folder":
       t = setField(t, "kind", kindValue(KIND.folder));
       return setField(t, "targetPageId", firstOtherPage);
@@ -274,6 +299,10 @@ export function setActionKind(tile: Tile, kind: ActionKind, firstOtherPage = "")
       t = setField(t, "kind", kindValue(KIND.toggle));
       if (!t.toggleOn) t = { ...t, toggleOn: { label: t.label ?? "" } };
       return { ...t, toggleOn: cleanToggle(t.toggleOn ?? {}) };
+    case "widget":
+      return setField(t, "kind", kindValue(KIND.widget));
+    case "encoder":
+      return setField(t, "kind", kindValue(KIND.encoder));
   }
 }
 
@@ -341,18 +370,24 @@ export function foldersTo(doc: LayoutDoc, pageId: string): number {
   return n;
 }
 
-/** Deletes a page. Folders that opened it become Back tiles; the start page moves to the first page if needed. */
+/** Deletes a page. Folders that opened it become Back tiles; open-page swipes targeting it reset to default. */
 export function deletePage(doc: LayoutDoc, index: number): LayoutDoc | null {
   const page = doc.pages[index];
   if (!page || doc.pages.length <= 1) return null;
   const id = page.pageId ?? "";
   const pages = doc.pages
     .filter((_, i) => i !== index)
-    .map((p) =>
-      (p.tiles ?? []).some((t) => t.targetPageId === id)
-        ? withTiles(p, (p.tiles ?? []).map((t) => (t.targetPageId === id ? setField(t, "targetPageId", "") : t)))
-        : p,
-    );
+    .map((p) => {
+      let next = p;
+      if ((p.tiles ?? []).some((t) => t.targetPageId === id)) {
+        next = withTiles(next, (next.tiles ?? []).map((t) => (t.targetPageId === id ? setField(t, "targetPageId", "") : t)));
+      }
+      if ((next.swipes ?? []).some((s) => s.targetPageId === id)) {
+        const swipes = (next.swipes ?? []).filter((s) => s.targetPageId !== id);
+        next = swipes.length ? { ...next, swipes } : setField(next, "swipes", undefined);
+      }
+      return next;
+    });
   let next: LayoutDoc = { ...doc, pages };
   if (doc.startPageId === id || (!doc.startPageId && index === 0)) next = { ...next, startPageId: pages[0]?.pageId ?? "" };
   return next;
@@ -396,6 +431,106 @@ export function setPageMode(doc: LayoutDoc, index: number, mode: Mode | null, ef
   let next = setField(page, "mode", modeValue(mode));
   if (ordered) next = reflowOrdered(next, effective);
   return replacePage(doc, index, next);
+}
+
+// ---- Swipes ---------------------------------------------------------------------------------------------------------
+
+export const SWIPE_DIRS: readonly SwipeDirName[] = ["left", "right", "up", "down"];
+
+export function swipeDirValue(dir: SwipeDirName): string {
+  return SWIPE_DIRECTIONS[SWIPE_DIR[dir]]!;
+}
+
+export function swipeActionValue(action: SwipeActionName): string {
+  return SWIPE_ACTIONS[SWIPE_ACT[action]]!;
+}
+
+export function swipeActionName(binding: SwipeBinding | undefined): SwipeActionName {
+  if (!binding) return "default";
+  const n = enumNumber(binding.action, SWIPE_ACTIONS);
+  const names: SwipeActionName[] = ["default", "none", "next_page", "prev_page", "back", "open_page", "hid"];
+  return names[n] ?? "default";
+}
+
+export function swipeBindingOf(page: Page, dir: SwipeDirName): SwipeBinding | undefined {
+  const want = SWIPE_DIR[dir];
+  return (page.swipes ?? []).find((s) => enumNumber(s.direction, SWIPE_DIRECTIONS) === want);
+}
+
+export function swipeStepsOf(binding: SwipeBinding | undefined): Step[] {
+  const actions = binding?.hidActions ?? [];
+  const delays = binding?.delaysMs ?? [];
+  return actions.map((action, i) => ({ action, delayMs: delays[i] ?? 0 }));
+}
+
+export function withSwipeSteps(binding: SwipeBinding, steps: readonly Step[]): SwipeBinding {
+  const hidActions = steps.map((s) => s.action);
+  const delays = steps.map((s) => Math.max(0, Math.round(s.delayMs)));
+  const hasDelays = delays.some((d) => d > 0);
+  let next: SwipeBinding = { ...binding };
+  next = setField(next, "hidActions", hidActions.length ? hidActions : undefined);
+  next = setField(next, "delaysMs", hasDelays ? delays : undefined);
+  return next;
+}
+
+/** Updates, sets, or clears (null = default) a swipe binding on one page. */
+export function setPageSwipe(doc: LayoutDoc, pageIndex: number, dir: SwipeDirName, binding: SwipeBinding | null): LayoutDoc {
+  const page = doc.pages[pageIndex];
+  if (!page) return doc;
+  const want = SWIPE_DIR[dir];
+  const rest = (page.swipes ?? []).filter((s) => enumNumber(s.direction, SWIPE_DIRECTIONS) !== want);
+  const list = binding ? [...rest, { ...binding, direction: swipeDirValue(dir) }] : rest;
+  const next = setField(page, "swipes", list.length ? list : undefined);
+  return replacePage(doc, pageIndex, next);
+}
+
+/** Copies the swipes of `fromPageIndex` to every page in the layout. */
+export function applySwipesToAllPages(doc: LayoutDoc, fromPageIndex: number): LayoutDoc {
+  const src = doc.pages[fromPageIndex];
+  if (!src) return doc;
+  const template = src.swipes ?? [];
+  const pages = doc.pages.map((p, i) => {
+    if (i === fromPageIndex) return p;
+    const copied = template
+      .map((s) => cloneJson(s))
+      .filter((s) => !(enumNumber(s.action, SWIPE_ACTIONS) === SWIPE_ACT.open_page && s.targetPageId === p.pageId));
+    return setField(p, "swipes", copied.length ? copied : undefined);
+  });
+  return { ...doc, pages };
+}
+
+// ---- Appearance (wallpaper & page transition) -----------------------------------------------------------------------
+
+export const TRANSITION_NAMES: readonly TransitionName[] = ["slide", "fade", "zoom", "none"];
+
+export function transitionName(doc: LayoutDoc | null | undefined): TransitionName {
+  if (!doc) return "slide";
+  const n = enumNumber(doc.transition, PAGE_TRANSITIONS);
+  switch (n) {
+    case TRANSITION_NUM.fade:
+      return "fade";
+    case TRANSITION_NUM.zoom:
+      return "zoom";
+    case TRANSITION_NUM.none:
+      return "none";
+    default:
+      return "slide";
+  }
+}
+
+export function transitionValue(name: TransitionName): string {
+  return PAGE_TRANSITIONS[TRANSITION_NUM[name]]!;
+}
+
+export function setWallpaper(doc: LayoutDoc, wallpaper: string): LayoutDoc {
+  if ((doc.wallpaper ?? "") === wallpaper) return doc;
+  return setField(doc, "wallpaper", wallpaper);
+}
+
+export function setTransition(doc: LayoutDoc, name: TransitionName): LayoutDoc {
+  const val = transitionValue(name);
+  if (transitionName(doc) === name && doc.transition === val) return doc;
+  return setField(doc, "transition", val);
 }
 
 export { uniqueId };

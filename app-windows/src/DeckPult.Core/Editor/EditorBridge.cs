@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using DeckPult.Core.Actions;
 using DeckPult.Core.Layouts;
 using DeckPult.Core.Link;
 using DeckPult.Protocol;
@@ -21,15 +22,20 @@ public sealed class EditorBridge : IDisposable
     public const int MaxRequestChars = 4 * 1024 * 1024;
 
     private readonly LayoutSync _sync;
+    private readonly ActionEngine? _actions;
+    private readonly Func<IReadOnlyList<InstalledAppInfo>> _listApps;
     private readonly AppInfo _info;
     private readonly Action<string> _post;
     private readonly ILinkLog _log;
     private volatile bool _infoAnswered;
     private volatile string? _selected;
 
-    public EditorBridge(LayoutSync sync, AppInfo info, Action<string> post, ILinkLog log)
+    public EditorBridge(LayoutSync sync, AppInfo info, Action<string> post, ILinkLog log,
+        ActionEngine? actions = null, Func<IReadOnlyList<InstalledAppInfo>>? listApps = null)
     {
         _sync = sync;
+        _actions = actions;
+        _listApps = listApps ?? (() => []);
         _info = info;
         _post = post;
         _log = log;
@@ -140,9 +146,13 @@ public sealed class EditorBridge : IDisposable
                 await _sync.RenameAsync(p.DeviceId(), p.String("name")).ConfigureAwait(false);
                 return new JsonObject();
             case "device.forget":
+            {
                 p.Only("deviceId");
-                await _sync.ForgetAsync(p.DeviceId()).ConfigureAwait(false);
+                var deviceId = p.DeviceId();
+                await _sync.ForgetAsync(deviceId).ConfigureAwait(false);
+                _actions?.ForgetDevice(deviceId);
                 return new JsonObject();
+            }
             case "layout.get":
             {
                 p.Only("deviceId");
@@ -191,6 +201,104 @@ public sealed class EditorBridge : IDisposable
                 var data = await _sync.GetIconAsync(iconId).ConfigureAwait(false);
                 return new JsonObject { ["data"] = Convert.ToBase64String(data) };
             }
+            case "actions.get":
+            {
+                p.Only("deviceId");
+                var deviceId = p.DeviceId();
+                var cfg = _actions?.GetConfig(deviceId) ?? new HostActionsConfig();
+                var hashes = _actions?.ApprovedHashes ?? [];
+                return new JsonObject
+                {
+                    ["config"] = cfg.ToJson(),
+                    ["approvedHashes"] = new JsonArray(hashes.Select(h => (JsonNode)JsonValue.Create(h)!).ToArray()),
+                };
+            }
+            case "actions.save":
+            {
+                p.Only("deviceId", "config");
+                var deviceId = p.DeviceId();
+                var cfg = HostActionsConfig.FromJson(p.Object("config"));
+                var stored = _actions is not null ? _actions.SaveConfig(deviceId, cfg) : cfg;
+                var hashes = _actions?.ApprovedHashes ?? [];
+                return new JsonObject
+                {
+                    ["config"] = stored.ToJson(),
+                    ["approvedHashes"] = new JsonArray(hashes.Select(h => (JsonNode)JsonValue.Create(h)!).ToArray()),
+                };
+            }
+            case "actions.approve":
+            {
+                p.Allowed(["command"], ["workingDir"]);
+                var command = p.String("command");
+                if (string.IsNullOrWhiteSpace(command) || System.Text.Encoding.UTF8.GetByteCount(command) > HostStep.MaxCommandBytes)
+                    throw new BridgeException(BridgeError.BadRequest, "bad command");
+                var wd = p.OptionalString("workingDir");
+                if (System.Text.Encoding.UTF8.GetByteCount(wd) > HostStep.MaxFieldBytes)
+                    throw new BridgeException(BridgeError.BadRequest, "workingDir too long");
+                var hash = _actions is not null ? _actions.ApproveCommand(command, wd) : CommandAllowlist.ComputeHash(command, wd);
+                var hashes = _actions?.ApprovedHashes ?? [hash];
+                return new JsonObject
+                {
+                    ["hash"] = hash,
+                    ["approvedHashes"] = new JsonArray(hashes.Select(h => (JsonNode)JsonValue.Create(h)!).ToArray()),
+                };
+            }
+            case "actions.revoke":
+            {
+                p.Only("hash");
+                var hash = p.String("hash");
+                if (!CommandAllowlist.IsValidHash(hash)) throw new BridgeException(BridgeError.BadRequest, "bad hash");
+                _actions?.RevokeHash(hash);
+                var hashes = _actions?.ApprovedHashes ?? [];
+                return new JsonObject
+                {
+                    ["approvedHashes"] = new JsonArray(hashes.Select(h => (JsonNode)JsonValue.Create(h)!).ToArray()),
+                };
+            }
+            case "actions.test":
+            {
+                p.Only("deviceId", "pageId", "keyId");
+                var deviceId = p.DeviceId();
+                var pageId = p.String("pageId");
+                var keyId = p.String("keyId");
+                if (!HostActionsConfig.IsValidId(pageId) || !HostActionsConfig.IsValidId(keyId))
+                    throw new BridgeException(BridgeError.BadRequest, "bad pageId or keyId");
+                var res = _actions is not null
+                    ? await _actions.RunBindingAsync(deviceId, pageId, keyId).ConfigureAwait(false)
+                    : new ActionRunResult(false, "not_configured");
+                var obj = new JsonObject { ["ok"] = res.Ok };
+                if (res.ErrorCode is not null) obj["error"] = res.ErrorCode;
+                return obj;
+            }
+            case "apps.list":
+            {
+                p.Only();
+                var apps = _listApps();
+                return new JsonObject { ["apps"] = new JsonArray(apps.Select(a => (JsonNode)a.ToJson()).ToArray()) };
+            }
+            case "apps.approval":
+            case "apps.approve":
+            case "apps.revoke":
+            {
+                p.Only("app");
+                var app = p.String("app");
+                if (System.Text.Encoding.UTF8.GetByteCount(app) > HostStep.MaxFieldBytes)
+                    throw new BridgeException(BridgeError.BadRequest, "bad app");
+                if (method != "apps.approval") _actions?.SetAppApproved(app, method == "apps.approve");
+                var (needed, approved) = _actions?.AppApproval(app) ?? (false, false);
+                return new JsonObject { ["needed"] = needed, ["approved"] = approved };
+            }
+            case "plugins.list":
+                p.Only();
+                return new JsonObject { ["plugins"] = new JsonArray(), ["connected"] = false };
+            case "plugins.getSettings":
+                p.Only("pluginId");
+                _ = p.String("pluginId");
+                return new JsonObject { ["settings"] = new JsonObject() };
+            case "plugins.saveSettings":
+                p.Only("pluginId", "settings");
+                _ = p.String("pluginId");
+                return new JsonObject { ["settings"] = (JsonObject)p.Object("settings").DeepClone() };
             default:
                 throw new BridgeException(BridgeError.UnknownMethod, method);
         }
@@ -306,6 +414,20 @@ public sealed class EditorBridge : IDisposable
         {
             if (values.Count != names.Length || names.Any(n => !values.ContainsKey(n)))
                 throw new BridgeException(BridgeError.BadRequest, $"params must be exactly: {string.Join(", ", names)}");
+        }
+
+        public void Allowed(string[] required, string[] optional)
+        {
+            var all = required.Concat(optional).ToHashSet(StringComparer.Ordinal);
+            if (required.Any(r => !values.ContainsKey(r)) || values.Any(kv => !all.Contains(kv.Key)))
+                throw new BridgeException(BridgeError.BadRequest, "unexpected or missing params");
+        }
+
+        public string OptionalString(string name)
+        {
+            if (!values.TryGetPropertyValue(name, out var node) || node is null) return "";
+            if (node is JsonValue v && v.GetValueKind() == JsonValueKind.String && v.TryGetValue<string>(out var s)) return s ?? "";
+            throw new BridgeException(BridgeError.BadRequest, $"{name} is not a string");
         }
 
         public string String(string name) =>

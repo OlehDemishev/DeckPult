@@ -1,0 +1,33 @@
+{
+  "presetVersion": 1,
+  "id": "creator-audio-podcast",
+  "category": "creator",
+  "apps": ["Logic Pro", "Audacity", "Adobe Audition"],
+  "adaptPrimaryModifier": true,
+  "layout": {
+    "format": 1,
+    "startPageId": "studio",
+    "pages": [
+      {
+        "pageId": "studio",
+        "name": "Podcast & Audio",
+        "cols": 4,
+        "rows": 3,
+        "tiles": [
+          { "keyId": "rec", "col": 0, "row": 0, "kind": "TILE_KIND_HID", "label": "Record", "iconId": "sym:audio", "bgColor": 14042429, "hidActions": [{ "hotkey": { "keycodes": [21] } }] },
+          { "keyId": "play", "col": 1, "row": 0, "kind": "TILE_KIND_HID", "label": "Play/Stop", "iconId": "sym:play", "bgColor": 3054774, "hidActions": [{ "hotkey": { "keycodes": [44] } }] },
+          { "keyId": "loop", "col": 2, "row": 0, "kind": "TILE_KIND_HID", "label": "Cycle", "iconId": "sym:loop", "hidActions": [{ "hotkey": { "keycodes": [6] } }] },
+          { "keyId": "split", "col": 3, "row": 0, "kind": "TILE_KIND_HID", "label": "Split", "iconId": "sym:cut", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [23] } }] },
+          { "keyId": "mute_tr", "col": 0, "row": 1, "kind": "TILE_KIND_HID", "label": "Mute Trk", "iconId": "sym:mute", "hidActions": [{ "hotkey": { "keycodes": [16] } }] },
+          { "keyId": "solo_tr", "col": 1, "row": 1, "kind": "TILE_KIND_HID", "label": "Solo", "iconId": "sym:bell", "hidActions": [{ "hotkey": { "keycodes": [22] } }] },
+          { "keyId": "click", "col": 2, "row": 1, "kind": "TILE_KIND_HID", "label": "Click", "iconId": "sym:charge", "hidActions": [{ "hotkey": { "keycodes": [14] } }] },
+          { "keyId": "undo", "col": 3, "row": 1, "kind": "TILE_KIND_HID", "label": "Undo", "iconId": "sym:left", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [29] } }] },
+          { "keyId": "vol_dn", "col": 0, "row": 2, "kind": "TILE_KIND_HID", "label": "Mon -", "iconId": "sym:volume_mid", "hidActions": [{ "media": "MEDIA_KEY_VOLUME_DOWN" }] },
+          { "keyId": "mon_mute", "col": 1, "row": 2, "kind": "TILE_KIND_HID", "label": "Mon Mute", "iconId": "sym:mute", "hidActions": [{ "media": "MEDIA_KEY_MUTE" }] },
+          { "keyId": "vol_up", "col": 2, "row": 2, "kind": "TILE_KIND_HID", "label": "Mon +", "iconId": "sym:volume_max", "hidActions": [{ "media": "MEDIA_KEY_VOLUME_UP" }] },
+          { "keyId": "save", "col": 3, "row": 2, "kind": "TILE_KIND_HID", "label": "Save", "iconId": "sym:save", "hidActions": [{ "hotkey": { "modifiers": 8, "keycodes": [22] } }] }
+        ]
+      }
+    ]
+  }
+}

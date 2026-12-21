@@ -16,11 +16,26 @@
   let open = $state(false);
   let button: HTMLButtonElement | undefined = $state();
   let list: HTMLDivElement | undefined = $state();
+  let pos = $state<{ top: number; left: number } | null>(null);
+
+  function place() {
+    if (!button || !list) return;
+    const br = button.getBoundingClientRect();
+    const mr = list.getBoundingClientRect();
+    const pad = 8;
+    const below = br.bottom + 4;
+    const top = below + mr.height <= window.innerHeight - pad ? below : Math.max(pad, br.top - mr.height - 4);
+    const rawLeft = align === "left" ? br.left : br.right - mr.width;
+    const left = Math.max(pad, Math.min(window.innerWidth - mr.width - pad, rawLeft));
+    pos = { top, left };
+  }
 
   async function toggle() {
     open = !open;
     if (open) {
+      pos = null;
       await tick();
+      place();
       list?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
     }
   }
@@ -51,7 +66,7 @@
   }
 </script>
 
-<svelte:window onpointerdown={outside} />
+<svelte:window onpointerdown={outside} onresize={() => open && place()} onscroll={() => open && close(false)} />
 
 <span class="wrap">
   <button
@@ -76,7 +91,17 @@
     >
   </button>
   {#if open}
-    <div class="menu" class:left={align === "left"} role="menu" tabindex="-1" bind:this={list} onkeydown={onKey}>
+    <div
+      class="menu"
+      class:left={align === "left"}
+      role="menu"
+      tabindex="-1"
+      bind:this={list}
+      style:top={pos ? `${pos.top}px` : undefined}
+      style:left={pos ? `${pos.left}px` : undefined}
+      style:visibility={pos ? "visible" : "hidden"}
+      onkeydown={onKey}
+    >
       {#each items as item, i (i)}
         {#if item.separator}
           <div class="sep" role="separator"></div>
@@ -102,10 +127,8 @@
     display: inline-flex;
   }
   .menu {
-    position: absolute;
-    top: calc(100% + 4px);
-    right: 0;
-    z-index: 50;
+    position: fixed;
+    z-index: 80;
     min-width: 190px;
     padding: 4px;
     border: 1px solid var(--border);

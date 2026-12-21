@@ -1,0 +1,104 @@
+{
+  "presetVersion": 1,
+  "id": "creator-streaming-obs",
+  "category": "creator",
+  "apps": ["OBS Studio", "Streamlabs", "Twitch / YouTube"],
+  "adaptPrimaryModifier": false,
+  "layout": {
+    "format": 1,
+    "startPageId": "live",
+    "pages": [
+      {
+        "pageId": "live",
+        "name": "OBS Live",
+        "cols": 4,
+        "rows": 3,
+        "tiles": [
+          { "keyId": "sc_main", "col": 0, "row": 0, "kind": "TILE_KIND_HID", "label": "Main Cam", "iconId": "sym:video", "hidActions": [{ "hotkey": { "keycodes": [104] } }] },
+          { "keyId": "sc_screen", "col": 1, "row": 0, "kind": "TILE_KIND_HID", "label": "Screen", "iconId": "sym:image", "hidActions": [{ "hotkey": { "keycodes": [105] } }] },
+          { "keyId": "sc_brb", "col": 2, "row": 0, "kind": "TILE_KIND_HID", "label": "BRB", "iconId": "sym:pause", "hidActions": [{ "hotkey": { "keycodes": [106] } }] },
+          { "keyId": "sc_end", "col": 3, "row": 0, "kind": "TILE_KIND_HID", "label": "Ending", "iconId": "sym:stop", "hidActions": [{ "hotkey": { "keycodes": [107] } }] },
+          {
+            "keyId": "mic",
+            "col": 0,
+            "row": 1,
+            "kind": "TILE_KIND_TOGGLE",
+            "label": "Mic Live",
+            "iconId": "sym:audio",
+            "hidActions": [{ "hotkey": { "keycodes": [108] } }],
+            "toggleOn": {
+              "label": "Mic Muted",
+              "iconId": "sym:mute",
+              "bgColor": 14042429,
+              "hidActions": [{ "hotkey": { "keycodes": [108] } }]
+            }
+          },
+          {
+            "keyId": "cam",
+            "col": 1,
+            "row": 1,
+            "kind": "TILE_KIND_TOGGLE",
+            "label": "Cam On",
+            "iconId": "sym:eye_open",
+            "hidActions": [{ "hotkey": { "keycodes": [109] } }],
+            "toggleOn": {
+              "label": "Cam Off",
+              "iconId": "sym:eye_close",
+              "bgColor": 16088064,
+              "hidActions": [{ "hotkey": { "keycodes": [109] } }]
+            }
+          },
+          { "keyId": "replay", "col": 2, "row": 1, "kind": "TILE_KIND_HID", "label": "Clip Replay", "iconId": "sym:loop", "hidActions": [{ "hotkey": { "keycodes": [110] } }] },
+          { "keyId": "marker", "col": 3, "row": 1, "kind": "TILE_KIND_HID", "label": "Highlight", "iconId": "sym:charge", "hidActions": [{ "hotkey": { "keycodes": [111] } }] },
+          {
+            "keyId": "stream",
+            "col": 0,
+            "row": 2,
+            "kind": "TILE_KIND_TOGGLE",
+            "label": "Go Live",
+            "iconId": "sym:upload",
+            "bgColor": 3054939,
+            "hidActions": [{ "hotkey": { "keycodes": [112] } }],
+            "toggleOn": {
+              "label": "End Live",
+              "iconId": "sym:stop",
+              "bgColor": 14042429,
+              "hidActions": [{ "hotkey": { "keycodes": [112] } }]
+            }
+          },
+          {
+            "keyId": "rec",
+            "col": 1,
+            "row": 2,
+            "kind": "TILE_KIND_TOGGLE",
+            "label": "Record",
+            "iconId": "sym:video",
+            "hidActions": [{ "hotkey": { "keycodes": [113] } }],
+            "toggleOn": {
+              "label": "Stop Rec",
+              "iconId": "sym:stop",
+              "bgColor": 14042429,
+              "hidActions": [{ "hotkey": { "keycodes": [113] } }]
+            }
+          },
+          { "keyId": "mute_sys", "col": 2, "row": 2, "kind": "TILE_KIND_HID", "label": "Mute Sys", "iconId": "sym:mute", "hidActions": [{ "media": "MEDIA_KEY_MUTE" }] },
+          { "keyId": "audio_dir", "col": 3, "row": 2, "kind": "TILE_KIND_FOLDER", "label": "Audio", "iconId": "sym:directory", "targetPageId": "audio" }
+        ]
+      },
+      {
+        "pageId": "audio",
+        "name": "Stream Audio",
+        "cols": 3,
+        "rows": 2,
+        "tiles": [
+          { "keyId": "back", "col": 0, "row": 0, "kind": "TILE_KIND_FOLDER", "label": "Back", "iconId": "sym:left" },
+          { "keyId": "play", "col": 1, "row": 0, "kind": "TILE_KIND_HID", "label": "Play", "iconId": "sym:play", "hidActions": [{ "media": "MEDIA_KEY_PLAY_PAUSE" }] },
+          { "keyId": "next", "col": 2, "row": 0, "kind": "TILE_KIND_HID", "label": "Next", "iconId": "sym:next", "hidActions": [{ "media": "MEDIA_KEY_NEXT" }] },
+          { "keyId": "vol_dn", "col": 0, "row": 1, "kind": "TILE_KIND_HID", "label": "Vol -", "iconId": "sym:volume_mid", "hidActions": [{ "media": "MEDIA_KEY_VOLUME_DOWN" }] },
+          { "keyId": "mute", "col": 1, "row": 1, "kind": "TILE_KIND_HID", "label": "Mute", "iconId": "sym:mute", "hidActions": [{ "media": "MEDIA_KEY_MUTE" }] },
+          { "keyId": "vol_up", "col": 2, "row": 1, "kind": "TILE_KIND_HID", "label": "Vol +", "iconId": "sym:volume_max", "hidActions": [{ "media": "MEDIA_KEY_VOLUME_UP" }] }
+        ]
+      }
+    ]
+  }
+}
