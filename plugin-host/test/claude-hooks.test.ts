@@ -44,7 +44,7 @@ async function start(opts: ClaudeCodeOptions = {}, confirmTile = true) {
   const file = opts.secretFile ?? secretFile;
   const path = typeof file === "string" ? file : file(claude.boundPort ?? 0);
   const token = claude.boundPort === null ? "" : (await readFile(path, "utf8")).trim().split(": ")[1]!;
-  return { claude, runtime, logs, shown, press, token, port: claude.boundPort! };
+  return { claude, runtime, logs, sent, shown, press, token, port: claude.boundPort! };
 }
 
 /** fetch() does not let a test set Host or Origin. */
@@ -125,6 +125,35 @@ test("two sessions wait side by side and each gets its own answer", async () => 
     stopReason: "Stopped from DeckPult",
     hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "Stopped from DeckPult" },
   });
+});
+
+test("the app shows the waiting request and can answer it, but not one that has gone", async () => {
+  const { port, token, sent, runtime } = await start({ approvals: { settleMs: 0, timeoutMs: 60_000 } });
+  const auth = { "x-deckpult-token": token };
+  const requests = () => sent.filter((m) => m.event === "request").map((m) => (m.event === "request" ? m.request : null));
+  const answer = (requestId: string, verdict: "allow" | "deny") =>
+    runtime.handleMessage({ event: "answerRequest", pluginId: "claude-code", requestId, verdict });
+  const ask = (session_id: string, tool_input: object) =>
+    post(port, "/hook/pre-tool", auth, JSON.stringify({ session_id, tool_name: "Bash", cwd: "/work/alpha", tool_input }));
+
+  const first = ask("s1", { command: "npm test", description: "Run the tests" });
+  await until(() => requests().at(-1)?.detail === "npm test");
+  const shownFirst = requests().at(-1)!;
+  expect(shownFirst).toMatchObject({ title: "Approve Bash", source: "alpha", position: 1, count: 1 });
+  expect(shownFirst.expiresInMs).toBeGreaterThan(50_000);
+  const second = ask("s2", { command: "rm -rf build" });
+  await until(() => requests().at(-1)?.count === 2);
+
+  await answer(shownFirst.id, "deny");
+  expect(decision(await first)).toBe("deny");
+  await until(() => requests().at(-1)?.detail === "rm -rf build");
+  // An answer to the first one again (a second click) must not reach the one now shown.
+  await answer(shownFirst.id, "allow");
+  await answer("nonsense", "allow");
+  expect(requests().at(-1)?.detail).toBe("rm -rf build");
+  await answer(requests().at(-1)!.id, "allow");
+  expect(decision(await second)).toBe("allow");
+  await until(() => requests().at(-1) === null);
 });
 
 test("a second tap right after Confirm does not approve the request that came up behind it", async () => {

@@ -4,6 +4,7 @@ import type {
   HostToPluginMessage,
   PluginContext,
   PluginManifest,
+  PluginRequest,
   PluginToHostMessage,
   TileUpdatePayload,
 } from "./sdk.js";
@@ -37,6 +38,7 @@ export class PluginRuntime {
       pluginId: id,
       setTile: (update: TileUpdatePayload) => this.send({ event: "setTile", ...update }),
       switchPage: (deviceId: string, pageId: string) => this.send({ event: "switchPage", deviceId, pageId }),
+      showRequest: (request: PluginRequest | null) => this.send({ event: "request", pluginId: id, request }),
       getSettings: () => ({ ...(this.settings.get(id) ?? {}) }),
       saveSettings: (changes: Record<string, unknown>) => {
         this.settings.set(id, { ...this.settings.get(id), ...changes });
@@ -88,6 +90,11 @@ export class PluginRuntime {
         return this.deliver(msg.pluginId, (p, ctx) => p.onWillAppear?.(ctx, msg));
       case "willDisappear":
         return this.deliver(msg.pluginId, (p, ctx) => p.onWillDisappear?.(ctx, msg));
+      case "answerRequest":
+        if (msg.verdict !== "allow" && msg.verdict !== "deny") return;
+        return this.deliver(msg.pluginId, (p, ctx) =>
+          p.onRequestAnswer?.(ctx, { requestId: String(msg.requestId), verdict: msg.verdict }),
+        );
     }
   }
 

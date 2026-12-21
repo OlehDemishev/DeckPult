@@ -19,6 +19,11 @@ struct MenuPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            ForEach(model.plugins.requests.waiting) { request in
+                RequestCard(request: request, plugin: pluginName(request.pluginId), strings: strings) { allow in
+                    model.plugins.answer(request, allow: allow)
+                }
+            }
             if devices.count > 1 {
                 Picker(strings["settings.decks.deck"], selection: Binding(get: { device?.id ?? "" }, set: { chosen = $0 })) {
                     ForEach(devices) { Text(model.name(of: $0.id)).tag($0.id) }
@@ -49,6 +54,12 @@ struct MenuPanel: View {
         }
         .padding(14)
         .frame(width: 340)
+    }
+
+    /// First-party plugins name an i18n key, a third-party one its own text.
+    private func pluginName(_ pluginId: String) -> String {
+        let name = model.plugins.manifests.first { $0["id"]?.stringValue == pluginId }?["name"]?.stringValue
+        return name.map { strings[$0] } ?? pluginId
     }
 
     // MARK: Deck
@@ -195,5 +206,58 @@ private struct PagePreview: View {
     private func color(_ rgb: UInt32) -> Color {
         guard rgb != 0 else { return Color(white: 0.22) }
         return Color(red: Double((rgb >> 16) & 0xFF) / 255, green: Double((rgb >> 8) & 0xFF) / 255, blue: Double(rgb & 0xFF) / 255)
+    }
+}
+
+/// What a plugin waits on the user for (a Claude Code tool call), with the answers the deck's keys would give.
+private struct RequestCard: View {
+    let request: PluginRequest
+    let plugin: String
+    let strings: Strings
+    let answer: (Bool) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                Text(([plugin] + (request.source.isEmpty ? [] : [request.source])).joined(separator: " · ").uppercased())
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.orange)
+                    .lineLimit(1)
+                Spacer()
+                if request.count > 1 {
+                    Text(strings["menu.request.position", ["position": String(request.position), "count": String(request.count)]])
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    let left = max(0, Int(request.expiresAt.timeIntervalSince(context.date).rounded(.up)))
+                    Text(String(format: "%d:%02d", left / 60, left % 60))
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+            }
+            Text(request.title).font(.headline)
+            if !request.detail.isEmpty {
+                Text(request.detail)
+                    .font(.system(.callout, design: .monospaced))
+                    .lineLimit(4)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.background.opacity(0.7), in: RoundedRectangle(cornerRadius: 6))
+            }
+            HStack {
+                Spacer()
+                Button(strings["menu.request.deny"]) { answer(false) }
+                Button(strings["menu.request.approve"]) { answer(true) }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.orange)
+            }
+            .controlSize(.regular)
+        }
+        .padding(10)
+        .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.orange.opacity(0.45)))
+        .accessibilityElement(children: .contain)
     }
 }

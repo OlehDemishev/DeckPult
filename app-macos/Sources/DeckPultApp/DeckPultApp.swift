@@ -38,8 +38,7 @@ struct DeckPultApp: App {
         MenuBarExtra {
             MenuPanel(model: delegate.model)
         } label: {
-            Image(systemName: "square.grid.3x2")
-                .accessibilityLabel(delegate.model.strings["app.name"])
+            MenuBarIcon(model: delegate.model)
         }
         .menuBarExtraStyle(.window)
     }
@@ -288,4 +287,40 @@ final class WindowCloseHandler: NSObject, NSWindowDelegate {
     private let onClose: () -> Void
     init(onClose: @escaping () -> Void) { self.onClose = onClose }
     func windowWillClose(_ notification: Notification) { onClose() }
+}
+
+/// The menu bar icon; an orange dot while a plugin waits on the user (a Claude Code tool call).
+struct MenuBarIcon: View {
+    let model: AppModel
+
+    var body: some View {
+        let waiting = !model.plugins.requests.waiting.isEmpty
+        Image(nsImage: Self.image(waiting: waiting))
+            .accessibilityLabel(model.strings[waiting ? "menu.icon.waiting" : "app.name"])
+    }
+
+    /// Drawn by hand: a menu bar label shows only template images, and those have no color.
+    private static func image(waiting: Bool) -> NSImage {
+        let symbol = NSImage(systemSymbolName: "square.grid.3x2", accessibilityDescription: nil)!
+            .withSymbolConfiguration(.init(pointSize: 14, weight: .regular))!
+        guard waiting else {
+            symbol.isTemplate = true
+            return symbol
+        }
+        let size = NSSize(width: symbol.size.width + 4, height: symbol.size.height + 2)
+        let image = NSImage(size: size, flipped: false) { _ in
+            // Not a template, so the symbol takes the menu bar's text color itself.
+            let tinted = symbol.copy() as! NSImage
+            tinted.lockFocus()
+            NSColor.labelColor.set()
+            NSRect(origin: .zero, size: tinted.size).fill(using: .sourceAtop)
+            tinted.unlockFocus()
+            tinted.draw(at: NSPoint(x: 0, y: 1), from: .zero, operation: .sourceOver, fraction: 1)
+            NSColor.systemOrange.setFill()
+            NSBezierPath(ovalIn: NSRect(x: size.width - 7, y: size.height - 7, width: 7, height: 7)).fill()
+            return true
+        }
+        image.isTemplate = false
+        return image
+    }
 }

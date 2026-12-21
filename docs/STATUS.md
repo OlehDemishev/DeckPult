@@ -5,6 +5,8 @@
 **Updated:** 2026-12-21
 
 **Now:**
+- Claude Code request card in the Mac menu bar panel, with Deny and Approve and an orange dot on the icon
+  (`feat/mac-claude-card`, stacked on `feat/mac-settings-menu`)
 - Mac app: Settings window (sidebar, as in System Settings) and a menu bar panel; deck brightness and screen-off time
   are sent for the first time (`feat/mac-settings-menu`, stacked on `fix/mac-plugins-others`)
 - Claude Code plugin tried live: each hook port has its own secret file (`fix/mac-plugins-live`, pull/36)
@@ -25,7 +27,8 @@
 - Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- Look at the new Settings window and menu bar panel in the Mac app, and try brightness on the ES3C35P
+- Look at the new Settings window and menu bar panel in the Mac app, and try brightness on the ES3C35P; approve a real
+  Claude Code request from the panel
 - Try "next" on the side strips (volume, home, lock, screen off and pausing YouTube in Safari are confirmed)
 - Decide on D-052 (panels over the page) by merging pull/35
 - Merge the stacked pull requests in order, pull/21 to the newest
@@ -42,6 +45,21 @@
   Bluetooth), or have the app call Windows without that library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-21 — Claude Code request card in the menu bar panel (branch `feat/mac-claude-card`)
+
+Done: a plugin can now show what it waits on the user for: new plugin → app message `request` and app → plugin
+`answerRequest` (docs/PLUGINS.md). The Claude Code plugin sends its waiting tool request (project, tool, the command or
+file, place in the queue, time left); the menu bar panel shows it as a card with Deny and Approve, and the menu bar icon
+gets an orange dot while it waits. An answer names the request, so a late click cannot answer the one behind it. The card
+goes when the request is answered (by a key or the panel), times out, or its hook or the plugin host goes away. Strings in
+en, de and uk.
+Checked: plugin-host typecheck and 49 tests (1 new); `swift test --package-path app-macos` 216 (1 new, and the built-host
+test now denies a real hook request from the panel); editor check; i18n 826 keys. Live: test copy with the virtual deck on
+a pty and real hook requests over HTTP: the card showed both requests (1 of 2, timer, wrapped command), cleared itself
+when the caller gave up, and the orange dot appeared in the menu bar.
+Left: Approve and Deny were not clicked by hand (answered through the hub in tests); like the deck, the card asks only
+while a Confirm tile is on a connected deck.
 
 ## 2026-12-21 — Settings window and menu bar panel in the Mac app (branch `feat/mac-settings-menu`)
 
