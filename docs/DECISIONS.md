@@ -32,6 +32,7 @@ To change one, open a PR that adds a new entry superseding it; do not silently d
 - **D-026 The Wi-Fi link is encrypted and authenticated with a random key per deck** (AES-256-GCM, HKDF), which the app hands over by USB or Bluetooth. No TLS: a home computer has no certificate a deck could check, and .NET has no pre-shared-key TLS. *(Phase 2)*
 - **D-027 Bluetooth data uses an own GATT service on the keyboard's connection** and carries the same frames as USB. The pairing code protects it; the app neither scans nor pairs. Provisional until R1 is tested on a board. *(Phase 2)*
 - **D-028 The ESP32-2424S012 is built without the Wi-Fi link**; its data runs over USB and Bluetooth. Wi-Fi would cost the second firmware slot that safe updates need (D-044), and the estimated free memory is too small for a full layout page. Look at it again if risk test R1 fails. *(Phase 2)*
+- **D-029 The computer can turn a deck's screen off and wake it (`ScreenPower`).** Off does what the deck's own "screen off" key does (the first touch only wakes it); nothing is stored, so the next touch and `sleep_after_s` still apply. A new `Envelope` body after the Phase 2 freeze, added without a version bump: older firmware answers "unexpected message" and goes on. Proposed with the Mac app's menu bar panel; merging it is the approval. *(Phase 5)*
 
 ## Storage, rendering, security
 - **D-030 Hybrid storage.** On device: layout, appearance, HID actions (hotkey, text, media). On each computer: host actions (apps, URLs, scripts, plugins) keyed by slot + action ID. Preset export/import.

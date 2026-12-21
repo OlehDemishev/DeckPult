@@ -803,6 +803,14 @@ public nonisolated struct DPEnvelope: Sendable {
     set {body = .iconRequest(newValue)}
   }
 
+  public var screenPower: DPScreenPower {
+    get {
+      if case .screenPower(let v)? = body {return v}
+      return DPScreenPower()
+    }
+    set {body = .screenPower(newValue)}
+  }
+
   public var error: DPError {
     get {
       if case .error(let v)? = body {return v}
@@ -832,6 +840,7 @@ public nonisolated struct DPEnvelope: Sendable {
     case wifiConfig(DPWifiConfig)
     case layoutPageRequest(DPLayoutPageRequest)
     case iconRequest(DPIconRequest)
+    case screenPower(DPScreenPower)
     case error(DPError)
 
   }
@@ -1574,6 +1583,21 @@ public nonisolated struct DPActivePage: Sendable {
   public init() {}
 }
 
+/// host -> device: off turns the screen off now, as the deck's own "screen off" key does (the first touch then only
+/// wakes it); on wakes it. Not stored: the next touch or sleep_after_s still applies. Older firmware answers
+/// ERROR_CODE_UNEXPECTED_MESSAGE. (D-029)
+public nonisolated struct DPScreenPower: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var on: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 public nonisolated struct DPError: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -1646,7 +1670,7 @@ nonisolated extension DPErrorCode: SwiftProtobuf._ProtoNameProviding {
 
 nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Envelope"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}seq\0\u{1}ack\0\u{2}\u{8}hello\0\u{3}hello_ack\0\u{1}ping\0\u{1}pong\0\u{4}\u{7}key_event\0\u{3}encoder_event\0\u{3}wifi_status\0\u{3}layout_state\0\u{4}\u{7}layout_begin\0\u{3}tile_update\0\u{3}icon_chunk\0\u{3}settings_update\0\u{3}active_page\0\u{3}layout_page\0\u{3}layout_commit\0\u{3}wifi_config\0\u{3}layout_page_request\0\u{3}icon_request\0\u{2}3error\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}seq\0\u{1}ack\0\u{2}\u{8}hello\0\u{3}hello_ack\0\u{1}ping\0\u{1}pong\0\u{4}\u{7}key_event\0\u{3}encoder_event\0\u{3}wifi_status\0\u{3}layout_state\0\u{4}\u{7}layout_begin\0\u{3}tile_update\0\u{3}icon_chunk\0\u{3}settings_update\0\u{3}active_page\0\u{3}layout_page\0\u{3}layout_commit\0\u{3}wifi_config\0\u{3}layout_page_request\0\u{3}icon_request\0\u{3}screen_power\0\u{2}2error\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1890,6 +1914,19 @@ nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageI
           self.body = .iconRequest(v)
         }
       }()
+      case 40: try {
+        var v: DPScreenPower?
+        var hadOneofValue = false
+        if let current = self.body {
+          hadOneofValue = true
+          if case .screenPower(let m) = current {v = m; self.body = nil}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.body = .screenPower(v)
+        }
+      }()
       case 90: try {
         var v: DPError?
         var hadOneofValue = false
@@ -1991,6 +2028,10 @@ nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageI
     case .iconRequest?: try {
       guard case .iconRequest(let v)? = self.body else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 39)
+    }()
+    case .screenPower?: try {
+      guard case .screenPower(let v)? = self.body else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 40)
     }()
     case .error?: try {
       guard case .error(let v)? = self.body else { preconditionFailure() }
@@ -3319,6 +3360,36 @@ nonisolated extension DPActivePage: SwiftProtobuf.Message, SwiftProtobuf._Messag
 
   public static func ==(lhs: DPActivePage, rhs: DPActivePage) -> Bool {
     if lhs.pageID != rhs.pageID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension DPScreenPower: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ScreenPower"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}on\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.on) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.on != false {
+      try visitor.visitSingularBoolField(value: self.on, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: DPScreenPower, rhs: DPScreenPower) -> Bool {
+    if lhs.on != rhs.on {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

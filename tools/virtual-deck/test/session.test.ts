@@ -20,6 +20,7 @@ import {
   PingSchema,
   PressType,
   ScreenShape,
+  ScreenPowerSchema,
   SettingsUpdateSchema,
   TileUpdateSchema,
   ActivePageSchema,
@@ -368,6 +369,14 @@ describe("host updates", () => {
     await setup();
     host.send({ case: "activePage", value: create(ActivePageSchema, { pageId: "claude" }) });
     await waitFor(deck, { page: "claude" });
+  });
+
+  it("turns the screen off and on at ScreenPower", async () => {
+    await setup();
+    host.send({ case: "screenPower", value: create(ScreenPowerSchema, { on: false }) });
+    await expect.poll(() => deck.screenOn).toBe(false);
+    host.send({ case: "screenPower", value: create(ScreenPowerSchema, { on: true }) });
+    await expect.poll(() => deck.screenOn).toBe(true);
   });
 
   it("applies SettingsUpdate field by field", async () => {

@@ -2872,6 +2872,10 @@ void deck_ui_changed(deck_change_t what, const char *key_id) {
             pic_drop(PANEL_WEATHER);
             if (ui.panel == PANEL_WEATHER) panel_set(ui.panel, DECK_TRANS_NONE);
             break;
+        case DECK_CHANGED_SCREEN:  // the same as the side strip's key, or a touch that wakes it
+            if (key_id && strcmp(key_id, "off") == 0) sleep_now();
+            else deck_ui_wake();
+            break;
         case DECK_CHANGED_SETTINGS:
             pic_drop_all();
             if (!ui.sleeping) set_backlight((uint8_t)deck_settings(ui.deck)->brightness);

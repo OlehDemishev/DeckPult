@@ -36,6 +36,21 @@ struct MenuPanel: View {
                 if !device.firmwareMismatch {
                     brightnessRow(device.id)
                     HStack {
+                        Text(strings["menu.screen"])
+                        Spacer()
+                        Button {
+                            model.displaySettings.setScreen(on: false, for: device.id)
+                        } label: {
+                            Label(strings["menu.screen.off"], systemImage: "moon")
+                        }
+                        Button {
+                            model.displaySettings.setScreen(on: true, for: device.id)
+                        } label: {
+                            Label(strings["menu.screen.wake"], systemImage: "sun.max")
+                        }
+                    }
+                    .controlSize(.small)
+                    HStack {
                         Text(strings["menu.follow_apps"])
                         Spacer()
                         Toggle(strings["menu.follow_apps"], isOn: followApps(device.id))

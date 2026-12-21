@@ -768,6 +768,9 @@ bool deck_handle_host_message(deck_t *d, const deckpult_v0_Envelope *msg, deckpu
             return deck_settings_update(d, &msg->body.settings_update, error);
         case deckpult_v0_Envelope_active_page_tag: return deck_active_page(d, &msg->body.active_page, error);
         case deckpult_v0_Envelope_icon_chunk_tag: return deck_icon_chunk(d, &msg->body.icon_chunk, error);
+        case deckpult_v0_Envelope_screen_power_tag:
+            notify(d, DECK_CHANGED_SCREEN, msg->body.screen_power.on ? "on" : "off");
+            return true;
         default:
             return fail(error, deckpult_v0_ErrorCode_ERROR_CODE_UNEXPECTED_MESSAGE, "unexpected message %u",
                         (unsigned)msg->which_body);

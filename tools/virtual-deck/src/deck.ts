@@ -165,6 +165,8 @@ export class VirtualDeck {
   layout: Layout | undefined;
   currentPageId = "";
   settings: Settings = {};
+  /** False after the host's ScreenPower { on: false }, until ScreenPower { on: true }. */
+  screenOn = true;
   readonly icons = new Map<string, Uint8Array>();
   readonly hidLog: HidRecord[] = [];
   readonly received: Envelope[] = [];
@@ -576,6 +578,9 @@ export class VirtualDeck {
         this.sendOn(link, { case: "iconChunk", value: create(IconChunkSchema, { iconId, offset, totalSize: icon.length, data }) });
         return;
       }
+      case "screenPower":
+        this.screenOn = body.value.on;
+        return;
       case "activePage":
         if (!this.page(body.value.pageId)) return this.fail(link, ErrorCode.UNKNOWN_PAGE, `unknown page ${body.value.pageId}`, seq);
         this.currentPageId = body.value.pageId;
