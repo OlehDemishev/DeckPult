@@ -20,7 +20,8 @@ enum Launcher {
         case .acquired(let lock):
             instance = lock
         case .heldByOther:
-            FileHandle.standardError.write(Data("DeckPult is already running (see the menu bar).\n".utf8))
+            OpenSettingsRequest.post(dataFolder: AppModel.dataFolder)
+            FileHandle.standardError.write(Data("DeckPult is already running; its Settings window opens.\n".utf8))
             exit(0)
         case .unavailable(let code):
             Logger(subsystem: "org.deckpult.app", category: "app").error("no instance lock (errno \(code))")
@@ -35,7 +36,10 @@ struct DeckPultApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
     var body: some Scene {
-        MenuBarExtra {
+        // Hidden by choice, but back while a plugin waits on the user.
+        MenuBarExtra(isInserted: Binding(
+            get: { delegate.model.preferences.value.menuBarIcon != .hidden || !delegate.model.plugins.requests.waiting.isEmpty },
+            set: { _ in })) {
             MenuPanel(model: delegate.model)
         } label: {
             MenuBarIcon(model: delegate.model)
@@ -48,10 +52,12 @@ struct DeckPultApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model: AppModel
+    private var openSettingsObserver: NSObjectProtocol?
 
     override init() {
         do {
-            model = AppModel(strings: try Strings.system())
+            let preferences = AppPreferences.load(from: AppModel.dataFolder)
+            model = AppModel(strings: try Strings.system(preferences: preferences), preferences: preferences)
         } catch {
             fatalError("DeckPult was built without its string catalogs: \(error)")
         }
@@ -62,6 +68,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Menu-bar only: no Dock icon, no main window.
         NSApplication.shared.setActivationPolicy(.accessory)
         EditMenu.install(strings: model.strings)
+        openSettingsObserver = OpenSettingsRequest.observe(dataFolder: AppModel.dataFolder) { [weak self] in
+            self?.model.openSettings()
+        }
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(didWake), name: NSWorkspace.didWakeNotification, object: nil)
         // Before the links start, so the first LayoutState and KeyEvent of every deck are seen.
@@ -114,6 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @MainActor
 final class AppModel {
     let strings: Strings
+    let preferences: Preferences
     let links = LinkCoordinator()
     let layouts: LayoutSync
     let actions: ActionEngine
@@ -148,8 +158,9 @@ final class AppModel {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0-dev"
     }
 
-    init(strings: Strings) {
+    init(strings: Strings, preferences: AppPreferences) {
         self.strings = strings
+        self.preferences = Preferences(root: Self.dataFolder, value: preferences, launchLanguage: strings.language)
         let root = Self.dataFolder
         layouts = LayoutSync(store: DocumentStore(root: root), registry: links.registry, defaultName: { deviceId in
             // "dp-0a1b2c3d4e5f" -> "DeckPult 4E5F"
@@ -289,19 +300,24 @@ final class WindowCloseHandler: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) { onClose() }
 }
 
-/// The menu bar icon; an orange dot while a plugin waits on the user (a Claude Code tool call).
+/// The menu bar icon, as chosen in Settings (`AppPreferences.MenuBarIcon`): filled while a deck is connected, and an
+/// orange dot while a plugin waits on the user (a Claude Code tool call).
 struct MenuBarIcon: View {
     let model: AppModel
 
     var body: some View {
-        let waiting = !model.plugins.requests.waiting.isEmpty
-        Image(nsImage: Self.image(waiting: waiting))
-            .accessibilityLabel(model.strings[waiting ? "menu.icon.waiting" : "app.name"])
+        let mode = model.preferences.value.menuBarIcon
+        // A hidden icon is there only while something waits: then it shows the dot.
+        let waiting = mode != .connection && !model.plugins.requests.waiting.isEmpty
+        let connected = !model.links.registry.devices.isEmpty
+        Image(nsImage: Self.image(waiting: waiting, connected: connected))
+            .accessibilityLabel(model.strings[waiting ? "menu.icon.waiting" : connected ? "app.name" : "menu.icon.no_deck"])
     }
 
-    /// Drawn by hand: a menu bar label shows only template images, and those have no color.
-    private static func image(waiting: Bool) -> NSImage {
-        let symbol = NSImage(systemSymbolName: "square.grid.3x2", accessibilityDescription: nil)!
+    /// Drawn by hand: a menu bar label shows only template images, and those have no color. A filled grid: a deck is
+    /// connected.
+    private static func image(waiting: Bool, connected: Bool) -> NSImage {
+        let symbol = NSImage(systemSymbolName: connected ? "square.grid.3x2.fill" : "square.grid.3x2", accessibilityDescription: nil)!
             .withSymbolConfiguration(.init(pointSize: 14, weight: .regular))!
         guard waiting else {
             symbol.isTemplate = true

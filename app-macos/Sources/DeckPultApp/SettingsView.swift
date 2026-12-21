@@ -32,7 +32,7 @@ struct SettingsView: View {
         } detail: {
             Group {
                 switch section ?? .general {
-                case .general: GeneralSettings(strings: model.strings)
+                case .general: GeneralSettings(strings: model.strings, preferences: model.preferences)
                 case .decks: DeckSettings(model: model)
                 case .pagesByApp: PagesByAppSettings(model: model)
                 case .plugins: PluginSettings(model: model)
@@ -93,6 +93,7 @@ enum SettingsSection: String, Identifiable, Hashable, CaseIterable {
 
 private struct GeneralSettings: View {
     let strings: Strings
+    let preferences: Preferences
     @State private var openAtLogin = SMAppService.mainApp.status == .enabled
     @State private var problem: String?
 
@@ -111,17 +112,45 @@ private struct GeneralSettings: View {
                 if let problem { Text(problem).font(.footnote).foregroundStyle(.red) }
             }
             Section {
-                LabeledContent(strings["settings.general.language"], value: strings["settings.general.language.\(strings.language)"])
-                Text(strings["settings.general.language.explain"]).font(.footnote).foregroundStyle(.secondary)
-                Button(strings["settings.general.language.open"]) {
-                    open("x-apple.systempreferences:com.apple.Localization-Settings.extension")
+                Picker(strings["settings.general.language"], selection: Binding(
+                    get: { preferences.value.language ?? "" },
+                    set: { value in preferences.change { $0.language = value.isEmpty ? nil : value } })) {
+                    Text(strings["settings.general.language.system"]).tag("")
+                    Divider()
+                    // Each language in its own name, so it can be found whatever the texts are in now.
+                    ForEach(Strings.bundledLanguages(), id: \.self) { code in
+                        Text(Self.ownName(code)).tag(code)
+                    }
                 }
+                if preferences.languageAfterRestart != preferences.launchLanguage {
+                    HStack {
+                        Text(strings["settings.general.language.restart_needed"]).font(.footnote).foregroundStyle(.secondary)
+                        Spacer()
+                        Button(strings["settings.general.restart"]) { Preferences.relaunch() }
+                    }
+                }
+            }
+            Section {
+                Picker(strings["settings.general.menu_icon"], selection: Binding(
+                    get: { preferences.value.menuBarIcon },
+                    set: { value in preferences.change { $0.menuBarIcon = value } })) {
+                    ForEach(AppPreferences.MenuBarIcon.allCases, id: \.self) { mode in
+                        Text(strings["settings.general.menu_icon.\(mode.rawValue)"]).tag(mode)
+                    }
+                }
+                SectionNote(text: strings["settings.general.menu_icon.\(preferences.value.menuBarIcon.rawValue).explain"])
             }
             Section {
                 LabeledContent(strings["settings.general.version"], value: AppModel.appVersion)
                 Button(strings["settings.general.show_data"]) { NSWorkspace.shared.open(AppModel.dataFolder) }
             }
         }
+    }
+
+    /// "Deutsch", "Українська": a language's name for itself.
+    private static func ownName(_ code: String) -> String {
+        let locale = Locale(identifier: code)
+        return locale.localizedString(forLanguageCode: code).map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? code
     }
 
     private func setLoginItem(_ wanted: Bool) {
