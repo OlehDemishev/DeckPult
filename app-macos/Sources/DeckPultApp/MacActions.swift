@@ -8,7 +8,12 @@ import os
 struct MacOSActionExecutor: HostActionExecutor {
     private static let log = Logger(subsystem: "org.deckpult.app", category: "actions")
 
-    func openApp(_ app: String) async throws {
+    /// Longest time a widget's command or an AppleScript may take.
+    private static let readTimeout: Duration = .seconds(10)
+
+    private static let locator = AppLocator { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
+
+    func openApp(_ app: String, approved: Bool) async throws {
         let query = app.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else {
             throw HostActionError.executionFailed("empty application name")
@@ -16,10 +21,7 @@ struct MacOSActionExecutor: HostActionExecutor {
         try await MainActor.run {
             let workspace = NSWorkspace.shared
             // 1. If already running (matching bundle ID or localized name), activate it immediately.
-            let lower = query.lowercased()
-            if let running = workspace.runningApplications.first(where: {
-                $0.bundleIdentifier?.lowercased() == lower || $0.localizedName?.lowercased() == lower
-            }) {
+            if let running = Self.running(query) {
                 running.activate(options: [.activateAllWindows])
                 if let url = running.bundleURL {
                     let cfg = NSWorkspace.OpenConfiguration()
@@ -29,8 +31,14 @@ struct MacOSActionExecutor: HostActionExecutor {
                 return
             }
 
-            // 2. Resolve application URL by path, bundle ID, or standard Applications folders.
-            guard let url = Self.resolveAppURL(query) else {
+            // 2. Find it by path, bundle ID or name; one that is not installed needs approval.
+            let url: URL
+            switch Self.locator.locate(query) {
+            case .installed(let found): url = found
+            case .elsewhere(let found):
+                guard approved else { throw HostActionError.notApproved }
+                url = found
+            case .missing:
                 throw HostActionError.executionFailed("application not found: \(query)")
             }
             let cfg = NSWorkspace.OpenConfiguration()
@@ -43,6 +51,19 @@ struct MacOSActionExecutor: HostActionExecutor {
         }
     }
 
+    /// Whatever is running now: the approval is about starting the application at another time.
+    func appNeedsApproval(_ app: String) async -> Bool {
+        if case .elsewhere = Self.locator.locate(app) { true } else { false }
+    }
+
+    @MainActor
+    private static func running(_ query: String) -> NSRunningApplication? {
+        let lower = query.lowercased()
+        return NSWorkspace.shared.runningApplications.first {
+            $0.bundleIdentifier?.lowercased() == lower || $0.localizedName?.lowercased() == lower
+        }
+    }
+
     func openURL(_ url: URL) async throws {
         let opened = await MainActor.run {
             NSWorkspace.shared.open(url)
@@ -52,37 +73,30 @@ struct MacOSActionExecutor: HostActionExecutor {
         }
     }
 
+    /// A key's command may run for as long as it needs; nobody reads its output.
     func runShell(_ command: String, workingDir: String?) async throws {
-        _ = try await runShellOutput(command, workingDir: workingDir)
+        _ = try await shell(command, workingDir: workingDir, capture: false, timeout: nil)
     }
 
+    /// A widget's command: limited in time and output.
     func runShellOutput(_ command: String, workingDir: String?) async throws -> String {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<String, any Error>) in
-            let process = Process()
-            let pipe = Pipe()
-            process.executableURL = URL(filePath: "/bin/zsh")
-            process.arguments = ["-lc", command]
-            if let workingDir, !workingDir.isEmpty {
-                let expanded = (workingDir as NSString).expandingTildeInPath
-                process.currentDirectoryURL = URL(filePath: expanded, directoryHint: .isDirectory)
-            }
-            process.standardInput = FileHandle.nullDevice
-            process.standardOutput = pipe
-            process.standardError = FileHandle.nullDevice
-            process.terminationHandler = { proc in
-                let data = pipe.fileHandleForReading.readDataToEndOfFile()
-                if proc.terminationStatus == 0 {
-                    continuation.resume(returning: String(decoding: data, as: UTF8.self))
-                } else {
-                    continuation.resume(throwing: HostActionError.executionFailed("exit code \(proc.terminationStatus)"))
-                }
-            }
-            do {
-                try process.run()
-            } catch {
-                continuation.resume(throwing: HostActionError.executionFailed(error.localizedDescription))
-            }
+        try await shell(command, workingDir: workingDir, capture: true, timeout: Self.readTimeout)
+    }
+
+    private func shell(_ command: String, workingDir: String?, capture: Bool, timeout: Duration?) async throws -> String {
+        var folder: URL?
+        if let workingDir, !workingDir.isEmpty {
+            folder = URL(filePath: (workingDir as NSString).expandingTildeInPath, directoryHint: .isDirectory)
         }
+        return try await run("/bin/zsh", ["-lc", command], workingDir: folder, capture: capture, timeout: timeout)
+    }
+
+    private func run(_ program: String, _ arguments: [String], workingDir: URL? = nil, capture: Bool = true,
+                     timeout: Duration?) async throws -> String {
+        let output = try await ProcessRunner.run(URL(filePath: program), arguments, workingDir: workingDir,
+                                                 capture: capture, timeout: timeout)
+        guard output.status == 0 else { throw HostActionError.executionFailed("exit code \(output.status)") }
+        return output.text
     }
 
     func adjustVolume(deltaSteps: Int) async throws -> (percent: Int, muted: Bool) {
@@ -157,58 +171,7 @@ struct MacOSActionExecutor: HostActionExecutor {
     }
 
     private func runAppleScript(_ script: String) async throws -> String {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<String, any Error>) in
-            let process = Process()
-            let pipe = Pipe()
-            process.executableURL = URL(filePath: "/usr/bin/osascript")
-            process.arguments = ["-e", script]
-            process.standardInput = FileHandle.nullDevice
-            process.standardOutput = pipe
-            process.standardError = FileHandle.nullDevice
-            process.terminationHandler = { proc in
-                let data = pipe.fileHandleForReading.readDataToEndOfFile()
-                if proc.terminationStatus == 0 {
-                    continuation.resume(returning: String(decoding: data, as: UTF8.self))
-                } else {
-                    continuation.resume(throwing: HostActionError.executionFailed("osascript exit \(proc.terminationStatus)"))
-                }
-            }
-            do {
-                try process.run()
-            } catch {
-                continuation.resume(throwing: HostActionError.executionFailed(error.localizedDescription))
-            }
-        }
-    }
-
-    private static func resolveAppURL(_ query: String) -> URL? {
-        let fm = FileManager.default
-        if query.hasPrefix("/") || query.hasPrefix("~") {
-            let expanded = (query as NSString).expandingTildeInPath
-            if fm.fileExists(atPath: expanded) {
-                return URL(filePath: expanded)
-            }
-        }
-        if let byBundle = NSWorkspace.shared.urlForApplication(withBundleIdentifier: query) {
-            return byBundle
-        }
-        let targetName = query.lowercased().hasSuffix(".app") ? query.lowercased() : "\(query.lowercased()).app"
-        let dirs = [
-            URL(filePath: "/Applications", directoryHint: .isDirectory),
-            URL(filePath: "/System/Applications", directoryHint: .isDirectory),
-            URL(filePath: "/System/Applications/Utilities", directoryHint: .isDirectory),
-            fm.homeDirectoryForCurrentUser.appending(path: "Applications", directoryHint: .isDirectory),
-        ]
-        for dir in dirs {
-            let direct = dir.appending(path: query.hasSuffix(".app") ? query : "\(query).app")
-            if fm.fileExists(atPath: direct.path) { return direct }
-            if let items = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
-                if let match = items.first(where: { $0.lastPathComponent.lowercased() == targetName }) {
-                    return match
-                }
-            }
-        }
-        return nil
+        try await run("/usr/bin/osascript", ["-e", script], timeout: Self.readTimeout)
     }
 }
 

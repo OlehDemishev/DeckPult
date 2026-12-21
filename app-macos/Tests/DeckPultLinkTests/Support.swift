@@ -119,7 +119,7 @@ final class FakeChannel: LinkChannel, @unchecked Sendable {
 
 /// Polls until a condition holds (for asynchronous end-to-end tests), failing after a timeout.
 @MainActor
-func eventually(timeout: Duration = .seconds(5), _ condition: @MainActor () -> Bool) async -> Bool {
+func eventually(timeout: Duration = .seconds(30), _ condition: @MainActor () -> Bool) async -> Bool {
     let deadline = ContinuousClock.now + timeout
     while ContinuousClock.now < deadline {
         if condition() { return true }

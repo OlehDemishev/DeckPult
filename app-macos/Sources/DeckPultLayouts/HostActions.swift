@@ -99,6 +99,8 @@ public enum HostAction: Sendable, Equatable {
     case widget(source: String, intervalSec: UInt32, command: String, workingDir: String)
     /// Virtual encoder tile: handles `EncoderEvent(delta, layer, pressed)` (`volume` built-in or allowlisted `shell` commands).
     case encoder(mode: String, cwCommand: String, ccwCommand: String, pressCommand: String, workingDir: String)
+    /// Plugin action (Phase 5, D-060): forwards key/encoder/appear events to the registered plugin process.
+    case plugin(pluginId: String, actionId: String, params: [String: JSONValue])
 
     public static let maxSteps = 20
     public static let widgetSources: Set<String> = ["clock", "cpu", "memory", "volume", "shell"]
@@ -145,6 +147,13 @@ public enum HostAction: Sendable, Equatable {
             if !pressCommand.isEmpty { obj["pressCommand"] = .string(pressCommand) }
             if !workingDir.isEmpty { obj["workingDir"] = .string(workingDir) }
             return .object(obj)
+        case .plugin(let pluginId, let actionId, let params):
+            return [
+                "kind": .string("plugin"),
+                "pluginId": .string(pluginId),
+                "actionId": .string(actionId),
+                "params": .object(params),
+            ]
         }
     }
 
@@ -229,6 +238,17 @@ public enum HostAction: Sendable, Equatable {
                 pressCommand: try optionalString("pressCommand", max: HostStep.maxCommandBytes),
                 workingDir: try optionalString("workingDir", max: HostStep.maxFieldBytes)
             )
+        case "plugin":
+            guard let pluginId = obj["pluginId"]?.stringValue, !pluginId.isEmpty, pluginId.utf8.count <= 48,
+                  let actionId = obj["actionId"]?.stringValue, !actionId.isEmpty, actionId.utf8.count <= 64
+            else { throw LayoutError("plugin: bad pluginId or actionId") }
+            let paramsObj: [String: JSONValue]
+            switch obj["params"] {
+            case nil, .null: paramsObj = [:]
+            case .object(let m): paramsObj = m
+            default: throw LayoutError("plugin: params is not an object")
+            }
+            self = .plugin(pluginId: pluginId, actionId: actionId, params: paramsObj)
         default:
             throw LayoutError("unknown host action kind \(kind.prefix(32))")
         }
@@ -385,6 +405,23 @@ public struct CommandAllowlist: Sendable, Equatable {
         payload.append(contentsOf: workingDir.utf8)
         let digest = SHA256.hash(data: payload)
         return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// The hash that approves opening an application outside the usual folders (`AppLocator`). Never equal to a command's:
+    /// what a command's hash covers always has a zero byte, this never does.
+    static func hash(app: String) -> String? {
+        let app = app.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !app.isEmpty, !app.contains("\0") else { return nil }
+        return SHA256.hash(data: Data("deckpult-open-app\n\(app)".utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    public func isApproved(app: String) -> Bool {
+        Self.hash(app: app).map(hashes.contains) ?? false
+    }
+
+    public mutating func setApproved(_ approved: Bool, app: String) {
+        guard let hash = Self.hash(app: app) else { return }
+        if approved { hashes.insert(hash) } else { hashes.remove(hash) }
     }
 
     public static func isValidHash(_ hash: String) -> Bool {

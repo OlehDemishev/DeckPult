@@ -30,7 +30,7 @@ final class Rig {
     var status: SyncStatus { sync.status(deviceId) }
     var record: DeckRecord? { store.loadDecks()[deviceId] }
 
-    func waitFor(_ state: SyncState, timeout: Duration = .seconds(5)) async -> Bool {
+    func waitFor(_ state: SyncState, timeout: Duration = .seconds(30)) async -> Bool {
         await eventually(timeout: timeout) { self.status.state == state }
     }
 

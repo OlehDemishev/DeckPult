@@ -134,7 +134,10 @@ public sealed record HostAction(
     string Mode = "",
     string CwCommand = "",
     string CcwCommand = "",
-    string PressCommand = "")
+    string PressCommand = "",
+    string PluginId = "",
+    string ActionId = "",
+    JsonObject? PluginParams = null)
 {
     public const int MaxSteps = 20;
     private static readonly HashSet<string> WidgetSources = ["clock", "cpu", "memory", "volume", "shell"];
@@ -180,6 +183,11 @@ public sealed record HostAction(
                 if (CcwCommand.Length > 0) obj["ccwCommand"] = CcwCommand;
                 if (PressCommand.Length > 0) obj["pressCommand"] = PressCommand;
                 if (WorkingDir.Length > 0) obj["workingDir"] = WorkingDir;
+                break;
+            case "plugin":
+                obj["pluginId"] = PluginId;
+                obj["actionId"] = ActionId;
+                obj["params"] = PluginParams?.DeepClone() as JsonObject ?? new JsonObject();
                 break;
         }
         return obj;
@@ -273,6 +281,15 @@ public sealed record HostAction(
                     CcwCommand: HostStep.ReadOptionalString(obj, "ccwCommand"),
                     PressCommand: HostStep.ReadOptionalString(obj, "pressCommand"),
                     WorkingDir: HostStep.ReadOptionalString(obj, "workingDir"));
+            }
+            case "plugin":
+            {
+                var pluginId = HostStep.ReadString(obj, "pluginId");
+                var actionId = HostStep.ReadString(obj, "actionId");
+                if (string.IsNullOrWhiteSpace(pluginId) || string.IsNullOrWhiteSpace(actionId))
+                    throw new BridgeException(BridgeError.BadRequest, "bad plugin action");
+                var pObj = obj["params"] as JsonObject ?? new JsonObject();
+                return new HostAction("plugin", PluginId: pluginId, ActionId: actionId, PluginParams: (JsonObject)pObj.DeepClone());
             }
             default:
                 throw new BridgeException(BridgeError.BadRequest, "unknown host action kind");
@@ -451,10 +468,33 @@ public sealed class CommandAllowlist
     }
 
     public void Revoke(string hash) => _hashes.Remove(hash);
+
+    /// <summary>
+    /// The hash that approves opening an application outside the usual folders (<see cref="AppLocator"/>). Never equal
+    /// to a command's: what a command's hash covers always has a zero byte, this never does. Same as in the Mac app.
+    /// </summary>
+    public static string? ComputeAppHash(string? app)
+    {
+        app = app?.Trim() ?? "";
+        if (app.Length == 0 || app.Contains('\0')) return null;
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"deckpult-open-app\n{app}"))).ToLowerInvariant();
+    }
+
+    public bool IsAppApproved(string? app) => ComputeAppHash(app) is { } h && _hashes.Contains(h);
+
+    public void SetAppApproved(string? app, bool approved)
+    {
+        if (ComputeAppHash(app) is not { } h) return;
+        if (approved) _hashes.Add(h);
+        else _hashes.Remove(h);
+    }
 }
 
 public interface IHostActionExecutor
 {
+    /// <summary>Whether opening this application needs the user's approval on this computer (<see cref="AppLocator"/>).</summary>
+    bool AppNeedsApproval(string app);
+
     Task OpenAppAsync(string app, CancellationToken ct = default);
     Task OpenUrlAsync(Uri url, CancellationToken ct = default);
     Task RunShellAsync(string command, string? workingDir, CancellationToken ct = default);
@@ -625,6 +665,36 @@ public sealed class ActionEngine : IDisposable
         }
     }
 
+    /// <summary>For the editor: whether an application needs approval to open, and has it.</summary>
+    public (bool Needed, bool Approved) AppApproval(string app)
+    {
+        var needed = _executor.AppNeedsApproval(app);
+        lock (_gate) return (needed, _allowlist.IsAppApproved(app));
+    }
+
+    public void SetAppApproved(string app, bool approved)
+    {
+        lock (_gate)
+        {
+            _allowlist.SetAppApproved(app, approved);
+            _store.SaveAllowlist(_allowlist);
+        }
+    }
+
+    /// <summary>Opens an application; one outside the usual folders only after approval.</summary>
+    private Task OpenAppAsync(string app)
+    {
+        if (_executor.AppNeedsApproval(app))
+        {
+            bool approved;
+            lock (_gate) approved = _allowlist.IsAppApproved(app);
+            if (!approved) throw new NotApprovedException();
+        }
+        return _executor.OpenAppAsync(app);
+    }
+
+    private sealed class NotApprovedException : Exception;
+
     private void OnMessage(DeckMessage msg)
     {
         if (msg.Envelope.BodyCase == Envelope.BodyOneofCase.KeyEvent)
@@ -658,8 +728,15 @@ public sealed class ActionEngine : IDisposable
             lock (_gate) approved = _allowlist.IsApproved(cmd, action.WorkingDir);
             if (!approved) return new ActionRunResult(false, "not_approved");
             var repeats = pressed ? 1 : Math.Min(Math.Abs(delta), 8);
-            for (var i = 0; i < repeats; i++)
-                await _executor.RunShellAsync(cmd, action.WorkingDir.Length > 0 ? action.WorkingDir : null).ConfigureAwait(false);
+            try
+            {
+                for (var i = 0; i < repeats; i++)
+                    await _executor.RunShellAsync(cmd, action.WorkingDir.Length > 0 ? action.WorkingDir : null).ConfigureAwait(false);
+            }
+            catch
+            {
+                return new ActionRunResult(false, "execution_failed");
+            }
         }
         return new ActionRunResult(true);
     }
@@ -680,7 +757,8 @@ public sealed class ActionEngine : IDisposable
             var stateKey = $"{deviceId}/{pageId}/{keyId}";
             bool nextOn;
             lock (_gate) nextOn = !(_toggleStates.TryGetValue(stateKey, out var cur) && cur);
-            var stepRes = await RunStepsAsync(deviceId, nextOn ? (action.OnSteps ?? []) : (action.OffSteps ?? [])).ConfigureAwait(false);
+            // A toggle's steps are a "multi" action; run it as one, so that a failing step is an answer, not an exception.
+            var stepRes = await ExecuteAsync(deviceId, new HostAction("multi") { Steps = nextOn ? (action.OnSteps ?? []) : (action.OffSteps ?? []) }).ConfigureAwait(false);
             if (!stepRes.Ok) return stepRes;
             lock (_gate) _toggleStates[stateKey] = nextOn;
             await _links.SendTrackedAsync(deviceId, new Envelope
@@ -699,7 +777,7 @@ public sealed class ActionEngine : IDisposable
             switch (action.Kind)
             {
                 case "openApp":
-                    await _executor.OpenAppAsync(action.App).ConfigureAwait(false);
+                    await OpenAppAsync(action.App).ConfigureAwait(false);
                     if (action.SwitchPageId.Length > 0) await SwitchPageAsync(deviceId, action.SwitchPageId).ConfigureAwait(false);
                     return new ActionRunResult(true);
 
@@ -732,6 +810,10 @@ public sealed class ActionEngine : IDisposable
                     return new ActionRunResult(false, "not_configured");
             }
         }
+        catch (NotApprovedException)
+        {
+            return new ActionRunResult(false, "not_approved");
+        }
         catch
         {
             return new ActionRunResult(false, "execution_failed");
@@ -745,7 +827,7 @@ public sealed class ActionEngine : IDisposable
             switch (step.Type)
             {
                 case "openApp":
-                    await _executor.OpenAppAsync(step.App).ConfigureAwait(false);
+                    await OpenAppAsync(step.App).ConfigureAwait(false);
                     break;
                 case "openUrl":
                     if (!HostStep.IsSafeUrl(step.Url) || !Uri.TryCreate(step.Url.Trim(), UriKind.Absolute, out var stepUri))

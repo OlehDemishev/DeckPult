@@ -1,30 +1,64 @@
 <script lang="ts">
-  // Configures what a TILE_KIND_HOST tile runs on this computer (D-030, D-034, D-050).
-  import type { HostAction, HostStep } from "../lib/bridge/types";
+  // Configures what a TILE_KIND_HOST tile runs on this computer (D-030, D-034, D-050, D-060).
+  import type { HostAction, HostStep, PluginActionDef, PluginField } from "../lib/bridge/types";
   import type { MessageKey } from "../lib/i18n";
   import type { Tile } from "../lib/model/types";
   import type { Editor } from "../lib/store/editor.svelte";
+  import AppApproval from "./AppApproval.svelte";
 
   let { ed, tile }: { ed: Editor; tile: Tile } = $props();
 
   const pageId = $derived(ed.page?.pageId ?? "");
   const keyId = $derived(tile.keyId ?? "");
   const pages = $derived(ed.doc?.pages ?? []);
-  type HostKind = "openApp" | "openUrl" | "shell" | "multi" | "switchPage";
+  const plugins = $derived(ed.plugins ?? []);
+  type HostKind = "openApp" | "openUrl" | "shell" | "multi" | "switchPage" | "plugin";
   type SimpleHostAction = Extract<HostAction, { kind: HostKind }>;
 
   const rawBinding = $derived(ed.hostBinding(pageId, keyId));
   const binding = $derived<SimpleHostAction>(
-    rawBinding && (rawBinding.kind === "openApp" || rawBinding.kind === "openUrl" || rawBinding.kind === "shell" || rawBinding.kind === "multi" || rawBinding.kind === "switchPage")
+    rawBinding &&
+      (rawBinding.kind === "openApp" ||
+        rawBinding.kind === "openUrl" ||
+        rawBinding.kind === "shell" ||
+        rawBinding.kind === "multi" ||
+        rawBinding.kind === "switchPage" ||
+        rawBinding.kind === "plugin")
       ? rawBinding
       : { kind: "openApp", app: "" },
   );
 
-  const hostKinds: HostKind[] = ["openApp", "openUrl", "shell", "multi", "switchPage"];
+  const hostKinds: HostKind[] = ["openApp", "openUrl", "shell", "multi", "switchPage", "plugin"];
+
+  const selectedPlugin = $derived(
+    binding.kind === "plugin" ? (plugins.find((p) => p.id === binding.pluginId) ?? plugins[0]) : undefined,
+  );
+  const selectedPluginAction = $derived<PluginActionDef | undefined>(
+    binding.kind === "plugin" && selectedPlugin
+      ? (selectedPlugin.actions.find((a) => a.id === binding.actionId) ?? selectedPlugin.actions[0])
+      : undefined,
+  );
+
+  function defaultParamsFor(action: PluginActionDef | undefined): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+    if (!action) return out;
+    for (const f of action.params) {
+      if (f.defaultValue !== undefined) out[f.key] = f.defaultValue;
+    }
+    return out;
+  }
 
   function currentBinding(): SimpleHostAction {
     const latest = ed.hostBinding(pageId, keyId);
-    if (latest && (latest.kind === "openApp" || latest.kind === "openUrl" || latest.kind === "shell" || latest.kind === "multi" || latest.kind === "switchPage")) {
+    if (
+      latest &&
+      (latest.kind === "openApp" ||
+        latest.kind === "openUrl" ||
+        latest.kind === "shell" ||
+        latest.kind === "multi" ||
+        latest.kind === "switchPage" ||
+        latest.kind === "plugin")
+    ) {
       return latest;
     }
     return binding;
@@ -60,7 +94,51 @@
       case "switchPage":
         setBinding({ kind: "switchPage", pageId: pages[0]?.pageId ?? "" });
         break;
+      case "plugin": {
+        const firstPlugin = plugins[0];
+        const firstAction = firstPlugin?.actions[0];
+        setBinding({
+          kind: "plugin",
+          pluginId: firstPlugin?.id ?? "",
+          actionId: firstAction?.id ?? "",
+          params: defaultParamsFor(firstAction),
+        });
+        break;
+      }
     }
+  }
+
+  function selectPlugin(pluginId: string) {
+    const p = plugins.find((x) => x.id === pluginId);
+    const firstAction = p?.actions[0];
+    setBinding({
+      kind: "plugin",
+      pluginId,
+      actionId: firstAction?.id ?? "",
+      params: defaultParamsFor(firstAction),
+    });
+  }
+
+  function selectPluginAction(actionId: string) {
+    const cur = currentBinding();
+    if (cur.kind !== "plugin") return;
+    const p = plugins.find((x) => x.id === cur.pluginId);
+    const act = p?.actions.find((a) => a.id === actionId);
+    setBinding({
+      kind: "plugin",
+      pluginId: cur.pluginId,
+      actionId,
+      params: defaultParamsFor(act),
+    });
+  }
+
+  function setPluginParam(field: PluginField, value: unknown) {
+    const cur = currentBinding();
+    if (cur.kind !== "plugin") return;
+    setBinding({
+      ...cur,
+      params: { ...cur.params, [field.key]: value },
+    });
   }
 
   function addStep(type: HostStep["type"]) {
@@ -161,6 +239,7 @@
         oninput={(e) => setBinding({ ...binding, app: (e.currentTarget as HTMLInputElement).value })}
       />
     </div>
+    <AppApproval {ed} app={binding.app} />
 
     <div class="field">
       <label class="label" for="host-switch-page">{ed.t("editor.host.also_switch_page")}</label>
@@ -308,6 +387,7 @@
               placeholder={ed.t("editor.host.app_placeholder")}
               oninput={(e) => updateStep(i, { type: "openApp", app: (e.currentTarget as HTMLInputElement).value })}
             />
+            <AppApproval {ed} app={step.app} />
           {:else if step.type === "openUrl"}
             <input
               class="input"
@@ -374,6 +454,118 @@
       <button class="btn small" onclick={() => addStep("switchPage")}>+ {ed.t("editor.host.step.switchPage")}</button>
       <button class="btn small" onclick={() => addStep("delay")}>+ {ed.t("editor.host.step.delay")}</button>
     </div>
+
+  {:else if binding.kind === "plugin"}
+    {#if plugins.length === 0}
+      <div class="plugin-empty">
+        <p class="hint">{ed.pluginHint}</p>
+        <button class="btn small" onclick={() => void ed.refreshPlugins()}>
+          {ed.t("editor.plugins.refresh")}
+        </button>
+      </div>
+    {:else}
+      <div class="field">
+        <label class="label" for="host-plugin-pick">{ed.t("editor.plugins.plugin_label")}</label>
+        <select
+          id="host-plugin-pick"
+          class="select"
+          value={binding.pluginId}
+          onchange={(e) => selectPlugin((e.currentTarget as HTMLSelectElement).value)}
+        >
+          {#each plugins as p (p.id)}
+            <option value={p.id}>{ed.pluginText(p.name)}</option>
+          {/each}
+        </select>
+      </div>
+
+      {#if selectedPlugin}
+        <div class="field">
+          <label class="label" for="host-plugin-action">{ed.t("editor.plugins.action_label")}</label>
+          <select
+            id="host-plugin-action"
+            class="select"
+            value={binding.actionId}
+            onchange={(e) => selectPluginAction((e.currentTarget as HTMLSelectElement).value)}
+          >
+            {#each selectedPlugin.actions as act (act.id)}
+              <option value={act.id}>{ed.pluginText(act.name)}</option>
+            {/each}
+          </select>
+          {#if selectedPluginAction?.description}
+            <p class="hint">{ed.pluginText(selectedPluginAction.description)}</p>
+          {/if}
+        </div>
+      {/if}
+
+      {#if selectedPluginAction && selectedPluginAction.params.length > 0}
+        {#each selectedPluginAction.params as field (field.key)}
+          {@const currentVal = binding.params[field.key] ?? field.defaultValue ?? (field.type === "boolean" ? false : "")}
+          <div class="field">
+            {#if field.type === "boolean"}
+              <label class="check-row">
+                <input
+                  id="plugin-param-{field.key}"
+                  type="checkbox"
+                  checked={Boolean(currentVal)}
+                  onchange={(e) => setPluginParam(field, (e.currentTarget as HTMLInputElement).checked)}
+                />
+                <span>{ed.pluginText(field.label)}</span>
+              </label>
+            {:else}
+              <label class="label" for="plugin-param-{field.key}">{ed.pluginText(field.label)}</label>
+              {#if field.type === "select"}
+                <select
+                  id="plugin-param-{field.key}"
+                  class="select"
+                  value={String(currentVal)}
+                  onchange={(e) => setPluginParam(field, (e.currentTarget as HTMLSelectElement).value)}
+                >
+                  {#each field.options ?? [] as opt (opt.value)}
+                    <option value={opt.value}>{ed.pluginText(opt.label)}</option>
+                  {/each}
+                </select>
+              {:else if field.type === "number"}
+                <input
+                  id="plugin-param-{field.key}"
+                  class="input"
+                  type="number"
+                  value={String(currentVal)}
+                  placeholder={ed.pluginText(field.placeholder)}
+                  oninput={(e) => setPluginParam(field, Number((e.currentTarget as HTMLInputElement).value))}
+                />
+              {:else if field.type === "textarea"}
+                <textarea
+                  id="plugin-param-{field.key}"
+                  class="input"
+                  rows="3"
+                  value={String(currentVal)}
+                  placeholder={ed.pluginText(field.placeholder)}
+                  oninput={(e) => setPluginParam(field, (e.currentTarget as HTMLTextAreaElement).value)}
+                ></textarea>
+              {:else if field.type === "password"}
+                <input
+                  id="plugin-param-{field.key}"
+                  class="input"
+                  type="password"
+                  value={String(currentVal)}
+                  placeholder={ed.pluginText(field.placeholder)}
+                  oninput={(e) => setPluginParam(field, (e.currentTarget as HTMLInputElement).value)}
+                />
+              {:else}
+                <input
+                  id="plugin-param-{field.key}"
+                  class="input"
+                  type="text"
+                  value={String(currentVal)}
+                  placeholder={ed.pluginText(field.placeholder)}
+                  oninput={(e) => setPluginParam(field, (e.currentTarget as HTMLInputElement).value)}
+                />
+              {/if}
+            {/if}
+          </div>
+        {/each}
+      {/if}
+    {/if}
   {/if}
 
   <div class="test-row">
@@ -475,5 +667,18 @@
     display: flex;
     justify-content: flex-start;
     padding-top: 4px;
+  }
+  .plugin-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .check-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    cursor: pointer;
   }
 </style>

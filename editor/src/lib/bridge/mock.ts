@@ -8,7 +8,7 @@ import { decodeIcon, encodeIcon, fromBase64, iconIdOf, toBase64 } from "../icons
 import { pickLocale } from "../i18n";
 import type { Transport } from "./client";
 import { deskLayout, deskOnDeck, roundLayout, studioLayout } from "./mock-data";
-import type { Device, Events, HostActionsConfig, InstalledAppInfo, LinkKind, Sync, SyncError } from "./types";
+import type { Device, Events, HostActionsConfig, InstalledAppInfo, LinkKind, PluginManifest, Sync, SyncError } from "./types";
 
 interface MockDeck {
   device: Device;
@@ -58,6 +58,7 @@ export class MockApp implements Transport {
   readonly icons = new Map<string, Uint8Array>();
   readonly hostActions = new Map<string, HostActionsConfig>();
   readonly approvedHashes = new Set<string>();
+  readonly approvedApps = new Set<string>();
   readonly installedApps: InstalledAppInfo[] = [
     { name: "Claude", bundleId: "com.anthropic.claudefordesktop", path: "/Applications/Claude.app" },
     { name: "Visual Studio Code", bundleId: "com.microsoft.VSCode", path: "/Applications/Visual Studio Code.app" },
@@ -65,6 +66,50 @@ export class MockApp implements Transport {
     { name: "Safari", bundleId: "com.apple.Safari", path: "/Applications/Safari.app" },
     { name: "Terminal", bundleId: "com.apple.Terminal", path: "/System/Applications/Utilities/Terminal.app" },
     { name: "Slack", bundleId: "com.tinyspeck.slackmacgap", path: "/Applications/Slack.app" },
+  ];
+  readonly pluginSettings = new Map<string, Record<string, unknown>>();
+  readonly mockPlugins: PluginManifest[] = [
+    {
+      id: "claude-code",
+      name: "plugin.claude-code.name",
+      version: "0.5.0",
+      description: "plugin.claude-code.desc",
+      actions: [
+        { id: "status", name: "plugin.claude-code.action.status.name", description: "plugin.claude-code.action.status.desc", isWidget: true, params: [] },
+        { id: "confirm", name: "plugin.claude-code.action.confirm.name", description: "plugin.claude-code.action.confirm.desc", params: [] },
+        { id: "cancel", name: "plugin.claude-code.action.cancel.name", description: "plugin.claude-code.action.cancel.desc", params: [] },
+        { id: "stop", name: "plugin.claude-code.action.stop.name", description: "plugin.claude-code.action.stop.desc", params: [] },
+        { id: "limits", name: "plugin.claude-code.action.limits.name", description: "plugin.claude-code.action.limits.desc", isWidget: true, params: [] },
+      ],
+      settings: [{ key: "hookPort", label: "plugin.claude-code.setting.hookPort.label", type: "number", defaultValue: 47832 }],
+    },
+    {
+      id: "window-management",
+      name: "plugin.window-management.name",
+      version: "0.5.0",
+      description: "plugin.window-management.desc",
+      actions: [
+        { id: "left_half", name: "plugin.window-management.action.left_half.name", description: "plugin.window-management.action.left_half.desc", params: [] },
+        { id: "right_half", name: "plugin.window-management.action.right_half.name", description: "plugin.window-management.action.right_half.desc", params: [] },
+        { id: "maximize", name: "plugin.window-management.action.maximize.name", description: "plugin.window-management.action.maximize.desc", params: [] },
+        { id: "next_display", name: "plugin.window-management.action.next_display.name", description: "plugin.window-management.action.next_display.desc", params: [] },
+      ],
+      settings: [],
+    },
+    {
+      id: "smart-home",
+      name: "plugin.smart-home.name",
+      version: "0.5.0",
+      description: "plugin.smart-home.desc",
+      actions: [
+        { id: "ha_toggle", name: "plugin.smart-home.action.ha_toggle.name", description: "plugin.smart-home.action.ha_toggle.desc", isWidget: true, supportsEncoder: true, params: [{ key: "entityId", label: "plugin.smart-home.action.ha_toggle.param.entityId.label", type: "text", required: true, placeholder: "plugin.smart-home.action.ha_toggle.param.entityId.placeholder" }] },
+        { id: "tuya_toggle", name: "plugin.smart-home.action.tuya_toggle.name", description: "plugin.smart-home.action.tuya_toggle.desc", params: [{ key: "deviceId", label: "plugin.smart-home.action.tuya_toggle.param.deviceId.label", type: "text", required: true }] },
+      ],
+      settings: [
+        { key: "haUrl", label: "plugin.smart-home.setting.haUrl.label", type: "text", placeholder: "plugin.smart-home.setting.haUrl.placeholder" },
+        { key: "haToken", label: "plugin.smart-home.setting.haToken.label", type: "password" },
+      ],
+    },
   ];
   private selected: string | null;
   /** Milliseconds a request takes; 0 in tests. */
@@ -263,6 +308,27 @@ export class MockApp implements Transport {
       }
       case "apps.list":
         return { apps: cloneJson(this.installedApps) };
+      case "apps.approval":
+      case "apps.approve":
+      case "apps.revoke": {
+        const app = String(p.app ?? "").trim();
+        if (method === "apps.approve") this.approvedApps.add(app);
+        if (method === "apps.revoke") this.approvedApps.delete(app);
+        return { needed: /^[/~]/.test(app) && !app.startsWith("/Applications/"), approved: this.approvedApps.has(app) };
+      }
+      case "plugins.list":
+        return { plugins: cloneJson(this.mockPlugins), connected: true };
+      case "plugins.getSettings": {
+        const id = String(p.pluginId ?? "");
+        return { settings: cloneJson(this.pluginSettings.get(id) ?? {}) };
+      }
+      case "plugins.saveSettings": {
+        const id = String(p.pluginId ?? "");
+        const settings = cloneJson((p.settings as Record<string, unknown>) ?? {});
+        const merged = { ...this.pluginSettings.get(id), ...settings };
+        this.pluginSettings.set(id, merged);
+        return { settings: cloneJson(merged) };
+      }
       default:
         throw new MockError("unknown_method");
     }

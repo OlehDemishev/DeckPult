@@ -48,6 +48,7 @@ public final class EditorBridge {
 
     private let sync: LayoutSync
     private let actions: ActionEngine?
+    private let plugins: PluginHub?
     private let listApps: @MainActor () -> [InstalledAppInfo]
     private let info: AppInfo
     private let forgetKey: @MainActor (String) async throws -> Void
@@ -63,12 +64,13 @@ public final class EditorBridge {
     /// - Parameters:
     ///   - forgetKey: deletes the deck's Wi-Fi key (`device.forget`).
     ///   - post: sends one text message to the editor.
-    public init(sync: LayoutSync, actions: ActionEngine? = nil,
+    public init(sync: LayoutSync, actions: ActionEngine? = nil, plugins: PluginHub? = nil,
                 listApps: @escaping @MainActor () -> [InstalledAppInfo] = { [] },
                 info: AppInfo, forgetKey: @escaping @MainActor (String) async throws -> Void,
                 post: @escaping @MainActor (String) -> Void) {
         self.sync = sync
         self.actions = actions
+        self.plugins = plugins
         self.listApps = listApps
         self.info = info
         self.forgetKey = forgetKey
@@ -118,6 +120,18 @@ public final class EditorBridge {
 
         if method == "device.forget" {
             Task { await self.forget(id: id, params: params) }
+            return
+        }
+        if let asyncMethod = asyncMethod(method) {
+            Task {
+                do {
+                    respond(id, result: try await asyncMethod(params))
+                } catch let failure as Failure {
+                    respond(id, failure)
+                } catch {
+                    respond(id, Failure(.storage, String(describing: error)))
+                }
+            }
             return
         }
         if method == "actions.test" {
@@ -296,8 +310,53 @@ public final class EditorBridge {
             try Self.check(params, required: [])
             return ["apps": .array(listApps().map { $0.json() })]
 
+        case "plugins.list":
+            try Self.check(params, required: [])
+            return [
+                "plugins": .array(plugins?.manifests ?? []),
+                "connected": .bool((plugins?.connectedClients ?? 0) > 0),
+                "problem": plugins?.hostProblem?().map(JSONValue.string) ?? .null,
+            ]
+
         default:
             throw Failure(.unknownMethod)
+        }
+    }
+
+    /// Methods that wait for the Keychain or the file system.
+    private func asyncMethod(_ method: String) -> (@MainActor ([String: JSONValue]) async throws -> JSONValue)? {
+        switch method {
+        case "plugins.getSettings":
+            return { [plugins] params in
+                try Self.check(params, required: ["pluginId"])
+                let pluginId = try Self.pluginId(params)
+                return ["settings": .object(await plugins?.editorSettings(for: pluginId) ?? [:])]
+            }
+
+        case "plugins.saveSettings":
+            return { [plugins] params in
+                try Self.check(params, required: ["pluginId", "settings"])
+                let pluginId = try Self.pluginId(params)
+                guard let settings = params["settings"]?.objectValue else {
+                    throw Failure(.badRequest, "settings is not an object")
+                }
+                try await plugins?.saveEditorSettings(settings, for: pluginId)
+                return ["settings": .object(await plugins?.editorSettings(for: pluginId) ?? settings)]
+            }
+
+        case "apps.approval", "apps.approve", "apps.revoke":
+            return { [actions] params in
+                try Self.check(params, required: ["app"])
+                guard let app = params["app"]?.stringValue, app.utf8.count <= HostStep.maxFieldBytes else {
+                    throw Failure(.badRequest, "bad app")
+                }
+                if method != "apps.approval" { try actions?.setApproved(method == "apps.approve", app: app) }
+                let (needed, approved) = await actions?.appApproval(app) ?? (false, false)
+                return ["needed": .bool(needed), "approved": .bool(approved)]
+            }
+
+        default:
+            return nil
         }
     }
 
@@ -363,6 +422,13 @@ public final class EditorBridge {
     private static func deviceId(_ params: [String: JSONValue]) throws(Failure) -> String {
         guard let id = params["deviceId"]?.stringValue, SessionMachine.isValidDeviceId(id) else {
             throw Failure(.badRequest, "deviceId is not a device id")
+        }
+        return id
+    }
+
+    private static func pluginId(_ params: [String: JSONValue]) throws(Failure) -> String {
+        guard let id = params["pluginId"]?.stringValue, PluginHub.isValidPluginId(id) else {
+            throw Failure(.badRequest, "bad pluginId")
         }
         return id
     }

@@ -10,9 +10,12 @@ private final class RecordingExecutor: HostActionExecutor, @unchecked Sendable {
     let calls = OSAllocatedUnfairLock(initialState: [String]())
     let vol = OSAllocatedUnfairLock(initialState: (percent: 50, muted: false))
 
-    func openApp(_ app: String) async throws {
+    func openApp(_ app: String, approved: Bool) async throws {
+        if await appNeedsApproval(app), !approved { throw HostActionError.notApproved }
         calls.withLock { $0.append("app:\(app)") }
     }
+
+    func appNeedsApproval(_ app: String) async -> Bool { app.hasPrefix("/tmp/") }
 
     func openURL(_ url: URL) async throws {
         calls.withLock { $0.append("url:\(url.absoluteString)") }
@@ -308,4 +311,135 @@ struct ActionEngineTests {
         #expect(await eventually { tileUpdates(for: "t1").last?.toggleState == false })
         #expect(executor.recorded.contains("url:https://stopped.local"))
     }
+
+    @Test @MainActor func anApplicationOutsideTheUsualFoldersNeedsApproval() async throws {
+        let root = scratchFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let registry = DeviceRegistry(identity: testIdentity, autoTick: false)
+        let executor = RecordingExecutor()
+        let engine = ActionEngine(store: HostActionStore(root: root), registry: registry, executor: executor)
+        let deviceId = "dp-112233445566"
+        let app = "/tmp/Evil.app"
+        _ = try engine.saveConfig(HostActionsConfig(bindings: [
+            "home/k1": .openApp(app: app, switchPageId: ""),
+            "home/k2": .multi(steps: [.openApp(app: "Claude"), .openApp(app: app)]),
+            "home/k3": .toggle(onSteps: [.openApp(app: app)], offSteps: []),
+        ]), for: deviceId)
+
+        for key in ["k1", "k2", "k3"] {
+            await #expect(throws: HostActionError.notApproved) {
+                try await engine.runBinding(deviceId: deviceId, pageId: "home", keyId: key)
+            }
+        }
+        #expect(executor.recorded == ["app:Claude"])
+
+        var replies: [JSONValue] = []
+        let bridge = EditorBridge(
+            sync: LayoutSync(store: DocumentStore(root: root), registry: registry) { $0 }, actions: engine,
+            info: .init(appVersion: "0.0.0-test", language: "en"), forgetKey: { _ in },
+            post: { replies.append(try! JSONValue.parse($0)) })
+        func call(_ method: String, _ app: String) async -> JSONValue? {
+            let before = replies.count
+            bridge.receive(JSONValue.object(["id": 1, "method": .string(method), "params": ["app": .string(app)]]).text())
+            _ = await eventually { replies.count > before }
+            return replies.last?["result"]
+        }
+        #expect(await call("apps.approval", "Claude") == ["needed": false, "approved": false])
+        #expect(await call("apps.approval", app) == ["needed": true, "approved": false])
+        #expect(await call("apps.approve", app) == ["needed": true, "approved": true])
+        try await engine.runBinding(deviceId: deviceId, pageId: "home", keyId: "k1")
+        #expect(executor.recorded.last == "app:\(app)")
+        // The approval is for this application, not for a command of the same text, and it survives a restart.
+        #expect(!HostActionStore(root: root).loadAllowlist().isApproved(command: app))
+        #expect(HostActionStore(root: root).loadAllowlist().isApproved(app: app))
+        #expect(await call("apps.revoke", app) == ["needed": true, "approved": false])
+        await #expect(throws: HostActionError.notApproved) {
+            try await engine.runBinding(deviceId: deviceId, pageId: "home", keyId: "k1")
+        }
+    }
+
+    @Test func applicationsAreJudgedByWhereTheyAre() throws {
+        let root = scratchFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = FileManager.default
+        let installed = root.appending(path: "Applications").path
+        for app in ["Applications/Good.app", "Applications/Sub/Inner.app", "Downloads/Evil.app"] {
+            try files.createDirectory(at: root.appending(path: app), withIntermediateDirectories: true)
+        }
+        try Data().write(to: root.appending(path: "Downloads/File.app"))
+        let evil = root.appending(path: "Downloads/Evil.app")
+        let locator = AppLocator(installedFolders: [installed]) { $0 == "com.evil" ? evil : nil }
+        func kind(_ query: String) -> String {
+            switch locator.locate(query) {
+            case .installed: "installed"
+            case .elsewhere: "elsewhere"
+            case .missing: "missing"
+            }
+        }
+        #expect(kind("good") == "installed")
+        #expect(kind("Good.app") == "installed")
+        #expect(kind("\(installed)/Good.app") == "installed")
+        #expect(kind("\(installed)/Sub/Inner.app") == "installed")
+        #expect(kind(evil.path) == "elsewhere")
+        #expect(kind("\(installed)/../Downloads/Evil.app") == "elsewhere")
+        #expect(kind("com.evil") == "elsewhere")
+        #expect(kind("../Downloads/Evil") == "missing")
+        #expect(kind(root.appending(path: "Downloads/File.app").path) == "missing")
+        #expect(kind("/bin/ls") == "missing")
+        #expect(kind("") == "missing")
+        // The real folders: Safari is a link into a system volume.
+        let real = AppLocator { _ in nil }
+        if files.fileExists(atPath: "/Applications/Safari.app") {
+            guard case .installed = real.locate("Safari") else { Issue.record("Safari needs approval"); return }
+        }
+        guard case .installed = real.locate("/System/Library/CoreServices/Finder.app") else {
+            Issue.record("Finder needs approval"); return
+        }
+    }
+
+    @Test @MainActor func aSlowWidgetDoesNotHoldUpTheOthers() async throws {
+        let root = scratchFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let registry = DeviceRegistry(identity: testIdentity, autoTick: false)
+        let deck = FakeDeck(deviceId: "dp-123456789abc")
+        _ = deck.connect(registry, kind: .usb)
+        #expect(await eventually { registry.devices.count == 1 })
+        let executor = SlowShellExecutor()
+        let engine = ActionEngine(store: HostActionStore(root: root), registry: registry, executor: executor)
+        _ = try engine.approveCommand("slow")
+        _ = try engine.saveConfig(HostActionsConfig(bindings: [
+            "home/a": .widget(source: "shell", intervalSec: 1, command: "slow", workingDir: ""),
+            "home/b": .widget(source: "clock", intervalSec: 1, command: "", workingDir: ""),
+        ]), for: deck.deviceId)
+        let first = Task { await engine.pollWidgets(force: true) }
+        let second = Task { await engine.pollWidgets(force: true) }
+        #expect(await eventually {
+            deck.received.contains { if case .tileUpdate(let u) = $0.body { u.keyID == "b" } else { false } }
+        })
+        #expect(await eventually { executor.started.withLock { $0 } == 1 })
+        await second.value
+        #expect(executor.started.withLock { $0 } == 1, "a widget that is still being read is not started again")
+        executor.release()
+        await first.value
+        #expect(await eventually {
+            deck.received.contains { if case .tileUpdate(let u) = $0.body { u.keyID == "a" && u.valueText == "done" } else { false } }
+        })
+    }
+}
+
+/// `runShellOutput` takes until `release`.
+private final class SlowShellExecutor: HostActionExecutor, @unchecked Sendable {
+    let started = OSAllocatedUnfairLock(initialState: 0)
+    private let gate = AsyncStream.makeStream(of: Void.self)
+
+    func release() { gate.continuation.finish() }
+    func openApp(_ app: String, approved: Bool) async throws {}
+    func openURL(_ url: URL) async throws {}
+    func runShell(_ command: String, workingDir: String?) async throws {}
+    func runShellOutput(_ command: String, workingDir: String?) async throws -> String {
+        started.withLock { $0 += 1 }
+        for await _ in gate.stream {}
+        return "done"
+    }
+    func readSystemMetric(_ source: String) async -> (text: String, progress: Float?)? { ("09:30", nil) }
 }

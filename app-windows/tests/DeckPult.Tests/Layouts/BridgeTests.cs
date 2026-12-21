@@ -177,6 +177,21 @@ public sealed class BridgeTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AppApprovalAnswersWithoutAnEngine()
+    {
+        // This bridge has no action engine: nothing needs approval, and approving changes nothing.
+        foreach (var method in new[] { "apps.approval", "apps.approve", "apps.revoke" })
+        {
+            var result = (await CallAsync(1, method, new JsonObject { ["app"] = "Claude" }))["result"]!;
+            Assert.False((bool)result["needed"]!);
+            Assert.False((bool)result["approved"]!);
+        }
+        Assert.Equal("bad_request", ErrorOf(await CallAsync(2, "apps.approve", new JsonObject { ["app"] = new string('x', 5000) })));
+        Assert.Equal("bad_request", ErrorOf(await CallAsync(3, "apps.approve", new JsonObject { ["app"] = "x", ["extra"] = 1 })));
+        Assert.Equal("bad_request", ErrorOf(await CallAsync(4, "apps.approval")));
+    }
+
+    [Fact]
     public async Task ParamsAreCheckedStrictly()
     {
         Assert.Equal("unknown_method", ErrorOf(await CallAsync(1, "layout.delete", new JsonObject { ["deviceId"] = Id })));

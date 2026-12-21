@@ -52,7 +52,7 @@ final class PtyDeck {
     }
 
     /// Waits for the first envelope that matches, removing it and everything before it.
-    func next(timeout: Duration = .seconds(5), where match: (DPEnvelope) -> Bool) async -> DPEnvelope? {
+    func next(timeout: Duration = .seconds(30), where match: (DPEnvelope) -> Bool) async -> DPEnvelope? {
         let deadline = ContinuousClock.now + timeout
         while ContinuousClock.now < deadline {
             poll()

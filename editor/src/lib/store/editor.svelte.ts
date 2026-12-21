@@ -13,12 +13,14 @@ import {
   type HostAction,
   type HostActionsConfig,
   type InstalledAppInfo,
+  type PluginManifest,
+  type PluginProblem,
   type Sync,
 } from "../bridge/types";
 import { commandHash } from "../host/sha256";
 import { type Rotation, type Screen, autoMode, pageGrid, screenOf, turned } from "../geometry/screen";
 import { type Platform } from "../hid/keys";
-import { CATALOGS, type Locale, type MessageKey, type Params, createTranslator } from "../i18n";
+import { CATALOGS, type Locale, type MessageKey, type Params, createTranslator, isMessageKey } from "../i18n";
 import { UPLOADED_ICON, decodeIcon, fromBase64, toBase64, toRgba } from "../icons/dpi";
 import {
   type Grid,
@@ -98,6 +100,9 @@ export class Editor {
   hostActions = $state<HostActionsConfig>({ format: 1, bindings: {}, appRules: [], autoSwitchEnabled: true });
   approvedHashes = $state<string[]>([]);
   installedApps = $state<InstalledAppInfo[]>([]);
+  plugins = $state<PluginManifest[]>([]);
+  pluginsConnected = $state(false);
+  pluginProblem = $state<PluginProblem | null>(null);
   private hostSaveTimer: ReturnType<typeof setTimeout> | undefined;
 
   private past = $state<HistoryEntry[]>([]);
@@ -112,6 +117,8 @@ export class Editor {
   private iconRetries = 0;
 
   readonly t = (key: MessageKey, params?: Params) => createTranslator(this.locale)(key, params);
+  /** A text from a plugin's manifest: a key of the catalogs, or the plain text of a third-party plugin (docs/PLUGINS.md). */
+  readonly pluginText = (text = "") => (isMessageKey(text) ? this.t(text) : text);
 
   device = $derived(this.devices.find((d) => d.deviceId === this.deviceId) ?? null);
   private nativeScreen = $derived<Screen | null>(this.device ? screenOf(this.device) : null);
@@ -164,6 +171,7 @@ export class Editor {
           this.installedApps = apps;
         })
         .catch(() => {});
+      void this.refreshPlugins();
       const first = list.selected ?? list.devices[0]?.deviceId ?? null;
       if (first) await this.selectDevice(first);
     } catch (e) {
@@ -943,6 +951,19 @@ export class Editor {
     }
   }
 
+  /** Asks for, gives or takes back the approval to open an application. Null from a host that knows no approval. */
+  async appApproval(
+    method: "apps.approval" | "apps.approve" | "apps.revoke",
+    app: string,
+  ): Promise<{ needed: boolean; approved: boolean } | null> {
+    try {
+      return await this.bridge.request(method, { app });
+    } catch (e) {
+      if (method !== "apps.approval") this.toast(this.errorText(e), "error");
+      return null;
+    }
+  }
+
   async testHostAction(pageId: string, keyId: string): Promise<void> {
     if (!this.deviceId) return;
     await this.saveHostActionsNow();
@@ -1029,6 +1050,45 @@ export class Editor {
         return ["clock", "cpu", "memory", "volume", "shell"].includes(a.source) && a.intervalSec >= 1 && a.intervalSec <= 3600;
       case "encoder":
         return a.mode === "volume" || a.mode === "shell";
+      case "plugin":
+        return a.pluginId.trim().length > 0 && a.actionId.trim().length > 0;
+    }
+  }
+
+  // ---- Plugins (Phase 5) --------------------------------------------------------------------------------------------
+
+  async refreshPlugins(): Promise<void> {
+    try {
+      const res = await this.bridge.request("plugins.list", {});
+      this.plugins = res.plugins;
+      this.pluginsConnected = res.connected;
+      this.pluginProblem = res.problem ?? null;
+    } catch {
+      // Older host without plugin server.
+    }
+  }
+
+  /** What to say while there are no plugins. */
+  get pluginHint(): string {
+    return this.t(this.pluginProblem ? `editor.plugins.problem.${this.pluginProblem}` : "editor.plugins.empty_hint");
+  }
+
+  async getPluginSettings(pluginId: string): Promise<Record<string, unknown>> {
+    try {
+      return (await this.bridge.request("plugins.getSettings", { pluginId })).settings;
+    } catch {
+      return {};
+    }
+  }
+
+  async savePluginSettings(pluginId: string, settings: Record<string, unknown>): Promise<boolean> {
+    try {
+      await this.bridge.request("plugins.saveSettings", { pluginId, settings });
+      this.toast(this.t("editor.plugins.saved"));
+      return true;
+    } catch (e) {
+      this.toast(this.errorText(e), "error");
+      return false;
     }
   }
 

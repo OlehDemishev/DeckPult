@@ -13,7 +13,7 @@ public enum HostActionError: Error, Sendable, Equatable, CustomStringConvertible
     public var description: String {
         switch self {
         case .notConfigured: "no host action configured"
-        case .notApproved: "shell command is not approved on this computer"
+        case .notApproved: "not approved on this computer"
         case .invalidURL: "invalid or unsafe URL"
         case .executionFailed(let msg): msg
         }
@@ -31,7 +31,11 @@ public enum HostActionError: Error, Sendable, Equatable, CustomStringConvertible
 
 /// System-side execution hook (implemented with AppKit/Process in `DeckPultApp`, mocked in tests).
 public protocol HostActionExecutor: Sendable {
-    func openApp(_ app: String) async throws
+    /// - Parameter approved: the user approved opening exactly this on this computer. Without it, only installed
+    ///   applications open (`AppLocator`); any other throws `HostActionError.notApproved`.
+    func openApp(_ app: String, approved: Bool) async throws
+    /// Whether `openApp` would refuse this one without approval.
+    func appNeedsApproval(_ app: String) async -> Bool
     func openURL(_ url: URL) async throws
     func runShell(_ command: String, workingDir: String?) async throws
     func runShellOutput(_ command: String, workingDir: String?) async throws -> String
@@ -41,6 +45,7 @@ public protocol HostActionExecutor: Sendable {
 }
 
 public extension HostActionExecutor {
+    func appNeedsApproval(_ app: String) async -> Bool { false }
     func runShellOutput(_ command: String, workingDir: String?) async throws -> String {
         try await runShell(command, workingDir: workingDir)
         return ""
@@ -53,7 +58,7 @@ public extension HostActionExecutor {
 /// No-op executor for headless or test contexts where only storage/bridge are used.
 public struct NoopHostActionExecutor: HostActionExecutor {
     public init() {}
-    public func openApp(_ app: String) async throws {}
+    public func openApp(_ app: String, approved: Bool) async throws {}
     public func openURL(_ url: URL) async throws {}
     public func runShell(_ command: String, workingDir: String?) async throws {}
 }
@@ -66,12 +71,24 @@ public final class ActionEngine {
     public let store: HostActionStore
     private let registry: DeviceRegistry
     private let executor: any HostActionExecutor
+    public var plugins: PluginHub?
+    /// Volume, lock and music for the strips beside the grid. Nil: decks show only what works without the computer.
+    public var side: (any SideControls)? {
+        didSet { side?.onChange = { [weak self] in self?.sendSideState() } }
+    }
+    /// Weather for the panel that a swipe down opens. Nil: the panel has nothing to show.
+    public var weather: WeatherService? {
+        didSet { weather?.onChange = { [weak self] in self?.sendWeather() } }
+    }
+    private var lastSideState: SideState?
     private var configs: [String: HostActionsConfig] = [:]
     private var allowlist = CommandAllowlist()
     private var lastAutoSwitchedPage: [String: String] = [:]
     private var toggleStates: [String: Bool] = [:]
     private var lastWidgetValues: [String: (text: String, progress: Float?)] = [:]
     private var lastWidgetPollAt: [String: Date] = [:]
+    /// Widgets whose value is being read. None is read twice at the same time.
+    private var widgetsInFlight: Set<String> = []
     private var messageTask: Task<Void, Never>?
     private var widgetTask: Task<Void, Never>?
     private var started = false
@@ -100,17 +117,25 @@ public final class ActionEngine {
         started = true
         configs = store.loadAllConfigs()
         allowlist = store.loadAllowlist()
-        let stream = registry.messages()
+        let stream = registry.events()
         messageTask = Task { [weak self] in
-            for await msg in stream {
+            for await event in stream {
                 guard let self else { return }
-                self.handle(msg)
+                switch event {
+                case .message(let message):
+                    self.handle(message)
+                case .linkDown(let deviceId, _) where !self.registry.devices.contains { $0.id == deviceId }:
+                    self.notifyPluginTilesDisappear(for: deviceId)
+                case .linkUp, .linkDown:
+                    break
+                }
             }
         }
         widgetTask = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
-                await self.pollWidgets()
+                // Not awaited: one slow widget must not hold up the others' next round.
+                Task { await self.pollWidgets() }
                 try? await Task.sleep(for: .seconds(2))
             }
         }
@@ -132,18 +157,59 @@ public final class ActionEngine {
 
     public func saveConfig(_ config: HostActionsConfig, for deviceId: String) throws(DocumentStore.StoreError) -> HostActionsConfig {
         try store.saveConfig(config, for: deviceId)
+        notifyPluginTilesDisappear(for: deviceId, except: config)
         configs[deviceId] = config
         lastAutoSwitchedPage.removeValue(forKey: deviceId)
         lastWidgetValues = lastWidgetValues.filter { !$0.key.hasPrefix("\(deviceId)/") }
         lastWidgetPollAt = lastWidgetPollAt.filter { !$0.key.hasPrefix("\(deviceId)/") }
         if started {
             Task { [weak self] in await self?.pollWidgets(force: true) }
+            notifyPluginTilesAppear(for: deviceId)
         }
         return config
     }
 
+    public func notifyAllPluginTilesAppear() {
+        for device in registry.devices where !device.firmwareMismatch {
+            notifyPluginTilesAppear(for: device.id)
+        }
+    }
+
+    public func notifyPluginTilesAppear(for deviceId: String) {
+        guard let plugins, registry.devices.contains(where: { $0.id == deviceId && !$0.firmwareMismatch }) else { return }
+        for tile in pluginTiles(of: deviceId) {
+            plugins.dispatchKey(eventName: "willAppear", deviceId: deviceId, pageId: tile.pageId, keyId: tile.keyId,
+                                pluginId: tile.pluginId, actionId: tile.actionId, params: tile.params)
+        }
+    }
+
+    /// Tells plugins about tiles that are gone: the deck left, or `next` binds them to something else.
+    private func notifyPluginTilesDisappear(for deviceId: String, except next: HostActionsConfig? = nil) {
+        guard let plugins else { return }
+        for tile in pluginTiles(of: deviceId) where next?.bindings[tile.bindingKey] != configs[deviceId]?.bindings[tile.bindingKey] {
+            plugins.dispatchKey(eventName: "willDisappear", deviceId: deviceId, pageId: tile.pageId, keyId: tile.keyId,
+                                pluginId: tile.pluginId, actionId: tile.actionId, params: tile.params)
+        }
+    }
+
+    private struct PluginTile {
+        var bindingKey, pageId, keyId, pluginId, actionId: String
+        var params: [String: JSONValue]
+    }
+
+    private func pluginTiles(of deviceId: String) -> [PluginTile] {
+        (configs[deviceId]?.bindings ?? [:]).compactMap { key, action in
+            guard case .plugin(let pluginId, let actionId, let params) = action else { return nil }
+            let parts = key.split(separator: "/", maxSplits: 1)
+            guard parts.count == 2 else { return nil }
+            return PluginTile(bindingKey: key, pageId: String(parts[0]), keyId: String(parts[1]), pluginId: pluginId,
+                              actionId: actionId, params: params)
+        }
+    }
+
     public func forgetDevice(_ deviceId: String) throws(DocumentStore.StoreError) {
         try store.deleteConfig(for: deviceId)
+        notifyPluginTilesDisappear(for: deviceId)
         configs.removeValue(forKey: deviceId)
         lastAutoSwitchedPage.removeValue(forKey: deviceId)
     }
@@ -167,6 +233,18 @@ public final class ActionEngine {
         allowlist = next
     }
 
+    /// For the editor: whether an application needs approval to open, and has it.
+    public func appApproval(_ app: String) async -> (needed: Bool, approved: Bool) {
+        (await executor.appNeedsApproval(app), allowlist.isApproved(app: app))
+    }
+
+    public func setApproved(_ approved: Bool, app: String) throws(DocumentStore.StoreError) {
+        var next = allowlist
+        next.setApproved(approved, app: app)
+        try store.saveAllowlist(next)
+        allowlist = next
+    }
+
     // MARK: - KeyEvent, EncoderEvent & Active-App Dispatch
 
     private func handle(_ msg: ReceivedMessage) {
@@ -177,6 +255,14 @@ public final class ActionEngine {
             let deviceId = msg.deviceId
             let pageId = event.pageID
             let keyId = event.keyID
+            if pageId == SideStrips.pageId {
+                if keyId == "lock" {
+                    runSide { try $0.lockScreen() }
+                } else if let key = SideMediaKey(rawValue: keyId) {
+                    runSide { try $0.press(key) }
+                }
+                return
+            }
             Task { [weak self] in
                 guard let self else { return }
                 do {
@@ -194,6 +280,10 @@ public final class ActionEngine {
             let keyId = event.encoderID
             let delta = Int(event.delta)
             let pressed = event.pressed
+            if pageId == SideStrips.pageId {
+                if keyId == "volume" { runSide { pressed ? try $0.toggleMute() : try $0.changeVolume(byPercent: delta) } }
+                return
+            }
             Task { [weak self] in
                 guard let self else { return }
                 do {
@@ -206,20 +296,73 @@ public final class ActionEngine {
             }
 
         case .layoutState:
-            // Fresh layout active on deck: push current widget values right away.
+            // Fresh layout active on deck: push current widget values and wake plugin tiles right away.
             let deviceId = msg.deviceId
             lastWidgetValues = lastWidgetValues.filter { !$0.key.hasPrefix("\(deviceId)/") }
             Task { [weak self] in await self?.pollWidgets(force: true) }
+            notifyPluginTilesAppear(for: deviceId)
+            if let side { sendSideState(side.state, to: deviceId) }
+            sendWeather(to: deviceId)
 
         default:
             break
         }
     }
 
+    // MARK: - Side strips (D-051)
+
+    private func runSide(_ action: (any SideControls) throws -> Void) {
+        guard let side else { return }
+        do {
+            try action(side)
+        } catch {
+            Self.log.error("side control failed: \(String(describing: error), privacy: .public)")
+            sendSideState(force: true)  // the deck already shows the level it asked for
+        }
+    }
+
+    private func sendSideState(force: Bool = false) {
+        guard started, let state = side?.state, force || state != lastSideState else { return }
+        lastSideState = state
+        for device in registry.devices where !device.firmwareMismatch { sendSideState(state, to: device.id) }
+    }
+
+    /// A deck with an older firmware answers `unknownPage` and goes on without strips.
+    private func sendSideState(_ state: SideState, to deviceId: String) {
+        for update in SideStrips.updates(for: state) {
+            do {
+                try registry.send(.tileUpdate(update), to: deviceId)
+            } catch {
+                Self.log.debug("cannot send the side state to \(deviceId, privacy: .public): \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+
+    // MARK: - Weather panel (D-052)
+
+    /// To one deck, or to all. A deck with an older firmware answers `unknownPage` and goes on without the panel.
+    private func sendWeather(to deviceId: String? = nil) {
+        guard started, let weather else { return }
+        let updates = WeatherService.updates(for: weather.report)
+        for device in registry.devices where !device.firmwareMismatch && (deviceId == nil || device.id == deviceId) {
+            do {
+                for update in updates { try registry.send(.tileUpdate(update), to: device.id) }
+            } catch {
+                Self.log.debug("cannot send the weather to \(device.id, privacy: .public): \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+
     /// Handles a virtual encoder turn or tap for `(deviceId, pageId, keyId)`.
-    public func handleEncoder(deviceId: String, pageId: String, keyId: String, delta: Int, pressed: Bool) async throws(HostActionError) {
+    public func handleEncoder(deviceId: String, pageId: String, keyId: String, delta: Int, pressed: Bool, layer: Int = 0) async throws(HostActionError) {
         let key = HostActionsConfig.bindingKey(pageId: pageId, keyId: keyId)
-        guard case .encoder(let mode, let cwCmd, let ccwCmd, let pressCmd, let wd)? = configs[deviceId]?.bindings[key] else {
+        guard let action = configs[deviceId]?.bindings[key] else { throw .notConfigured }
+        if case .plugin(let pluginId, let actionId, let params) = action {
+            plugins?.dispatchEncoder(deviceId: deviceId, pageId: pageId, keyId: keyId, pluginId: pluginId,
+                                     actionId: actionId, delta: delta, layer: layer, pressed: pressed, params: params)
+            return
+        }
+        guard case .encoder(let mode, let cwCmd, let ccwCmd, let pressCmd, let wd) = action else {
             throw .notConfigured
         }
         if mode == "volume" {
@@ -275,6 +418,9 @@ public final class ActionEngine {
             }
         case .encoder:
             try await handleEncoder(deviceId: deviceId, pageId: pageId, keyId: keyId, delta: 0, pressed: true)
+        case .plugin(let pluginId, let actionId, let params):
+            plugins?.dispatchKey(eventName: "keyDown", deviceId: deviceId, pageId: pageId, keyId: keyId,
+                                 pluginId: pluginId, actionId: actionId, params: params)
         default:
             try await execute(action, for: deviceId)
         }
@@ -283,11 +429,7 @@ public final class ActionEngine {
     public func execute(_ action: HostAction, for deviceId: String) async throws(HostActionError) {
         switch action {
         case .openApp(let app, let switchPageId):
-            do {
-                try await executor.openApp(app)
-            } catch {
-                throw .executionFailed(String(describing: error))
-            }
+            try await openApp(app, for: deviceId)
             if !switchPageId.isEmpty {
                 switchDeckPage(deviceId: deviceId, pageId: switchPageId)
             }
@@ -328,8 +470,19 @@ public final class ActionEngine {
         case .toggle(let onSteps, _):
             try await runSteps(onSteps, for: deviceId)
 
-        case .widget, .encoder:
+        case .widget, .encoder, .plugin:
             break
+        }
+    }
+
+    private func openApp(_ app: String, for deviceId: String) async throws(HostActionError) {
+        do {
+            try await executor.openApp(app, approved: allowlist.isApproved(app: app))
+        } catch HostActionError.notApproved {
+            Self.log.warning("refused to open an unapproved application on \(deviceId, privacy: .public)")
+            throw .notApproved
+        } catch {
+            throw .executionFailed(String(describing: error))
         }
     }
 
@@ -337,7 +490,7 @@ public final class ActionEngine {
         for step in steps {
             switch step {
             case .openApp(let app):
-                do { try await executor.openApp(app) } catch { throw .executionFailed(String(describing: error)) }
+                try await openApp(app, for: deviceId)
             case .openUrl(let rawURL):
                 guard HostStep.isSafeURLString(rawURL),
                       let url = URL(string: rawURL.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -361,9 +514,11 @@ public final class ActionEngine {
         }
     }
 
-    /// Polls configured live widget tiles on connected decks and sends `TileUpdate` whenever their value changes.
+    /// Polls configured live widget tiles on connected decks and sends `TileUpdate` whenever their value changes. All due
+    /// widgets are read side by side; returns when the last one is done.
     public func pollWidgets(force: Bool = false) async {
         let now = Date()
+        var due: [Task<Void, Never>] = []
         for device in registry.devices where !device.firmwareMismatch {
             let deviceId = device.id
             guard let cfg = configs[deviceId] else { continue }
@@ -376,14 +531,20 @@ public final class ActionEngine {
                     continue
                 }
                 lastWidgetPollAt[cacheKey] = now
-                await refreshWidget(deviceId: deviceId, pageId: String(parts[0]), keyId: String(parts[1]),
-                                    source: source, command: cmd, workingDir: wd, force: force)
+                due.append(Task {
+                    await refreshWidget(deviceId: deviceId, pageId: String(parts[0]), keyId: String(parts[1]),
+                                        source: source, command: cmd, workingDir: wd, force: force)
+                })
             }
         }
+        for task in due { await task.value }
     }
 
     private func refreshWidget(deviceId: String, pageId: String, keyId: String, source: String,
                                command: String, workingDir: String, force: Bool) async {
+        let cacheKey = "\(deviceId)/\(pageId)/\(keyId)"
+        guard widgetsInFlight.insert(cacheKey).inserted else { return }
+        defer { widgetsInFlight.remove(cacheKey) }
         var reading: (text: String, progress: Float?)?
         if source == "shell" {
             if !command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -397,7 +558,6 @@ public final class ActionEngine {
             reading = await executor.readSystemMetric(source)
         }
         guard let reading else { return }
-        let cacheKey = "\(deviceId)/\(pageId)/\(keyId)"
         if !force, let prev = lastWidgetValues[cacheKey], prev.text == reading.text && prev.progress == reading.progress {
             return
         }
@@ -434,6 +594,11 @@ public final class ActionEngine {
             lastAutoSwitchedPage[deviceId] = matched.pageId
             switchDeckPage(deviceId: deviceId, pageId: matched.pageId)
         }
+    }
+
+    /// Shows a page on the deck, as a key with "go to page" would. The deck does not report its page back.
+    public func showPage(_ pageId: String, on deviceId: String) {
+        switchDeckPage(deviceId: deviceId, pageId: pageId)
     }
 
     private func switchDeckPage(deviceId: String, pageId: String) {

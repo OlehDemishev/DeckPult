@@ -14,6 +14,8 @@ export interface Catalogs {
 }
 
 export const CATALOGS: Catalogs = { en, de, uk };
+export const isMessageKey = (text: string): text is MessageKey => Object.hasOwn(en, text);
+
 export const LOCALES: readonly Locale[] = ["en", "de", "uk"];
 
 /** First supported language of e.g. navigator.languages ("de-AT" -> "de"); English otherwise. */
