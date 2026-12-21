@@ -6,9 +6,8 @@
 **Updated:** 2026-12-21
 
 **Now:**
-- Mac app: Updates in Settings → General (`feat/mac-design-rest`, pull/41)
-- Screen off and wake from the Mac: new protocol message `ScreenPower`, proposed as D-029 (`feat/screen-off-now`,
-  stacked on pull/41)
+- Mac app: menu bar panel without the page preview (`fix/menu-drop-preview`); Updates (pull/41) and Screen off /
+  Wake (pull/42, D-029) are merged and checked on the ES3C35P
 
 **Next:**
 - Try the Claude Code tiles and the menu bar card on the ES3C35P itself
@@ -16,8 +15,6 @@
 - Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- Approve D-029 (a new protocol message after the freeze) by merging the screen-off pull request; then press Off and
-  Wake in the menu bar panel with the ES3C35P connected
 - 🔧 Connect the 7B and ESP32-2424S012 and check them (pull/3, pull/4, pull/5 were merged on 2026-12-21 by Oleh's decision
   with only the ES3C35P checked)
 - Look at the Mac app's Settings and menu bar panel; approve a Claude Code request from the panel; try brightness on the board
@@ -29,6 +26,14 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-21 — Drop the page preview from the menu bar panel (branch `fix/menu-drop-preview`)
+
+Done: the panel no longer draws a picture of the deck's page. Pages that let the deck pick the grid (no cols/rows)
+were drawn as 3 × 2, so on a 4 × 3 deck the tiles spilled over the whole panel; Oleh asked to remove it. "Show page"
+stays. Screen Off / Wake confirmed by Oleh on the ES3C35P from the panel and the deck (D-029).
+Checked: `swift test --package-path app-macos` 221; the panel captured with Oleh's layout on the virtual deck.
+Left: nothing.
 
 ## 2026-12-21 — Turn the deck's screen off from the Mac (branch `feat/screen-off-now`)
 
