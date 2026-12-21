@@ -2,7 +2,7 @@
 
 <!-- summary:start -->
 **Stage:** Phases 3 and 4 work on the ES3C35P; Phase 5 (plugins) starts on macOS in tests, not yet tried in the running app
-**Updated:** 2026-12-20
+**Updated:** 2026-12-21
 
 **Now:**
 - Side strips beside the grid: volume, music, lock, screen off (`feat/side-strips`, stacked on pull/32)
@@ -19,7 +19,6 @@
 
 **Needs Oleh:**
 - Try "next" on the side strips (volume, home, lock, screen off and pausing YouTube in Safari are confirmed)
-- 🔧 Pause a muted YouTube video from the deck with the new firmware and Mac app ("на экране ок")
 - Merge the stacked pull requests in order, pull/21 to the newest
 - Try Matter with a real device (share one from Apple Home or Google Home, paste the code into the Smart Home settings)
 - Read the German and Ukrainian plugin texts
@@ -42,7 +41,8 @@ plays, the deck now sends play/pause and next to the host (`toggle_state` of the
 the player macOS knows, or else presses YouTube's own button in a Safari window. It never opens Music.
 Checked: 117 simulator tests, firmware for all three boards, all Swift tests, 131 virtual deck tests. A page with a test
 tone was paused this way, and the app's search finds YouTube's play button in Safari.
-Left: not confirmed on the board. YouTube offers no "next" button for some videos; then the key does nothing. A muted video
+On the ES3C35P on 2026-12-21 (Oleh): a muted YouTube video in Safari pauses from the deck.
+Left: YouTube offers no "next" button for some videos; then the key does nothing. A muted video
 in Chrome cannot be paused. Finding the player uses a private macOS framework through `osascript`.
 
 ## 2026-12-20 — Side strips beside the grid (branch `feat/side-strips`)
