@@ -23,7 +23,6 @@
 - Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- Press the playback, volume and window keys once on the deck (they act on your desktop, so they were not pressed in the test)
 - Try "next" on the side strips (volume, home, lock, screen off and pausing YouTube in Safari are confirmed)
 - Decide on D-052 (panels over the page) by merging pull/35
 - Merge the stacked pull requests in order, pull/21 to the newest
@@ -52,7 +51,13 @@ Done: tried system-media, window-management and gemini with the running app and 
   menu bar) a left half went under the Dock. Now the visible frame of the window's own screen; next display uses the same.
 Checked: plugin-host typecheck and 48 tests (readings from a real `vm_stat`, the scripts compile with `osacompile`, the screens script
 runs); live tiles against `top`, `vm_stat` and the volume settings; the computed left half on this Mac (x 67, y 30, 1246 × 1050).
-Left: playback, volume changes and window moves were not pressed (they act on the desktop in use). The Gemini tile shows Ready
+Pressed on Oleh's yes, through the plugin code on this Mac (not through the app: a bare build has no Accessibility), state
+restored afterwards: all six layouts placed the window exactly (left edge 67 beside the Dock, right edge 2560, top 30); next
+display does nothing with one screen; minimize all hid the other apps, cycle windows with one window kept it. Volume: the key
+mutes and unmutes, the encoder moves in 5 % steps, the tile matched macOS each time. Playback: the plugin finds Music, Now
+playing showed the playing track; play/pause, next and previous reach Music, but on this Mac Music stops for good after any of
+them, exactly as with the same command typed into `osascript` (the library holds purchased tracks in the cloud).
+Left: the Gemini tile shows Ready
 because nothing writes `~/.gemini/deckpult-status.json`; Gemini CLI does not. Browsers are not asked for Now playing.
 
 ## 2026-12-21 — Claude Code plugin in the running Mac app (branch `fix/mac-plugins-live`)

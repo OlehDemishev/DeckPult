@@ -155,7 +155,8 @@ on/off, dimming, changes at the device, restart, removal. The other plugins' log
 By hand on 2026-12-21: the macOS app with the built host and a virtual deck on a pseudo terminal, and real `claude -p` sessions with
 the editor's hooks: Confirm let the command run, Cancel denied it, Stop ended the turn; the status tile showed Idle, the request,
 Working… and Stopped. The CPU, RAM, volume, now-playing and Gemini status tiles, compared with `top`, `vm_stat` and the volume
-settings. Not pressed, as they act on the desktop in use: playback, volume changes and window moves.
+settings. Then, on the owner's yes, the window, volume and playback keys through the plugin code: windows land exactly in the
+visible frame, volume and mute follow the key and the encoder, and the playback keys send to Music what `osascript` would.
 
 Not tested: a real Matter device (and with it the real network, Wi-Fi or Thread, and sharing from Apple or Google Home), real mail, Home Assistant or Tuya devices, moving windows, playback control, and anything on a
 real deck.
