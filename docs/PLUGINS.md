@@ -2,12 +2,37 @@
 
 How plugins (`plugin-host/` + `plugins/`, and third-party executables) talk to the DeckPult host app (`app-macos`, `app-windows`). Implements **D-060** through **D-067**.
 
-## Transport & Security
+State: the macOS app runs the plugins. The Windows app runs host actions (open an application or link, approved commands, page
+switches) but starts no plugin host yet, so plugin actions do nothing there.
 
-- The host app starts a local WebSocket server bound strictly to **`127.0.0.1`** on an ephemeral port (`0`).
-- On launch, the host generates a random 256-bit hex session token and passes `DECKPULT_PLUGIN_PORT` and `DECKPULT_PLUGIN_TOKEN` to the `plugin-host` child process.
-- The first message from any client MUST be `register` carrying the exact `token`. Connections without a valid token are closed immediately.
-- Plugin settings (tokens, IMAP passwords, Tuya local keys, Home Assistant tokens) live strictly on this computer (`<dataDir>/plugins/<pluginId>.json`) and are **never** sent to any ESP32 device (`D-030`, `D-034`).
+## Processes
+
+- The host app starts a local WebSocket server bound strictly to **`127.0.0.1`** on an ephemeral port, then
+  `node plugin-host/dist/plugin-host/src/index.js` with `DECKPULT_PLUGIN_PORT`, `DECKPULT_PLUGIN_TOKEN` (random, 256 bit, new
+  for each run of the app) and `DECKPULT_PLUGIN_LIFELINE=stdin`.
+- What the plugin host prints goes to the system log (subsystem `org.deckpult.app`, category `plugins`). Plugins must not print
+  account names, passwords or what a server answered.
+- If the host ends by itself, the app says so in the log and starts it again after 1, 5 and 30 seconds, then leaves it off. The
+  count starts over once a host ran for a minute. `plugins.list` gives the editor the reason: `node_missing`, `host_missing` or
+  `crashed`.
+- The host ends with the app. With `DECKPULT_PLUGIN_LIFELINE=stdin` it ends when its stdin closes, which the system does even
+  after a crash of the app. Without it, it gives up after 10 failed connections in a row.
+- One copy of the app per data folder (`app.lock`); a second one ends at once.
+- `plugins/package.json` must say `"type": "module"`. Without it TypeScript builds the plugins as CommonJS and the host cannot
+  start; `plugin-host/test/built-host.test.ts` starts the built host to catch this.
+
+## Security
+
+- The first message of a connection must be `register` with the right `token`; otherwise the connection is closed.
+- A connection gets the settings and events of the plugins it registered and no others, and can save only their settings. A plugin
+  id belongs to the connection that registered it first. All first-party plugins share one connection and one process (D-061):
+  between them the separation is made by the plugin host, not by the system.
+- Settings (tokens, IMAP passwords, Tuya local keys) are in the macOS Keychain, one item per plugin
+  (`org.deckpult.plugin-settings`), and are **never** sent to a deck (D-030, D-034). Files of older builds
+  (`<dataDir>/plugins/<pluginId>.json`) are moved there and deleted. Action `params` are *not* secret: they are in
+  `<dataDir>/actions/`. A secret belongs in the settings, and a tile refers to it by id.
+- A settings field whose name starts with `_` is private to the plugin: `plugins.getSettings` leaves it out and
+  `plugins.saveSettings` ignores it, so it never reaches the editor page. **The Windows app must do the same** once it runs plugins.
 
 ## Messages (JSON text frames)
 
@@ -15,26 +40,129 @@ How plugins (`plugin-host/` + `plugins/`, and third-party executables) talk to t
 
 | `event` | Payload | Purpose |
 |---|---|---|
-| `register` | `{ token, plugins: PluginManifest[] }` | Authenticates and announces installed plugins & their action/settings schemas |
-| `setTile` | `{ deviceId, pageId, keyId, label?, iconId?, bgColor?, valueText?, progress?, toggleState? }` | Sends `TileUpdate` to the connected deck |
+| `register` | `{ token, plugins: PluginManifest[] }` | Authenticates and announces plugins with their action and settings schemas |
+| `setTile` | `{ deviceId, pageId, keyId, label?, iconId?, bgColor?, valueText?, progress?, toggleState? }` | Sends `TileUpdate` to the connected deck. A field left out stays as it was; `bgColor` 0 is the deck's own colour. The app cuts `valueText` to 31 and `label` to 47 bytes of UTF-8; a Cyrillic letter takes two |
 | `switchPage` | `{ deviceId, pageId }` | Sends `ActivePage` to the connected deck |
-| `saveSettings` | `{ pluginId, settings }` | Persists plugin settings on the host |
+| `saveSettings` | `{ pluginId, settings }` | Stores the given fields; the others stay as they are (the same holds for the editor) |
+| `request` | `{ pluginId, request: { id, title, source, detail, position, count, expiresInMs } \| null }` | What the plugin waits on the user for, shown as a card in the macOS menu bar panel with Deny and Approve; `null` once nothing waits. One per plugin, the newest replaces the one before. Texts are final, in the app's language; the app cuts `title` and `source` to 120 and `detail` to 500 characters. Gone when the plugin's connection ends |
 
 ### Host → Plugin
 
 | `event` | Payload | Purpose |
 |---|---|---|
-| `registered` | `{ devices: DeviceSummary[], settings: Record<pluginId, object> }` | Confirms registration and sends current devices + saved settings |
-| `keyDown` / `keyUp` / `keyLong` | `{ deviceId, pageId, keyId, pluginId, actionId, params }` | Dispatches a tile press bound to a plugin action |
-| `encoder` | `{ deviceId, pageId, keyId, pluginId, actionId, delta, layer, pressed, params }` | Dispatches a virtual encoder turn/tap bound to a plugin action |
-| `willAppear` / `willDisappear` | `{ deviceId, pageId, keyId, pluginId, actionId, params }` | Notifies when a bound tile becomes active or inactive |
-| `settingsChanged` | `{ pluginId, settings }` | Pushes updated plugin settings edited in the UI |
+| `registered` | `{ language, devices: DeviceSummary[], settings: Record<pluginId, object> }` | Confirms registration; the app's language (`en`, `de` or `uk`), current devices and this connection's settings |
+| `keyDown` | `{ deviceId, pageId, keyId, pluginId, actionId, params }` | A tile bound to a plugin action was pressed |
+| `encoder` | `{ deviceId, pageId, keyId, pluginId, actionId, delta, layer, pressed, params }` | A virtual encoder bound to a plugin action was turned or tapped |
+| `willAppear` | as `keyDown` | A tile is bound to the action on a connected deck. Sent after `registered`, a saved change and a new layout, possibly again for the same tile |
+| `willDisappear` | as `keyDown` | The tile is bound to something else now, or its deck disconnected |
+| `settingsChanged` | `{ pluginId, settings }` | The settings were saved, by the editor or the plugin itself; all fields |
+| `answerRequest` | `{ pluginId, requestId, verdict: "allow" \| "deny" }` | The user answered the shown request in the app. The plugin ignores an answer to a request that has gone meanwhile |
+
+Two marks for settings fields in a manifest: `readOnly` (the plugin fills it in; the open Plugins dialog reads it again every 1.5 s) and
+`once` (an order to the plugin, such as a pairing code: the editor sends it once and empties the field).
+
+`keyUp` and `keyLong` are reserved: the SDK knows them, the macOS app does not send them yet.
+
+## Texts and languages
+
+First-party plugins hold no text for the user, only keys of `i18n/{en,de,uk}.json` (golden rule 7, D-070).
+
+- **Manifests.** `name`, `description`, `label` (also of options) and `placeholder` are keys, product names and examples such as
+  `light.desk_lamp` included: one rule without exceptions, so that a test can check it. The editor looks them up in its own language
+  (`Editor.pluginText`).
+- **Third-party plugins** write plain text there. A text that is no key is shown as it is.
+- **Tiles.** The app names its language in `registered`. A plugin gets a text with `ctx.t("plugin.mail.tile.unread", { n: 3 })`; the
+  compiler refuses unknown keys. The build copies the catalogs into `plugin-host/dist/i18n`. Without a language, or with an unknown one,
+  it is English.
+- **Answers for Claude Code** (`permissionDecisionReason`, `stopReason`) are translated too, since Claude Code can show them.
+- **Not translated:** log messages, and what comes from elsewhere (tool and track names, mail subjects, the status files of Gemini and
+  AI Hub Bar).
+
+Keys: `plugin.<plugin id>.name` and `.desc`; `….action.<id>.name` and `.desc`; `….action.<id>.param.<key>.label`, `.placeholder` and
+`.option.<value>`; `….setting.<key>.label` and `.placeholder`; `….tile.<text>` for a tile; `….reason.<text>` for Claude Code;
+`plugin.smart-home.matter.<text>` for the Matter status in the settings.
+Keep `.tile.` texts short: a tile takes 31 bytes, about 15 Ukrainian letters.
+
+To add a text: put the key into all three catalogs, then use it. `plugin-host/test/texts.test.ts` fails when a manifest text has no key
+in one of the languages, when nothing uses a `plugin.` key, and when a tile text is too long. `scripts/check-i18n.py` compares the
+catalogs with each other.
 
 ## First-Party Plugins (`plugins/`)
 
-1. **`claude-code`** — Claude Code session status via local hook file/server, PreToolUse Confirm/Cancel/Stop controls, optional AI Hub Bar limits (`D-062`).
-2. **`gemini`** — Gemini CLI session status, limits, and generic quick AI prompt action (`D-063`).
-3. **`system-media`** — System CPU, RAM, volume, now playing, and playback controls.
-4. **`window-management`** — Halves, thirds, maximize, move to next display, minimize all, cycle app windows on macOS and Windows (`D-065`).
-5. **`mail`** — Read-only multi-account IMAP over TLS (`node:tls`), unread count, last sender/subject, open mail client (`D-064`).
-6. **`smart-home`** — Home Assistant REST API, Tuya Local LAN v3.3 (`node:crypto` + `node:net`, local-only `D-067`), and Matter adapter (`D-066`).
+1. **`claude-code`** — session status, Confirm / Cancel / Stop for Claude Code's tool requests, optional AI Hub Bar limits (`D-062`); see below.
+2. **`gemini`** — Gemini CLI status from a JSON file, and the generic quick AI prompt action (`D-063`). Nothing writes that file yet:
+   Gemini CLI does not, so the tile shows Ready until a hook or script does.
+3. **`system-media`** — CPU, RAM, volume, now playing, and playback controls. CPU is the busy share of time between two readings;
+   RAM on macOS counts app memory, wired and compressed from `vm_stat`, as Activity Monitor does. Spotify and Music each get a script of
+   their own, asked only while running: a script that names an application that is not installed does not compile. Browsers are not asked.
+4. **`window-management`** — halves, thirds, maximize, next display, minimize all, cycle app windows (`D-065`). On macOS a window is placed
+   in the usable part of its own screen (`NSScreen.visibleFrame`, so beside the Dock and below the menu bar).
+5. **`mail`** — read-only multi-account IMAP over TLS (`node:tls`): unread count, last sender/subject, open mail client (`D-064`).
+6. **`smart-home`** — Home Assistant REST API, Matter, and Tuya local LAN v3.3 (`D-066`, `D-067`). Tuya devices and their local keys are in
+   the plugin settings (`tuyaDevicesJson`); a tile names the device id only. Matter: see below.
+
+### Matter
+
+DeckPult is a Matter controller with a fabric of its own, built on [matter.js](https://github.com/matter-js/matter.js) 0.18.
+
+- **Adding a device.** Paste its pairing code (11 or 21 digits, or the text of the QR code, `MT:…`) into the Smart Home settings and save.
+  The device must already be on the local network and in pairing mode. A new device therefore goes into Apple Home, Google Home or another
+  Matter app first; that app then shares it (multi-admin) and shows a new code. There is no Bluetooth pairing and no handing out of
+  Wi-Fi or Thread credentials. The settings show the result and a list `node ID / endpoint  name`; a tile takes the first two.
+- **Removing** a device tells it to forget DeckPult. One that does not answer is forgotten here only and keeps its entry until it is reset.
+- **Action** `matter_toggle`: on/off, and brightness with an encoder where the device can dim. Tiles follow changes made elsewhere.
+- **Keys.** The fabric's private keys and what is known of the devices are in the private setting `_matter`, so in the Keychain, never in
+  tile parameters, the editor, files or the log. matter.js gets no file system, reads no arguments or environment, and creates no
+  `~/.matter`. A pairing code is emptied as soon as the plugin has it. Losing `_matter` means adding every device again.
+- **Not checked:** whether the maker's certificate is on the CSA's list. That needs the internet (D-067's spirit: local only). The code
+  itself and the device's own signatures are checked. matter.js is not certified by the CSA.
+- **Build.** matter.js (Apache-2.0) and its `@noble/*` packages (MIT) are development dependencies. `plugin-host/scripts/bundle-matter.mjs`
+  puts them and `matter-controller.ts` into one file of 2.6 MB, next to `matter-controller.LICENSES.txt`, which has to ship with it. It stops
+  at a package with another licence. The built host needs no `node_modules` and loads the file only when a Matter device is or was added.
+- A packaged Mac app needs `NSLocalNetworkUsageDescription` in its `Info.plist`: macOS asks before a program may reach devices on the network.
+
+### Claude Code hooks
+
+The plugin listens on `127.0.0.1:47832` (setting `hookPort`). The editor's Plugins dialog shows the hooks to put into
+`~/.claude/settings.json`; they post each hook's input with `curl`.
+
+- **Secret.** On every start the plugin writes a new random token to `~/.deckpult/claude-hook.header` (folder 0700, file 0600), or for a
+  port other than 47832 to `claude-hook-<port>.header`, so that a second copy of DeckPult on another port (a developer build next to the
+  installed app) leaves the first one's secret alone. The editor's hooks name the file for the port it shows. `curl`
+  reads the header from that file, so it is neither in Claude's settings nor in a process list. Requests without it, with an
+  `Origin` header or for another `Host` get 403; a body over 1 MiB gets 413.
+- **Several sessions.** Tool requests wait side by side. The status tile shows the oldest (`Approve Bash · project (1/2)`), and a key
+  answers that one only. Confirm is ignored in the first 400 ms after a request came up, so that a double tap does not approve
+  the next one unseen. A request goes away when its hook does, and is denied after 2 minutes.
+- **On the Mac.** The macOS menu bar panel shows the same request as a card (project, tool, the command or file, its place in
+  the queue, time left) with Deny and Approve, and the menu bar icon gets an orange dot while it waits. The card answers that
+  request only: one that has gone meanwhile is not answered by a late click. It appears only when the deck would ask too, so
+  a Confirm tile is still needed.
+- **Stop** denies the waiting request and ends that session's turn (`"continue": false`). Without a waiting request it does nothing.
+- **No decision** (Claude asks in its own way) while no connected deck has a Confirm tile, when DeckPult is not running, and when a
+  request is refused.
+- A port that cannot be used is logged and shown on the status tile (`Hook port error`). Changing the port takes effect at once.
+
+## Opening applications
+
+Not part of the plugins, but the same question: what may a layout from somebody else start? `openApp` opens applications in
+`/Applications`, `~/Applications` and the system's own folders. One anywhere else, whether named by path or by bundle id, needs approval on
+this computer first, like a shell command (D-034). Preset files carry no host actions today; the check is for the day they do.
+
+## What is tested, and what is not
+
+Automatic (`npm test` in `plugin-host`, `swift test --package-path app-macos`): the built plugin host started by the app's launcher
+against the real hub over loopback, with a key press from a simulated deck that answers a Claude Code hook; hook access rules,
+parallel sessions and the copied `curl` command; settings separation and migration; restarts, output and end of the host; limits of
+widget commands; application approval; a key in all languages for every manifest text, and the app's language on the tiles. Matter runs
+against simulated devices (matter.js device nodes with real pairing and encryption on a network in memory): pairing by digits and QR code,
+on/off, dimming, changes at the device, restart, removal. The other plugins' logic runs against mocks.
+
+By hand on 2026-12-21: the macOS app with the built host and a virtual deck on a pseudo terminal, and real `claude -p` sessions with
+the editor's hooks: Confirm let the command run, Cancel denied it, Stop ended the turn; the status tile showed Idle, the request,
+Working… and Stopped. The CPU, RAM, volume, now-playing and Gemini status tiles, compared with `top`, `vm_stat` and the volume
+settings. Then, on the owner's yes, the window, volume and playback keys through the plugin code: windows land exactly in the
+visible frame, volume and mute follow the key and the encoder, and the playback keys send to Music what `osascript` would.
+
+Not tested: a real Matter device (and with it the real network, Wi-Fi or Thread, and sharing from Apple or Google Home), real mail, Home Assistant or Tuya devices, moving windows, playback control, and anything on a
+real deck.

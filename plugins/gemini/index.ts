@@ -33,33 +33,33 @@ const defaultDriver: GeminiDriver = {
 
 export const GEMINI_MANIFEST: PluginManifest = {
   id: "gemini",
-  name: "Gemini & AI Prompt",
+  name: "plugin.gemini.name",
   version: "0.5.0",
-  description: "Gemini CLI status, usage limits, and quick AI prompts for Gemini, Claude, or ChatGPT.",
+  description: "plugin.gemini.desc",
   actions: [
-    { id: "status", name: "Gemini CLI status", description: "Live Gemini CLI session status & limits", isWidget: true, params: [] },
+    { id: "status", name: "plugin.gemini.action.status.name", description: "plugin.gemini.action.status.desc", isWidget: true, params: [] },
     {
       id: "quick_prompt",
-      name: "Quick AI prompt",
-      description: "Send a saved prompt directly to Gemini, Claude, or ChatGPT",
+      name: "plugin.gemini.action.quick_prompt.name",
+      description: "plugin.gemini.action.quick_prompt.desc",
       params: [
         {
           key: "provider",
-          label: "AI provider",
+          label: "plugin.gemini.action.quick_prompt.param.provider.label",
           type: "select",
           defaultValue: "gemini",
           options: [
-            { value: "gemini", label: "Gemini" },
-            { value: "claude", label: "Claude" },
-            { value: "chatgpt", label: "ChatGPT" },
+            { value: "gemini", label: "plugin.gemini.action.quick_prompt.param.provider.option.gemini" },
+            { value: "claude", label: "plugin.gemini.action.quick_prompt.param.provider.option.claude" },
+            { value: "chatgpt", label: "plugin.gemini.action.quick_prompt.param.provider.option.chatgpt" },
           ],
         },
-        { key: "prompt", label: "Prompt text", type: "textarea", required: true, placeholder: "Summarize this for me:" },
+        { key: "prompt", label: "plugin.gemini.action.quick_prompt.param.prompt.label", type: "textarea", required: true, placeholder: "plugin.gemini.action.quick_prompt.param.prompt.placeholder" },
       ],
     },
   ],
   settings: [
-    { key: "statusPath", label: "Gemini status JSON path (optional)", type: "text", placeholder: "~/.gemini/deckpult-status.json" },
+    { key: "statusPath", label: "plugin.gemini.setting.statusPath.label", type: "text", placeholder: "plugin.gemini.setting.statusPath.placeholder" },
   ],
 };
 
@@ -72,7 +72,7 @@ export function createGeminiPlugin(driver: GeminiDriver = defaultDriver): DeckPu
     if (!ctxRef || statusTiles.size === 0) return;
     const raw = String(ctxRef.getSettings().statusPath ?? "").trim() || join(homedir(), ".gemini", "deckpult-status.json");
     const path = raw.startsWith("~/") ? join(homedir(), raw.slice(2)) : raw;
-    let text = "Ready";
+    let text = ctxRef.t("plugin.gemini.tile.ready");
     let progress: number | undefined;
     try {
       const parsed = JSON.parse(await driver.readStatusFile(path)) as { status?: string; usedPercent?: number };

@@ -1,0 +1,8 @@
+{
+  "name": "@deckpult/plugins",
+  "version": "0.0.0",
+  "private": true,
+  "description": "First-party DeckPult plugins. Built and run by ../plugin-host; this file makes TypeScript emit them as ES modules.",
+  "license": "GPL-3.0-only",
+  "type": "module"
+}

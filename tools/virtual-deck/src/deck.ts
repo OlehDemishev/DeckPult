@@ -151,7 +151,17 @@ export interface DeckOptions extends HelloOptions {
 
 const RULE_2 = new Set<Body["case"]>(["hello", "helloAck", "ping", "pong", "error"]);
 
+/** Reserved page id of the side strips' messages (docs/ARCHITECTURE.md, "Side strips"). */
+export const SIDE_PAGE = "@side";
+/** Reserved page id of the weather panel (docs/ARCHITECTURE.md, "Panels"). */
+export const WEATHER_PAGE = "@weather";
+const WEATHER_KEYS = new Set(["now", "text", "feel", "h1", "h2", "h3", "h4", "h5", "tomorrow", "time"]);
+
 export class VirtualDeck {
+  /** What the strips beside the grid show; volume < 0 = none. */
+  readonly side = { volume: -1, muted: false, media: "", mediaHost: false };
+  /** The weather report last received, by field. */
+  readonly weather = new Map<string, { label: string; value: string; icon: string }>();
   layout: Layout | undefined;
   currentPageId = "";
   settings: Settings = {};
@@ -501,6 +511,30 @@ export class VirtualDeck {
         return this.commit(link, body.value.revision, seq);
       case "tileUpdate": {
         const u = body.value;
+        if (u.pageId === SIDE_PAGE) {
+          // Side strips (docs/ARCHITECTURE.md): the same rule as for tiles, absent = unchanged.
+          if (u.keyId === "volume") {
+            if (u.progress !== undefined) this.side.volume = u.progress;
+            if (u.toggleState !== undefined) this.side.muted = u.toggleState;
+          } else if (u.keyId === "media") {
+            if (u.valueText !== undefined) this.side.media = u.valueText;
+            if (u.toggleState !== undefined) this.side.mediaHost = u.toggleState;
+          } else {
+            this.fail(link, ErrorCode.UNKNOWN_TILE, `unknown side control ${u.keyId}`, seq);
+          }
+          return;
+        }
+        if (u.pageId === WEATHER_PAGE) {
+          if (!WEATHER_KEYS.has(u.keyId))
+            return this.fail(link, ErrorCode.UNKNOWN_TILE, `unknown weather field ${u.keyId}`, seq);
+          const old = this.weather.get(u.keyId);
+          this.weather.set(u.keyId, {
+            label: u.label ?? old?.label ?? "",
+            value: u.valueText ?? old?.value ?? "",
+            icon: u.iconId ?? old?.icon ?? "",
+          });
+          return;
+        }
         if (!this.page(u.pageId)) return this.fail(link, ErrorCode.UNKNOWN_PAGE, `unknown page ${u.pageId}`, seq);
         if (!this.tile(u.pageId, u.keyId)) return this.fail(link, ErrorCode.UNKNOWN_TILE, `unknown tile ${u.keyId}`, seq);
         const live = this.liveState(u.pageId, u.keyId);

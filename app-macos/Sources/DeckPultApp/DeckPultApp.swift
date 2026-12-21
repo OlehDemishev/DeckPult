@@ -4,13 +4,28 @@ import DeckPultEditorHost
 import DeckPultLayouts
 import DeckPultLink
 import SwiftUI
+import os
 
 /// Entry point. A bare executable started from a shell (`swift run`) is first made responsible for itself, so that
 /// macOS judges its Bluetooth use by its own Info.plist and not by the terminal's (see `ProcessResponsibility`).
 @main
 enum Launcher {
-    static func main() {
+    /// Held until the process ends.
+    @MainActor private static var instance: InstanceLock?
+
+    @MainActor static func main() {
         ProcessResponsibility.becomeOwnResponsibleProcessIfNeeded()
+        // After the relaunch above, which would give the lock up.
+        switch InstanceLock.acquire(in: AppModel.dataFolder) {
+        case .acquired(let lock):
+            instance = lock
+        case .heldByOther:
+            OpenSettingsRequest.post(dataFolder: AppModel.dataFolder)
+            FileHandle.standardError.write(Data("DeckPult is already running; its Settings window opens.\n".utf8))
+            exit(0)
+        case .unavailable(let code):
+            Logger(subsystem: "org.deckpult.app", category: "app").error("no instance lock (errno \(code))")
+        }
         DeckPultApp.main()
     }
 }
@@ -21,9 +36,15 @@ struct DeckPultApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
     var body: some Scene {
-        MenuBarExtra(delegate.model.strings["app.name"], systemImage: "square.grid.3x2") {
-            DeckMenu(model: delegate.model)
+        // Hidden by choice, but back while a plugin waits on the user.
+        MenuBarExtra(isInserted: Binding(
+            get: { delegate.model.preferences.value.menuBarIcon != .hidden || !delegate.model.plugins.requests.waiting.isEmpty },
+            set: { _ in })) {
+            MenuPanel(model: delegate.model)
+        } label: {
+            MenuBarIcon(model: delegate.model)
         }
+        .menuBarExtraStyle(.window)
     }
 }
 
@@ -31,10 +52,12 @@ struct DeckPultApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model: AppModel
+    private var openSettingsObserver: NSObjectProtocol?
 
     override init() {
         do {
-            model = AppModel(strings: try Strings.system())
+            let preferences = AppPreferences.load(from: AppModel.dataFolder)
+            model = AppModel(strings: try Strings.system(preferences: preferences), preferences: preferences)
         } catch {
             fatalError("DeckPult was built without its string catalogs: \(error)")
         }
@@ -45,10 +68,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Menu-bar only: no Dock icon, no main window.
         NSApplication.shared.setActivationPolicy(.accessory)
         EditMenu.install(strings: model.strings)
+        openSettingsObserver = OpenSettingsRequest.observe(dataFolder: AppModel.dataFolder) { [weak self] in
+            self?.model.openSettings()
+        }
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(didWake), name: NSWorkspace.didWakeNotification, object: nil)
         // Before the links start, so the first LayoutState and KeyEvent of every deck are seen.
         model.layouts.start()
+        model.side.start()
+        model.weather.start()
+        model.displaySettings.start()
         model.actions.start()
         model.appWatcher.start()
         model.startPlugins()
@@ -56,6 +85,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #if DEBUG
             // Developer setting: open the editor window at launch.
             if ProcessInfo.processInfo.environment["DECKPULT_OPEN_EDITOR"] == "1" { model.openEditor() }
+            // Developer setting: open the Settings window at launch.
+            // "1" or a section such as "decks".
+            // Developer setting: the menu bar panel in a window of its own, for screenshots.
+            if ProcessInfo.processInfo.environment["DECKPULT_SHOW_MENU_PANEL"] == "1" {
+                let window = NSWindow(contentViewController: NSHostingController(rootView: MenuPanel(model: model)))
+                window.title = model.strings["app.name"]
+                window.styleMask = [.titled]
+                window.isReleasedWhenClosed = false
+                window.center()
+                window.makeKeyAndOrderFront(nil)
+            }
+            if let value = ProcessInfo.processInfo.environment["DECKPULT_OPEN_SETTINGS"] {
+                model.openSettings(at: SettingsSection(rawValue: value) ?? .general)
+            }
         #endif
     }
 
@@ -64,24 +107,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.stopPlugins()
         model.appWatcher.stop()
         model.actions.stop()
+        model.side.stop()
+        model.weather.stop()
+        model.displaySettings.stop()
         model.layouts.stop()
         model.links.stop()
     }
 
     @objc private func didWake(_ notification: Notification) {
         model.links.systemDidWake()
+        model.weather.systemDidWake()
     }
 }
 
 @MainActor
 final class AppModel {
     let strings: Strings
+    let preferences: Preferences
     let links = LinkCoordinator()
     let layouts: LayoutSync
     let actions: ActionEngine
     let plugins: PluginHub
-    let pluginLauncher = PluginProcessLauncher()
+    let pluginLauncher = PluginHostProcess()
     let appWatcher: ActiveAppWatcher
+    let side = MacSideControls()
+    let weather: WeatherService
+    let displaySettings: DeckDisplaySettingsService
+    private var settingsWindow: NSWindow?
     private var editor: EditorWindowController?
     private var wifiWindows: [String: NSWindow] = [:]
     private var closeHandlers: [String: WindowCloseHandler] = [:]
@@ -90,18 +142,26 @@ final class AppModel {
     /// `~/Library/Application Support/DeckPult`.
     static let dataFolderVariable = "DECKPULT_DATA_DIR"
 
+    /// Set only when the developer setting moves the data folder.
+    private static var customDataFolder: URL? {
+        #if DEBUG
+            if let path = ProcessInfo.processInfo.environment[dataFolderVariable], !path.isEmpty {
+                return URL(filePath: path, directoryHint: .isDirectory)
+            }
+        #endif
+        return nil
+    }
+
+    static var dataFolder: URL { customDataFolder ?? DocumentStore.defaultRoot() }
+
     static var appVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0-dev"
     }
 
-    init(strings: Strings) {
+    init(strings: Strings, preferences: AppPreferences) {
         self.strings = strings
-        var root = DocumentStore.defaultRoot()
-        #if DEBUG
-            if let path = ProcessInfo.processInfo.environment[Self.dataFolderVariable], !path.isEmpty {
-                root = URL(filePath: path, directoryHint: .isDirectory)
-            }
-        #endif
+        self.preferences = Preferences(root: Self.dataFolder, value: preferences, launchLanguage: strings.language)
+        let root = Self.dataFolder
         layouts = LayoutSync(store: DocumentStore(root: root), registry: links.registry, defaultName: { deviceId in
             // "dp-0a1b2c3d4e5f" -> "DeckPult 4E5F"
             strings["shell.deck.default_name", ["suffix": String(deviceId.suffix(4)).uppercased()]]
@@ -111,10 +171,18 @@ final class AppModel {
             registry: links.registry,
             executor: MacOSActionExecutor()
         )
-        let hub = PluginHub(storeRoot: root, registry: links.registry) { [weak engine] in
+        // A copy with its own data folder must not touch the settings of the real one.
+        let service = KeychainPluginSettingsStore.defaultService + (Self.customDataFolder == nil ? "" : ".dev")
+        let hub = PluginHub(storeRoot: root, registry: links.registry,
+                            settingsStore: KeychainPluginSettingsStore(service: service), language: strings.language) { [weak engine] in
             engine?.notifyAllPluginTilesAppear()
         }
+        hub.hostProblem = { [pluginLauncher] in pluginLauncher.problem?.rawValue }
         engine.plugins = hub
+        engine.side = side
+        weather = WeatherService(root: root, language: strings.language) { strings[$0, $1] }
+        displaySettings = DeckDisplaySettingsService(root: root, registry: links.registry)
+        engine.weather = weather
         actions = engine
         plugins = hub
         appWatcher = ActiveAppWatcher { bundleId, appName in
@@ -132,6 +200,8 @@ final class AppModel {
             }
         } catch {
             // Non-fatal: decks still work without plugins.
+            Logger(subsystem: "org.deckpult.app", category: "plugins")
+                .error("plugin server cannot start: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -180,6 +250,23 @@ final class AppModel {
         editor?.close()
     }
 
+    /// One Settings window; a second call brings it to the front.
+    func openSettings(at section: SettingsSection = .general) {
+        if settingsWindow == nil {
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: self, start: section)))
+            window.title = strings["settings.title"]
+            window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+            window.toolbarStyle = .unified
+            window.isReleasedWhenClosed = false
+            window.setContentSize(NSSize(width: 820, height: 560))
+            window.setFrameAutosaveName("DeckPultSettings")
+            window.center()
+            settingsWindow = window
+        }
+        settingsWindow?.makeKeyAndOrderFront(nil)
+        NSApplication.shared.activate()
+    }
+
     func openWifiSetup(for deviceId: String) {
         if let window = wifiWindows[deviceId] {
             window.makeKeyAndOrderFront(nil)
@@ -213,30 +300,43 @@ final class WindowCloseHandler: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) { onClose() }
 }
 
-struct DeckMenu: View {
+/// The menu bar icon, as chosen in Settings (`AppPreferences.MenuBarIcon`): filled while a deck is connected, and an
+/// orange dot while a plugin waits on the user (a Claude Code tool call).
+struct MenuBarIcon: View {
     let model: AppModel
-    private var strings: Strings { model.strings }
 
     var body: some View {
-        let devices = model.links.registry.devices
-        if devices.isEmpty {
-            Text(strings["menu.no_device"])
+        let mode = model.preferences.value.menuBarIcon
+        // A hidden icon is there only while something waits: then it shows the dot.
+        let waiting = mode != .connection && !model.plugins.requests.waiting.isEmpty
+        let connected = !model.links.registry.devices.isEmpty
+        Image(nsImage: Self.image(waiting: waiting, connected: connected))
+            .accessibilityLabel(model.strings[waiting ? "menu.icon.waiting" : connected ? "app.name" : "menu.icon.no_deck"])
+    }
+
+    /// Drawn by hand: a menu bar label shows only template images, and those have no color. A filled grid: a deck is
+    /// connected.
+    private static func image(waiting: Bool, connected: Bool) -> NSImage {
+        let symbol = NSImage(systemSymbolName: connected ? "square.grid.3x2.fill" : "square.grid.3x2", accessibilityDescription: nil)!
+            .withSymbolConfiguration(.init(pointSize: 14, weight: .regular))!
+        guard waiting else {
+            symbol.isTemplate = true
+            return symbol
         }
-        ForEach(devices) { device in
-            let name = model.name(of: device.id)
-            Menu(strings["device.linked", ["name": name, "link": strings[device.activeLink.stringKey]]]) {
-                if device.firmwareMismatch {
-                    Text(strings["device.update_needed", ["name": name]])
-                }
-                Button(strings["shell.editor.edit_deck"]) { model.openEditor(selecting: device.id) }
-                Button(strings["wifi.menu"]) { model.openWifiSetup(for: device.id) }
-                    .disabled(!device.links.contains { WifiService.setupLinks.contains($0) })
-            }
+        let size = NSSize(width: symbol.size.width + 4, height: symbol.size.height + 2)
+        let image = NSImage(size: size, flipped: false) { _ in
+            // Not a template, so the symbol takes the menu bar's text color itself.
+            let tinted = symbol.copy() as! NSImage
+            tinted.lockFocus()
+            NSColor.labelColor.set()
+            NSRect(origin: .zero, size: tinted.size).fill(using: .sourceAtop)
+            tinted.unlockFocus()
+            tinted.draw(at: NSPoint(x: 0, y: 1), from: .zero, operation: .sourceOver, fraction: 1)
+            NSColor.systemOrange.setFill()
+            NSBezierPath(ovalIn: NSRect(x: size.width - 7, y: size.height - 7, width: 7, height: 7)).fill()
+            return true
         }
-        Divider()
-        Button(strings["shell.editor.open"]) { model.openEditor() }
-        Divider()
-        Button(strings["menu.quit"]) { NSApplication.shared.terminate(nil) }
-            .keyboardShortcut("q")
+        image.isTemplate = false
+        return image
     }
 }

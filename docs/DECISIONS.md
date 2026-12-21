@@ -58,6 +58,8 @@ To change one, open a PR that adds a new entry superseding it; do not silently d
 
 ## Actions
 - **D-050 All 9 action types in v1** (hotkey, text, media, open app/URL, shell/script, multi-action, pages/folders, toggle, widget) + per-app profile switching + macro recorder.
+- **D-051 Side strips beside the grid**, the same on every page and not part of the layout: volume and mute on the left; home and lock on the right, or play/pause and next while music is on; screen off below. Shown only where a grid leaves room. They use existing messages with the reserved page id `@side`, so the protocol does not change. Details: ARCHITECTURE.md, "Side strips".
+- **D-052 Panels over the page** *(proposed)*: a swipe down opens the weather, a swipe up an overview of all pages; the opposite swipe or a tap closes them. A page that binds up or down itself keeps its binding, also an explicit "nothing", so this only replaces the "up/down disabled until configured" of D-047. If the host shade of D-022 is ever built, it has to share the swipe down with the weather. The weather comes from Open-Meteo through the computer (no account; free for non-commercial use, data CC BY 4.0, named in the window), for a city the user types in; the computer's location is never read. It uses the reserved page id `@weather`, so the protocol does not change. Details: ARCHITECTURE.md, "Panels".
 
 ## Plugins & integrations
 - **D-060 Plugins are separate processes talking to the host app over local WebSocket (JSON)**, protocol modelled on the Stream Deck SDK; Stream Deck plugin compatibility is a v2 goal.

@@ -20,7 +20,8 @@ static hid_record_t g_hid[32];
 static int g_hid_count;
 static deckpult_v0_KeyEvent g_keys[32];
 static int g_key_count;
-static int g_page_changes, g_tile_changes, g_settings_changes;
+static int g_weather_changes, g_side_changes, g_page_changes, g_tile_changes, g_settings_changes, g_other_page_changes;
+static char g_other_page_id[24];
 
 static void run_hid(void *ctx, const char *page_id, const char *key_id, const deckpult_v0_HidAction *actions,
                     pb_size_t count, const uint32_t *delays, pb_size_t delays_count) {
@@ -54,7 +55,13 @@ static void changed(void *ctx, deck_change_t what, const char *key_id) {
     (void)key_id;
     if (what == DECK_CHANGED_PAGE) g_page_changes++;
     if (what == DECK_CHANGED_TILE) g_tile_changes++;
+    if (what == DECK_CHANGED_SIDE) g_side_changes++;
+    if (what == DECK_CHANGED_WEATHER) g_weather_changes++;
     if (what == DECK_CHANGED_SETTINGS) g_settings_changes++;
+    if (what == DECK_CHANGED_OTHER_PAGE) {
+        g_other_page_changes++;
+        snprintf(g_other_page_id, sizeof(g_other_page_id), "%s", key_id ? key_id : "");
+    }
 }
 
 static const deck_sinks_t k_sinks = {NULL, run_hid, send_key_event, changed, send_encoder_event};
@@ -108,7 +115,7 @@ static bool error_is(env_t *e, deckpult_v0_ErrorCode code) {
 }
 
 static void reset_records(void) {
-    g_hid_count = g_key_count = g_page_changes = g_tile_changes = g_settings_changes = 0;
+    g_hid_count = g_key_count = g_page_changes = g_tile_changes = g_settings_changes = g_other_page_changes = 0;
 }
 
 // A deck with an empty flash, then (if `upload`) the fixture layout uploaded and committed.
@@ -471,6 +478,9 @@ static void test_tile_update_absent_and_cleared(void) {
     strcpy(u.value_text, "busy");
     CHECK(deck_tile_update(e.deck, &u, &e.error));
     CHECK(g_tile_changes == 3);
+    // ... but the picture of that page is stale: the UI is told which page.
+    CHECK(g_other_page_changes == 1);
+    CHECK_STR(g_other_page_id, "claude");
     CHECK(active_page(&e, "claude"));
     CHECK_STR(view(&e, "stop").value_text, "busy");
     teardown(&e);
@@ -676,6 +686,107 @@ static void test_virtual_encoder(void) {
     teardown(&e);
 }
 
+static bool side(env_t *e, const char *key, float progress, int muted, const char *text) {
+    deckpult_v0_TileUpdate u = deckpult_v0_TileUpdate_init_zero;
+    snprintf(u.page_id, sizeof(u.page_id), "%s", DECK_SIDE_PAGE);
+    snprintf(u.key_id, sizeof(u.key_id), "%s", key);
+    if (text) {
+        u.has_value_text = true;
+        snprintf(u.value_text, sizeof(u.value_text), "%s", text);
+    } else {
+        u.has_progress = true;
+        u.progress = progress;
+    }
+    u.has_toggle_state = true;
+    u.toggle_state = muted != 0;
+    return deck_tile_update(e->deck, &u, &e->error);
+}
+
+static bool weather(env_t *e, const char *key, const char *label, const char *value) {
+    deckpult_v0_TileUpdate u = deckpult_v0_TileUpdate_init_zero;
+    strcpy(u.page_id, DECK_WEATHER_PAGE);
+    strcpy(u.key_id, key);
+    u.has_label = u.has_value_text = true;
+    strcpy(u.label, label);
+    strcpy(u.value_text, value);
+    return deck_tile_update(e->deck, &u, &e->error);
+}
+
+static void test_panels(void) {
+    env_t e;
+    setup(&e, true);
+    const deck_weather_t *w = deck_weather(e.deck);
+    g_weather_changes = 0;
+    CHECK(!w->now.value[0]);
+    CHECK(weather(&e, "now", "Berlin", "5\xC2\xB0") && weather(&e, "h1", "15", "4") && weather(&e, "h5", "19", "1"));
+    CHECK(g_weather_changes == 0);  // not complete yet
+    CHECK(weather(&e, "time", "Updated 14:05", "") && g_weather_changes == 1);
+    CHECK(strcmp(w->now.label, "Berlin") == 0 && strcmp(w->hours[0].value, "4") == 0 && strcmp(w->hours[4].value, "1") == 0);
+    CHECK(!weather(&e, "h0", "", "") && !weather(&e, "h6", "", "") && !weather(&e, "h11", "", "") && !weather(&e, "x", "", ""));
+
+    uint16_t start = deck_current_page_index(e.deck), other = start == 0 ? 1 : 0;
+    g_page_changes = 0;
+    CHECK(!deck_open_page(e.deck, start) && !deck_open_page(e.deck, deck_manifest(e.deck)->page_count) && g_page_changes == 0);
+    CHECK(deck_open_page(e.deck, other) && g_page_changes == 1 && deck_current_page_index(e.deck) == other);
+    teardown(&e);
+}
+
+static void test_side_strips(void) {
+    env_t e;
+    setup(&e, true);
+    const deck_side_t *s = deck_side(e.deck);
+    g_side_changes = 0;
+    g_enc_count = 0;
+    CHECK(!s->host && s->volume < 0 && s->media == DECK_MEDIA_NONE);
+    deck_side_volume(e.deck, 5);  // no computer: nothing to turn
+    CHECK(g_enc_count == 0);
+
+    CHECK(side(&e, "volume", 0.5f, true, NULL));
+    CHECK(s->host && s->volume == 0.5f && s->muted && g_side_changes == 1);
+    CHECK(side(&e, "volume", 0.5f, true, NULL) && g_side_changes == 1);  // the same again: no redraw
+    CHECK(side(&e, "media", 0, 0, "playing") && s->media == DECK_MEDIA_PLAYING);
+    CHECK(side(&e, "media", 0, 0, "paused") && s->media == DECK_MEDIA_PAUSED);
+    CHECK(side(&e, "media", 0, 0, "") && s->media == DECK_MEDIA_NONE);
+    CHECK(!side(&e, "other", 0, 0, ""));
+    CHECK(error_is(&e, deckpult_v0_ErrorCode_ERROR_CODE_UNKNOWN_TILE));
+
+    deck_side_volume(e.deck, 80);  // clamped here; the computer gets the turn as it was
+    CHECK(s->volume == 1 && !s->muted && g_enc_count == 1);
+    CHECK(strcmp(g_encs[0].page_id, "@side") == 0 && strcmp(g_encs[0].encoder_id, "volume") == 0);
+    CHECK(g_encs[0].delta == 80 && !g_encs[0].pressed);
+    deck_side_mute(e.deck);
+    CHECK(g_enc_count == 2 && g_encs[1].delta == 0 && g_encs[1].pressed);
+
+    g_key_count = g_hid_count = 0;
+    deck_side_lock(e.deck);
+    CHECK(g_key_count == 2 && strcmp(g_keys[0].page_id, "@side") == 0 && strcmp(g_keys[0].key_id, "lock") == 0);
+    CHECK(g_keys[0].press == deckpult_v0_PressType_PRESS_TYPE_DOWN);
+    CHECK(g_keys[1].press == deckpult_v0_PressType_PRESS_TYPE_UP);
+    deck_side_media(e.deck, deckpult_v0_MediaKey_MEDIA_KEY_NEXT);
+    CHECK(g_hid_count == 1 && g_hid[0].first.kind.media == deckpult_v0_MediaKey_MEDIA_KEY_NEXT);
+    CHECK(side(&e, "media", 0, true, "playing") && s->media_host);  // the host takes the music keys
+    g_key_count = 0;
+    deck_side_media(e.deck, deckpult_v0_MediaKey_MEDIA_KEY_PLAY_PAUSE);
+    deck_side_media(e.deck, deckpult_v0_MediaKey_MEDIA_KEY_NEXT);
+    CHECK(g_hid_count == 1 && g_key_count == 4);
+    CHECK(strcmp(g_keys[0].key_id, "play") == 0 && strcmp(g_keys[2].key_id, "next") == 0);
+    CHECK(strcmp(g_keys[2].page_id, "@side") == 0);
+
+    deckpult_v0_ActivePage ap = deckpult_v0_ActivePage_init_zero;
+    snprintf(ap.page_id, sizeof(ap.page_id), "claude");
+    CHECK(deck_active_page(e.deck, &ap, &e.error));
+    g_page_changes = 0;
+    deck_side_home(e.deck);
+    CHECK(strcmp(deck_current_page(e.deck)->page_id, "main") == 0 && g_page_changes == 1);
+    deck_side_home(e.deck);
+    CHECK(g_page_changes == 1);
+
+    CHECK(side(&e, "volume", -1, false, NULL) && s->host && s->volume < 0);  // an output without volume control
+    deck_link_lost(e.deck);
+    CHECK(!s->host && s->volume < 0);
+    teardown(&e);
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) {
         fprintf(stderr, "usage: deck_core_test <tests/protocol-fixtures/pb>\n");
@@ -695,6 +806,8 @@ int main(int argc, char **argv) {
     test_unknown_start_page();
     test_link_lost_discards_staged();
     test_bad_layouts();
+    test_side_strips();
+    test_panels();
     test_folder_back();
     test_key_events();
     test_hid_tiles_run_on_device();

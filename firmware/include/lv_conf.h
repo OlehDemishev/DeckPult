@@ -13,7 +13,11 @@
 
 /* Use the C library heap. On the S3 boards Arduino routes large malloc()s to PSRAM; the C3 has no PSRAM and uses the
  * internal heap (risk R2 in docs/SPEC.md). */
+#if defined(ESP_PLATFORM) && defined(BOARD_HAS_PSRAM)
+#define LV_USE_STDLIB_MALLOC LV_STDLIB_CUSTOM /* src/ui/lv_mem_psram.c: keeps internal RAM free for Bluetooth */
+#else
 #define LV_USE_STDLIB_MALLOC LV_STDLIB_CLIB
+#endif
 #define LV_USE_STDLIB_STRING LV_STDLIB_CLIB
 #define LV_USE_STDLIB_SPRINTF LV_STDLIB_CLIB
 
