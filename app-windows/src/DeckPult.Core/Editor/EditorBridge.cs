@@ -276,6 +276,18 @@ public sealed class EditorBridge : IDisposable
                 var apps = _listApps();
                 return new JsonObject { ["apps"] = new JsonArray(apps.Select(a => (JsonNode)a.ToJson()).ToArray()) };
             }
+            case "apps.approval":
+            case "apps.approve":
+            case "apps.revoke":
+            {
+                p.Only("app");
+                var app = p.String("app");
+                if (System.Text.Encoding.UTF8.GetByteCount(app) > HostStep.MaxFieldBytes)
+                    throw new BridgeException(BridgeError.BadRequest, "bad app");
+                if (method != "apps.approval") _actions?.SetAppApproved(app, method == "apps.approve");
+                var (needed, approved) = _actions?.AppApproval(app) ?? (false, false);
+                return new JsonObject { ["needed"] = needed, ["approved"] = approved };
+            }
             case "plugins.list":
                 p.Only();
                 return new JsonObject { ["plugins"] = new JsonArray(), ["connected"] = false };

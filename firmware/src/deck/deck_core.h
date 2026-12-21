@@ -24,6 +24,8 @@ typedef enum {
     DECK_CHANGED_SETTINGS,  // settings changed (brightness, sleep, ...)
     DECK_CHANGED_ICON,      // an uploaded icon was stored (key_id = its icon id): tiles showing it can draw it now
     DECK_CHANGED_OTHER_PAGE,  // a tile of a page that is NOT shown changed (key_id = that page's id): its picture is stale
+    DECK_CHANGED_SIDE,      // the side strips show something else (volume, mute, music, computer gone)
+    DECK_CHANGED_WEATHER,   // the host sent a new weather report
 } deck_change_t;
 
 typedef struct {
@@ -51,6 +53,40 @@ typedef struct {
     bool on;                 // toggle state
     uint8_t encoder_layer;   // 0..2 for virtual encoders
 } deck_tile_view_t;
+
+// ---- Side strips (D-051, docs/ARCHITECTURE.md "Side strips"): controls beside the grid, the same on every page. They are
+// not part of the layout. Their messages use the reserved page id DECK_SIDE_PAGE, which no layout page can have ('@').
+#define DECK_SIDE_PAGE "@side"
+
+typedef enum { DECK_MEDIA_NONE, DECK_MEDIA_PAUSED, DECK_MEDIA_PLAYING } deck_media_t;
+
+typedef struct {
+    bool host;     // a computer that serves the strips is linked: it sent its state
+    float volume;  // 0..1, < 0 = the computer's output has no volume control
+    bool muted;
+    deck_media_t media;
+    bool media_host;  // the computer takes the music keys itself; otherwise they are HID media keys
+} deck_side_t;
+
+// ---- Weather for the panel that a swipe down opens (D-052, docs/ARCHITECTURE.md "Panels"). The host sends ready-made
+// texts as updates of the reserved page DECK_WEATHER_PAGE. Kept until the deck restarts, also without the host.
+#define DECK_WEATHER_PAGE "@weather"
+#define DECK_WEATHER_HOURS 5
+
+typedef struct {
+    char label[48];
+    char value[24];
+    char icon[16];  // clear, night, partly, partly_night, cloud, fog, rain, snow, storm
+} deck_weather_item_t;
+
+typedef struct {
+    deck_weather_item_t now;       // city, temperature, icon; no value = no weather
+    deck_weather_item_t text;      // label: "Light rain"
+    deck_weather_item_t feel;      // label: "Feels like 1°, wind 5 m/s"
+    deck_weather_item_t hours[DECK_WEATHER_HOURS];  // "15", "4°", icon
+    deck_weather_item_t tomorrow;  // "Tomorrow", "-1° – 5°", icon
+    deck_weather_item_t time;      // label: "Updated 14:05"; sent last
+} deck_weather_t;
 
 typedef struct deck deck_t;
 
@@ -102,6 +138,18 @@ void deck_press_cancel(deck_t *deck);
 bool deck_pressing(const deck_t *deck);
 // Virtual encoder gesture on the current page: delta != 0 for drag steps, pressed = true for tap (cycles layer 0..2).
 bool deck_encoder(deck_t *deck, const char *key_id, int32_t delta, bool pressed);
+// Side strips. Volume and lock go to the computer; home, play/pause and next are done on the device.
+const deck_side_t *deck_side(const deck_t *deck);
+void deck_side_volume(deck_t *deck, int32_t delta_percent);  // also ends mute; shown at once, the host corrects it
+void deck_side_mute(deck_t *deck);
+void deck_side_lock(deck_t *deck);
+void deck_side_media(deck_t *deck, deckpult_v0_MediaKey key);
+void deck_side_home(deck_t *deck);  // opens the start page
+const deck_weather_t *deck_weather(const deck_t *deck);
+// Opens page `index` and forgets the way back. False if it is the current one or does not exist.
+bool deck_open_page(deck_t *deck, uint16_t index);
+// Whether the current page itself says what a swipe in `direction` does (also if that is nothing).
+bool deck_swipe_bound(const deck_t *deck, deckpult_v0_SwipeDirection direction);
 // Runs the swipe action configured for `direction` on the current page (or the default: LEFT -> next page, RIGHT ->
 // previous page, UP/DOWN -> none). Returns true if the swipe did something.
 bool deck_swipe(deck_t *deck, deckpult_v0_SwipeDirection direction);

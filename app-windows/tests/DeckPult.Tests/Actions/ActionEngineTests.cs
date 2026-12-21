@@ -10,7 +10,15 @@ public sealed class ActionEngineTests
     private sealed class FakeExecutor : IHostActionExecutor
     {
         public List<string> Calls { get; } = [];
-        public Task OpenAppAsync(string app, CancellationToken ct = default) { Calls.Add($"app:{app}"); return Task.CompletedTask; }
+        public HashSet<string> NeedApproval { get; } = [];
+        public bool Fail { get; set; }
+        public bool AppNeedsApproval(string app) => NeedApproval.Contains(app);
+        public Task OpenAppAsync(string app, CancellationToken ct = default)
+        {
+            if (Fail) throw new InvalidOperationException("cannot open");
+            Calls.Add($"app:{app}");
+            return Task.CompletedTask;
+        }
         public Task OpenUrlAsync(Uri url, CancellationToken ct = default) { Calls.Add($"url:{url}"); return Task.CompletedTask; }
         public Task RunShellAsync(string command, string? workingDir, CancellationToken ct = default)
         {
@@ -40,6 +48,60 @@ public sealed class ActionEngineTests
 
         public void Emit(string deviceId, Envelope env) =>
             MessageReceived?.Invoke(new DeckMessage(deviceId, LinkKind.Usb, env));
+    }
+
+    [Fact]
+    public async Task ApplicationOutsideTheUsualFoldersNeedsApproval()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"dp-actions-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            const string dev = "dp-112233445566";
+            const string tool = "/tmp/Tool.exe";
+            var links = new FakeLinks();
+            var exec = new FakeExecutor();
+            exec.NeedApproval.Add(tool);
+            using var engine = new ActionEngine(new HostActionStore(dir), links, exec, _ => Task.CompletedTask);
+            engine.SaveConfig(dev, new HostActionsConfig(
+                bindings: new()
+                {
+                    ["home/k1"] = new HostAction("openApp", App: tool, SwitchPageId: "tools"),
+                    ["home/k2"] = new HostAction("multi", Steps: [new HostStep("openApp", App: tool), new HostStep("switchPage", PageId: "tools")]),
+                    ["home/k3"] = new HostAction("toggle", OnSteps: [new HostStep("openApp", App: tool)], OffSteps: []),
+                },
+                appRules: [],
+                autoSwitchEnabled: false));
+
+            Assert.Equal((true, false), engine.AppApproval(tool));
+            foreach (var key in new[] { "k1", "k2", "k3" })
+                Assert.Equal("not_approved", (await engine.RunBindingAsync(dev, "home", key)).ErrorCode);
+            Assert.Empty(exec.Calls);
+            Assert.Empty(links.Sent); // no page switch, no toggle state either
+
+            engine.SetAppApproved(tool, true);
+            Assert.Equal((true, true), engine.AppApproval(tool));
+            // Kept on disk, next to the approved commands and never mistaken for one.
+            Assert.Equal(["136d7c860656bc97f043adbdc1985129b056fe35ad38dd165029b1d95aa0c402"], new HostActionStore(dir).LoadAllowlist().Hashes);
+            Assert.False(new HostActionStore(dir).LoadAllowlist().IsApproved(tool));
+            Assert.True((await engine.RunBindingAsync(dev, "home", "k1")).Ok);
+            Assert.Equal([$"app:{tool}"], exec.Calls);
+            Assert.Equal("tools", links.Sent[^1].Body.ActivePage.PageId);
+
+            engine.SetAppApproved(tool, false);
+            Assert.Equal("not_approved", (await engine.RunBindingAsync(dev, "home", "k1")).ErrorCode);
+
+            // A step that fails is an answer, never an exception, and the toggle stays as it was.
+            engine.SetAppApproved(tool, true);
+            exec.Fail = true;
+            links.Sent.Clear();
+            Assert.Equal("execution_failed", (await engine.RunBindingAsync(dev, "home", "k3")).ErrorCode);
+            Assert.Empty(links.Sent);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
     }
 
     [Fact]

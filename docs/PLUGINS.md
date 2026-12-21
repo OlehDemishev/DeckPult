@@ -2,8 +2,8 @@
 
 How plugins (`plugin-host/` + `plugins/`, and third-party executables) talk to the DeckPult host app (`app-macos`, `app-windows`). Implements **D-060** through **D-067**.
 
-State: the macOS app runs the plugins. The Windows app stores plugin actions but runs no host actions yet, so none of this
-applies there.
+State: the macOS app runs the plugins. The Windows app runs host actions (open an application or link, approved commands, page
+switches) but starts no plugin host yet, so plugin actions do nothing there.
 
 ## Processes
 
@@ -44,6 +44,7 @@ applies there.
 | `setTile` | `{ deviceId, pageId, keyId, label?, iconId?, bgColor?, valueText?, progress?, toggleState? }` | Sends `TileUpdate` to the connected deck. A field left out stays as it was; `bgColor` 0 is the deck's own colour. The app cuts `valueText` to 31 and `label` to 47 bytes of UTF-8; a Cyrillic letter takes two |
 | `switchPage` | `{ deviceId, pageId }` | Sends `ActivePage` to the connected deck |
 | `saveSettings` | `{ pluginId, settings }` | Stores the given fields; the others stay as they are (the same holds for the editor) |
+| `request` | `{ pluginId, request: { id, title, source, detail, position, count, expiresInMs } \| null }` | What the plugin waits on the user for, shown as a card in the macOS menu bar panel with Deny and Approve; `null` once nothing waits. One per plugin, the newest replaces the one before. Texts are final, in the app's language; the app cuts `title` and `source` to 120 and `detail` to 500 characters. Gone when the plugin's connection ends |
 
 ### Host → Plugin
 
@@ -55,6 +56,7 @@ applies there.
 | `willAppear` | as `keyDown` | A tile is bound to the action on a connected deck. Sent after `registered`, a saved change and a new layout, possibly again for the same tile |
 | `willDisappear` | as `keyDown` | The tile is bound to something else now, or its deck disconnected |
 | `settingsChanged` | `{ pluginId, settings }` | The settings were saved, by the editor or the plugin itself; all fields |
+| `answerRequest` | `{ pluginId, requestId, verdict: "allow" \| "deny" }` | The user answered the shown request in the app. The plugin ignores an answer to a request that has gone meanwhile |
 
 Two marks for settings fields in a manifest: `readOnly` (the plugin fills it in; the open Plugins dialog reads it again every 1.5 s) and
 `once` (an order to the plugin, such as a pairing code: the editor sends it once and empties the field).
@@ -88,9 +90,13 @@ catalogs with each other.
 ## First-Party Plugins (`plugins/`)
 
 1. **`claude-code`** — session status, Confirm / Cancel / Stop for Claude Code's tool requests, optional AI Hub Bar limits (`D-062`); see below.
-2. **`gemini`** — Gemini CLI status from a JSON file, and the generic quick AI prompt action (`D-063`).
-3. **`system-media`** — CPU, RAM, volume, now playing, and playback controls.
-4. **`window-management`** — halves, thirds, maximize, next display, minimize all, cycle app windows (`D-065`).
+2. **`gemini`** — Gemini CLI status from a JSON file, and the generic quick AI prompt action (`D-063`). Nothing writes that file yet:
+   Gemini CLI does not, so the tile shows Ready until a hook or script does.
+3. **`system-media`** — CPU, RAM, volume, now playing, and playback controls. CPU is the busy share of time between two readings;
+   RAM on macOS counts app memory, wired and compressed from `vm_stat`, as Activity Monitor does. Spotify and Music each get a script of
+   their own, asked only while running: a script that names an application that is not installed does not compile. Browsers are not asked.
+4. **`window-management`** — halves, thirds, maximize, next display, minimize all, cycle app windows (`D-065`). On macOS a window is placed
+   in the usable part of its own screen (`NSScreen.visibleFrame`, so beside the Dock and below the menu bar).
 5. **`mail`** — read-only multi-account IMAP over TLS (`node:tls`): unread count, last sender/subject, open mail client (`D-064`).
 6. **`smart-home`** — Home Assistant REST API, Matter, and Tuya local LAN v3.3 (`D-066`, `D-067`). Tuya devices and their local keys are in
    the plugin settings (`tuyaDevicesJson`); a tile names the device id only. Matter: see below.
@@ -120,12 +126,18 @@ DeckPult is a Matter controller with a fabric of its own, built on [matter.js](h
 The plugin listens on `127.0.0.1:47832` (setting `hookPort`). The editor's Plugins dialog shows the hooks to put into
 `~/.claude/settings.json`; they post each hook's input with `curl`.
 
-- **Secret.** On every start the plugin writes a new random token to `~/.deckpult/claude-hook.header` (folder 0700, file 0600). `curl`
+- **Secret.** On every start the plugin writes a new random token to `~/.deckpult/claude-hook.header` (folder 0700, file 0600), or for a
+  port other than 47832 to `claude-hook-<port>.header`, so that a second copy of DeckPult on another port (a developer build next to the
+  installed app) leaves the first one's secret alone. The editor's hooks name the file for the port it shows. `curl`
   reads the header from that file, so it is neither in Claude's settings nor in a process list. Requests without it, with an
   `Origin` header or for another `Host` get 403; a body over 1 MiB gets 413.
 - **Several sessions.** Tool requests wait side by side. The status tile shows the oldest (`Approve Bash · project (1/2)`), and a key
   answers that one only. Confirm is ignored in the first 400 ms after a request came up, so that a double tap does not approve
   the next one unseen. A request goes away when its hook does, and is denied after 2 minutes.
+- **On the Mac.** The macOS menu bar panel shows the same request as a card (project, tool, the command or file, its place in
+  the queue, time left) with Deny and Approve, and the menu bar icon gets an orange dot while it waits. The card answers that
+  request only: one that has gone meanwhile is not answered by a late click. It appears only when the deck would ask too, so
+  a Confirm tile is still needed.
 - **Stop** denies the waiting request and ends that session's turn (`"continue": false`). Without a waiting request it does nothing.
 - **No decision** (Claude asks in its own way) while no connected deck has a Confirm tile, when DeckPult is not running, and when a
   request is refused.
@@ -146,5 +158,11 @@ widget commands; application approval; a key in all languages for every manifest
 against simulated devices (matter.js device nodes with real pairing and encryption on a network in memory): pairing by digits and QR code,
 on/off, dimming, changes at the device, restart, removal. The other plugins' logic runs against mocks.
 
-Not tested: a real Matter device (and with it the real network, Wi-Fi or Thread, and sharing from Apple or Google Home), a live Claude Code session, real mail, Home Assistant or Tuya devices, moving windows, playback control, and anything on a
+By hand on 2026-12-21: the macOS app with the built host and a virtual deck on a pseudo terminal, and real `claude -p` sessions with
+the editor's hooks: Confirm let the command run, Cancel denied it, Stop ended the turn; the status tile showed Idle, the request,
+Working… and Stopped. The CPU, RAM, volume, now-playing and Gemini status tiles, compared with `top`, `vm_stat` and the volume
+settings. Then, on the owner's yes, the window, volume and playback keys through the plugin code: windows land exactly in the
+visible frame, volume and mute follow the key and the encoder, and the playback keys send to Music what `osascript` would.
+
+Not tested: a real Matter device (and with it the real network, Wi-Fi or Thread, and sharing from Apple or Google Home), real mail, Home Assistant or Tuya devices, moving windows, playback control, and anything on a
 real deck.

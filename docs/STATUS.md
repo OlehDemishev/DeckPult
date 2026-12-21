@@ -1,33 +1,201 @@
 # Status
 
 <!-- summary:start -->
-**Stage:** Phases 3 and 4 work on the ES3C35P; Phase 5 (plugins) starts on macOS in tests, not yet tried in the running app
-**Updated:** 2026-12-19
+**Stage:** Phases 0–5 merged into `main`; the Mac app has Settings and a menu bar panel. ES3C35P checked on the device; the
+7B and the ESP32-2424S012 never ran yet
+**Updated:** 2026-12-21
 
 **Now:**
-- Smooth page swipes on the ES3C35P (`fix/smooth-swipes`), waiting for Oleh's look at the screen
-- Plugins run on macOS, review findings closed, texts in three languages, Matter devices (`fix/phase-5-plugins-run`, on top of
-  `fix/smooth-swipes`): pull/27, which now contains pull/30 (texts) and pull/31 (Matter)
+- Nothing in flight: the whole stack (pull/3 to pull/40) is merged
 
 **Next:**
-- Try the plugins in the running Mac app on a deck, with a live Claude Code session
-- Windows app: host actions and plugins are only a data model, nothing executes them
+- Try the Claude Code tiles and the menu bar card on the ES3C35P itself
+- Windows app: live widgets, volume encoder and the plugin host are missing; host actions are written but never ran on Windows
 - Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- Try Matter with a real device (share one from Apple Home or Google Home, paste the code into the Smart Home settings)
-- Read the German and Ukrainian plugin texts
-- 🔧 Swipe with a finger on the ES3C35P and confirm "на экране ок"; watch for coloured dots or stripes when the board is
-  warm (the panel bus now runs at the vendor's 80 MHz, above the preliminary datasheet's 62.5 MHz)
+- 🔧 Connect the 7B and ESP32-2424S012 and check them (pull/3, pull/4, pull/5 were merged on 2026-12-21 by Oleh's decision
+  with only the ES3C35P checked)
+- Look at the Mac app's Settings and menu bar panel; approve a Claude Code request from the panel; try brightness on the board
+- Try "next" on the side strips, the "open an application and switch to a page" key, and Matter with a real device
+- Read the German and Ukrainian texts
+- Decide when a key fires (on lift today, so holding works only as a long press)
 - Reconnect DeckPult in the Mac's Bluetooth settings and tell whether it stays connected
-- Decide when a key fires: since Phase 3 polish it fires when the finger is lifted, so holding a key works only as a long press
-- 🔧 Connect the 7B and ESP32-2424S012 for hardware gates and confirm "на экране ок" in pull/3, pull/4 and pull/5
-- Run the Windows tray app once on the Windows laptop
-- Decide on .NET 8 (D-040): its support ended in November 2026
-- Before the first Windows release: decide on a GPL linking permission for Microsoft's Windows SDK library (needed for
-  Bluetooth), or have the app call Windows without that library
+- Run the Windows tray app once on the Windows laptop; decide on .NET 8 (D-040), support ended in November 2026
+- Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-21 — Merge the whole stack into main (branch `feat/mac-language-icon`)
+
+Done: on Oleh's word ("вливай всё") every open pull request from pull/3 to pull/40 goes into `main`, top down. The three
+pieces the top branch lacked were merged into it first: the ES3C35P check (pull/16, its boot log line kept in the newer
+form), the review record on `feat/phase-5-plugins`, and `main`'s own merge commits. The hardware gates of pull/3–5
+(7B and ESP32-2424S012) are not passed: merged by Oleh's decision, the check stays in Needs Oleh.
+Checked: `check-boards.py`, `check-i18n.py`; the merge changes only board notes and STATUS against the tested top branch.
+Left: the two boards above.
+
+
+## 2026-12-21 — Language and menu bar icon in the Mac app's settings (branch `feat/mac-language-icon`)
+
+Done: Settings → General now chooses the language (Same as macOS, or each catalog language in its own name), with
+"Restart Now" when it differs from the running one, and what the menu bar icon shows: "Deck and Claude Code" (filled
+while a deck is connected, orange dot for a request; the default), "Deck only" (no dot) or "Hidden" (back only while a
+request waits). Opening DeckPult while it runs now opens its Settings (a distributed notification naming the data
+folder, so a developer copy and the installed app stay apart): the way back with the icon hidden. Both choices live in
+`<data folder>/app-settings.json`; a broken file gives the defaults. The old text that sent people to macOS's Language &
+Region is gone (DeckPult is not listed there: its texts are not Apple localizations).
+Checked: `swift test --package-path app-macos` 218 (2 new), i18n 832 keys. Live with a test copy and the virtual deck:
+Ukrainian from the file, hidden icon absent from the menu bar, a second launch opened "Налаштування DeckPult", and a
+Claude Code request brought the hidden icon back (filled, with the dot) until it ended.
+Left: "Restart Now" was not pressed by hand.
+
+## 2026-12-21 — Claude Code request card in the menu bar panel (branch `feat/mac-claude-card`)
+
+Done: a plugin can now show what it waits on the user for: new plugin → app message `request` and app → plugin
+`answerRequest` (docs/PLUGINS.md). The Claude Code plugin sends its waiting tool request (project, tool, the command or
+file, place in the queue, time left); the menu bar panel shows it as a card with Deny and Approve, and the menu bar icon
+gets an orange dot while it waits. An answer names the request, so a late click cannot answer the one behind it. The card
+goes when the request is answered (by a key or the panel), times out, or its hook or the plugin host goes away. Strings in
+en, de and uk.
+Checked: plugin-host typecheck and 49 tests (1 new); `swift test --package-path app-macos` 216 (1 new, and the built-host
+test now denies a real hook request from the panel); editor check; i18n 826 keys. Live: test copy with the virtual deck on
+a pty and real hook requests over HTTP: the card showed both requests (1 of 2, timer, wrapped command), cleared itself
+when the caller gave up, and the orange dot appeared in the menu bar.
+Left: Approve and Deny were not clicked by hand (answered through the hub in tests); like the deck, the card asks only
+while a Confirm tile is on a connected deck.
+
+## 2026-12-21 — Settings window and menu bar panel in the Mac app (branch `feat/mac-settings-menu`)
+
+Done: the design Oleh chose (settings from direction A, menu from direction B). The Settings window (⌘,) has a sidebar:
+General (open at login, language as macOS picks it, version, data folder), Decks (name, status, brightness, screen off
+after, layout and Wi-Fi), Pages by app (the follow switch and the rules, which can be turned off or removed), Plugins
+(what runs; set-up stays in the editor), Weather (moved here from its own window), Approved commands (the commands keys
+run, each can be revoked; hashes no key names any more are only counted) and Permissions (Accessibility and Bluetooth
+state, links to System Settings). The menu bar icon now opens a panel: the deck with a drawing of its page, its links,
+"Show page", brightness, "Follow the app in front", and Edit Layout, Weather, Settings and Quit. Brightness and
+screen-off time go to the deck as `SettingsUpdate`, which no host sent before; the Mac keeps them in
+`deck-settings.json` and sends them again when the deck connects (a deck never set from this Mac keeps its own). Strings
+in en, de and uk.
+Checked: `swift test --package-path app-macos` (215 tests, 3 new for deck settings), `python3 scripts/check-i18n.py`
+(822 keys). Every Settings section and the panel were run against the virtual deck on a pty and captured.
+Left: the Claude Code request card from design B needs a new plugin → app message; "Screen off now" needs a protocol
+message; the deck does not report its page, so the panel shows the page last chosen there. Not yet tried on a board.
+
+## 2026-12-21 — System and window plugins in the running Mac app (branch `fix/mac-plugins-others`)
+
+Done: tried system-media, window-management and gemini with the running app and a virtual deck. Found and fixed:
+- Next and Previous did nothing, and Now playing always showed Stopped, on a Mac without Spotify: one AppleScript named both
+  Spotify and Music, and Spotify's words do not compile where it is not installed. Now each running player gets its own script.
+- CPU showed the load average per core (92 % while `top` said 62 %): now the busy share between two readings, matching `top`.
+- RAM showed 99 %: Node's `freemem()` on macOS leaves out cached memory. Now from `vm_stat` as Activity Monitor counts it (77 %).
+- Window moves used the whole desktop from Finder with a fixed 25-point menu bar, so on Oleh's Mac (Dock on the left, 30-point
+  menu bar) a left half went under the Dock. Now the visible frame of the window's own screen; next display uses the same.
+Checked: plugin-host typecheck and 48 tests (readings from a real `vm_stat`, the scripts compile with `osacompile`, the screens script
+runs); live tiles against `top`, `vm_stat` and the volume settings; the computed left half on this Mac (x 67, y 30, 1246 × 1050).
+Pressed on Oleh's yes, through the plugin code on this Mac (not through the app: a bare build has no Accessibility), state
+restored afterwards: all six layouts placed the window exactly (left edge 67 beside the Dock, right edge 2560, top 30); next
+display does nothing with one screen; minimize all hid the other apps, cycle windows with one window kept it. Volume: the key
+mutes and unmutes, the encoder moves in 5 % steps, the tile matched macOS each time. Playback: the plugin finds Music, Now
+playing showed the playing track; play/pause, next and previous reach Music, but on this Mac Music stops for good after any of
+them, exactly as with the same command typed into `osascript` (the library holds purchased tracks in the cloud).
+Left: the Gemini tile shows Ready
+because nothing writes `~/.gemini/deckpult-status.json`; Gemini CLI does not. Browsers are not asked for Now playing.
+
+## 2026-12-21 — Claude Code plugin in the running Mac app (branch `fix/mac-plugins-live`)
+
+Done: tried the plugins in the running app: the built macOS app (own data folder) with the built plugin host, a virtual
+ES3C35P on a pseudo terminal with a Claude page (status, Confirm, Cancel, Stop), and real `claude -p` sessions with the
+editor's hooks. Confirm let the command run, Cancel denied it, Stop ended the turn; the tile showed Idle, the request,
+Working… and Stopped. Found and fixed: two copies of DeckPult (a developer build next to the installed app) wrote their
+hook secret into the same `~/.deckpult/claude-hook.header`, so the second one silently broke the first one's hooks. Now a
+port other than 47832 has `claude-hook-<port>.header`, and the editor's hooks name the file for their port; the default
+port keeps the old name, so existing hooks still work. The editor also takes the port by the plugin's rule (an invalid
+value means 47832, as in the plugin). A built-host test failed whenever a DeckPult was running (default port taken); it
+uses a free port now.
+Checked: plugin-host typecheck and 40 tests (two copies keep their secrets apart, the editor's command finds the file);
+all macOS tests (203, with the built host); editor check, 202 tests and build; i18n (756 keys). Live check repeated on
+the fixed build.
+Left: not tried on the real board; the other plugins (mail, smart home, media, windows) still only in tests. Every
+rebuild of a `swift run` build makes macOS ask for its Keychain item again (known, app-macos README). The status tile
+shows Working… only after the first tool request, since the editor's hooks are PreToolUse and Stop only.
+
+## 2026-12-20 — Panels: weather above, all pages below (branch `feat/swipe-panels`)
+
+Done: a swipe down opens the weather (now, the next five hours, tomorrow), a swipe up an overview of all pages; a tap there
+opens the page. A page's own up/down swipe wins (D-052, proposed). The Mac app has a new menu item "Weather…" to search for a
+city and gets the forecast from Open-Meteo every 30 minutes. New reserved page id `@weather`; `deckpult.proto` is unchanged.
+On the ES3C35P on 2026-12-20 (Oleh): swipes look clean, but pulled back in one drag the finger slid through the page into the
+opposite panel. Fixed: a vertical drag now stops at the page. The simulator has `--presenter`, which runs the board's swipe code.
+Checked: 122 simulator tests (the panels on the ES3C35P and the ESP32-2424S012), screenshots on three screens with the real
+nine-page layout, firmware for all three boards, all Swift tests, 132 virtual deck tests.
+On 2026-12-21 Oleh confirmed the fixed version: "на экране ок". The weather city is set in the Mac app.
+Left: before this firmware the board froze during a reset for flashing, and Oleh once saw
+the picture fall apart while swiping; neither came back, cause unknown (the panel bus runs at 80 MHz, above the datasheet's
+62.5). Without PSRAM (ESP32-2424S012) long page names are cut on the overview. The Windows app has
+no weather yet. The editor does not mention the panels when up/down is not configured.
+
+## 2026-12-20 — Music keys for a browser go through the Mac app (branch `feat/side-media-host`)
+
+Done: play/pause on a muted YouTube video opened the Music app, because Safari is no player for macOS then. While a browser
+plays, the deck now sends play/pause and next to the host (`toggle_state` of the `media` update). The Mac app passes them to
+the player macOS knows, or else presses YouTube's own button in a Safari window. It never opens Music.
+Checked: 117 simulator tests, firmware for all three boards, all Swift tests, 131 virtual deck tests. A page with a test
+tone was paused this way, and the app's search finds YouTube's play button in Safari.
+On the ES3C35P on 2026-12-21 (Oleh): a muted YouTube video in Safari pauses from the deck.
+Left: YouTube offers no "next" button for some videos; then the key does nothing. A muted video
+in Chrome cannot be paused. Finding the player uses a private macOS framework through `osascript`.
+
+## 2026-12-20 — Side strips beside the grid (branch `feat/side-strips`)
+
+Done: the free room beside a grid now holds controls that are the same on every page (D-051). Left: volume slider and mute.
+Right: home and lock, or play/pause and next while Music, Spotify or a browser plays (and 5 minutes after a pause), and screen off.
+Swipes still turn pages, also when they start on a strip; only up and down on the slider changes the volume. The messages
+use the reserved page id `@side`, the protocol itself is unchanged. The Mac app follows volume, mute, output device and the
+players' own announcements, so it asks for no new permission.
+Checked: 117 of 117 simulator tests (new: core test and a script for the strips), firmware builds for all three boards, all
+Swift tests, 130 virtual deck tests, i18n and board checks.
+On the ES3C35P on 2026-12-20: home, lock and screen off work (Oleh). The slider changed the Mac's volume (macOS log), but in
+silence nobody could tell, so the deck now shows the level in percent and the Mac plays its volume sound after a turn.
+With that, Oleh confirmed the volume too.
+Oleh also confirmed that play/pause stops YouTube in Safari.
+Left: "next" is not confirmed on the board. Safari does not offer a muted video to macOS as a player, but the deck shows
+the music keys for it; play/pause then opens the Music app. YouTube and other sound from a
+browser counts as music too (Safari's engine and Chrome tried with a test tone), but macOS shows its pause only about 10 s
+late. The lock uses a private macOS call. Windows does not send volume or music yet, so there only home and screen off show.
+
+## 2026-12-20 — One tap fires once (branch `fix/touch-double-press`)
+
+Done: on the ES3C35P many taps fired twice. The Mac app's log shows presses 13 to 107 ms apart (10 of 57), faster than a
+finger: the touch controller reports "no touch" for a moment and the firmware took each such reading as a lifted finger.
+`deck_touch_filter` (`hw_logic.c`) now counts a finger that has not moved as lifted only after 60 ms without a touch. A
+moving finger is still released at once, so swipes keep their speed. All boards use it.
+Checked: new unit test (lost readings, slow lift, real double tap, swipe, second finger, clock wrap); 116 of 116 simulator tests;
+the firmware builds for all three boards.
+On the ES3C35P: flashed on 2026-12-20, Oleh confirmed that everything works.
+Left: not tried on the 7B and the ESP32-2424S012. A tap acts up to 60 ms later than before. If doubles return, the hold is too short.
+
+## 2026-12-19 — Keep the macOS tests from stalling each other (branch `fix/mac-test-stalls`)
+
+Cause: the virtual-deck test compiled the deck on the main actor and waited there. On a slow CI runner that took 3 to 8 s, in which no other
+main-actor test could go on, so tests with a 5 s wait failed at random. The Wi-Fi limit test also raced the 0.5 s authentication limit.
+Done: the build no longer blocks the main actor. The Wi-Fi test is two tests, one for the number of connections and one for the time limit;
+all other Wi-Fi tests use a long limit. An entry that had landed inside this file's header is back in the log.
+Checked: with the build slowed by 7 s the old tests failed in 2 of 2 runs, the new ones passed in every run. Breaking either Wi-Fi limit
+in the app's code makes its test fail.
+Left: other tests still use short real-time pauses; none of them failed in the CI logs looked at.
+
+## 2026-12-19 — Host actions in the Windows app (branch `feat/windows-host-actions`)
+
+Done: the Windows app now carries out what keys do on the computer: open an application or link, run an approved command, several
+steps, switch the page, and follow the application in front (`WindowsActions`, `ForegroundAppWatcher`, Start-menu application list).
+As on the Mac, an application outside the usual folders opens only after approval (`apps.approval`, `apps.approve`, `apps.revoke`), with
+the same hash. Actions and approvals are kept in the local, not the roaming, data folder. A failing step of a toggle or an encoder
+command is an answer now, not an unobserved exception.
+Checked: 354 Windows tests on the Mac (9 new: locator, Start-menu list, approval, cmd line, process time limit and cancel, bridge);
+`DeckPult.Windows` builds on the Mac. The WPF app was not built here (only CI can) and nothing ran on Windows.
+Left: live widgets, the volume encoder and the plugin host on Windows; store apps without a Start-menu shortcut are not listed; windows
+of elevated programs do not switch pages. No test asserts the Mac's and Windows' application hash against one shared vector.
 
 ## 2026-12-19 — Stop the macOS tests from failing at random in CI (branch `fix/phase-5-plugins-run`)
 
@@ -126,6 +294,15 @@ Review of `8bc77d0` to `d4b3b8c`, open findings:
   mail and smart-home passwords are stored in plain files and sent to every plugin; an imported preset can open any app unasked.
 - A shell widget that prints more than 64 KB or never ends blocks all widgets. Two copies of the Mac app can run at once.
 - Shell commands themselves are properly gated: no way around the approval was found.
+
+## 2026-12-18 — Push Phase 3 polish, Phase 4 and Phase 5 for review (branch `feat/phase-5-plugins`)
+
+Done: the polish commit moved off `feat/orientation` to `feat/phase-3-polish`; three stacked PRs opened: pull/23 (polish), pull/24
+(Phase 4), pull/25 (Phase 5).
+Checked: on each of the three commits: gen-proto --check, i18n, boards, virtual deck, editor, simulator (115 tests), firmware for all
+three boards, macOS and Windows tests (348): all green. Read for secrets, Russian text and new dependencies: none found.
+Left: no line-by-line review. Open points are in the PRs: light theme removed; shell approval is a button in the editor web view;
+plugin passwords and tokens are plain JSON; plugin setting labels are hard-coded English; nothing confirmed on a board.
 
 ## 2026-12-18 — Phase 5: Plugin host & 6 first-party plugins (branch `feat/phase-5-plugins`)
 
@@ -315,6 +492,16 @@ was released); golden examples in `tests/link-vectors.json`, checked in CI.
 Checked: the examples were recomputed with independent Python libraries (cobs, cryptography) and match; all existing
 protocol fixtures and tests pass.
 Left: implementations in the virtual deck, both apps and the firmware. Bluetooth data waits for risk test R1.
+
+## 2026-12-17 — ES3C35P checked on the device (branch `fix/phase-1-es3c35p-gate`)
+
+Done: first run on a real board, test screen of `feat/phase-1-hid`. The owner confirmed: colours and inversion, the outline on
+the outermost pixels on all four sides, touch in all corners and while dragging, no flicker or tearing (risk R3 at 40 MHz),
+Cmd+Space over USB, pairing with the 6-digit code on macOS, Cmd+Space over Bluetooth, reconnecting after a power cycle.
+From the log: 5 touch points, 16 MB flash, 8 MB PSRAM usable. The boot log now shows internal memory and PSRAM separately
+(Arduino's getFreeHeap() counts internal memory only).
+Checked: on the device; `es3c35p-test` build.
+Left: the same check on the 7B and the ESP32-2424S012. The default layout, typing and long use are not checked yet.
 
 ## 2026-12-17 — HID over USB and Bluetooth (branch `feat/phase-1-hid`)
 
