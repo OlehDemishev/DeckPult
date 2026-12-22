@@ -6,7 +6,7 @@
 **Updated:** 2026-12-22
 
 **Now:**
-- Waveshare 7B (pull/60): steady picture at 26 frames a second in a self-test; working on more frames, then one look by Oleh
+- Waveshare 7B (pull/60): 36 frames a second, 10 minutes of self-test without a fault; a look by Oleh is next
 - Firmware updates from the Mac app (pull/59, merged): good update, crashing firmware and pulled cable passed on the ES3C35P, confirmed by Oleh
 - Smart home from the deck (pull/50, pull/52): works on Oleh's lamp, also with the app built from `main` (0.0.1, installed on their Mac)
 - Mac first: Oleh wants the Mac side finished before Windows goes on (2026-12-22). The Windows work ends with pull/45–48;
@@ -51,16 +51,18 @@ On the board, with `main` at cddad2e: picture, touch controller (GT911) found, U
 brightness was normal on the UART1 connector and dropped a lot after the cable moved to USB. Touch accuracy is not confirmed.
 Done, jerky: page pictures move instead of redrawing 1024x600 for every step. A DMA channel copies each frame from PSRAM: by the CPU the slowest
 strip took 2082 us of the 1155 us there are, and 12 % came late in a self-test of 150 s. The interrupts run on core 0.
-Done, dim, black or without touch: all three were seen on 2026-12-22, on both connectors; the cause is not proven. Writes to the IO expander
-without a pause do get lost now and then (0 of 20 rounds in one self-test, 2 of 20 in the next; none with 10 ms between them), which would explain
-the pins (light, touch reset). Now writes keep 10 ms apart, pin levels and PWM value are read back after switching on and every 5 s and written again
-if they differ, and the GT911 starts again when it stops answering. A build in between left the screen black (it never wrote the dark value).
+Done, faster: 36 frames a second instead of 26 (1200 x 620 clocks at 26.67 MHz). The shorter blanking is not Waveshare's; it lies within the limits of
+another 1024x600 panel's datasheet (boards/, "notes"). Alone, the DMA channel takes 0.55 ms for a strip, beside a busy core 1 up to 2.3 ms, so a
+timer on core 1 now holds it when a strip would come late. 40 frames ran clean too, but a page then took no presses for up to 0.52 s after a swipe.
+60 is out of reach: it needs more than the 72 MB/s this PSRAM delivers.
+Done, black or without touch: writes to the IO expander without a pause get lost (0 to 15 of 20 rounds in nine self-tests; none with 10 ms between them).
+Writes now keep 10 ms apart, pin levels and PWM value are read back after switching on and every 5 s and written again if they differ, and the GT911
+starts again when it stops answering. The dim screen is not explained: the expander held full brightness each time it was read.
 Done: files are read in pieces of 512 bytes, a flash read holds back the panel's interrupt.
-Checked: simulator and C++ tests; all firmwares build; independent review, 9 findings fixed. Second self-test on the 7B (v4, 24 MHz, 130 s): 97371
-picture rows right, no slips, no lost interrupts, no DMA failures, touch answers, 26.8 frames a second. While a page moves 8 % of the strips were
-late, and 100 of 37650 may have been seen (a few old rows for one frame); none while it stands still.
-Left: 32 and 40 frames a second with shorter blanking (self-tests ready, timings from other panels' datasheets), no strip that can be seen late,
-then 🔧 Oleh: light, picture, touch accuracy. 24 MHz gives 26 frames a second. "Copy from another deck" copies pages, but not the key bindings and app rules.
+Checked: simulator and C++ tests; all firmwares build; independent review of the first part, 9 findings fixed. Self-test on the 7B, 10 minutes: 21444
+frames at 36.3 a second, no slips, no lost interrupts, 621891 picture rows right, no DMA failures, no late strip while a page moves; presses are taken
+at most 0.34 s after a swipe. Five chip resets: light and touch came up each time.
+Left: 🔧 Oleh: a video of the test screen (light after a power-on, picture steady and not shifted), touch accuracy. Then their pages (pull/61).
 
 ## 2026-12-22 — Firmware updates from the Mac app (branch `feat/firmware-update`)
 
