@@ -6,7 +6,7 @@
 **Updated:** 2026-12-22
 
 **Now:**
-- Firmware updates from the Mac app (pull/59): good update, crashing firmware and pulled cable passed on the ES3C35P; waits for Oleh's word on the screen
+- Firmware updates from the Mac app (pull/59): good update, crashing firmware and pulled cable passed on the ES3C35P, confirmed by Oleh
 - Smart home from the deck (pull/50, pull/52): works on Oleh's lamp, also with the app built from `main` (0.0.1, installed on their Mac)
 - Mac first: Oleh wants the Mac side finished before Windows goes on (2026-12-22). The Windows work ends with pull/45–48;
   no further Windows stage without asking him
@@ -16,7 +16,7 @@
 - Hardware gates on the 7B and the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- 🔧 Say "на экране ок" for the firmware updates (pull/59), then it can be merged
+- 🔧 Try the update button in the app's own window on the ES3C35P, once an installed app brings firmware
 - Before the first release: make the release key for firmware and keep it (docs/FIRMWARE-UPDATE.md, "Signature")
 - Say which key of the full main page gives way to the "Smart home" tile
 - Smart home, not tried yet: long press, the timer to its end, the timer with the Mac asleep, a second lamp
@@ -60,6 +60,7 @@ An update to 0.0.2 took 42 s and was kept after its trial; 0.0.3, built to crash
 code said so. The layout stayed. Oleh pulled the cable 19 s into an update to 0.0.4: the deck came back with 0.0.2 and its layout, and the same update then went through
 (53 s). This ran the app's USB and update code without its window. The deck now runs the test build 0.0.4-dev, which takes updates
 signed with this Mac's test key.
+Oleh confirmed the screen ("на экране ок").
 Left: 🔧 the button in the app's window on the deck; power lost during the 20-second trial; the other two boards. No release key exists, so normal builds take no updates.
 Windows does not offer updates.
 
