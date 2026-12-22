@@ -6,12 +6,12 @@
 **Updated:** 2026-12-22
 
 **Now:**
-- Claude Code: the deck asks only when Claude itself asks for permission (`feat/claude-permission-requests`, D-069);
-  confirmed on Oleh's ES3C35P
+- The Windows app catches up with the Mac app, one small PR after the other: live widgets and the volume dial
+  (`feat/windows-live-widgets`), then the side strips, the plugin host and the screen off switch
 
 **Next:**
 - Try the Claude Code tiles and the menu bar card on the ES3C35P itself
-- Windows app: live widgets, volume encoder and the plugin host are missing; host actions are written but never ran on Windows
+- Windows app: side strip state, plugin host, `ScreenPower` from the tray
 - Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
 **Needs Oleh:**
@@ -22,10 +22,22 @@
 - Read the German and Ukrainian texts
 - Decide when a key fires (on lift today, so holding works only as a long press)
 - Reconnect DeckPult in the Mac's Bluetooth settings and tell whether it stays connected
-- Run the Windows tray app once on the Windows laptop; decide on .NET 8 (D-040), support ended in November 2026
+- Run the Windows tray app on the RedmiBook and check: a deck links over USB; a key opens an application; clock, CPU,
+  memory and volume tiles show and follow; the volume dial turns and mutes; a command widget shows umlauts and Cyrillic right
+- Decide on .NET 8 (D-040), support ended in November 2026
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-22 — Live widgets and the volume dial on Windows (branch `feat/windows-live-widgets`)
+
+Done: the Windows app fills the clock, CPU, memory, volume and command widgets and answers the volume dial, as the Mac app
+does. "Muted" on the tile is in the app's language (new key `shell.tile.muted`). Command output is read as UTF-8 or in the
+console's code page, for at most 10 s and 64 KB. New test project `DeckPult.Windows.Tests`: CI runs the Windows-only code
+on a real Windows for the first time.
+Checked: `dotnet test` of `DeckPult.Tests` 368 (9 new) and `DeckPult.Windows.Tests` 3 on the Mac (the latter do nothing
+there); i18n check. The whole solution with the WPF app is built and tested by CI only: this Mac has Homebrew's SDK.
+Left: never ran on the RedmiBook. The Mac app still has "Muted" in English in its code.
 
 ## 2026-12-22 — The deck asks when Claude Code asks (branch `feat/claude-permission-requests`)
 

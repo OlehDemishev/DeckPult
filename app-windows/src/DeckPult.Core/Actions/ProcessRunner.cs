@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Text;
 
 namespace DeckPult.Core.Actions;
 
@@ -8,6 +9,15 @@ public static class ProcessRunner
 {
     /// <summary>How long an approved command of a key may run before it is ended.</summary>
     public static readonly TimeSpan ActionTimeout = TimeSpan.FromSeconds(60);
+
+    /// <summary>How long a widget's command may take.</summary>
+    public static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(10);
+
+    /// <summary>How much of a widget command's output is kept; the rest is read and dropped.</summary>
+    public const int MaxOutputBytes = 64 * 1024;
+
+    /// <summary>After a program ended, how long to go on reading: a child it left behind can keep the output open.</summary>
+    private static readonly TimeSpan OutputGrace = TimeSpan.FromMilliseconds(500);
 
     /// <summary>
     /// What Windows runs for an approved command: <c>cmd.exe /d /s /c "command"</c>. With /s, cmd removes exactly the
@@ -25,12 +35,45 @@ public static class ProcessRunner
     /// started are ended and <see cref="TimeoutException"/> is thrown.
     /// </summary>
     /// <exception cref="InvalidOperationException">The program cannot be started.</exception>
-    public static async Task<int> RunAsync(ProcessStartInfo info, TimeSpan timeout, CancellationToken cancellationToken = default)
+    public static async Task<int> RunAsync(ProcessStartInfo info, TimeSpan timeout, CancellationToken cancellationToken = default) =>
+        (await RunCoreAsync(info, timeout, capture: false, cancellationToken).ConfigureAwait(false)).ExitCode;
+
+    /// <summary>As <see cref="RunAsync"/>, with the first <see cref="MaxOutputBytes"/> bytes of what the program printed.</summary>
+    public static Task<(int ExitCode, byte[] Output)> RunForOutputAsync(ProcessStartInfo info, TimeSpan timeout,
+        CancellationToken cancellationToken = default) => RunCoreAsync(info, timeout, capture: true, cancellationToken);
+
+    /// <summary>
+    /// Text of a command: UTF-8 where it is valid UTF-8, else in <paramref name="consoleEncoding"/>. The commands of
+    /// cmd.exe print in the console's own code page (850 in Germany, 866 in Ukraine), many other programs in UTF-8.
+    /// </summary>
+    public static string Decode(byte[] output, Encoding consoleEncoding)
+    {
+        // The cut at the size limit can fall inside a character.
+        var length = output.Length;
+        if (length == MaxOutputBytes)
+        {
+            var start = length - 1;
+            while (start > length - 4 && (output[start] & 0xC0) == 0x80) start--;
+            if (output[start] >= 0xC0) length = start;
+        }
+        try
+        {
+            return new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(output, 0, length);
+        }
+        catch (DecoderFallbackException)
+        {
+            return consoleEncoding.GetString(output);
+        }
+    }
+
+    private static async Task<(int ExitCode, byte[] Output)> RunCoreAsync(ProcessStartInfo info, TimeSpan timeout, bool capture,
+        CancellationToken cancellationToken)
     {
         info.UseShellExecute = false;
         info.CreateNoWindow = true;
-        // No pipes for the output: nothing can fill up and stop the program. An empty input ends anything that asks.
+        // Without capture no pipe for the output: nothing can fill up and stop the program. An empty input ends anything that asks.
         info.RedirectStandardInput = true;
+        info.RedirectStandardOutput = capture;
         using var process = new Process { StartInfo = info };
         try
         {
@@ -48,6 +91,8 @@ public static class ProcessRunner
         {
             // It ended already.
         }
+        var output = new MemoryStream();
+        var reading = capture ? Task.Run(() => ReadAll(process.StandardOutput.BaseStream, output), CancellationToken.None) : Task.CompletedTask;
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(timeout);
         try
@@ -67,6 +112,24 @@ public static class ProcessRunner
             cancellationToken.ThrowIfCancellationRequested();
             throw new TimeoutException("timed out");
         }
-        return process.ExitCode;
+        await Task.WhenAny(reading, Task.Delay(OutputGrace, CancellationToken.None)).ConfigureAwait(false);
+        lock (output) return (process.ExitCode, output.ToArray());
+    }
+
+    private static void ReadAll(Stream from, MemoryStream to)
+    {
+        var buffer = new byte[16 * 1024];
+        try
+        {
+            int count;
+            while ((count = from.Read(buffer)) > 0)
+            {
+                lock (to) to.Write(buffer, 0, (int)Math.Min(count, MaxOutputBytes - to.Length));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            // The run is over and its pipe closed.
+        }
     }
 }

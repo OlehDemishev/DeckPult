@@ -7,49 +7,6 @@ namespace DeckPult.Tests.Actions;
 
 public sealed class ActionEngineTests
 {
-    private sealed class FakeExecutor : IHostActionExecutor
-    {
-        public List<string> Calls { get; } = [];
-        public HashSet<string> NeedApproval { get; } = [];
-        public bool Fail { get; set; }
-        public bool AppNeedsApproval(string app) => NeedApproval.Contains(app);
-        public Task OpenAppAsync(string app, CancellationToken ct = default)
-        {
-            if (Fail) throw new InvalidOperationException("cannot open");
-            Calls.Add($"app:{app}");
-            return Task.CompletedTask;
-        }
-        public Task OpenUrlAsync(Uri url, CancellationToken ct = default) { Calls.Add($"url:{url}"); return Task.CompletedTask; }
-        public Task RunShellAsync(string command, string? workingDir, CancellationToken ct = default)
-        {
-            Calls.Add($"shell:{command}|{workingDir ?? ""}");
-            return Task.CompletedTask;
-        }
-    }
-
-    private sealed class FakeLinks : IDeckLinks
-    {
-        public event Action? Changed { add { } remove { } }
-        public event Action<DeckMessage>? MessageReceived;
-        public event Action<DeckAck>? AckReceived { add { } remove { } }
-        public event Action<string>? SessionStarted { add { } remove { } }
-
-        public List<DeckSnapshot> DeckList { get; } = [];
-        public List<(string DeviceId, Envelope Body)> Sent { get; } = [];
-        public IReadOnlyList<DeckSnapshot> Decks => DeckList;
-        public DeckSnapshot? Find(string deviceId) => DeckList.FirstOrDefault(d => d.DeviceId == deviceId);
-
-        public Task<SentMessage> SendTrackedAsync(string deviceId, Envelope body, LinkToken? only = null,
-            CancellationToken cancellationToken = default)
-        {
-            Sent.Add((deviceId, body));
-            return Task.FromResult(new SentMessage(SendResult.Sent, LinkKind.Usb, default, 1));
-        }
-
-        public void Emit(string deviceId, Envelope env) =>
-            MessageReceived?.Invoke(new DeckMessage(deviceId, LinkKind.Usb, env));
-    }
-
     [Fact]
     public async Task ApplicationOutsideTheUsualFoldersNeedsApproval()
     {
@@ -59,7 +16,7 @@ public sealed class ActionEngineTests
         {
             const string dev = "dp-112233445566";
             const string tool = "/tmp/Tool.exe";
-            var links = new FakeLinks();
+            var links = new FakeActionLinks();
             var exec = new FakeExecutor();
             exec.NeedApproval.Add(tool);
             using var engine = new ActionEngine(new HostActionStore(dir), links, exec, _ => Task.CompletedTask);
@@ -112,7 +69,7 @@ public sealed class ActionEngineTests
         try
         {
             const string dev = "dp-112233445566";
-            var links = new FakeLinks();
+            var links = new FakeActionLinks();
             links.DeckList.Add(new DeckSnapshot(dev, new Hello { DeviceId = dev }, LinkKind.Usb, [LinkKind.Usb], false));
             var exec = new FakeExecutor();
             var delays = new List<uint>();

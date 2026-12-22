@@ -18,10 +18,13 @@ public sealed class WindowsActions : IHostActionExecutor
     private readonly object _gate = new();
     private IReadOnlyList<InstalledAppInfo> _apps = [];
     private long _appsReadAt = long.MinValue;
+    private readonly WindowsVolume _volume;
+    private readonly CpuMeter _cpu = new(WindowsLoad.ReadCpuTimes, TimeProvider.System);
 
     public WindowsActions(ILinkLog log)
     {
         _log = log;
+        _volume = new WindowsVolume(log);
         _locator = new AppLocator(InstalledFolders(), ListApps);
     }
 
@@ -113,6 +116,29 @@ public sealed class WindowsActions : IHostActionExecutor
             throw;
         }
     }
+
+    public async Task<string> RunShellOutputAsync(string command, string? workingDir, CancellationToken ct = default)
+    {
+        var comspec = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+        var (code, output) = await ProcessRunner
+            .RunForOutputAsync(ProcessRunner.ForCmd(command, workingDir, comspec), ProcessRunner.ReadTimeout, ct)
+            .ConfigureAwait(false);
+        if (code != 0) throw new InvalidOperationException($"exit code {code}");
+        return ProcessRunner.Decode(output, WindowsLoad.ConsoleEncoding);
+    }
+
+    public VolumeLevel? ReadVolume() => _volume.Read();
+
+    public VolumeLevel? ChangeVolume(int percentPoints) => _volume.Change(percentPoints);
+
+    public VolumeLevel? ToggleMute() => _volume.ToggleMute();
+
+    public double? ReadLoad(string source) => source switch
+    {
+        "cpu" => _cpu.Read(),
+        "memory" => WindowsLoad.ReadMemory(),
+        _ => null,
+    };
 
     /// <summary>Opens a file or link the way a double click does.</summary>
     private static void Start(string target)
