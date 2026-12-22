@@ -45,6 +45,8 @@ Done: one kind of lamp tile, whatever the lamp is connected through; Tuya, Matte
 got white tone and colour. The editor has its own "Smart home" window: my devices, "What do you have?" with what each way needs, and "Add the
 page to the deck", which adds the lamps' page and, where there is room, a tile on the main page that opens it and shows how many lamps
 are on. White and colour tiles on the page act on the lamp used last. Tiles made for Tuya lamps before keep working. No firmware change.
+From the security audit: only an entity id gets into a Home Assistant request (`ha_toggle`, `ha_scene`), and false Tuya announcements can no
+longer fill the list, cause Keychain writes or cut off a connected lamp.
 Checked: plugin host tests (simulated Tuya lamps, Matter devices and Home Assistant), editor tests, translations, and the page in the simulator
 for the ES3C35P in both orientations.
 Left: no real lamp, Matter device or Home Assistant tried. The deck cannot outline the chosen lamp as in the sketch; the white and

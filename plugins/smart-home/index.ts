@@ -65,6 +65,13 @@ export const SMART_HOME_MANIFEST: PluginManifest = {
   ],
 };
 
+/** The id's first part goes into the address of the request, so nothing but an id may pass. */
+const ENTITY_ID = /^[a-z0-9_]+\.[a-z0-9_]+$/;
+const entityOf = (ev: KeyActionEvent | EncoderActionEvent) => {
+  const id = String(ev.params.entityId ?? "").trim();
+  return ENTITY_ID.test(id) ? id : "";
+};
+
 const onOff = (ctx: PluginContext, on: boolean) => ctx.t(on ? "plugin.smart-home.tile.on" : "plugin.smart-home.tile.off");
 
 export function createSmartHomePlugin(overrides: Partial<SmartHomeDriver> = {}): DeckPultPlugin {
@@ -84,7 +91,7 @@ export function createSmartHomePlugin(overrides: Partial<SmartHomeDriver> = {}):
     const settings = ctxRef.getSettings();
     const haUrl = String(settings.haUrl ?? "").trim();
     const haToken = String(settings.haToken ?? "").trim();
-    const entityId = String(ev.params.entityId ?? "").trim();
+    const entityId = entityOf(ev);
     if (!haUrl || !haToken || !entityId) return;
     try {
       const data = (await driver.haFetch(haUrl, haToken, `/api/states/${encodeURIComponent(entityId)}`, "GET")) as {
@@ -154,13 +161,13 @@ export function createSmartHomePlugin(overrides: Partial<SmartHomeDriver> = {}):
       const haToken = String(settings.haToken ?? "").trim();
 
       if (ev.actionId === "ha_toggle") {
-        const entityId = String(ev.params.entityId ?? "").trim();
+        const entityId = entityOf(ev);
         if (!haUrl || !haToken || !entityId) return;
-        const domain = entityId.split(".")[0] || "homeassistant";
+        const domain = entityId.split(".")[0];
         await driver.haFetch(haUrl, haToken, `/api/services/${domain}/toggle`, "POST", { entity_id: entityId });
         await refreshHaTile(ev);
       } else if (ev.actionId === "ha_scene") {
-        const entityId = String(ev.params.entityId ?? "").trim();
+        const entityId = entityOf(ev);
         if (!haUrl || !haToken || !entityId) return;
         const domain = entityId.startsWith("script.") ? "script" : "scene";
         await driver.haFetch(haUrl, haToken, `/api/services/${domain}/turn_on`, "POST", { entity_id: entityId });
@@ -180,7 +187,7 @@ export function createSmartHomePlugin(overrides: Partial<SmartHomeDriver> = {}):
         const settings = ctx.getSettings();
         const haUrl = String(settings.haUrl ?? "").trim();
         const haToken = String(settings.haToken ?? "").trim();
-        const entityId = String(ev.params.entityId ?? "").trim();
+        const entityId = entityOf(ev);
         if (!haUrl || !haToken || !entityId) return;
         const cur = haBrightness.get(entityId) ?? 50;
         const next = Math.max(0, Math.min(100, cur + ev.delta * 10));

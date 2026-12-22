@@ -255,7 +255,8 @@ describe("tiles", () => {
     await p.appear("lamp_toggle", { deviceId: "bf1" });
     await until(() => p.shown("lamp_toggle")?.valueText === "51%");
     expect(p.shown("lamp_toggle")).toMatchObject({ toggleState: true });
-    expect(p.lamps()).toEqual([{ value: "bf1", label: "Desk", source: "tuya", state: "online", can: { dim: true, white: true, colour: true }, ip: "127.0.0.1", version }]);
+    expect(p.lamps()).toEqual([{ value: "bf1", label: "Desk", source: "tuya", state: "online", can: { dim: true, white: true, colour: true } }]);
+    await until(() => JSON.parse(String(p.settings._tuya))[0].version === version);
 
     await p.press("lamp_toggle", { deviceId: "bf1" }); // It was on, which a remembered state would not know.
     expect(lamp.sets).toEqual([{ "20": false }]);
@@ -409,7 +410,8 @@ describe("lamp wizard", () => {
     await until(() => String(p.settings.tuyaStatus).startsWith("0 of 1"));
     await p.order({ do: "add", id: "bf1", key: KEY, n: 3 });
     await until(() => p.settings.tuyaStatus === "Ready. Lamps that answer: 1");
-    expect(p.lamps()).toMatchObject([{ label: "Desk", version: "3.4", state: "online" }]);
+    expect(p.lamps()).toMatchObject([{ label: "Desk", state: "online" }]);
+    expect(JSON.parse(String(p.settings._tuya))).toMatchObject([{ version: "3.4" }]);
   });
 
   test("says why Tuya gave no keys", async () => {
@@ -427,6 +429,43 @@ describe("lamp wizard", () => {
     await again.handleMessage({ event: "registered", devices: [], settings: { "smart-home": { ...p.settings } } });
     cleanUp.push(() => again.stopAll());
     expect(p.settings.tuyaDevicesJson).toBe("");
-    expect(p.lamps()).toMatchObject([{ value: "bf9", state: "offline", ip: "192.168.1.4" }]);
+    expect(p.lamps()).toMatchObject([{ value: "bf9", state: "offline" }]);
+    expect(JSON.parse(String(p.settings._tuya))).toMatchObject([{ id: "bf9", ip: "192.168.1.4" }]);
+  });
+});
+
+describe("announcements, which anyone on the network can send", () => {
+  const announcements = (p: Awaited<ReturnType<typeof plugin>>, n: number, make: (i: number) => Announcement) => {
+    for (let i = 0; i < n; i++) p.announce(make(i));
+  };
+  const writes = (p: Awaited<ReturnType<typeof plugin>>, key: string) => p.sent.filter((m) => m.event === "saveSettings" && key in m.settings).length;
+
+  test("unknown devices are taken only during a search, up to a limit, and are not stored", async () => {
+    const p = await plugin({}, []);
+    const search = p.order({ do: "search", n: 1 });
+    await until(() => p.calls() > 0);
+    announcements(p, 500, (i) => ({ id: `x${i}`, ip: "10.0.0.9", version: "3.3" }));
+    p.announce({ id: "y".repeat(65), ip: "10.0.0.9", version: "3.3" });
+    await search;
+    await until(() => String(p.settings.tuyaStatus).startsWith("Devices found"));
+    expect(p.lamps()).toHaveLength(64);
+    expect(writes(p, "_tuya")).toBeLessThanOrEqual(1);
+    const before = p.sent.length;
+    await p.homeOrder({ do: "remove", id: "x1", n: 2 });
+    await until(() => p.lamps().length === 63);
+    announcements(p, 5, (i) => ({ id: `z${i}`, ip: "10.0.0.9", version: "3.3" }));
+    expect(p.lamps()).toHaveLength(63);
+    expect(p.sent.length).toBeGreaterThan(before);
+  });
+
+  test("false addresses for a lamp write nothing, and do not cut off one that answers", async () => {
+    const { port } = await lampOn("3.3");
+    const p = await plugin({ bf1: port }, [KNOWN("bf1", "3.3"), { ...KNOWN("bf2", "3.3"), ip: "" }]);
+    await until(() => p.lamps().find((l) => l.value === "bf1")?.state === "online");
+    const before = [writes(p, "_tuya"), writes(p, "lights")];
+    announcements(p, 50, (i) => ({ id: i % 2 ? "bf1" : "bf2", ip: `127.0.0.${i + 2}`, version: "3.3" }));
+    await new Promise((r) => setTimeout(r, 100));
+    expect([writes(p, "_tuya"), writes(p, "lights")]).toEqual(before);
+    expect(p.lamps().find((l) => l.value === "bf1")).toMatchObject({ state: "online" });
   });
 });

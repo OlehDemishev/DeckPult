@@ -57,6 +57,9 @@ interface Link {
   failures: number;
 }
 
+/** Announcements are not signed, so anyone on the network can send them: lamps without a key are taken only up to here. */
+const MAX_KEYLESS = 64;
+
 const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
 export class TuyaLamps implements LightSource {
@@ -67,6 +70,8 @@ export class TuyaLamps implements LightSource {
   private discovery?: TuyaDiscovery;
   private orders: Promise<void> = Promise.resolve();
   private lastOrder = "";
+  private searching = false;
+  private saved = "";
   private stopped = false;
 
   constructor(private readonly driver: TuyaDriver, private readonly tell: (id?: string) => void) {}
@@ -120,8 +125,8 @@ export class TuyaLamps implements LightSource {
         asking: k.key !== "" && !link?.connection && !link?.problem,
         lamp: now?.percent !== undefined,
         now,
-        ip: k.ip,
-        version: k.version,
+        // Told while there is no key, to tell the devices apart.
+        ...(k.key ? {} : { ip: k.ip, version: k.version }),
       };
     });
   }
@@ -243,10 +248,8 @@ export class TuyaLamps implements LightSource {
         });
         link.lamp.report(await connection.query());
         if (this.stopped || this.known.get(id) !== k) throw new TuyaError("unreachable", "no longer wanted");
-        if (k.version !== version) {
-          k.version = version;
-          this.save();
-        }
+        k.version = version;
+        this.save(); // The lamp proved with its key that this is its address.
         return connection;
       } catch (e) {
         connection?.close();
@@ -284,22 +287,26 @@ export class TuyaLamps implements LightSource {
 
   private found({ id, ip, version }: Announcement): void {
     const k = this.known.get(id);
+    if (!k && (!this.searching || id.length > 64 || [...this.known.values()].filter((x) => !x.key).length >= MAX_KEYLESS)) return;
+    if (this.links.get(id)?.connection) return; // It answers where it is; if it moved, that connection ends.
     if (k && k.ip === ip && (k.version === version || !isTuyaVersion(version))) return;
     const next: Known = { id, name: k?.name ?? "", key: k?.key ?? "", ip, version: isTuyaVersion(version) ? version : (k?.version || version) };
     this.known.set(id, next);
     this.drop(id); // Its address or version changed.
-    this.save();
     if (next.key) this.connectAll();
+    else this.tell();
   }
 
   private async search(enough: () => boolean = () => false): Promise<void> {
     this.listen();
     this.say("plugin.smart-home.lamps.searching");
+    this.searching = true;
     const until = Date.now() + this.driver.searchMs;
     do {
       this.discovery?.call();
       await new Promise((r) => setTimeout(r, Math.min(3000, Math.max(1, until - Date.now()))));
     } while (Date.now() < until && !this.stopped && !enough());
+    this.searching = false;
     const seen = [...this.known.values()].filter((k) => k.ip).length;
     this.say(seen ? "plugin.smart-home.lamps.found" : "plugin.smart-home.lamps.found_none", { n: seen });
   }
@@ -362,7 +369,10 @@ export class TuyaLamps implements LightSource {
   }
 
   private save(): void {
-    this.ctx.saveSettings({ _tuya: JSON.stringify([...this.known.values()]) });
+    // Only lamps with a key: the others are found again by a search.
+    const next = JSON.stringify([...this.known.values()].filter((k) => k.key));
+    if (next !== this.saved) this.ctx.saveSettings({ _tuya: next });
+    this.saved = next;
     this.tell();
   }
 

@@ -133,6 +133,8 @@ used). `tuya-protocol.ts` has the messages, `tuya-connection.ts` one connection,
   Tuya: switching never uses the cloud. A lamp that is reset or added anew gets a new key.
 - **Where they are.** Ids, addresses and keys are in the private setting `_tuya` (Keychain). The editor gives orders in `tuyaOrder`, which
   the plugin empties at once, and reads `lights` and `tuyaStatus`, which hold no keys. Log messages quote no request and no key.
+- **Announcements are not signed**, so any device on the network can send them. Unknown devices are taken only during a search, at most 64,
+  and are not stored; a new address of a lamp is stored once the lamp has answered there with its key; a connected lamp keeps its address.
 - **What a lamp can do** is read from its data points: 20–24, or 1–5 in older ones.
 - **State.** Connections stay open, so tiles follow the phone app. A tile that shows the lamp takes the colour of its light. A key for one
   setting ("Warm") keeps its look and is marked while the lamp is at that setting. A lost lamp shows "No answer" and is tried again after
