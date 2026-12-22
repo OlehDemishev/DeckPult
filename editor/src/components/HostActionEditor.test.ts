@@ -11,6 +11,7 @@ import { Editor } from "../lib/store/editor.svelte";
 import AppApproval from "./AppApproval.svelte";
 import HostActionEditor from "./HostActionEditor.svelte";
 import PluginsDialog from "./PluginsDialog.svelte";
+import SmartHomeDialog from "./SmartHomeDialog.svelte";
 import WidgetEncoderEditor from "./WidgetEncoderEditor.svelte";
 
 let app: Record<string, unknown> | undefined;
@@ -213,7 +214,7 @@ test("PluginsDialog loads, displays Claude hook snippet, and saves plugin settin
     },
   } as unknown as Editor;
 
-  app = mount(PluginsDialog, { target: document.body, props: { ed, onclose: () => {} } });
+  app = mount(PluginsDialog, { target: document.body, props: { ed, onclose: () => {}, onhome: () => {} } });
   await Promise.resolve();
   await Promise.resolve();
   flushSync();
@@ -243,7 +244,7 @@ test("PluginsDialog sends a pairing code once and shows what the plugin reports"
     t: (key: string) => key,
     pluginText: (text = "") => text,
     plugins: [{
-      id: "smart-home", name: "Smart Home", version: "1", description: "", actions: [],
+      id: "acme", name: "Smart Home", version: "1", description: "", actions: [],
       settings: [
         { key: "haUrl", label: "URL", type: "text" },
         { key: "matterPairingCode", label: "Code", type: "text", once: true },
@@ -258,7 +259,7 @@ test("PluginsDialog sends a pairing code once and shows what the plugin reports"
       return true;
     },
   } as unknown as Editor;
-  app = mount(PluginsDialog, { target: document.body, props: { ed, onclose: () => {} } });
+  app = mount(PluginsDialog, { target: document.body, props: { ed, onclose: () => {}, onhome: () => {} } });
   await vi.advanceTimersByTimeAsync(0);
   flushSync();
   const input = (key: string) => document.querySelector(`#plugin-set-${key}`) as HTMLInputElement;
@@ -331,7 +332,7 @@ test("manifest texts show in the editor's language, and the plain text of a thir
     settings: [{ key: "host", label: "Bridge address", type: "text", placeholder: "10.0.0.2" }],
   });
   await ed.refreshPlugins();
-  app = mount(PluginsDialog, { target: document.body, props: { ed, onclose: () => {} } });
+  app = mount(PluginsDialog, { target: document.body, props: { ed, onclose: () => {}, onhome: () => {} } });
   flushSync();
   const cards = [...document.querySelectorAll<HTMLElement>(".plugin-card")];
   expect(cards.map((c) => c.querySelector(".name")?.textContent)).toEqual(["Claude Code", "Керування вікнами", "Розумний дім", "Acme Lights"]);
@@ -351,18 +352,18 @@ const LAMPS: PluginManifest = {
   id: "smart-home", name: "Smart Home", version: "1", description: "",
   actions: [
     { id: "scene", name: "Scene", description: "", params: [] },
-    { id: "tuya_toggle", name: "Lamp", description: "", supportsEncoder: true, params: [{ key: "deviceId", label: "Lamp", type: "select", optionsFrom: "tuyaLamps" }] },
+    { id: "lamp_toggle", name: "Lamp", description: "", supportsEncoder: true, params: [{ key: "deviceId", label: "Lamp", type: "select", optionsFrom: "lights" }] },
     {
-      id: "tuya_white", name: "White", description: "", supportsEncoder: true,
-      params: [{ key: "deviceId", label: "Lamp", type: "select", optionsFrom: "tuyaLamps" }, { key: "white", label: "Tone", type: "number", defaultValue: 0, keyOnly: true }],
+      id: "lamp_white", name: "White", description: "", supportsEncoder: true,
+      params: [{ key: "deviceId", label: "Lamp", type: "select", optionsFrom: "lights" }, { key: "white", label: "Tone", type: "number", defaultValue: 0, keyOnly: true }],
     },
   ],
   settings: [
     { key: "tuyaOrder", label: "x", type: "password", once: true, managed: true },
-    { key: "tuyaLamps", label: "x", type: "textarea", readOnly: true, managed: true },
+    { key: "lights", label: "x", type: "textarea", readOnly: true, managed: true },
   ],
 };
-const DESK = { value: "bf1", label: "Desk", ip: "10.0.0.2", version: "3.5", hasKey: true, state: "online", can: { dim: true, white: true, colour: true } };
+const DESK = { value: "bf1", label: "Desk", ip: "10.0.0.2", version: "3.5", source: "tuya", state: "online", can: { dim: true, white: true, colour: true } };
 
 test("a dial takes a plugin action, with the lamp chosen from what the plugin found", async () => {
   const bindings: Record<string, HostAction> = {};
@@ -374,7 +375,7 @@ test("a dial takes a plugin action, with the lamp chosen from what the plugin fo
     plugins: [LAMPS],
     hostBinding: (p: string, k: string) => bindings[`${p}/${k}`] ?? null,
     setHostBinding: (p: string, k: string, a: HostAction) => (bindings[`${p}/${k}`] = a),
-    getPluginSettings: async () => ({ tuyaLamps: JSON.stringify([DESK]) }),
+    getPluginSettings: async () => ({ lights: JSON.stringify([DESK]) }),
   } as unknown as Editor;
   const show = async () => {
     if (app) void unmount(app);
@@ -391,11 +392,11 @@ test("a dial takes a plugin action, with the lamp chosen from what the plugin fo
   };
   await show();
   await pick("enc-mode", "plugin");
-  expect(bindings["home/k"]).toEqual({ kind: "plugin", pluginId: "smart-home", actionId: "tuya_toggle", params: {} });
-  expect([...document.querySelectorAll("#host-plugin-action option")].map((o) => (o as HTMLOptionElement).value)).toEqual(["tuya_toggle", "tuya_white"]);
+  expect(bindings["home/k"]).toEqual({ kind: "plugin", pluginId: "smart-home", actionId: "lamp_toggle", params: {} });
+  expect([...document.querySelectorAll("#host-plugin-action option")].map((o) => (o as HTMLOptionElement).value)).toEqual(["lamp_toggle", "lamp_white"]);
   await pick("plugin-param-deviceId", "bf1");
-  await pick("host-plugin-action", "tuya_white");
-  expect(bindings["home/k"]).toEqual({ kind: "plugin", pluginId: "smart-home", actionId: "tuya_white", params: { deviceId: "bf1" } });
+  await pick("host-plugin-action", "lamp_white");
+  expect(bindings["home/k"]).toEqual({ kind: "plugin", pluginId: "smart-home", actionId: "lamp_white", params: { deviceId: "bf1" } });
   expect(document.querySelector("#plugin-param-white")).toBeNull();
   await pick("enc-mode", "volume");
   expect(bindings["home/k"]).toMatchObject({ kind: "encoder", mode: "volume" });
@@ -409,19 +410,19 @@ test("the lamp wizard gives orders and forgets the access data", async () => {
     plugins: [LAMPS],
     pluginsConnected: true,
     refreshPlugins: async () => {},
-    getPluginSettings: async () => ({ tuyaLamps: JSON.stringify([DESK]), tuyaStatus: "Ready" }),
+    screen: {}, editable: true,
+    getPluginSettings: async () => ({ lights: JSON.stringify([DESK]), tuyaStatus: "Ready" }),
     savePluginSettings: async (_id: string, data: Record<string, unknown>) => {
       saves.push(data);
       return true;
     },
   } as unknown as Editor;
-  app = mount(PluginsDialog, { target: document.body, props: { ed, onclose: () => {} } });
+  app = mount(SmartHomeDialog, { target: document.body, props: { ed, onclose: () => {} } });
   const settle = async () => {
     await new Promise((r) => setTimeout(r, 5));
     flushSync();
   };
   await settle();
-  expect(document.querySelector("#plugin-set-tuyaLamps")).toBeNull();
   expect((document.querySelector(".lamps input") as HTMLInputElement).value).toBe("Desk");
   const type = (id: string, value: string) => {
     const input = document.querySelector(`#${id}`) as HTMLInputElement;
@@ -430,7 +431,18 @@ test("the lamp wizard gives orders and forgets the access data", async () => {
     flushSync();
     return input;
   };
-  const click = (text: string) => [...document.querySelectorAll("button")].find((b) => b.textContent === text)!.click();
+  const click = (text: string) => {
+    [...document.querySelectorAll("button")].find((b) => b.textContent!.includes(text))!.click();
+    flushSync();
+  };
+  click("editor.home.add");
+  click("editor.home.way.matter");
+  type("home-code", " 3497-011-2332 ");
+  click("editor.home.add_code");
+  await settle();
+  expect(saves.splice(0)).toEqual([{ matterPairingCode: "3497-011-2332" }]);
+  click("editor.home.back");
+  click("editor.home.way.tuya");
   click("editor.lamps.search");
   type("lamp-access-id", " id ");
   const secret = type("lamp-access-secret", "secret");
@@ -440,4 +452,31 @@ test("the lamp wizard gives orders and forgets the access data", async () => {
   expect(orders).toMatchObject([{ do: "search" }, { do: "fetch", accessId: "id", accessSecret: "secret", region: "eu" }]);
   expect(orders.every((o) => typeof o.n === "number")).toBe(true);
   expect(secret.value).toBe("");
+});
+
+test("the smart home gets its page, and the main page a tile that opens it and shows how many lamps are on", async () => {
+  const ed = new Editor();
+  await ed.init({ language: "en" });
+  const main = ed.doc!.startPageId || ed.doc!.pages[0]!.pageId!;
+  const page = () => ed.doc!.pages.find((p) => p.pageId === main)!;
+  const before = page().tiles!.length;
+  const pages = ed.doc!.pages.length;
+  const result = await ed.addSmartHome();
+  const added = ed.doc!.pages[pages]!;
+  // The mock has two lamps to use; a third was only seen on the network.
+  expect(added.tiles!.map((t) => t.label)).toEqual(expect.arrayContaining(["Desk", "Shelf", "All off", "White tone"]));
+  expect(added.tiles!.some((t) => t.label!.startsWith("Lamp "))).toBe(false);
+  expect(ed.hostBinding(added.pageId!, "hue")).toMatchObject({ actionId: "lamp_colour", params: { deviceId: "last" } });
+  if (result === "added") {
+    const tile = page().tiles!.at(-1)!;
+    expect(tile).toMatchObject({ kind: "TILE_KIND_FOLDER", targetPageId: added.pageId });
+    expect(ed.hostBinding(main, tile.keyId!)).toMatchObject({ actionId: "lamps_page" });
+  }
+  // Fill the main page: then there is no room, and nothing on it moves.
+  ed.selectPage(ed.doc!.pages.indexOf(page()));
+  while (page().tiles!.length < ed.grid.cols * ed.grid.rows && ed.addTile());
+  const kept = JSON.stringify(page());
+  expect(await ed.addSmartHome()).toBe("full");
+  expect(JSON.stringify(page())).toBe(kept);
+  expect([result, page().tiles!.length > before]).toEqual(["added", true]);
 });

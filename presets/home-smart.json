@@ -4,8 +4,10 @@
   "category": "home",
   "apps": [
     "LSC Smart Connect",
-    "Tuya",
-    "Smart Life"
+    "Smart Life",
+    "Philips Hue",
+    "Aqara",
+    "Home Assistant"
   ],
   "layout": {
     "format": 1,
@@ -15,7 +17,7 @@
         "pageId": "lamps",
         "name": "Smart home",
         "cols": 4,
-        "rows": 3,
+        "rows": 6,
         "tiles": [
           {
             "keyId": "lamp1",
@@ -80,12 +82,12 @@
             "bgColor": 4881832
           },
           {
-            "keyId": "orange",
+            "keyId": "red",
             "col": 0,
             "row": 2,
             "kind": "TILE_KIND_HOST",
-            "label": "Orange",
-            "bgColor": 10373632
+            "label": "Red",
+            "bgColor": 10493984
           },
           {
             "keyId": "green",
@@ -110,6 +112,102 @@
             "kind": "TILE_KIND_HOST",
             "label": "Purple",
             "bgColor": 6029470
+          },
+          {
+            "keyId": "lamp4",
+            "col": 0,
+            "row": 3,
+            "kind": "TILE_KIND_ENCODER",
+            "label": "Lamp 4",
+            "iconId": "sym:power"
+          },
+          {
+            "keyId": "lamp5",
+            "col": 1,
+            "row": 3,
+            "kind": "TILE_KIND_ENCODER",
+            "label": "Lamp 5",
+            "iconId": "sym:power"
+          },
+          {
+            "keyId": "lamp6",
+            "col": 2,
+            "row": 3,
+            "kind": "TILE_KIND_ENCODER",
+            "label": "Lamp 6",
+            "iconId": "sym:power"
+          },
+          {
+            "keyId": "lamp7",
+            "col": 3,
+            "row": 3,
+            "kind": "TILE_KIND_ENCODER",
+            "label": "Lamp 7",
+            "iconId": "sym:power"
+          },
+          {
+            "keyId": "lamp8",
+            "col": 0,
+            "row": 4,
+            "kind": "TILE_KIND_ENCODER",
+            "label": "Lamp 8",
+            "iconId": "sym:power"
+          },
+          {
+            "keyId": "lamp9",
+            "col": 1,
+            "row": 4,
+            "kind": "TILE_KIND_ENCODER",
+            "label": "Lamp 9",
+            "iconId": "sym:power"
+          },
+          {
+            "keyId": "lamp10",
+            "col": 2,
+            "row": 4,
+            "kind": "TILE_KIND_ENCODER",
+            "label": "Lamp 10",
+            "iconId": "sym:power"
+          },
+          {
+            "keyId": "lamp11",
+            "col": 3,
+            "row": 4,
+            "kind": "TILE_KIND_ENCODER",
+            "label": "Lamp 11",
+            "iconId": "sym:power"
+          },
+          {
+            "keyId": "lamp12",
+            "col": 0,
+            "row": 5,
+            "kind": "TILE_KIND_ENCODER",
+            "label": "Lamp 12",
+            "iconId": "sym:power"
+          },
+          {
+            "keyId": "lamp13",
+            "col": 1,
+            "row": 5,
+            "kind": "TILE_KIND_ENCODER",
+            "label": "Lamp 13",
+            "iconId": "sym:power"
+          },
+          {
+            "keyId": "lamp14",
+            "col": 2,
+            "row": 5,
+            "kind": "TILE_KIND_ENCODER",
+            "label": "Lamp 14",
+            "iconId": "sym:power"
+          },
+          {
+            "keyId": "lamp15",
+            "col": 3,
+            "row": 5,
+            "kind": "TILE_KIND_ENCODER",
+            "label": "Lamp 15",
+            "iconId": "sym:power"
           }
         ]
       }
@@ -119,7 +217,7 @@
     "lamp1": {
       "kind": "plugin",
       "pluginId": "smart-home",
-      "actionId": "tuya_toggle",
+      "actionId": "lamp_toggle",
       "params": {
         "deviceId": "$lamp1"
       }
@@ -127,7 +225,7 @@
     "lamp2": {
       "kind": "plugin",
       "pluginId": "smart-home",
-      "actionId": "tuya_toggle",
+      "actionId": "lamp_toggle",
       "params": {
         "deviceId": "$lamp2"
       }
@@ -135,7 +233,7 @@
     "lamp3": {
       "kind": "plugin",
       "pluginId": "smart-home",
-      "actionId": "tuya_toggle",
+      "actionId": "lamp_toggle",
       "params": {
         "deviceId": "$lamp3"
       }
@@ -143,77 +241,173 @@
     "all_off": {
       "kind": "plugin",
       "pluginId": "smart-home",
-      "actionId": "tuya_all_off",
+      "actionId": "lamps_off",
       "params": {}
     },
     "tone": {
       "kind": "plugin",
       "pluginId": "smart-home",
-      "actionId": "tuya_white",
+      "actionId": "lamp_white",
       "params": {
-        "deviceId": "$lamp1"
+        "deviceId": "last"
       }
     },
     "hue": {
       "kind": "plugin",
       "pluginId": "smart-home",
-      "actionId": "tuya_colour",
+      "actionId": "lamp_colour",
       "params": {
-        "deviceId": "$lamp1"
+        "deviceId": "last"
       }
     },
     "warm": {
       "kind": "plugin",
       "pluginId": "smart-home",
-      "actionId": "tuya_white",
+      "actionId": "lamp_white",
       "params": {
-        "deviceId": "$lamp1",
+        "deviceId": "last",
         "white": 0
       }
     },
     "cold": {
       "kind": "plugin",
       "pluginId": "smart-home",
-      "actionId": "tuya_white",
+      "actionId": "lamp_white",
       "params": {
-        "deviceId": "$lamp1",
+        "deviceId": "last",
         "white": 100
       }
     },
-    "orange": {
+    "red": {
       "kind": "plugin",
       "pluginId": "smart-home",
-      "actionId": "tuya_colour",
+      "actionId": "lamp_colour",
       "params": {
-        "deviceId": "$lamp1",
-        "colour": "orange"
+        "deviceId": "last",
+        "colour": "red"
       }
     },
     "green": {
       "kind": "plugin",
       "pluginId": "smart-home",
-      "actionId": "tuya_colour",
+      "actionId": "lamp_colour",
       "params": {
-        "deviceId": "$lamp1",
+        "deviceId": "last",
         "colour": "green"
       }
     },
     "blue": {
       "kind": "plugin",
       "pluginId": "smart-home",
-      "actionId": "tuya_colour",
+      "actionId": "lamp_colour",
       "params": {
-        "deviceId": "$lamp1",
+        "deviceId": "last",
         "colour": "blue"
       }
     },
     "purple": {
       "kind": "plugin",
       "pluginId": "smart-home",
-      "actionId": "tuya_colour",
+      "actionId": "lamp_colour",
       "params": {
-        "deviceId": "$lamp1",
+        "deviceId": "last",
         "colour": "purple"
+      }
+    },
+    "lamp4": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_toggle",
+      "params": {
+        "deviceId": "$lamp4"
+      }
+    },
+    "lamp5": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_toggle",
+      "params": {
+        "deviceId": "$lamp5"
+      }
+    },
+    "lamp6": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_toggle",
+      "params": {
+        "deviceId": "$lamp6"
+      }
+    },
+    "lamp7": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_toggle",
+      "params": {
+        "deviceId": "$lamp7"
+      }
+    },
+    "lamp8": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_toggle",
+      "params": {
+        "deviceId": "$lamp8"
+      }
+    },
+    "lamp9": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_toggle",
+      "params": {
+        "deviceId": "$lamp9"
+      }
+    },
+    "lamp10": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_toggle",
+      "params": {
+        "deviceId": "$lamp10"
+      }
+    },
+    "lamp11": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_toggle",
+      "params": {
+        "deviceId": "$lamp11"
+      }
+    },
+    "lamp12": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_toggle",
+      "params": {
+        "deviceId": "$lamp12"
+      }
+    },
+    "lamp13": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_toggle",
+      "params": {
+        "deviceId": "$lamp13"
+      }
+    },
+    "lamp14": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_toggle",
+      "params": {
+        "deviceId": "$lamp14"
+      }
+    },
+    "lamp15": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_toggle",
+      "params": {
+        "deviceId": "$lamp15"
       }
     }
   }

@@ -1,8 +1,8 @@
 // The editor's state: decks, the open document with undo, selection, saving and sync. Components read it and call
 // its methods; everything that changes the document goes through apply(), so undo and autosave never miss an edit.
 import { exportLayoutJson, parseImportedPreset, presetFileName } from "../presets/io";
-import { LAMP_PLUGIN, lampsFrom } from "../host/lamps";
-import { type PresetPack, appendPresetPages, fillLamps, preparePreset } from "../presets/presets";
+import { HOME_PACK, HOME_TILE, LAMP_PLUGIN, lampsFrom, usable } from "../host/lamps";
+import { PRESETS, type PresetPack, appendPresetPages, fillLamps, preparePreset } from "../presets/presets";
 import { type ReflowResult, reflowLayout, turnLayout } from "../model/reflow";
 import { Bridge, nativeTransport } from "../bridge/client";
 import { MockApp } from "../bridge/mock";
@@ -444,7 +444,7 @@ export class Editor {
   async applyPreset(pack: PresetPack, mode: "append" | "replace"): Promise<boolean> {
     if (!this.screen || !this.deviceId) return false;
     const deviceId = this.deviceId;
-    const preset = pack.bindings ? fillLamps(pack, lampsFrom(await this.getPluginSettings(LAMP_PLUGIN)).filter((l) => l.hasKey)) : pack;
+    const preset = pack.bindings ? fillLamps(pack, usable(lampsFrom(await this.getPluginSettings(LAMP_PLUGIN)))) : pack;
     if (deviceId !== this.deviceId) return false;
     const result = preparePreset(
       preset,
@@ -483,6 +483,34 @@ export class Editor {
       run: () => this.undo(),
     });
     return true;
+  }
+
+  /**
+   * The lamps' page, and on the main page a tile that opens it. "full": the main page has no room for that tile.
+   */
+  async addSmartHome(): Promise<"added" | "full" | "failed"> {
+    const pack = PRESETS.find((p) => p.id === HOME_PACK);
+    if (!pack || !this.screen) return "failed";
+    const hadLayout = this.doc !== null;
+    if (!(await this.applyPreset(pack, "append")) || !this.doc) return "failed";
+    if (!hadLayout) return "added"; // The lamps' page is the main page.
+    const target = this.page?.pageId;
+    const main = findPage(this.doc, startPageId(this.doc));
+    const page = this.doc.pages[main];
+    if (!target || !page?.pageId || page.pageId === target) return "added";
+    const grid = pageGrid(this.screen, page.cols ?? 0, page.rows ?? 0);
+    const tile: Tile = { keyId: "smart_home", kind: "TILE_KIND_FOLDER", label: cutToBytes(this.t("preset.home-smart.title"), MAX_TEXT_BYTES), iconId: "sym:home", targetPageId: target };
+    // On a page whose tiles flow, `addTile` would push one out of sight.
+    if (!freeCell(page, grid)) return "full";
+    let keyId = "";
+    this.apply((doc) => {
+      const next = addTile(doc, main, grid, this.ordered, undefined, tile);
+      keyId = next?.keyId ?? "";
+      return next?.doc ?? null;
+    });
+    if (!keyId) return "full";
+    this.setHostBinding(page.pageId, keyId, HOME_TILE);
+    return "added";
   }
 
   /** What a pack's tiles do on this computer. Pages may have got new ids and tiles another page, so key ids count. */

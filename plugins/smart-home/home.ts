@@ -1,0 +1,350 @@
+// Lamps as the user sees them: one kind of tile, whatever a lamp is connected through. The sources (`tuya.ts`, `matter.ts`,
+// `home-assistant.ts`) know how to reach a lamp; tiles, dials, "the lamp used last" and the list for the editor are here.
+import type { EncoderActionEvent, KeyActionEvent, PluginActionDef, PluginContext, SchemaField } from "../../plugin-host/src/sdk.js";
+import type { TextKey } from "../../plugin-host/src/text.js";
+import { tileColour, type LampState } from "./lamp.js";
+
+export type LightStatus = "online" | "offline" | "wrong_key" | "no_key";
+
+export interface Light {
+  id: string;
+  name: string;
+  status: LightStatus;
+  /** Still on its first try: nothing is known, which is no failure. */
+  asking?: boolean;
+  /** False for a socket or switch, which may feed a fridge: "all lamps off" leaves it alone. */
+  lamp: boolean;
+  /** What it said last; null before it said anything. */
+  now: LampState | null;
+  /** Tuya: for the lamp wizard. */
+  ip?: string;
+  version?: string;
+}
+
+/** Exactly one of them. Everything but `on: false` also switches the lamp on. */
+export type LightChange = { on: boolean } | { percent: number } | { white: number } | { hue: number };
+
+export interface LightSource {
+  readonly source: "tuya" | "matter" | "ha";
+  owns(id: string): boolean;
+  lights(): Light[];
+  /** Connects if needed. Null: the lamp cannot be reached. */
+  ready(id: string): Promise<LampState | null>;
+  /** False: the lamp did not take it, or cannot do it. */
+  apply(id: string, change: LightChange): Promise<boolean>;
+  /** A source without it gets names from here. */
+  rename?(id: string, name: string): void;
+  remove?(id: string): void;
+}
+
+/** What the editor sees: `value` and `label` also make it an option for tiles. */
+export interface ListedLight {
+  value: string;
+  label: string;
+  source: LightSource["source"];
+  state: LightStatus;
+  can: { dim: boolean; white: boolean; colour: boolean };
+  ip?: string;
+  version?: string;
+}
+
+/** Stands for the lamp that was pressed or turned last on the same deck. */
+export const LAST = "last";
+
+const COLOURS: Record<string, { hue: number; label: TextKey }> = {
+  red: { hue: 0, label: "plugin.smart-home.colour.red" },
+  orange: { hue: 28, label: "plugin.smart-home.colour.orange" },
+  yellow: { hue: 52, label: "plugin.smart-home.colour.yellow" },
+  green: { hue: 120, label: "plugin.smart-home.colour.green" },
+  cyan: { hue: 180, label: "plugin.smart-home.colour.cyan" },
+  blue: { hue: 225, label: "plugin.smart-home.colour.blue" },
+  purple: { hue: 275, label: "plugin.smart-home.colour.purple" },
+  pink: { hue: 325, label: "plugin.smart-home.colour.pink" },
+};
+
+const LAMP_PARAM: SchemaField = {
+  key: "deviceId", label: "plugin.smart-home.param.lamp", type: "select", required: true, optionsFrom: "lights",
+  options: [{ value: LAST, label: "plugin.smart-home.param.last" }],
+};
+const action = (id: string, name: TextKey, description: TextKey, params: SchemaField[], supportsEncoder = true): PluginActionDef => ({
+  id, name, description, isWidget: true, supportsEncoder, params,
+});
+
+export const HOME_ACTIONS: PluginActionDef[] = [
+  action("lamp_toggle", "plugin.smart-home.action.lamp_toggle.name", "plugin.smart-home.action.lamp_toggle.desc", [LAMP_PARAM]),
+  action("lamp_brightness", "plugin.smart-home.action.lamp_brightness.name", "plugin.smart-home.action.lamp_brightness.desc", [LAMP_PARAM, { key: "percent", label: "plugin.smart-home.param.brightness", type: "number", defaultValue: 50, keyOnly: true }]),
+  action("lamp_white", "plugin.smart-home.action.lamp_white.name", "plugin.smart-home.action.lamp_white.desc", [LAMP_PARAM, { key: "white", label: "plugin.smart-home.param.white", type: "number", defaultValue: 0, keyOnly: true }]),
+  action("lamp_colour", "plugin.smart-home.action.lamp_colour.name", "plugin.smart-home.action.lamp_colour.desc", [
+    LAMP_PARAM,
+    {
+      key: "colour", label: "plugin.smart-home.param.colour", type: "select", defaultValue: "red", keyOnly: true,
+      options: Object.entries(COLOURS).map(([value, { label }]) => ({ value, label })),
+    },
+  ]),
+  action("lamps_off", "plugin.smart-home.action.lamps_off.name", "plugin.smart-home.action.lamps_off.desc", [], false),
+  action("lamps_page", "plugin.smart-home.action.lamps_page.name", "plugin.smart-home.action.lamps_page.desc", [], false),
+];
+
+export const HOME_SETTINGS: SchemaField[] = [
+  { key: "homeOrder", label: "plugin.smart-home.name", type: "text", once: true, managed: true },
+  { key: "lights", label: "plugin.smart-home.name", type: "textarea", readOnly: true, managed: true },
+];
+
+/** Tiles made before lamps had one action for every source. */
+const OLD_ACTIONS: Record<string, string> = {
+  tuya_toggle: "lamp_toggle", tuya_brightness: "lamp_brightness", tuya_white: "lamp_white", tuya_colour: "lamp_colour", tuya_all_off: "lamps_off",
+};
+const ACTION_IDS = new Set(HOME_ACTIONS.map((a) => a.id));
+/** The event as one of `HOME_ACTIONS`, or undefined for another action of the plugin. */
+export function homeEvent<E extends KeyActionEvent>(ev: E): E | undefined {
+  const actionId = OLD_ACTIONS[ev.actionId] ?? ev.actionId;
+  return ACTION_IDS.has(actionId) ? { ...ev, actionId } : undefined;
+}
+
+const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+const keyOf = (ev: KeyActionEvent) => `${ev.deviceId}/${ev.pageId}/${ev.keyId}`;
+const isTotal = (actionId: string) => actionId === "lamps_off" || actionId === "lamps_page";
+
+export class Home {
+  private ctx!: PluginContext;
+  private readonly tiles = new Map<string, KeyActionEvent>();
+  /** By deck: the lamp used last. */
+  private readonly last = new Map<string, string>();
+  /** Where dials are on their way to, by lamp and what they turn. A quick turn sends only where it ended up. */
+  private readonly aims = new Map<string, number>();
+  private names: Record<string, string> = {};
+  private listed = "";
+  private lastOrder = "";
+  private stopped = false;
+
+  constructor(private readonly sources: LightSource[]) {}
+
+  start(ctx: PluginContext): void {
+    this.ctx = ctx;
+    try {
+      this.names = JSON.parse(text(ctx.getSettings()._names) || "{}") as Record<string, string>;
+    } catch {
+      this.names = {};
+    }
+    this.changed();
+    this.settingsChanged(ctx);
+  }
+
+  stop(): void {
+    this.stopped = true;
+  }
+
+  settingsChanged(ctx: PluginContext): void {
+    const raw = text(ctx.getSettings().homeOrder);
+    if (!raw) return;
+    ctx.saveSettings({ homeOrder: "" });
+    if (raw === this.lastOrder) return; // Its own echo.
+    this.lastOrder = raw;
+    let order: { do?: string; id?: unknown; name?: unknown };
+    try {
+      order = JSON.parse(raw) as typeof order;
+    } catch {
+      return;
+    }
+    const id = text(order.id);
+    const source = this.sourceOf(id);
+    if (!source) return;
+    if (order.do === "remove") {
+      delete this.names[id];
+      ctx.saveSettings({ _names: JSON.stringify(this.names) });
+      source.remove?.(id);
+    } else if (order.do === "rename" && source.rename) source.rename(id, text(order.name));
+    else if (order.do === "rename") {
+      if (text(order.name)) this.names[id] = text(order.name);
+      else delete this.names[id];
+      ctx.saveSettings({ _names: JSON.stringify(this.names) });
+      this.changed(id);
+    }
+  }
+
+  appear(ev: KeyActionEvent): void {
+    this.tiles.set(keyOf(ev), ev);
+    this.show(ev, this.all());
+  }
+
+  disappear(ev: KeyActionEvent): void {
+    this.tiles.delete(keyOf(ev));
+  }
+
+  /** A source has news of one lamp, or of its list. */
+  changed(id?: string): void {
+    if (this.stopped || !this.ctx) return;
+    const all = this.all();
+    this.list(all);
+    for (const ev of this.tiles.values()) {
+      const wanted = text(ev.params.deviceId);
+      if (!id || isTotal(ev.actionId) || wanted === id || wanted === LAST) this.show(ev, all);
+    }
+  }
+
+  // ---- Keys and dials ----------------------------------------------------------------------------------------------
+
+  async press(ev: KeyActionEvent): Promise<void> {
+    if (ev.actionId === "lamps_page") return; // The tile is a folder: the deck opens the page.
+    if (ev.actionId === "lamps_off") {
+      await Promise.all(this.all().filter((l) => l.status !== "no_key").map(async ({ id }) => {
+        const source = this.sourceOf(id)!;
+        await source.ready(id);
+        if (source.lights().find((l) => l.id === id)?.lamp) await source.apply(id, { on: false });
+      }));
+      return this.changed();
+    }
+    const id = this.target(ev);
+    const source = this.sourceOf(id);
+    if (!source) return;
+    const number = (key: string, or: number) => (Number.isFinite(Number(ev.params[key] ?? or)) ? Number(ev.params[key] ?? or) : or);
+    const now = await source.ready(id);
+    if (now) {
+      const change: LightChange =
+        ev.actionId === "lamp_brightness" ? { percent: number("percent", 50) }
+        : ev.actionId === "lamp_white" ? { white: number("white", 0) }
+        : ev.actionId === "lamp_colour" ? { hue: COLOURS[text(ev.params.colour)]?.hue ?? 0 }
+        : { on: !now.on };
+      await source.apply(id, change);
+    }
+    this.changed(id);
+  }
+
+  async turn(ev: EncoderActionEvent): Promise<void> {
+    if (isTotal(ev.actionId)) return;
+    const id = this.target(ev);
+    const source = this.sourceOf(id);
+    if (!source) return;
+    const what = ev.actionId;
+    const key = `${what}/${id}`;
+    const aim = (from: number) =>
+      this.aims.set(key, what === "lamp_colour" ? (from + ev.delta * 10 + 3600) % 360 : Math.max(0, Math.min(100, from + ev.delta * 5)));
+    const pending = () => this.aims.get(key);
+    if (pending() !== undefined) return void aim(pending()!); // The turn before this one sends it.
+    const now = await source.ready(id);
+    if (!now) return this.changed(id);
+    if (pending() !== undefined) return void aim(pending()!);
+    if (now.percent === undefined || (what === "lamp_white" && now.white === undefined) || (what === "lamp_colour" && !now.colour)) return;
+    aim(what === "lamp_colour" ? now.colour!.hue : what === "lamp_white" ? now.white! : now.on ? now.percent : 0);
+    try {
+      for (let sent: number | undefined; sent !== pending(); ) {
+        sent = pending()!;
+        const done = await source.apply(id, what === "lamp_colour" ? { hue: sent } : what === "lamp_white" ? { white: sent } : sent === 0 ? { on: false } : { percent: sent });
+        this.changed(id);
+        if (!done) break;
+      }
+    } finally {
+      this.aims.delete(key);
+    }
+  }
+
+  /** The lamp an event is about. One that is named becomes the one used last. */
+  private target(ev: KeyActionEvent): string {
+    const id = text(ev.params.deviceId);
+    if (id === LAST) return this.lastOn(ev.deviceId, this.all());
+    if (id && this.last.get(ev.deviceId) !== id) {
+      this.last.set(ev.deviceId, id);
+      this.changed();
+    }
+    return id;
+  }
+
+  private lastOn(deck: string, all: Light[]): string {
+    const id = this.last.get(deck);
+    if (id && all.some((l) => l.id === id)) return id;
+    const usable = all.filter((l) => l.status !== "no_key");
+    return (usable.find((l) => l.lamp && l.status === "online") ?? usable[0])?.id ?? "";
+  }
+
+  private sourceOf(id: string): LightSource | undefined {
+    return id ? this.sources.find((s) => s.owns(id)) : undefined;
+  }
+
+  private all(): Light[] {
+    return this.sources.flatMap((s) => s.lights()).map((l) => (this.names[l.id] ? { ...l, name: this.names[l.id]! } : l));
+  }
+
+  // ---- What is shown -----------------------------------------------------------------------------------------------
+
+  private list(all: Light[]): void {
+    const next = JSON.stringify(all.map((l): ListedLight => ({
+      value: l.id,
+      label: l.name,
+      source: this.sourceOf(l.id)!.source,
+      state: l.status,
+      can: { dim: l.now?.percent !== undefined, white: l.now?.white !== undefined, colour: l.now?.colour !== undefined },
+      ...(l.ip === undefined ? {} : { ip: l.ip, version: l.version }),
+    })));
+    if (next === this.listed) return;
+    this.listed = next;
+    this.ctx.saveSettings({ lights: next });
+  }
+
+  private show(ev: KeyActionEvent, all: Light[]): void {
+    const t = this.ctx.t;
+    const target = { deviceId: ev.deviceId, pageId: ev.pageId, keyId: ev.keyId };
+    if (isTotal(ev.actionId)) {
+      const n = all.filter((l) => l.lamp && l.status === "online" && l.now?.on).length;
+      return this.ctx.setTile({ ...target, valueText: n ? t("plugin.smart-home.tile.lamps_on", { n }) : t("plugin.smart-home.tile.off"), toggleState: n > 0 });
+    }
+    const follows = text(ev.params.deviceId) === LAST;
+    const id = follows ? this.lastOn(ev.deviceId, all) : text(ev.params.deviceId);
+    const light = all.find((l) => l.id === id);
+    if (!light) return;
+    const own = OWN_LOOK.some((key) => ev.params[key] !== undefined);
+    // A tile for the lamp used last says which one that is.
+    const label = follows && !own ? { label: light.name } : {};
+    if (light.status !== "online" || !light.now) {
+      if (light.asking) return;
+      return this.ctx.setTile({ ...target, ...label, valueText: own ? "" : t("plugin.smart-home.tile.no_answer"), toggleState: false, ...(own ? {} : { bgColor: 0, progress: 0 }) });
+    }
+    const state = light.now;
+    if (own) return this.ctx.setTile({ ...target, toggleState: isSet(ev, state), valueText: "" });
+    this.ctx.setTile({
+      ...target,
+      ...label,
+      toggleState: state.on,
+      valueText: valueOf(ev.actionId, state, t),
+      bgColor: tileColour(state),
+      ...(state.percent === undefined ? {} : { progress: progressOf(ev.actionId, state) }),
+    });
+  }
+}
+
+/** Parameters that make a tile a key for one setting ("Warm"). It keeps its own look; without them the tile shows the lamp. */
+const OWN_LOOK = ["percent", "white", "colour"];
+
+/** Whether the lamp is at what this key sets. Lamps round what they are told, so nearly counts. */
+function isSet(ev: KeyActionEvent, state: LampState): boolean {
+  if (!state.on) return false;
+  const { percent, white, colour } = ev.params;
+  if (ev.actionId === "lamp_brightness") return Math.abs((state.percent ?? 0) - Number(percent)) <= 1;
+  if (ev.actionId === "lamp_white") return !state.coloured && Math.abs((state.white ?? 0) - Number(white)) <= 2;
+  return state.coloured && apart(state.colour?.hue ?? 0, COLOURS[text(colour)]?.hue ?? 0) <= 4;
+}
+
+/** Between two hues, around the circle. */
+const apart = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
+
+function valueOf(action: string, state: LampState, t: PluginContext["t"]): string {
+  if (!state.on) return t("plugin.smart-home.tile.off");
+  if (action === "lamp_white" || action === "lamp_colour") {
+    if (state.coloured && state.colour) {
+      if (action === "lamp_white") return t("plugin.smart-home.tile.white"); // Two dials of one lamp differ.
+      const { hue } = state.colour;
+      return t(Object.values(COLOURS).reduce((best, c) => (apart(c.hue, hue) < apart(best.hue, hue) ? c : best)).label);
+    }
+    if (action === "lamp_colour") return t("plugin.smart-home.param.colour");
+    if (state.white !== undefined) {
+      return t(state.white < 34 ? "plugin.smart-home.tile.warm" : state.white < 67 ? "plugin.smart-home.tile.neutral" : "plugin.smart-home.tile.cold");
+    }
+  }
+  return state.percent === undefined ? t("plugin.smart-home.tile.on") : `${state.percent}%`;
+}
+
+function progressOf(action: string, state: LampState): number {
+  if (!state.on) return 0;
+  if (action === "lamp_white") return state.coloured ? 0 : (state.white ?? 0) / 100;
+  if (action === "lamp_colour") return state.coloured ? (state.colour?.hue ?? 0) / 360 : 0;
+  return (state.percent ?? 100) / 100;
+}

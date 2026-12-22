@@ -80,7 +80,7 @@ describe("Smart home pack", () => {
     const two = fillLamps(pack, [{ value: "bf1", label: "Desk" }, { value: "bf2", label: "Shelf" }]);
     expect(tilesOf(two).map((t) => t.label)).toEqual(expect.arrayContaining(["Desk", "Shelf", "All off"]));
     expect(tilesOf(two).some((t) => t.keyId === "lamp3")).toBe(false);
-    expect(two.bindings!.lamp2).toMatchObject({ actionId: "tuya_toggle", params: { deviceId: "bf2" } });
+    expect(two.bindings!.lamp2).toMatchObject({ actionId: "lamp_toggle", params: { deviceId: "bf2" } });
     expect(JSON.stringify(two)).not.toContain("$lamp");
   });
 

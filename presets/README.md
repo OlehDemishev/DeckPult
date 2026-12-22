@@ -18,7 +18,7 @@ Tier 1 board and automatically reflows to the target deck's screen size and orie
 - `prof-system-media.json` — Everyday OS shortcuts, clipboard, screenshots and media playback.
 
 ### Home (`home`)
-- `home-smart.json` — Tuya and LSC lamps: a dial per lamp, all lamps off, white tone and colours. Needs the computer.
+- `home-smart.json` — lamps of any brand: a dial per lamp, all lamps off, and white tones and colours for the lamp used last. Needs the computer.
 
 ## Preset file format
 

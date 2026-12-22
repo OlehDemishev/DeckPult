@@ -2,6 +2,8 @@
 //
 // A tile names a device by node id and endpoint, which are no secrets. The keys of DeckPult's own Matter fabric are in the
 // setting `_matter`, which stays between this plugin and the app's settings store (the Keychain on a Mac).
+import type { Light, LightChange, LightSource } from "./home.js";
+import type { LampState } from "./lamp.js";
 import type { MatterController, MatterControllerOptions, MatterState } from "../../plugin-host/src/matter.js";
 import type { EncoderActionEvent, KeyActionEvent, PluginActionDef, PluginContext, SchemaField, TileTarget } from "../../plugin-host/src/sdk.js";
 
@@ -23,11 +25,18 @@ export const MATTER_ACTION: PluginActionDef = {
 };
 
 export const MATTER_SETTINGS: SchemaField[] = [
-  { key: "matterPairingCode", label: "plugin.smart-home.setting.matterPairingCode.label", type: "text", once: true, placeholder: "plugin.smart-home.setting.matterPairingCode.placeholder" },
-  { key: "matterRemove", label: "plugin.smart-home.setting.matterRemove.label", type: "text", once: true, placeholder: "plugin.smart-home.setting.matterRemove.placeholder" },
-  { key: "matterStatus", label: "plugin.smart-home.setting.matterStatus.label", type: "text", readOnly: true },
-  { key: "matterDevices", label: "plugin.smart-home.setting.matterDevices.label", type: "textarea", readOnly: true },
+  { key: "matterPairingCode", label: "plugin.smart-home.setting.matterPairingCode.label", type: "text", once: true, managed: true, placeholder: "plugin.smart-home.setting.matterPairingCode.placeholder" },
+  { key: "matterRemove", label: "plugin.smart-home.setting.matterRemove.label", type: "text", once: true, managed: true, placeholder: "plugin.smart-home.setting.matterRemove.placeholder" },
+  { key: "matterStatus", label: "plugin.smart-home.setting.matterStatus.label", type: "text", readOnly: true, managed: true },
+  { key: "matterDevices", label: "plugin.smart-home.setting.matterDevices.label", type: "textarea", readOnly: true, managed: true },
 ];
+
+const PREFIX = "matter:";
+const lightId = (nodeId: string, endpoint: number) => `${PREFIX}${nodeId}/${endpoint}`;
+const lightOf = (id: string) => {
+  const [nodeId = "", endpoint] = id.slice(PREFIX.length).split("/");
+  return { nodeId, endpoint: Number(endpoint) };
+};
 
 const keyOf = (t: TileTarget) => `${t.deviceId}/${t.pageId}/${t.keyId}`;
 
@@ -36,7 +45,15 @@ function target(ev: KeyActionEvent): { nodeId: string; endpoint: number } | unde
   return nodeId ? { nodeId, endpoint: Number(ev.params.endpoint ?? 1) || 1 } : undefined;
 }
 
-export class MatterDevices {
+const stateOf = (s: MatterState): LampState => ({ ...s, coloured: s.coloured ?? false });
+
+export class MatterDevices implements LightSource {
+  readonly source = "matter";
+  /** The controller once it is open: lists and tiles do not wait for it. */
+  private opened?: MatterController;
+  private readonly silent = new Set<string>();
+  /** Lamps of a bridge that the user took out of the list. */
+  private hidden = new Set<string>();
   private readonly tiles = new Map<string, KeyActionEvent>();
   private ctx!: PluginContext;
   private controller?: Promise<MatterController>;
@@ -45,10 +62,15 @@ export class MatterDevices {
   /** Brightness an encoder is on its way to, per device. A quick turn sends only where it ended up. */
   private readonly dimming = new Map<string, number>();
 
-  constructor(private readonly openController: OpenMatter) {}
+  constructor(private readonly openController: OpenMatter, private readonly tell: (id?: string) => void = () => {}) {}
 
   start(ctx: PluginContext): void {
     this.ctx = ctx;
+    try {
+      this.hidden = new Set(JSON.parse(String(ctx.getSettings()._matterHidden || "[]")) as string[]);
+    } catch {
+      // Then all are shown.
+    }
     // Devices were added before: connect now, so that tiles show their state and the first press is quick.
     if (this.inUse) void this.open().then((c) => this.list(c), (e) => this.warn("starting", e));
     this.settingsChanged(ctx);
@@ -57,6 +79,7 @@ export class MatterDevices {
   async stop(): Promise<void> {
     const controller = this.controller;
     this.controller = undefined;
+    this.opened = undefined;
     await (await controller?.catch(() => undefined))?.close();
   }
 
@@ -79,6 +102,68 @@ export class MatterDevices {
       });
     });
   }
+
+  // ---- As a source of lamps ----------------------------------------------------------------------------------------
+
+  owns(id: string): boolean {
+    return id.startsWith(PREFIX);
+  }
+
+  lights(): Light[] {
+    const c = this.opened;
+    if (!c) return [];
+    return c.devices().filter((d) => !this.hidden.has(lightId(d.nodeId, d.endpoint))).map((d): Light => {
+      const id = lightId(d.nodeId, d.endpoint);
+      let now: LampState | null = null;
+      try {
+        now = stateOf(c.state(d.nodeId, d.endpoint));
+      } catch {
+        // Not heard of since the start.
+      }
+      return { id, name: d.name, status: now && !this.silent.has(id) ? "online" : "offline", lamp: now?.percent !== undefined, now };
+    });
+  }
+
+  async ready(id: string): Promise<LampState | null> {
+    try {
+      const { nodeId, endpoint } = lightOf(id);
+      return stateOf((await this.open()).state(nodeId, endpoint));
+    } catch {
+      return null;
+    }
+  }
+
+  async apply(id: string, change: LightChange): Promise<boolean> {
+    const { nodeId, endpoint } = lightOf(id);
+    try {
+      const c = await this.open();
+      if ("on" in change) await c.setOn(nodeId, endpoint, change.on);
+      else if ("percent" in change) await c.setLevel(nodeId, endpoint, change.percent);
+      else if ("white" in change) await c.setWhite(nodeId, endpoint, change.white);
+      else await c.setColour(nodeId, endpoint, change.hue);
+      this.silent.delete(id);
+      return true;
+    } catch (e) {
+      this.warn("switching", e);
+      const can = this.lights().find((l) => l.id === id)?.now;
+      // What it cannot do says nothing about whether it answers.
+      if (!("white" in change && can?.white === undefined) && !("hue" in change && !can?.colour)) this.silent.add(id);
+      return false;
+    }
+  }
+
+  remove(id: string): void {
+    const { nodeId } = lightOf(id);
+    this.hidden.add(id);
+    // One lamp of a bridge: only that one goes, and the bridge with its last.
+    const siblings = (this.opened?.devices() ?? []).filter((d) => d.nodeId === nodeId).map((d) => lightId(d.nodeId, d.endpoint));
+    const last = siblings.every((s) => this.hidden.has(s));
+    if (last) for (const s of siblings) this.hidden.delete(s);
+    this.ctx.saveSettings({ _matterHidden: JSON.stringify([...this.hidden]), ...(last ? { matterRemove: nodeId } : {}) });
+    this.tell();
+  }
+
+  // ---- Tiles that name a node id (`matter_toggle`) -----------------------------------------------------------------
 
   async appear(ev: KeyActionEvent): Promise<void> {
     this.tiles.set(keyOf(ev), ev);
@@ -160,11 +245,18 @@ export class MatterDevices {
       data: String(this.ctx.getSettings()._matter ?? "") || undefined,
       save: (data) => this.ctx.saveSettings({ _matter: data }),
       onChange: (nodeId, endpoint, state) => {
+        const id = lightId(nodeId, endpoint);
+        this.silent.delete(id);
+        this.tell(id);
         for (const ev of this.tiles.values()) {
           const to = target(ev);
           if (to?.nodeId === nodeId && to.endpoint === endpoint) this.show(ev, state);
         }
       },
+    }).then((c) => {
+      this.opened = c;
+      this.tell();
+      return c;
     }).catch((e) => {
       this.controller = undefined; // The next press tries again.
       throw e;
@@ -176,6 +268,7 @@ export class MatterDevices {
   private list(controller: MatterController): void {
     const devices = controller.devices().map((d) => `${d.nodeId} / ${d.endpoint}  ${d.name}`).join("\n");
     if (devices !== (this.ctx.getSettings().matterDevices ?? "")) this.ctx.saveSettings({ matterDevices: devices });
+    this.tell();
   }
 
   private show(ev: KeyActionEvent, state: MatterState): void {
