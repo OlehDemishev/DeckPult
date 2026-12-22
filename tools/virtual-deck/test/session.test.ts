@@ -74,6 +74,15 @@ const page = (revision: number, index: number, p: Page = LAYOUT.pages[index]!) =
   ({ case: "layoutPage", value: create(LayoutPageSchema, { revision, index, page: p }) }) as const;
 const commit = (revision: number) => ({ case: "layoutCommit", value: create(LayoutCommitSchema, { revision }) }) as const;
 
+/**
+ * Resolves when the host has received everything the deck sent so far. The deck changes its own state first and its
+ * messages arrive later, so after `waitFor(deck, …)` they may still be on the way.
+ */
+async function received(): Promise<void> {
+  const ping = host.send({ case: "ping", value: create(PingSchema, {}) });
+  while ((await host.take("pong")).ack < ping); // skip the Pongs of the layout upload
+}
+
 /** Sends a body and expects the deck to answer with Error{in_reply_to = its seq}. */
 async function expectError(body: Parameters<MockHost["send"]>[0], code: ErrorCode): Promise<void> {
   const seq = host.send(body);
@@ -139,8 +148,7 @@ describe("handshake", () => {
     });
     deck = new VirtualDeck({ board: loadBoard("esp32-2424s012"), insecure: true });
     await deck.connect(`ws://127.0.0.1:${(server.address() as AddressInfo).port}/deck`);
-    await new Promise((r) => setTimeout(r, 50));
-    expect(replies.map((e) => [e.body.case, e.body.case === "error" ? e.body.value.inReplyTo : 0])).toEqual([
+    await expect.poll(() => replies.map((e) => [e.body.case, e.body.case === "error" ? e.body.value.inReplyTo : 0])).toEqual([
       ["hello", 0],
       ["error", 1],
       ["wifiStatus", 0],
@@ -156,6 +164,7 @@ describe("layout upload", () => {
     await setup();
     expect(deck.layout?.pages.map((p) => p.pageId)).toEqual(["main", "claude"]);
     expect(deck.currentPageId).toBe("main");
+    await received();
     expect(host.pending().filter((kind) => kind !== "pong")).toEqual(["hello", "wifiStatus", "layoutState", "layoutState"]); // no errors
   });
 
@@ -247,9 +256,9 @@ describe("layout upload", () => {
     await host.sendLayout(LAYOUT);
     host.send(begin(43, 1));
     host.send(page(43, 0));
-    await new Promise((r) => setTimeout(r, 50));
+    await received(); // the deck answers in order, so the page is staged now
     host.disconnect();
-    await new Promise((r) => setTimeout(r, 50));
+    await expect.poll(() => deck.connected).toBe(false);
     await deck.connect(host.url);
     host.send(commit(43));
     const { body } = await host.take("error");

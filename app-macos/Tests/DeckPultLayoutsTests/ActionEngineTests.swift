@@ -46,6 +46,8 @@ private final class RecordingExecutor: HostActionExecutor, @unchecked Sendable {
         }
     }
 
+    func readVolume() async -> (percent: Int, muted: Bool)? { vol.withLock { $0 } }
+
     func readSystemMetric(_ source: String) async -> (text: String, progress: Float?)? {
         switch source {
         case "cpu": return ("24%", 0.24)
@@ -263,12 +265,13 @@ struct ActionEngineTests {
         #expect(await eventually { registry.devices.count == 1 })
 
         let executor = RecordingExecutor()
-        let engine = ActionEngine(store: HostActionStore(root: root), registry: registry, executor: executor)
+        let engine = ActionEngine(store: HostActionStore(root: root), registry: registry, executor: executor, mutedText: "Без звуку")
         engine.start()
         defer { engine.stop() }
 
         let cfg = HostActionsConfig(bindings: [
             "home/enc1": .encoder(mode: "volume", cwCommand: "", ccwCommand: "", pressCommand: "", workingDir: ""),
+            "home/v1": .widget(source: "volume", intervalSec: 5, command: "", workingDir: ""),
             "home/w1": .widget(source: "cpu", intervalSec: 5, command: "", workingDir: ""),
             "home/t1": .toggle(onSteps: [.openApp(app: "Docker")], offSteps: [.openUrl(url: "https://stopped.local")]),
         ])
@@ -294,13 +297,17 @@ struct ActionEngineTests {
         channel.deliver(encMsg)
         #expect(await eventually { tileUpdates(for: "enc1").last?.valueText == "60%" })
 
-        // 2. Virtual encoder tap toggles mute -> "Muted"
+        // 2. Virtual encoder tap toggles mute -> the text in the app's language
         try await engine.handleEncoder(deviceId: deck.deviceId, pageId: "home", keyId: "enc1", delta: 0, pressed: true)
-        #expect(await eventually { tileUpdates(for: "enc1").last?.valueText == "Muted" })
+        #expect(await eventually { tileUpdates(for: "enc1").last?.valueText == "Без звуку" })
 
         // 3. Live widget polls CPU metric -> sends TileUpdate("24%", progress: 0.24)
         await engine.pollWidgets(force: true)
         #expect(await eventually { tileUpdates(for: "w1").last?.valueText == "24%" })
+        // The volume widget says the same as the encoder, on a poll and on a tap.
+        #expect(await eventually { tileUpdates(for: "v1").last?.valueText == "Без звуку" })
+        try await engine.runBinding(deviceId: deck.deviceId, pageId: "home", keyId: "v1")
+        #expect(await eventually { tileUpdates(for: "v1").last?.valueText == "60%" })
 
         // 4. Host two-state toggle alternates onSteps / offSteps and sends toggleState true -> false
         try await engine.runBinding(deviceId: deck.deviceId, pageId: "home", keyId: "t1")
