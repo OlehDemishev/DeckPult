@@ -33,10 +33,18 @@ public static class ProcessRunner
     /// <summary>
     /// The same for a command whose output is shown: cmd.exe and the programs that follow the console print in UTF-8, so
     /// letters outside the system's own code page arrive too. cmd.exe looks at the code page only when it starts, so a second
-    /// one runs the command. The console belongs to this one command.
+    /// one runs the command. It gets the command from a variable that the first one fills in after parsing its own line (/v:on,
+    /// <c>!…!</c>); written into that line, <c>"a&amp;b"</c> would be cut at the <c>&amp;</c>. The console belongs to this one command.
     /// </summary>
-    public static ProcessStartInfo ForCmdOutput(string command, string? workingDir, string cmdPath = "cmd.exe") =>
-        ForCmd($"chcp 65001>nul & \"{cmdPath}\" /d /s /c \"{command}\"", workingDir, cmdPath);
+    public static ProcessStartInfo ForCmdOutput(string command, string? workingDir, string cmdPath = "cmd.exe")
+    {
+        var info = ForCmd("", workingDir, cmdPath);
+        info.Arguments = $"/d /v:on /s /c \"chcp 65001>nul & \"{cmdPath}\" /d /s /c \"!{CommandVariable}!\"\"";
+        info.Environment[CommandVariable] = command;
+        return info;
+    }
+
+    private const string CommandVariable = "DECKPULT_COMMAND";
 
     /// <summary>
     /// Returns the exit code. Output is not kept. After <paramref name="timeout"/> the program and everything it

@@ -13,10 +13,6 @@
   no further Windows stage without asking him
 
 **Next:**
-- After the 7B, a branch of its own: three failures from the first run on a real Russian Windows 11 (`main` at c6dfb1a): the Claude hook through Git
-  Bash sends nothing when the user's folder has letters outside the system's code page (Git's curl 8.8.0 cannot open the `-H` file; Windows' own
-  curl can, so call that one), command output loses letters outside the console code page
-  ("Grüße" becomes "Gru?e"), the plug-in host test "stops reconnecting once the app is gone" runs into its 30 s limit; also the link rule from `fix/newest-link-wins`
 - Mac app: the first release (`scripts/release-mac.sh`), once Oleh has the Apple credentials
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
@@ -48,6 +44,16 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-22 — What the first run on a real Windows laptop found (branch `fix/windows-first-run`)
+
+Oleh's RedmiBook, Russian Windows 11: the app builds and starts there; nobody has looked at its windows yet and no deck was connected to it.
+Done: the Claude hook works in Git Bash when the user's folder has letters outside the system's code page (it goes to `~/.deckpult` first; Git's curl
+cannot open such a path). A widget command's output keeps letters outside the console's code page ("Grüße, Київ"). The plug-in host retries and
+gives up when a connection fails without a "close" event (Node.js 22.23.5 there), so it no longer stays behind. An older link that says Hello late no
+longer replaces the newer one, as on the Mac.
+Checked on that laptop: all Windows, Core and hook tests; on the Mac: Core, plug-in host and editor tests.
+Left: the app in `D:\Apps\DeckPult` there is still the build of c6dfb1a. Hook settings made before keep the old command, which works for most users.
 
 ## 2026-12-22 — The newer link of a deck stays (branch `fix/newest-link-wins`)
 
