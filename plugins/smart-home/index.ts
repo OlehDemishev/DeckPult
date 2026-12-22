@@ -190,7 +190,7 @@ export function createSmartHomePlugin(overrides: Partial<SmartHomeDriver> = {}):
         const entityId = entityOf(ev);
         if (!haUrl || !haToken || !entityId) return;
         const cur = haBrightness.get(entityId) ?? 50;
-        const next = Math.max(0, Math.min(100, cur + ev.delta * 10));
+        const next = Math.max(0, Math.min(100, cur + ev.delta * 5));
         haBrightness.set(entityId, next);
         await driver.haFetch(haUrl, haToken, `/api/services/light/turn_on`, "POST", {
           entity_id: entityId,

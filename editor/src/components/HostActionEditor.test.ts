@@ -476,11 +476,19 @@ test("the smart home gets its page, and the main page a tile that opens it and s
     expect(tile).toMatchObject({ kind: "TILE_KIND_FOLDER", targetPageId: added.pageId });
     expect(ed.hostBinding(main, tile.keyId!)).toMatchObject({ actionId: "lamps_page" });
   }
-  // Fill the main page: then there is no room, and nothing on it moves.
+  // Once is enough: neither a second page nor a second tile.
+  const once = JSON.stringify(ed.doc);
+  expect(await ed.addSmartHome()).toBe("exists");
+  expect(JSON.stringify(ed.doc)).toBe(once);
+  // Without the page, and with the main page full, there is no room for the tile, and nothing on it moves.
+  ed.deletePage(ed.doc!.pages.findIndex((p) => p.pageId === added.pageId));
   ed.selectPage(ed.doc!.pages.indexOf(page()));
   while (page().tiles!.length < ed.grid.cols * ed.grid.rows && ed.addTile());
   const kept = JSON.stringify(page());
   expect(await ed.addSmartHome()).toBe("full");
+  const count = ed.doc!.pages.length;
+  expect(await ed.addSmartHome()).toBe("full");
+  expect(ed.doc!.pages.length).toBe(count);
   expect(JSON.stringify(page())).toBe(kept);
   expect([result, page().tiles!.length > before]).toEqual(["added", true]);
 });

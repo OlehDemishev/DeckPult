@@ -72,6 +72,13 @@ export function fillLamps(preset: PresetPack, lamps: ReadonlyArray<{ value: stri
   return { ...preset, layout: { ...preset.layout, pages }, bindings };
 }
 
+/** The pack with lamp tiles two places wide, so that a finger can set the brightness more finely. */
+export function widenLamps(preset: PresetPack): PresetPack {
+  const wide = (tile: Tile) => /^lamp\d+$/.test(tile.keyId ?? "");
+  const pages = preset.layout.pages.map((page) => ({ ...page, tiles: (page.tiles ?? []).map((t) => (wide(t) ? { ...t, colSpan: 2 } : t)) }));
+  return { ...preset, layout: { ...preset.layout, pages } };
+}
+
 function adaptAction(action: HidAction): HidAction {
   const hk = action.hotkey;
   if (!hk || !hk.modifiers) return action;

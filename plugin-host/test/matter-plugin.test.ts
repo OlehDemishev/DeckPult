@@ -123,9 +123,9 @@ test("a quick turn of the encoder sends where it ended up, and a plug ignores it
   const turn = (nodeId: string, delta: number) =>
     a.send({ event: "encoder", ...a.tile(nodeId, { nodeId }), delta, layer: 0, pressed: false });
   await Promise.all([turn("1", 1), turn("1", 1), turn("1", 1), turn("2", 1)]);
-  expect(sent).toEqual([60, 80]);
-  expect(a.tiles.get("1")).toMatchObject({ valueText: "80%", progress: 0.8 });
-  await turn("1", -9);
+  expect(sent).toEqual([55, 65]);
+  expect(a.tiles.get("1")).toMatchObject({ valueText: "65%", progress: 0.65 });
+  await turn("1", -13);
   expect(a.tiles.get("1")).toMatchObject({ toggleState: false, valueText: "Off", progress: 0 });
 });
 

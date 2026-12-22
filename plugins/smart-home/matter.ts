@@ -187,7 +187,7 @@ export class MatterDevices implements LightSource {
   async turn(ev: EncoderActionEvent): Promise<void> {
     await this.command(ev, async (c, to) => {
       const key = `${to.nodeId}/${to.endpoint}`;
-      const aim = (from: number) => this.dimming.set(key, Math.max(0, Math.min(100, from + ev.delta * 10)));
+      const aim = (from: number) => this.dimming.set(key, Math.max(0, Math.min(100, from + ev.delta * 5)));
       const pending = this.dimming.get(key);
       if (pending !== undefined) {
         aim(pending);

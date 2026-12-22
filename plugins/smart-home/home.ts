@@ -218,14 +218,15 @@ export class Home {
     const what = ev.actionId;
     const key = `${what}/${id}`;
     const aim = (from: number) =>
-      this.aims.set(key, what === "lamp_colour" ? (from + ev.delta * 10 + 3600) % 360 : Math.max(0, Math.min(100, from + ev.delta * 5)));
+      this.aims.set(key, what === "lamp_colour" ? Math.max(0, Math.min(HUE_END, from + ev.delta * 18)) : Math.max(0, Math.min(100, from + ev.delta * 5)));
     const pending = () => this.aims.get(key);
     if (pending() !== undefined) return void aim(pending()!); // The turn before this one sends it.
     const now = await source.ready(id);
     if (!now) return this.changed(id);
     if (pending() !== undefined) return void aim(pending()!);
     if (now.percent === undefined || (what === "lamp_white" && now.white === undefined) || (what === "lamp_colour" && !now.colour)) return;
-    aim(what === "lamp_colour" ? now.colour!.hue : what === "lamp_white" ? now.white! : now.on ? now.percent : 0);
+    // From where the tile's bar is, so that the bar the finger moves is right.
+    aim(Math.round(progressOf(what, now) * (what === "lamp_colour" ? 360 : 100)));
     try {
       for (let sent: number | undefined; sent !== pending(); ) {
         sent = pending()!;
@@ -322,6 +323,9 @@ function isSet(ev: KeyActionEvent, state: LampState): boolean {
   if (ev.actionId === "lamp_white") return !state.coloured && Math.abs((state.white ?? 0) - Number(white)) <= 2;
   return state.coloured && apart(state.colour?.hue ?? 0, COLOURS[text(colour)]?.hue ?? 0) <= 4;
 }
+
+/** The end of the colour bar. 360 would be red again, and the bar would jump to its start. */
+const HUE_END = 359;
 
 /** Between two hues, around the circle. */
 const apart = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));

@@ -20,7 +20,7 @@
   let haUrl = $state("");
   let haToken = $state("");
   let placing = $state(false);
-  let full = $state(false);
+  let placed = $state<"added" | "full" | "exists" | null>(null);
 
   const lamps = $derived<Lamp[]>(lampsFrom(settings));
   const choosing = $derived(adding || (loaded && lamps.length === 0));
@@ -62,8 +62,12 @@
     placing = true;
     const result = await ed.addSmartHome();
     placing = false;
-    full = result === "full";
-    if (result === "added") onclose();
+    placed = result === "failed" ? null : result;
+  }
+
+  function send() {
+    void ed.send();
+    onclose();
   }
 </script>
 
@@ -155,11 +159,15 @@
     </section>
   {/if}
 
-  {#if full}<p class="hint" role="alert">{ed.t("editor.home.page_full")}</p>{/if}
+  {#if placed}<p class="placed" role="status">{ed.t(`editor.home.page_${placed}`)}</p>{/if}
 
   {#snippet actions()}
     <button class="btn" onclick={onclose}>{ed.t("common.close")}</button>
-    <button class="btn primary" disabled={!ed.editable || placing || full || usable(lamps).length === 0} onclick={() => void place()}>{ed.t("editor.home.page")}</button>
+    {#if placed}
+      <button class="btn primary" onclick={send}>{ed.t(ed.device?.connected ? "editor.send.button" : "editor.send.when_connected")}</button>
+    {:else}
+      <button class="btn primary" disabled={!ed.editable || placing || usable(lamps).length === 0} onclick={() => void place()}>{ed.t("editor.home.page")}</button>
+    {/if}
   {/snippet}
 </Dialog>
 
@@ -191,6 +199,14 @@
   }
   .hint {
     margin: 0;
+  }
+  .placed {
+    margin: 14px 0 0;
+    padding: 10px 12px;
+    font-size: 12.5px;
+    line-height: 1.45;
+    border: 1px solid var(--accent);
+    border-radius: 8px;
   }
   .lamps {
     margin: 0;

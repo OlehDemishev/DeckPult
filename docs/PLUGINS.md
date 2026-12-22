@@ -113,7 +113,10 @@ Tiles, dials, names and the editor's list are written once, in `home.ts`; anothe
 - **The lamp used last.** `deviceId: "last"` stands for the lamp last used on that deck, so one set of colour keys serves all lamps. Such a dial
   shows the lamp's name; the deck cannot outline a chosen lamp.
 - **The page.** `lamps_page` belongs on a folder tile: the deck opens the page by itself, the plugin shows how many lamps are on. The editor's
-  "Add the page to the deck" adds the pack `home-smart` and puts this tile on the main page if a place is free there. It moves nothing.
+  "Add the page to the deck" adds the pack `home-smart` and puts this tile on the main page if a place is free there. It moves nothing,
+  and adds the page only once. Lamp tiles are two places wide if the page needs no second page for that.
+- **Dials with a level.** The deck draws `progress` of a dial as a bar that follows the finger before the plugin has answered. One step
+  (`delta` 1) is therefore 5 % of the bar in every action that sends `progress`: 5 percent of brightness or white tone, 18° of hue.
 - **Settings.** `lights` is the list for the editor, without keys; `homeOrder` renames or removes a device; names are in `_names`. A lamp of
   a Matter bridge is only hidden (`_matterHidden`); the bridge goes with its last lamp.
 - **Home Assistant.** Address and long-lived token; its `light.*` entities are asked every 10 seconds.

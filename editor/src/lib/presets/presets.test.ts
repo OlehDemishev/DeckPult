@@ -4,7 +4,7 @@ import { screenOf } from "../geometry/screen";
 import { SYMBOLS } from "../icons/symbols";
 import { MODIFIER } from "../model/types";
 import { validate } from "../model/validate";
-import { PRESETS, appendPresetPages, fillLamps, preparePreset, presetsByCategory } from "./presets";
+import { PRESETS, appendPresetPages, fillLamps, preparePreset, presetsByCategory, widenLamps } from "./presets";
 
 const split = (name: string, n: number) => `${name} (${n})`;
 
@@ -82,6 +82,11 @@ describe("Smart home pack", () => {
     expect(tilesOf(two).some((t) => t.keyId === "lamp3")).toBe(false);
     expect(two.bindings!.lamp2).toMatchObject({ actionId: "lamp_toggle", params: { deviceId: "bf2" } });
     expect(JSON.stringify(two)).not.toContain("$lamp");
+  });
+
+  test("one lamp gets a wide tile where the page has room", () => {
+    const one = widenLamps(fillLamps(pack, [{ value: "bf1", label: "Desk" }]));
+    expect(tilesOf(one).filter((t) => t.colSpan === 2).map((t) => t.keyId)).toEqual(["lamp1"]);
   });
 
   test("without lamps the first one's tiles wait for a choice", () => {

@@ -286,7 +286,9 @@ describe("tiles", () => {
     await p.turn("lamp_brightness", 0, { deviceId: "bf1" }, true);
     expect(lamp.dps["20"]).toBe(true);
     await p.turn("lamp_colour", 3, { deviceId: "bf1" });
-    expect(lamp.dps["24"]).toMatch(/^010e/); // 240° + 30°
+    expect(lamp.dps["24"]).toMatch(/^0036/); // The bar of a white lamp is empty: 3 × 18° from there.
+    await p.turn("lamp_colour", 30, { deviceId: "bf1" });
+    expect(lamp.dps["24"]).toMatch(/^0167/); // The end of the bar, not round to red again.
   });
 
   test("a key for one setting keeps its look and tells whether the lamp is at it", async () => {

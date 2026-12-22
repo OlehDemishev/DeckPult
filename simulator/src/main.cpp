@@ -111,6 +111,7 @@ deck_ui_config_t load_profile(const std::string &path, const std::string &board_
 
 int g_hid_count, g_key_count, g_backlight = -1;
 int g_encoder_count;
+int g_encoder_turn;  // sum of all steps
 std::string g_last_hid;  // actions of the latest HID call, as printed
 
 std::string action_text(const deckpult_v0_HidAction &a) {
@@ -202,6 +203,7 @@ void send_key_event(void *, const deckpult_v0_KeyEvent *e) {
 
 void send_encoder_event(void *, const deckpult_v0_EncoderEvent *e) {
     g_encoder_count++;
+    g_encoder_turn += e->delta;
     std::printf("encoder_event %s/%s delta=%ld layer=%u pressed=%d\n", e->page_id, e->encoder_id, (long)e->delta,
                 (unsigned)e->layer, e->pressed ? 1 : 0);
     if (!sim_link_encoder_event(e)) link_ui_hint_no_computer();
@@ -611,6 +613,7 @@ int check(const json &want) {
     expect("hid", g_hid_count);
     expect("keyEvents", g_key_count);
     expect("encoderEvents", g_encoder_count);
+    expect("encoderTurn", g_encoder_turn);
     expect("sleeping", deck_ui_sleeping());
     expect("backlight", g_backlight);
     expect("lastHid", g_last_hid);

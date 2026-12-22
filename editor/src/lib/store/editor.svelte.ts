@@ -2,7 +2,7 @@
 // its methods; everything that changes the document goes through apply(), so undo and autosave never miss an edit.
 import { exportLayoutJson, parseImportedPreset, presetFileName } from "../presets/io";
 import { HOME_PACK, HOME_TILE, LAMP_PLUGIN, lampsFrom, usable } from "../host/lamps";
-import { PRESETS, type PresetPack, appendPresetPages, fillLamps, preparePreset } from "../presets/presets";
+import { PRESETS, type PresetPack, appendPresetPages, fillLamps, preparePreset, widenLamps } from "../presets/presets";
 import { type ReflowResult, reflowLayout, turnLayout } from "../model/reflow";
 import { Bridge, nativeTransport } from "../bridge/client";
 import { MockApp } from "../bridge/mock";
@@ -448,13 +448,16 @@ export class Editor {
     const deviceId = this.deviceId;
     const preset = pack.bindings ? fillLamps(pack, usable(lampsFrom(await this.getPluginSettings(LAMP_PLUGIN)))) : pack;
     if (deviceId !== this.deviceId) return false;
-    const result = preparePreset(
-      preset,
-      this.platform,
-      this.screen,
-      { layoutId: this.doc?.layoutId, revision: this.doc?.revision },
-      (name, n) => this.t("editor.copy.page_name", { name, n }),
-    );
+    const screen = this.screen;
+    const prepare = (p: PresetPack) =>
+      preparePreset(p, this.platform, screen, { layoutId: this.doc?.layoutId, revision: this.doc?.revision }, (name, n) =>
+        this.t("editor.copy.page_name", { name, n }),
+      );
+    let result = prepare(preset);
+    if (pack.bindings) {
+      const wide = prepare(widenLamps(preset));
+      if (wide.doc.pages.length === result.doc.pages.length) result = wide;
+    }
     if (!this.doc || mode === "replace") {
       this.applyCopy(result);
       this.bindPreset(preset, 0);
@@ -489,17 +492,21 @@ export class Editor {
 
   /**
    * The lamps' page, and on the main page a tile that opens it. "full": the main page has no room for that tile.
+   * "exists": page and tile are there already.
    */
-  async addSmartHome(): Promise<"added" | "full" | "failed"> {
+  async addSmartHome(): Promise<"added" | "full" | "exists" | "failed"> {
     const pack = PRESETS.find((p) => p.id === HOME_PACK);
     if (!pack || !this.screen) return "failed";
     const hadLayout = this.doc !== null;
-    if (!(await this.applyPreset(pack, "append")) || !this.doc) return "failed";
+    const there = this.smartHomePage();
+    if (!there && !(await this.applyPreset(pack, "append"))) return "failed";
+    if (!this.doc) return "failed";
     if (!hadLayout) return "added"; // The lamps' page is the main page.
-    const target = this.page?.pageId;
+    const target = there ?? this.page?.pageId;
+    if (there && this.doc.pages.some((p) => p.tiles?.some((t) => t.kind === "TILE_KIND_FOLDER" && t.targetPageId === there))) return "exists";
     const main = findPage(this.doc, startPageId(this.doc));
     const page = this.doc.pages[main];
-    if (!target || !page?.pageId || page.pageId === target) return "added";
+    if (!target || !page?.pageId || page.pageId === target) return there ? "exists" : "added";
     const grid = pageGrid(this.screen, page.cols ?? 0, page.rows ?? 0);
     const tile: Tile = { keyId: "smart_home", kind: "TILE_KIND_FOLDER", label: cutToBytes(this.t("preset.home-smart.title"), MAX_TEXT_BYTES), iconId: "sym:home", targetPageId: target };
     // On a page whose tiles flow, `addTile` would push one out of sight.
@@ -513,6 +520,16 @@ export class Editor {
     if (!keyId) return "full";
     this.setHostBinding(page.pageId, keyId, HOME_TILE);
     return "added";
+  }
+
+  /** The page made by `addSmartHome`: it has the key for all lamps and a tile of a lamp. One still waiting for a lamp does not count. */
+  private smartHomePage(): string | undefined {
+    return this.doc?.pages.find((page) => {
+      const actions = (page.tiles ?? []).map((t) => this.hostBinding(page.pageId ?? "", t.keyId ?? ""));
+      const has = (test: (a: Extract<HostAction, { kind: "plugin" }>) => boolean) =>
+        actions.some((a) => a?.kind === "plugin" && a.pluginId === LAMP_PLUGIN && test(a));
+      return has((a) => a.actionId === "lamps_off") && has((a) => a.actionId === "lamp_toggle" && Boolean(a.params?.deviceId));
+    })?.pageId;
   }
 
   /** What a pack's tiles do on this computer. Pages may have got new ids and tiles another page, so key ids count. */
