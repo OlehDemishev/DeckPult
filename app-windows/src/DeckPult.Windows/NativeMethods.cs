@@ -222,4 +222,31 @@ internal static class NativeMethods
     [DllImport("kernel32.dll", SetLastError = true, EntryPoint = "CloseHandle")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool CloseProcessHandle(IntPtr handle);
+
+    // ---- processthreadsapi.h, sysinfoapi.h, winnls.h: widgets ----
+    /// <summary>FILETIMEs as 64-bit numbers of 100 ns. Kernel time includes idle time.</summary>
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MEMORYSTATUSEX
+    {
+        public uint dwLength;
+        public uint dwMemoryLoad;
+        public ulong ullTotalPhys;
+        public ulong ullAvailPhys;
+        public ulong ullTotalPageFile;
+        public ulong ullAvailPageFile;
+        public ulong ullTotalVirtual;
+        public ulong ullAvailVirtual;
+        public ulong ullAvailExtendedVirtual;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX status);
+
+    [DllImport("kernel32.dll")]
+    public static extern uint GetOEMCP();
 }

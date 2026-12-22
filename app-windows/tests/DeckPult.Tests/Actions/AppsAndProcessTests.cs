@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using DeckPult.Core.Actions;
 using Xunit;
 
@@ -141,5 +142,39 @@ public sealed class AppsAndProcessTests : IDisposable
         await Assert.ThrowsAsync<InvalidOperationException>(() => ProcessRunner.RunAsync(noFolder, TimeSpan.FromSeconds(5)));
         using var cancelled = new CancellationTokenSource(200);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ProcessRunner.RunAsync(Sh("sleep 30"), TimeSpan.FromSeconds(20), cancelled.Token));
+    }
+
+    [Fact]
+    public async Task OutputIsReadWithinLimits()
+    {
+        if (OperatingSystem.IsWindows()) return; // the scripts below are for /bin/sh
+        var limit = TimeSpan.FromSeconds(20);
+        var (code, output) = await ProcessRunner.RunForOutputAsync(Sh("echo hello; exit 4"), limit);
+        Assert.Equal((4, "hello\n"), (code, Encoding.UTF8.GetString(output)));
+
+        // More than a pipe holds: the program still ends, and the start is kept.
+        (code, output) = await ProcessRunner.RunForOutputAsync(Sh("yes | head -c 300000"), limit);
+        Assert.Equal((0, ProcessRunner.MaxOutputBytes), (code, output.Length));
+
+        // A child left behind keeps the output open; the answer comes when the program itself ends.
+        var started = Stopwatch.StartNew();
+        (_, output) = await ProcessRunner.RunForOutputAsync(Sh("echo first; sleep 8 & exit 0"), limit);
+        Assert.Equal("first\n", Encoding.UTF8.GetString(output));
+        Assert.True(started.Elapsed < TimeSpan.FromSeconds(6));
+
+        await Assert.ThrowsAsync<TimeoutException>(() => ProcessRunner.RunForOutputAsync(Sh("yes"), TimeSpan.FromMilliseconds(300)));
+    }
+
+    [Fact]
+    public void OutputIsUtf8OrInTheConsolesCodePage()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var german = Encoding.GetEncoding(850);
+        Assert.Equal("Müller", ProcessRunner.Decode(Encoding.UTF8.GetBytes("Müller"), german));
+        Assert.Equal("Müller", ProcessRunner.Decode(german.GetBytes("Müller"), german));
+        Assert.Equal("Привіт", ProcessRunner.Decode(Encoding.GetEncoding(1251).GetBytes("Привіт"), Encoding.GetEncoding(1251)));
+        // Cut inside a letter by the size limit: still UTF-8.
+        var cut = Encoding.UTF8.GetBytes(new string('a', ProcessRunner.MaxOutputBytes - 1) + "ü")[..ProcessRunner.MaxOutputBytes];
+        Assert.Equal(new string('a', ProcessRunner.MaxOutputBytes - 1), ProcessRunner.Decode(cut, german));
     }
 }

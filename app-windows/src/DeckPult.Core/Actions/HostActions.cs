@@ -498,7 +498,24 @@ public interface IHostActionExecutor
     Task OpenAppAsync(string app, CancellationToken ct = default);
     Task OpenUrlAsync(Uri url, CancellationToken ct = default);
     Task RunShellAsync(string command, string? workingDir, CancellationToken ct = default);
+
+    /// <summary>A widget's command: what it printed, limited in time and size.</summary>
+    Task<string> RunShellOutputAsync(string command, string? workingDir, CancellationToken ct = default);
+
+    /// <summary>The output volume; null without an output that has one.</summary>
+    VolumeLevel? ReadVolume();
+
+    /// <summary>Changes the volume by percent points and ends mute. Null without an output.</summary>
+    VolumeLevel? ChangeVolume(int percentPoints);
+
+    /// <summary>Null without an output.</summary>
+    VolumeLevel? ToggleMute();
+
+    /// <summary>The share in use, 0 to 1, of <c>cpu</c> or <c>memory</c>; null if unknown.</summary>
+    double? ReadLoad(string source);
 }
+
+public readonly record struct VolumeLevel(int Percent, bool Muted);
 
 public sealed record ActionRunResult(bool Ok, string? ErrorCode = null);
 
@@ -586,7 +603,7 @@ public sealed class HostActionStore
     }
 }
 
-public sealed class ActionEngine : IDisposable
+public sealed partial class ActionEngine : IDisposable
 {
     private readonly HostActionStore _store;
     private readonly IDeckLinks _links;
@@ -599,8 +616,9 @@ public sealed class ActionEngine : IDisposable
     private CommandAllowlist _allowlist;
 
     public ActionEngine(HostActionStore store, IDeckLinks links, IHostActionExecutor executor,
-        Func<uint, Task>? delay = null)
+        Func<uint, Task>? delay = null, TimeProvider? time = null)
     {
+        _time = time ?? TimeProvider.System;
         _store = store;
         _links = links;
         _executor = executor;
@@ -613,6 +631,7 @@ public sealed class ActionEngine : IDisposable
     public void Dispose()
     {
         _links.MessageReceived -= OnMessage;
+        _stopped.Cancel();
     }
 
     public HostActionsConfig GetConfig(string deviceId)
@@ -627,7 +646,9 @@ public sealed class ActionEngine : IDisposable
         {
             _configs[deviceId] = config;
             _lastAutoPage.Remove(deviceId);
+            ForgetWidgets(deviceId);
         }
+        if (_started) _ = PollWidgetsAsync(force: true);
         return config;
     }
 
@@ -638,6 +659,7 @@ public sealed class ActionEngine : IDisposable
         {
             _configs.Remove(deviceId);
             _lastAutoPage.Remove(deviceId);
+            ForgetWidgets(deviceId);
         }
     }
 
@@ -707,6 +729,12 @@ public sealed class ActionEngine : IDisposable
             var ev = msg.Envelope.EncoderEvent;
             _ = HandleEncoderAsync(msg.DeviceId, ev.PageId, ev.EncoderId, ev.Delta, ev.Pressed);
         }
+        else if (msg.Envelope.BodyCase == Envelope.BodyOneofCase.LayoutState)
+        {
+            // A layout became active on the deck: its tiles show nothing yet.
+            lock (_gate) ForgetWidgets(msg.DeviceId);
+            if (_started) _ = PollWidgetsAsync(force: true);
+        }
     }
 
     public async Task<ActionRunResult> HandleEncoderAsync(string deviceId, string pageId, string keyId, int delta, bool pressed)
@@ -720,6 +748,11 @@ public sealed class ActionEngine : IDisposable
                 : null;
         }
         if (action is null || action.Kind != "encoder") return new ActionRunResult(false, "not_configured");
+        if (action.Mode == "volume")
+        {
+            return await ChangeVolumeAsync(deviceId, pageId, keyId,
+                () => pressed ? _executor.ToggleMute() : _executor.ChangeVolume(delta * VolumeStepPercent)).ConfigureAwait(false);
+        }
         if (action.Mode == "shell")
         {
             var cmd = pressed ? action.PressCommand : (delta > 0 ? action.CwCommand : (delta < 0 ? action.CcwCommand : ""));
@@ -752,6 +785,14 @@ public sealed class ActionEngine : IDisposable
                 : null;
         }
         if (action is null) return new ActionRunResult(false, "not_configured");
+        if (action.Kind == "encoder") return await HandleEncoderAsync(deviceId, pageId, keyId, 0, pressed: true).ConfigureAwait(false);
+        if (action.Kind == "widget")
+        {
+            if (action.Source == "volume")
+                return await ChangeVolumeAsync(deviceId, pageId, keyId, _executor.ToggleMute).ConfigureAwait(false);
+            await RefreshWidgetAsync(deviceId, pageId, keyId, action, force: true).ConfigureAwait(false);
+            return new ActionRunResult(true);
+        }
         if (action.Kind == "toggle")
         {
             var stateKey = $"{deviceId}/{pageId}/{keyId}";

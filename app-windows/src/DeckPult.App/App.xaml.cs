@@ -125,7 +125,11 @@ public partial class App : System.Windows.Application
         try
         {
             _windowsActions = new WindowsActions(_log!);
-            _actions = new ActionEngine(new HostActionStore(dataDirectory), _registry!, _windowsActions);
+            _actions = new ActionEngine(new HostActionStore(dataDirectory), _registry!, _windowsActions)
+            {
+                MutedText = _strings["shell.tile.muted"],
+            };
+            _actions.Start();
             var actions = _actions;
             // The watcher calls on this (UI) thread; the engine only looks up a rule and queues a message.
             _foreground = new ForegroundAppWatcher(_log!, (program, name) => actions.HandleActiveAppChanged(program, name));

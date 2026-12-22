@@ -19,11 +19,13 @@ pages can follow the application in front. The deck sends only ids; what they do
 | `Actions/HostActions.cs` (Core) | The action model, the allowlist and `ActionEngine`: a command runs only if the SHA-256 of command and working folder was approved here; an application outside the usual folders opens only after approval. |
 | `Actions/AppLocator.cs` (Core) | Finds an application by full path (`.exe`, `.lnk`), id or name. Usual folders: Program Files (both), Windows, `%LOCALAPPDATA%\Programs`, `...\Microsoft\WindowsApps`, the two Start menus. |
 | `Actions/StartMenuApps.cs` (Core) | The list the editor offers: Start-menu shortcuts; the id is the program's name without `.exe`. Store apps without a shortcut are not listed yet. |
-| `Actions/ProcessRunner.cs` (Core) | `cmd.exe /d /s /c "command"`, no window, ended with everything it started after 60 s. |
+| `Actions/ProcessRunner.cs` (Core) | `cmd.exe /d /s /c "command"`, no window, ended with everything it started after 60 s. A widget's command: 10 s, the first 64 KB of output, read as UTF-8 or else in the console's code page. |
+| `Actions/ActionEngine.Widgets.cs`, `Actions/CpuMeter.cs` (Core) | Live widgets: looked at once a second, each read at its own interval, sent when the value changed and again after every `LayoutState`. Volume tiles and the volume dial (5 % per step, a tap mutes). |
+| `WindowsVolume.cs`, `WindowsLoad.cs` (Windows) | Volume and mute of the default output through Core Audio (COM), `GetSystemTimes` for the CPU (busy share between two readings), `GlobalMemoryStatusEx` for memory. |
 | `WindowsActions.cs`, `ShortcutTarget.cs`, `ForegroundAppWatcher.cs` (Windows) | ShellExecute for applications and links, the shell's ShellLink object for shortcut targets, `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)` for the application in front (windows of elevated programs are not seen). |
 
-Not there on Windows yet: live widgets (clock, CPU, memory, volume, command output), the volume encoder and the plugin
-host. None of the Windows-only parts has run on Windows; the logic in Core is tested on macOS.
+Not there on Windows yet: the side strips' state and the plugin host. The app has not run on a real Windows computer; the
+logic in Core is tested on macOS, and CI runs parts of `DeckPult.Windows` on a Windows server (`tests/DeckPult.Windows.Tests`).
 
 ## Layouts, icons, editor (DeckPult.Core, tested on macOS/Linux)
 
@@ -137,6 +139,7 @@ deck stays on "Looking for this computer…".
 | `src/DeckPult.Windows/` | net8.0-windows10.0.17763.0 | Windows platform code (COM ports, DPAPI, DNS-SD, WinRT Bluetooth). No WPF; builds on macOS too. |
 | `src/DeckPult.App/` | net8.0-windows10.0.17763.0 | WPF app: tray icon (WinForms `NotifyIcon`), Wi-Fi set-up window, editor window (WebView2). Output: `DeckPult.exe`. |
 | `tests/DeckPult.Tests/` | net8.0 | xUnit: protocol fixtures, link vectors (`tests/link-vectors.json`), sessions, registry, serial over an in-memory stream, Bluetooth over a fake GATT deck, Wi-Fi end to end on loopback, i18n; layouts against an in-memory deck that follows EDITOR.md (every row of the table, icons, pull, failures, conflicts, store damage, bridge) and end to end against `tools/virtual-deck` over loopback Wi-Fi (skipped unless node and a built virtual deck are found: `npm ci && npm run build` in `tools/virtual-deck`). No fixed sleeps: the sync tests run on a fake clock and wait until the sync loop is idle. Runs on macOS/Linux too. |
+| `tests/DeckPult.Windows.Tests/` | net8.0-windows10.0.17763.0 | xUnit against a real Windows: commands in `cmd.exe`, CPU and memory, volume (put back afterwards). Elsewhere it builds and its tests do nothing. |
 
 `i18n/` at the repo root is the only source of the UI strings: `DeckPult.Core` embeds `i18n/*.json` as resources at
 build time, no copies are committed here. Language: the Windows display language if a catalog exists for it
@@ -150,7 +153,7 @@ and warnings-as-errors for all projects; the generated protobuf code is marked `
 Run from `app-windows/`:
 
 ```sh
-dotnet build DeckPult.sln -c Release      # all five projects, incl. the WPF app (EnableWindowsTargeting)
+dotnet build DeckPult.sln -c Release      # all projects, incl. the WPF app (EnableWindowsTargeting)
 dotnet test  DeckPult.sln -c Release      # all tests
 dotnet run --project src/DeckPult.App     # Windows only: starts the tray app
 ```
