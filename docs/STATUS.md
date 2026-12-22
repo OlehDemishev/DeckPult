@@ -19,7 +19,7 @@
 
 **Needs Oleh:**
 - 🔧 Smart home page on the ES3C35P: look at it, and say which key of the full main page gives way to its tile
-- 🔧 LSC lamps: which models, and in which app they are; then the lamp wizard with them (Matter, or keys from Tuya)
+- 🔧 LSC lamps (4–5, in the LSC Smart Connect app; one was found on 2026-12-22): get their keys, then try on/off, brightness, white, colour, all off
 - 🔧 Connect the 7B and ESP32-2424S012 and check them (pull/3, pull/4, pull/5 were merged on 2026-12-21 by Oleh's decision
   with only the ES3C35P checked)
 - Look at the Mac app's Settings and menu bar panel; approve a Claude Code request from the panel; try brightness on the board
@@ -44,12 +44,13 @@
 Done: one kind of lamp tile, whatever the lamp is connected through; Tuya, Matter and Home Assistant are sources behind it. Matter lamps
 got white tone and colour. The editor has its own "Smart home" window: my devices, "What do you have?" with what each way needs, and "Add the
 page to the deck", which adds the lamps' page and, where there is room, a tile on the main page that opens it and shows how many lamps
-are on. White and colour tiles on the page act on the lamp used last. Tiles made for Tuya lamps before keep working. No firmware change.
+are on. "Smart home" is also in the menu bar panel and in Settings → Plugins. White and colour tiles on the page act on the lamp used last. Tiles made for Tuya lamps before keep working. No firmware change.
 From the security audit: only an entity id gets into a Home Assistant request (`ha_toggle`, `ha_scene`), and false Tuya announcements can no
 longer fill the list, cause Keychain writes or cut off a connected lamp.
 Checked: plugin host tests (simulated Tuya lamps, Matter devices and Home Assistant), editor tests, translations, and the page in the simulator
 for the ES3C35P in both orientations.
-Left: no real lamp, Matter device or Home Assistant tried. The deck cannot outline the chosen lamp as in the sketch; the white and
+Fixed: the menu bar panel closed the key window, which could be the editor instead of the panel.
+Left: a real LSC lamp was found on the network (2026-12-22), but not switched yet: it needs its key. No Matter device or Home Assistant tried. The deck cannot outline the chosen lamp as in the sketch; the white and
 colour tiles show its name instead. On a full main page the tile has to be placed by hand.
 
 ## 2026-12-22 — Tuya and LSC lamps from the deck (branch `feat/smart-lamps`)

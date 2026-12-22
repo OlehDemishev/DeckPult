@@ -461,6 +461,10 @@ test("the smart home gets its page, and the main page a tile that opens it and s
   const page = () => ed.doc!.pages.find((p) => p.pageId === main)!;
   const before = page().tiles!.length;
   const pages = ed.doc!.pages.length;
+  expect(ed.smartHomeOpen).toBe(false);
+  ed.mock!.emit("home.open", {});
+  await new Promise((r) => setTimeout(r, 5));
+  expect(ed.smartHomeOpen).toBe(true);
   const result = await ed.addSmartHome();
   const added = ed.doc!.pages[pages]!;
   // The mock has two lamps to use; a third was only seen on the network.

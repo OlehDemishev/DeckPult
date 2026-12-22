@@ -20,7 +20,6 @@
   let copying = $state(false);
   let pickingPreset = $state(false);
   let pluginsOpen = $state(false);
-  let homeOpen = $state(false);
 
   const mac = $derived(ed.platform === "macos");
   const mod = $derived(mac ? "⌘" : "Ctrl+");
@@ -145,7 +144,7 @@
           <button class="btn small" disabled={!ed.editable} onclick={() => (pickingPreset = true)}>
             {ed.t("editor.presets.button")}
           </button>
-          <button class="btn small" onclick={() => (homeOpen = true)}>
+          <button class="btn small" onclick={() => (ed.smartHomeOpen = true)}>
             {ed.t("editor.home.button")}
           </button>
           <button class="btn small" onclick={() => (pluginsOpen = true)}>
@@ -286,12 +285,12 @@
       onclose={() => (pluginsOpen = false)}
       onhome={() => {
         pluginsOpen = false;
-        homeOpen = true;
+        ed.smartHomeOpen = true;
       }}
     />
   {/if}
-  {#if homeOpen}
-    <SmartHomeDialog {ed} onclose={() => (homeOpen = false)} />
+  {#if ed.smartHomeOpen}
+    <SmartHomeDialog {ed} onclose={() => (ed.smartHomeOpen = false)} />
   {/if}
   <Toasts {ed} />
   <MockPanel {ed} />

@@ -246,6 +246,12 @@ final class AppModel {
         controller.show(selecting: deviceId)
     }
 
+    /// The editor with its "Smart home" window: devices and how to add one.
+    func openSmartHome() {
+        openEditor()
+        editor?.bridge.openSmartHome()
+    }
+
     func closeEditor() {
         editor?.close()
     }
