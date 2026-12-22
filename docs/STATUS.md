@@ -12,11 +12,11 @@
 
 **Next:**
 - Mac app: the first release (`scripts/release-mac.sh`), once Oleh has the Apple credentials
-- Mac app: update the deck's firmware from the app: build it once D-045 is approved (docs/FIRMWARE-UPDATE.md)
+- Mac app: update the deck's firmware from the app: build it once D-053 is approved (docs/FIRMWARE-UPDATE.md)
 - Hardware gates on the 7B and the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- Approve D-045, the plan for firmware updates from the app; it adds messages to the frozen protocol
+- Approve D-053, the plan for firmware updates from the app; it adds messages to the frozen protocol
 - Say which key of the full main page gives way to the "Smart home" tile
 - Smart home, not tried yet: long press, the timer to its end, the timer with the Mac asleep, a second lamp
 - On GitHub, Settings > Security: turn on "Private vulnerability reporting" and Dependabot alerts (docs/SECURITY-AUDIT.md, 22 and 37)
@@ -45,7 +45,7 @@
 
 ## 2026-12-22 — Plan for firmware updates from the app (branch `feat/firmware-update`)
 
-Done: proposal D-045 with [FIRMWARE-UPDATE.md](FIRMWARE-UPDATE.md): source of the firmware, signature checked by the deck, what happens when cable or power go,
+Done: proposal D-053 with [FIRMWARE-UPDATE.md](FIRMWARE-UPDATE.md): source of the firmware, signature checked by the deck, what happens when cable or power go,
 the way back.
 Checked: against the repository and the ESP32 core in use: all boards have two slots, the core is built with rollback in the bootloader.
 Left: approval, then the code. No code yet, nothing tried on a deck.
