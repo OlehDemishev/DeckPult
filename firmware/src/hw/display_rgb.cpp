@@ -27,6 +27,7 @@
 #include <freertos/task.h>
 #include <hal/dma_types.h>
 #include <esp32s3/rom/cache.h>
+#include <initializer_list>
 #include <stdio.h>
 #include <string.h>
 
@@ -354,6 +355,64 @@ void IRAM_ATTR check_last_strip() {
     else memcpy(want, shown_scene.fb + y * kW, sizeof want);
     rows_checked = rows_checked + 1;
     if (memcmp(want, strip.out + r * kW, sizeof want)) rows_wrong = rows_wrong + 1;
+}
+#endif
+
+#if DECKPULT_PERF
+// How fast can one strip come from PSRAM with nothing else going on? Before the panel starts, so nobody waits for it.
+void copy_bench() {
+    constexpr int kPx = bounce_lines() * kW;
+    uint16_t *to = static_cast<uint16_t *>(heap_caps_aligned_alloc(64, kPx * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL));
+    if (!to) {
+        deck_log("display: bench: no internal RAM");
+        return;
+    }
+    auto run = [&](const char *what) {
+        uint32_t best = UINT32_MAX, sum = 0;
+        for (int i = 0; i < 16; i++) {
+            strip = {esp_cpu_get_cycle_count(), 0, to, (i % (kH / bounce_lines())) * kPx, kPx, shown_scene.moving, false};
+            uint32_t t = esp_cpu_get_cycle_count();
+            dma_copy();
+            while (!dma_arrived() && esp_cpu_get_cycle_count() - t < 20 * kStripCycles) {
+            }
+            t = (esp_cpu_get_cycle_count() - t) / kCyclesPerUs;
+            dma.busy = false;
+            sum += t;
+            if (t < best) best = t;
+        }
+        deck_log("display: bench: %s: strip best %lu, average %lu us (%lu KB/ms)", what, (unsigned long)best,
+                 (unsigned long)(sum / 16), (unsigned long)(kPx * 2 / 1024 * 1000 / (sum / 16 ? sum / 16 : 1)));
+    };
+    Scene keep = shown_scene;
+    for (uint32_t burst : {16u, 32u, 64u}) {
+        gdma_transfer_config_t transfer = {};
+        transfer.max_data_burst_size = burst;
+        transfer.access_ext_mem = true;
+        if (gdma_config_transfer(dma.tx, &transfer) != ESP_OK) continue;
+        char what[40];
+        snprintf(what, sizeof what, "whole rows, burst %lu", (unsigned long)burst);
+        shown_scene = {};
+        shown_scene.fb = frame[0];
+        run(what);
+    }
+    for (int32_t tx : {-512, -300, -302}) {  // the seam on a 64-byte border, on 8 bytes, on 4 bytes
+        deck_pres_frame_t f = {};
+        f.src[0] = frame[0];
+        f.src[1] = frame[1];
+        f.w = kW;
+        f.h = kH;
+        f.alpha1 = 255;
+        f.tx[0] = tx;
+        f.tx[1] = kW + tx;
+        shown_scene.moving = true;
+        shown_scene.f = f;
+        char what[40];
+        snprintf(what, sizeof what, "two pictures, seam at %ld", (long)(kW + tx));
+        run(what);
+    }
+    shown_scene = keep;
+    strip = {};
+    heap_caps_free(to);
 }
 #endif
 
@@ -786,6 +845,10 @@ esp_err_t panel_create() {
         for (int32_t x = 0; x < kW; x++) dma.background[x] = kBackground;
         write_back(dma.background, kW * 2);
         for (uint16_t *f : frame) write_back(f, kFrameBytes);
+#if DECKPULT_PERF
+        copy_bench();
+        for (FillStat &st : fill_stat) st = FillStat{0, 0, 0, 0, 0, INT32_MAX};
+#endif
     } else {
         deck_log("display: no DMA for the frames, the CPU copies them");
     }
