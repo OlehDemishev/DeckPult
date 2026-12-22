@@ -2,8 +2,8 @@
 
 How plugins (`plugin-host/` + `plugins/`, and third-party executables) talk to the DeckPult host app (`app-macos`, `app-windows`). Implements **D-060** through **D-067**.
 
-State: the macOS app runs the plugins. The Windows app runs host actions (open an application or link, approved commands, page
-switches) but starts no plugin host yet, so plugin actions do nothing there.
+State: the macOS app and the Windows app run the plugins. The Windows side is tested by CI on a Windows server only, not yet on a
+computer with a deck. On Windows `system-media` cannot read or control anything yet; use the app's own volume tile and dial.
 
 ## Processes
 
@@ -29,10 +29,11 @@ switches) but starts no plugin host yet, so plugin actions do nothing there.
   between them the separation is made by the plugin host, not by the system.
 - Settings (tokens, IMAP passwords, Tuya local keys) are in the macOS Keychain, one item per plugin
   (`org.deckpult.plugin-settings`), and are **never** sent to a deck (D-030, D-034). Files of older builds
-  (`<dataDir>/plugins/<pluginId>.json`) are moved there and deleted. Action `params` are *not* secret: they are in
+  (`<dataDir>/plugins/<pluginId>.json`) are moved there and deleted. On Windows they are in
+  `%LOCALAPPDATA%\DeckPult\plugin-settings.json`, encrypted for the Windows user with DPAPI. Action `params` are *not* secret: they are in
   `<dataDir>/actions/`. A secret belongs in the settings, and a tile refers to it by id.
 - A settings field whose name starts with `_` is private to the plugin: `plugins.getSettings` leaves it out and
-  `plugins.saveSettings` ignores it, so it never reaches the editor page. **The Windows app must do the same** once it runs plugins.
+  `plugins.saveSettings` ignores it, so it never reaches the editor page. Both apps do this.
 
 ## Messages (JSON text frames)
 
@@ -126,6 +127,10 @@ DeckPult is a Matter controller with a fabric of its own, built on [matter.js](h
 
 The plugin listens on `127.0.0.1:47832` (setting `hookPort`). The editor's Plugins dialog shows the hooks to put into
 `~/.claude/settings.json`; they post each hook's input with `curl`.
+
+On Windows, Claude Code runs a hook in Git Bash or, where that is not installed, in PowerShell. The editor's Windows snippet means
+the same in both: it calls `curl.exe`, quotes `"$HOME"` and ends with `; exit 0`. CI runs it in both shells on a real Windows
+(`plugin-host/test/windows-hook.test.ts`).
 
 - **Secret.** On every start the plugin writes a new random token to `~/.deckpult/claude-hook.header` (folder 0700, file 0600), or for a
   port other than 47832 to `claude-hook-<port>.header`, so that a second copy of DeckPult on another port (a developer build next to the

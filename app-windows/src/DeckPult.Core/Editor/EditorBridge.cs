@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using DeckPult.Core.Actions;
 using DeckPult.Core.Layouts;
 using DeckPult.Core.Link;
+using DeckPult.Core.Plugins;
 using DeckPult.Protocol;
 
 namespace DeckPult.Core.Editor;
@@ -23,6 +24,7 @@ public sealed class EditorBridge : IDisposable
 
     private readonly LayoutSync _sync;
     private readonly ActionEngine? _actions;
+    private readonly PluginHub? _plugins;
     private readonly Func<IReadOnlyList<InstalledAppInfo>> _listApps;
     private readonly AppInfo _info;
     private readonly Action<string> _post;
@@ -31,10 +33,11 @@ public sealed class EditorBridge : IDisposable
     private volatile string? _selected;
 
     public EditorBridge(LayoutSync sync, AppInfo info, Action<string> post, ILinkLog log,
-        ActionEngine? actions = null, Func<IReadOnlyList<InstalledAppInfo>>? listApps = null)
+        ActionEngine? actions = null, Func<IReadOnlyList<InstalledAppInfo>>? listApps = null, PluginHub? plugins = null)
     {
         _sync = sync;
         _actions = actions;
+        _plugins = plugins;
         _listApps = listApps ?? (() => []);
         _info = info;
         _post = post;
@@ -290,15 +293,17 @@ public sealed class EditorBridge : IDisposable
             }
             case "plugins.list":
                 p.Only();
-                return new JsonObject { ["plugins"] = new JsonArray(), ["connected"] = false };
+                return new JsonObject { ["plugins"] = _plugins?.Manifests() ?? [], ["connected"] = _plugins?.Connected ?? false, ["problem"] = _plugins?.HostProblem?.Invoke() };
             case "plugins.getSettings":
                 p.Only("pluginId");
-                _ = p.String("pluginId");
-                return new JsonObject { ["settings"] = new JsonObject() };
+                return new JsonObject { ["settings"] = _plugins?.EditorSettings(p.PluginId()) ?? new JsonObject() };
             case "plugins.saveSettings":
                 p.Only("pluginId", "settings");
-                _ = p.String("pluginId");
-                return new JsonObject { ["settings"] = (JsonObject)p.Object("settings").DeepClone() };
+            {
+                var pluginId = p.PluginId();
+                var changes = p.Object("settings");
+                return new JsonObject { ["settings"] = _plugins?.SaveEditorSettings(pluginId, changes) ?? (JsonObject)changes.DeepClone() };
+            }
             default:
                 throw new BridgeException(BridgeError.UnknownMethod, method);
         }
@@ -437,6 +442,12 @@ public sealed class EditorBridge : IDisposable
 
         public JsonObject Object(string name) =>
             values[name] as JsonObject ?? throw new BridgeException(BridgeError.BadRequest, $"{name} is not an object");
+
+        public string PluginId()
+        {
+            var id = String("pluginId");
+            return PluginHub.IsValidPluginId(id) ? id : throw new BridgeException(BridgeError.BadRequest, "bad pluginId");
+        }
 
         public string DeviceId()
         {

@@ -79,7 +79,7 @@
     }
   }
 
-  const claudeHookSnippet = $derived(claudeHookSettings(hookPortFrom(draft.hookPort)));
+  const claudeHookSnippet = $derived(claudeHookSettings(hookPortFrom(draft.hookPort), ed.platform));
 
   async function copySnippet() {
     try {

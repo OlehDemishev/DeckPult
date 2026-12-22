@@ -1,5 +1,7 @@
 // The part of ~/.claude/settings.json that connects Claude Code to the deck (docs/PLUGINS.md).
 
+type Platform = "macos" | "windows";
+
 /** The plugin's default hook port; it keeps the secret in `claude-hook.header`, any other port in a file of its own. */
 export const DEFAULT_HOOK_PORT = 47832;
 
@@ -17,7 +19,20 @@ export function hookSecretFileName(port: number): string {
 type HookKind = "permission" | "post-tool" | "prompt" | "stop";
 
 /** One hook command: posts the hook's input to the plugin and prints its answer for Claude. */
-export function claudeHookCommand(kind: HookKind, port: number): string {
+export function claudeHookCommand(kind: HookKind, port: number, platform: Platform): string {
+  if (platform === "windows") {
+    // Claude Code runs it in Git Bash or, where that is not installed, in PowerShell, so it has to mean the same in both:
+    // `curl.exe` (in PowerShell 5 `curl` is something else), `$HOME` inside double quotes, and `;` instead of `||`.
+    // No `*` for the proxy: Git's curl would take it for file names.
+    return [
+      "curl.exe -sf",
+      "--noproxy 127.0.0.1",
+      '-H "Content-Type: application/json"',
+      `-H "@$HOME/.deckpult/${hookSecretFileName(port)}"`,
+      `--data-binary "@-" http://127.0.0.1:${port}/hook/${kind};`,
+      "exit 0",
+    ].join(" ");
+  }
   return [
     "curl -sf",
     // A proxy from the environment must never see the secret.
@@ -31,10 +46,10 @@ export function claudeHookCommand(kind: HookKind, port: number): string {
   ].join(" ");
 }
 
-export function claudeHookSettings(port: number): string {
+export function claudeHookSettings(port: number, platform: Platform): string {
   // Only a permission request waits for a key; the others report and must not hold Claude up.
   const hook = (kind: HookKind) => [
-    { hooks: [{ type: "command", command: claudeHookCommand(kind, port), timeout: kind === "permission" ? 300 : 5 }] },
+    { hooks: [{ type: "command", command: claudeHookCommand(kind, port, platform), timeout: kind === "permission" ? 300 : 5 }] },
   ];
   return JSON.stringify(
     {

@@ -51,7 +51,8 @@ internal sealed class FakeExecutor : IHostActionExecutor
 
 internal sealed class FakeActionLinks : IDeckLinks
 {
-    public event Action? Changed { add { } remove { } }
+    public event Action? Changed;
+    public void RaiseChanged() => Changed?.Invoke();
     public event Action<DeckMessage>? MessageReceived;
     public event Action<DeckAck>? AckReceived { add { } remove { } }
     public event Action<string>? SessionStarted { add { } remove { } }

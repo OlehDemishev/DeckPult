@@ -8,24 +8,25 @@ namespace DeckPult.Windows;
 
 /// <summary>
 /// DPAPI for the current Windows user (CryptProtectData without CRYPTPROTECT_LOCAL_MACHINE): another user of the
-/// computer cannot decrypt the link keys. Called directly through crypt32 so no package is needed.
+/// computer cannot decrypt the link keys and plugin settings. Called directly through crypt32 so no package is needed.
 /// </summary>
-public sealed class DpapiProtector : ISecretProtector
+public sealed class DpapiProtector(string purpose = "DeckPult link key v1") : ISecretProtector
 {
-    private static readonly byte[] Entropy = "DeckPult link key v1"u8.ToArray();
+    /// <summary>Keeps what was written for one purpose from being read as another's. No secret.</summary>
+    private readonly byte[] _entropy = System.Text.Encoding.UTF8.GetBytes(purpose);
 
     public byte[] Protect(byte[] plain) => Transform(plain, protect: true);
 
     public byte[] Unprotect(byte[] protectedData) => Transform(protectedData, protect: false);
 
-    private static byte[] Transform(byte[] input, bool protect)
+    private byte[] Transform(byte[] input, bool protect)
     {
         var inputHandle = GCHandle.Alloc(input, GCHandleType.Pinned);
-        var entropyHandle = GCHandle.Alloc(Entropy, GCHandleType.Pinned);
+        var entropyHandle = GCHandle.Alloc(_entropy, GCHandleType.Pinned);
         try
         {
             var inBlob = new DATA_BLOB { cbData = input.Length, pbData = inputHandle.AddrOfPinnedObject() };
-            var entropyBlob = new DATA_BLOB { cbData = Entropy.Length, pbData = entropyHandle.AddrOfPinnedObject() };
+            var entropyBlob = new DATA_BLOB { cbData = _entropy.Length, pbData = entropyHandle.AddrOfPinnedObject() };
             var ok = protect
                 ? CryptProtectData(ref inBlob, null, ref entropyBlob, IntPtr.Zero, IntPtr.Zero, CRYPTPROTECT_UI_FORBIDDEN, out var outBlob)
                 : CryptUnprotectData(ref inBlob, IntPtr.Zero, ref entropyBlob, IntPtr.Zero, IntPtr.Zero, CRYPTPROTECT_UI_FORBIDDEN, out outBlob);

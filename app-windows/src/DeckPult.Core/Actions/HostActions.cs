@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using DeckPult.Core.Layouts;
 using DeckPult.Core.Link;
+using DeckPult.Core.Plugins;
 using DeckPult.Protocol;
 
 namespace DeckPult.Core.Actions;
@@ -623,8 +624,9 @@ public sealed partial class ActionEngine : IDisposable
     private CommandAllowlist _allowlist;
 
     public ActionEngine(HostActionStore store, IDeckLinks links, IHostActionExecutor executor,
-        Func<uint, Task>? delay = null, TimeProvider? time = null)
+        Func<uint, Task>? delay = null, TimeProvider? time = null, PluginHub? plugins = null)
     {
+        _plugins = plugins;
         _time = time ?? TimeProvider.System;
         _store = store;
         _links = links;
@@ -633,11 +635,13 @@ public sealed partial class ActionEngine : IDisposable
         _configs = store.LoadAll();
         _allowlist = store.LoadAllowlist();
         _links.MessageReceived += OnMessage;
+        ConnectPlugins();
     }
 
     public void Dispose()
     {
         _links.MessageReceived -= OnMessage;
+        DisconnectPlugins();
         _stopped.Cancel();
     }
 
@@ -649,12 +653,16 @@ public sealed partial class ActionEngine : IDisposable
     public HostActionsConfig SaveConfig(string deviceId, HostActionsConfig config)
     {
         _store.Save(deviceId, config);
+        HostActionsConfig before;
         lock (_gate)
         {
+            before = _configs.TryGetValue(deviceId, out var c) ? c : new HostActionsConfig();
             _configs[deviceId] = config;
             _lastAutoPage.Remove(deviceId);
             ForgetWidgets(deviceId);
         }
+        TellPluginTiles("willDisappear", deviceId, before, except: config);
+        PluginTilesAppear(deviceId);
         if (_started) _ = PollWidgetsAsync(force: true);
         return config;
     }
@@ -662,8 +670,11 @@ public sealed partial class ActionEngine : IDisposable
     public void ForgetDevice(string deviceId)
     {
         _store.Delete(deviceId);
+        TellPluginTiles("willDisappear", deviceId, GetConfig(deviceId));
         lock (_gate)
         {
+            _lastKnownPage.Remove(deviceId);
+            _heldPages.Remove(deviceId);
             _configs.Remove(deviceId);
             _lastAutoPage.Remove(deviceId);
             ForgetWidgets(deviceId);
@@ -734,7 +745,9 @@ public sealed partial class ActionEngine : IDisposable
                 if (ev.Press == PressType.Down) SideKey(ev.KeyId);
                 return;
             }
-            if (ev.Press == PressType.Down) _ = RunBindingAsync(msg.DeviceId, ev.PageId, ev.KeyId);
+            if (ev.Press != PressType.Down) return;
+            NotePage(msg.DeviceId, ev.PageId);
+            _ = RunBindingAsync(msg.DeviceId, ev.PageId, ev.KeyId);
         }
         else if (msg.Envelope.BodyCase == Envelope.BodyOneofCase.EncoderEvent)
         {
@@ -744,12 +757,13 @@ public sealed partial class ActionEngine : IDisposable
                 if (ev.EncoderId == SideStrips.Volume) _ = TurnSideVolumeAsync(ev.Delta, ev.Pressed);
                 return;
             }
-            _ = HandleEncoderAsync(msg.DeviceId, ev.PageId, ev.EncoderId, ev.Delta, ev.Pressed);
+            _ = HandleEncoderAsync(msg.DeviceId, ev.PageId, ev.EncoderId, ev.Delta, ev.Pressed, (int)ev.Layer);
         }
         else if (msg.Envelope.BodyCase == Envelope.BodyOneofCase.LayoutState)
         {
             // A layout became active on the deck: its tiles show nothing yet.
             lock (_gate) ForgetWidgets(msg.DeviceId);
+            PluginTilesAppear(msg.DeviceId);
             if (_started)
             {
                 _ = PollWidgetsAsync(force: true);
@@ -758,7 +772,8 @@ public sealed partial class ActionEngine : IDisposable
         }
     }
 
-    public async Task<ActionRunResult> HandleEncoderAsync(string deviceId, string pageId, string keyId, int delta, bool pressed)
+    public async Task<ActionRunResult> HandleEncoderAsync(string deviceId, string pageId, string keyId, int delta, bool pressed,
+        int layer = 0)
     {
         HostAction? action;
         lock (_gate)
@@ -767,6 +782,11 @@ public sealed partial class ActionEngine : IDisposable
                 && cfg.Bindings.TryGetValue(HostActionsConfig.BindingKey(pageId, keyId), out var found)
                 ? found
                 : null;
+        }
+        if (action is { Kind: "plugin" } && _plugins is not null)
+        {
+            _plugins.DispatchEncoder(deviceId, pageId, keyId, action, delta, layer, pressed);
+            return new ActionRunResult(true);
         }
         if (action is null || action.Kind != "encoder") return new ActionRunResult(false, "not_configured");
         if (action.Mode == "volume")
@@ -806,6 +826,11 @@ public sealed partial class ActionEngine : IDisposable
                 : null;
         }
         if (action is null) return new ActionRunResult(false, "not_configured");
+        if (action.Kind == "plugin" && _plugins is not null)
+        {
+            _plugins.DispatchKey("keyDown", deviceId, pageId, keyId, action);
+            return new ActionRunResult(true);
+        }
         if (action.Kind == "encoder") return await HandleEncoderAsync(deviceId, pageId, keyId, 0, pressed: true).ConfigureAwait(false);
         if (action.Kind == "widget")
         {
@@ -938,7 +963,4 @@ public sealed partial class ActionEngine : IDisposable
             if (targetPage is not null) _ = SwitchPageAsync(deck.DeviceId, targetPage);
         }
     }
-
-    private Task SwitchPageAsync(string deviceId, string pageId) =>
-        _links.SendTrackedAsync(deviceId, new Envelope { ActivePage = new ActivePage { PageId = pageId } });
 }

@@ -267,13 +267,13 @@ test.skipIf(process.platform === "win32")("the command from the editor's snippet
   };
   // The plugin's own file name for the port: the editor's command has to find it.
   const { port, shown, press, runtime } = await start({ secretFile: (p) => defaultSecretFile(p, home) });
-  const answer = run(claudeHookCommand("permission", port));
+  const answer = run(claudeHookCommand("permission", port, "macos"));
   await until(() => shown() === "Approve Bash · alpha");
   await press("confirm");
   expect(decision({ json: JSON.parse((await answer).stdout) })).toBe("allow");
-  expect((await run(claudeHookCommand("stop", port))).stdout).toBe("{}");
+  expect((await run(claudeHookCommand("stop", port, "macos"))).stdout).toBe("{}");
   await runtime.stopAll();
-  expect((await run(claudeHookCommand("permission", port))).stdout).toBe("");
+  expect((await run(claudeHookCommand("permission", port, "macos"))).stdout).toBe("");
 });
 
 test("each port keeps its secret in a file of its own, so a second copy of DeckPult leaves the first one's alone", async () => {

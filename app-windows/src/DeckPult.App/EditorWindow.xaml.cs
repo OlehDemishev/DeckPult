@@ -11,6 +11,7 @@ using DeckPult.Core.Actions;
 using DeckPult.Core.Editor;
 using DeckPult.Core.Layouts;
 using DeckPult.Core.Link;
+using DeckPult.Core.Plugins;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 
@@ -41,7 +42,7 @@ public partial class EditorWindow : Window
     private bool _closing;
 
     public EditorWindow(Strings strings, LayoutSync sync, AppInfo info, string userDataFolder, ILinkLog log,
-        ActionEngine? actions = null, Func<IReadOnlyList<InstalledAppInfo>>? listApps = null)
+        ActionEngine? actions = null, Func<IReadOnlyList<InstalledAppInfo>>? listApps = null, PluginHub? plugins = null)
     {
         _strings = strings;
         _log = log;
@@ -49,7 +50,7 @@ public partial class EditorWindow : Window
         InitializeComponent();
         Title = strings["shell.editor.title"];
         _origin = ChooseOrigin(log);
-        _bridge = new EditorBridge(sync, info, PostFromAnyThread, log, actions, listApps);
+        _bridge = new EditorBridge(sync, info, PostFromAnyThread, log, actions, listApps, plugins);
         Loaded += OnLoaded;
         Closing += OnClosing;
         Closed += OnClosed;
