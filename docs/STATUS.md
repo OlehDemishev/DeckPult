@@ -59,10 +59,13 @@ Done, black or without touch: writes to the IO expander without a pause get lost
 Writes now keep 10 ms apart, pin levels and PWM value are read back after switching on and every 5 s and written again if they differ, and the GT911
 starts again when it stops answering. The dim screen is not explained: the expander held full brightness each time it was read.
 Done: files are read in pieces of 512 bytes, a flash read holds back the panel's interrupt.
-Checked: simulator and C++ tests; all firmwares build; independent review of the first part, 9 findings fixed. Self-test on the 7B, 10 minutes: 21444
-frames at 36.3 a second, no slips, no lost interrupts, 621891 picture rows right, no DMA failures, no late strip while a page moves; presses are taken
-at most 0.34 s after a swipe. Five chip resets: light and touch came up each time.
-Left: 🔧 Oleh: a video of the test screen (light after a power-on, picture steady and not shifted), touch accuracy. Then their pages (pull/61).
+Done, if DMA ever fails for good: the CPU copies the frames (0.89 ms for a strip on average, 2.1 at most) and the pixel clock is halved, or core 0 would get
+to nothing else.
+Checked: simulator and C++ tests; all firmwares build; two independent reviews, findings fixed. Self-tests on the 7B: 10 minutes and, with the last
+fixes, 2 minutes: 36 frames a second, no slips, no lost interrupts, no wrong picture rows, no DMA failures, no late strip while a page moves; presses are
+taken at most 0.34 s after a swipe. DMA given up on purpose: 90 s without a restart, about 18 frames a second, some interrupts lost. Five chip resets
+(before the last fixes): light and touch came up each time. Oleh saw the test screen: "Абсолютно все работает. Я вижу цвета."
+Left: 🔧 Oleh: the deck with their pages (pull/61): "на экране ок", the light after pulling the cable, the picture up to all four edges.
 
 ## 2026-12-22 — Firmware updates from the Mac app (branch `feat/firmware-update`)
 
