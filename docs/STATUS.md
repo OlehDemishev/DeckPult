@@ -74,6 +74,7 @@ could get lost.
 Checked: with every message of the deck delayed by 40 ms the old test failed each time and "runs a script … --key-file" in 3
 of 8 runs; after the fix 10 full runs and 25 runs of the latter passed. Virtual deck 135, Mac 222 tests, i18n check.
 Left: nothing. Other red CI runs of 2026-12-21/22 were GitHub not providing a macOS machine, not tests.
+
 ## 2026-12-22 — Tuya keys without a developer account: research (branch `docs/tuya-key-research`)
 
 Done: docs/TUYA-KEYS.md. A QR login with Smart Life gives the keys without a developer account, but the known programs use Home Assistant's client id.
