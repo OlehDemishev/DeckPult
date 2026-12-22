@@ -6,6 +6,24 @@ import { CMD, crc32, decodeFrame, ecbEncrypt, encodeGcm, FrameReader, proof, ses
 interface Client {
   key: Buffer;
   socket: Socket;
+  /** Messages go out one after another, each in two pieces: TCP does not keep messages together. */
+  send(bytes: Buffer): void;
+}
+
+function sender(socket: Socket): Client["send"] {
+  const pieces: Buffer[] = [];
+  let busy = false;
+  const next = () => {
+    const piece = pieces.shift();
+    busy = piece !== undefined && !socket.destroyed;
+    if (!busy) return;
+    socket.write(piece!);
+    setImmediate(next);
+  };
+  return (bytes) => {
+    pieces.push(bytes.subarray(0, 9), bytes.subarray(9));
+    if (!busy) next();
+  };
 }
 
 /** As a device answers: with a return code in front, which commands from an app do not have. */
@@ -58,12 +76,12 @@ export class SimulatedLamp {
   change(dps: Dps): void {
     Object.assign(this.dps, dps);
     const text = this.version === "3.3" ? { dps } : { protocol: 4, t: 1, data: { dps } };
-    for (const c of this.clients) c.socket.write(deviceFrame(this.version, c.key, 0, CMD.status, JSON.stringify(text), true));
+    for (const c of this.clients) c.send(deviceFrame(this.version, c.key, 0, CMD.status, JSON.stringify(text), true));
   }
 
   private serve(socket: Socket): void {
     this.connections++;
-    const client: Client = { key: this.localKey, socket };
+    const client: Client = { key: this.localKey, socket, send: sender(socket) };
     this.clients.add(client);
     const reader = new FrameReader();
     let appNonce = Buffer.alloc(0);
@@ -80,12 +98,7 @@ export class SimulatedLamp {
           socket.destroy(); // Wrong key.
           return;
         }
-        const answer = (cmd: number, data: string | Buffer) => {
-          // In two pieces: TCP does not keep messages together.
-          const bytes = deviceFrame(this.version, client.key, frame.seq, cmd, data);
-          socket.write(bytes.subarray(0, 9));
-          setImmediate(() => socket.destroyed || socket.write(bytes.subarray(9)));
-        };
+        const answer = (cmd: number, data: string | Buffer) => client.send(deviceFrame(this.version, client.key, frame.seq, cmd, data));
         if (frame.cmd === CMD.sessionStart) {
           appNonce = Buffer.from(payload);
           answer(CMD.sessionResponse, Buffer.concat([ownNonce, proof(this.localKey, appNonce)]));
@@ -105,7 +118,7 @@ export class SimulatedLamp {
   private control(client: Client, message: { dps?: Dps; data?: { dps: Dps } }, acknowledge: () => void): void {
     const dps = message.dps ?? message.data!.dps;
     if (Object.values(dps).every((v) => v === null)) {
-      client.socket.write(deviceFrame(this.version, client.key, 0, CMD.status, JSON.stringify({ dps: this.dps }), true));
+      client.send(deviceFrame(this.version, client.key, 0, CMD.status, JSON.stringify({ dps: this.dps }), true));
       return;
     }
     this.sets.push(dps);

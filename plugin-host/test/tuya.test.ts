@@ -78,7 +78,7 @@ describe("connection", () => {
   test.each(TUYA_VERSIONS)("asks, switches and hears of changes made elsewhere (%s)", async (version) => {
     const { lamp, port } = await lampOn(version);
     const heard: unknown[] = [];
-    const c = await openTuya({ id: "bf1", ip: "127.0.0.1", localKey: KEY, version, port }, { onDps: (d) => heard.push(d), onClose: () => heard.push("closed") }, { heartbeatMs: 30 });
+    const c = await openTuya({ id: "bf1", ip: "127.0.0.1", localKey: KEY, version, port }, { onDps: (d) => heard.push(d), onClose: () => heard.push("closed") }, { heartbeatMs: 100 });
     cleanUp.push(() => c.close());
     expect(await c.query()).toEqual(COLOUR_LAMP);
     await Promise.all([c.set({ "20": true }), c.set({ "22": 1000 })]);
