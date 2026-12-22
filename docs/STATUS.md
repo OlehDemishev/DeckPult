@@ -52,6 +52,7 @@ since. Both apps now tell plugins when a key is held and let go. No firmware or 
 Checked: plugin host 94, editor 213, `swift test`, .NET 384; both pages in the simulator with Oleh's layout, landscape and portrait.
 After Oleh's first try (2026-12-22): ready keys for white, warm white, yellow, orange, pink and turquoise beside the four colours, white first, all
 in one view on a finer grid; the bar for the white tone looks and reads like the white it gives. The colour bar gave way.
+The ten colour keys carry no words, as Oleh wants it.
 Confirmed on the real lamp by Oleh (by voice, 2026-12-22): opening its page, brightness, colours, on/off, all off, and the timer's start, countdown and
 end by hand.
 Left: not tried are the long press, the timer running to its end, the timer with the Mac asleep, and a second lamp. The timer is the lamp's own countdown (data point 26); Oleh's lamp reports it, running it

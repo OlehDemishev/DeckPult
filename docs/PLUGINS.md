@@ -119,7 +119,7 @@ Tiles, dials, names and the editor's list are written once, in `home.ts`; anothe
   the tile switches the device. The plugin acts when the key is let go (`keyUp`), unless `keyLong` came first; both apps pass these on to plugins.
   The device's page is not stored anywhere: it is the other page of that deck with most tiles for the device, so pages may be renamed and
   moved. Without one, a tap switches.
-- **A device's page** has only what the device can do: brightness, on/off, timer, white tone, ready keys for white, warm white and eight colours, "Back". It ignores swipes to the sides, so
+- **A device's page** has only what the device can do: brightness, on/off, timer, white tone, ready keys for white, warm white and eight colours (no words, only their colour), "Back". It ignores swipes to the sides, so
   a finger beside a bar does not leave it. `showName: true` makes a tile show the device's name, also after a rename.
 - **Timer.** `lamp_timer` uses the lamp's own countdown (Tuya data point 26), so it runs without the computer. A tap starts or ends 30 minutes,
   the bar sets 0 to 100. The countdown flips the switch, so the lamp is switched on with it. Matter and Home Assistant lamps have none here;

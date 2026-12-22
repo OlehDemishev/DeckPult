@@ -112,6 +112,12 @@ describe("Smart home pack", () => {
     expect(lay({ width: 240, height: 320, round: false, screenClass: "medium" as const }, all).extraPages).toBeGreaterThan(0);
   });
 
+  test("the colour keys show their colour and no words", () => {
+    const keys = pack.layout.pages[1]!.tiles!.filter((t) => t.bgColor !== undefined);
+    expect(keys.map((t) => [t.label, t.iconId])).toEqual(Array(10).fill([undefined, undefined]));
+    expect(new Set(keys.map((t) => t.bgColor)).size).toBe(10);
+  });
+
   test("without lamps the first one's tiles wait for a choice", () => {
     const none = fillLamps(pack, []);
     expect(none.bindings!.lamp1).toMatchObject({ params: { deviceId: "" } });

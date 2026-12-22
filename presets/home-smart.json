@@ -183,15 +183,13 @@
             "col": 0,
             "row": 2,
             "kind": "TILE_KIND_HOST",
-            "label": "White",
-            "bgColor": 16185074
+            "bgColor": 16777215
           },
           {
             "keyId": "warm",
             "col": 1,
             "row": 2,
             "kind": "TILE_KIND_HOST",
-            "label": "Warm white",
             "bgColor": 16765066
           },
           {
