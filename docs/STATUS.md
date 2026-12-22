@@ -10,11 +10,14 @@
   no further Windows stage without asking him
 
 **Next:**
-- Mac app: a release pipeline, so the updates in Settings have something to offer
+- Mac app: the first release (`scripts/release-mac.sh`), once Oleh has the Apple credentials
 - Mac app: update the deck's firmware from the app
 - Hardware gates on the 7B and the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- First Mac release: Apple Developer Program, a "Developer ID Application" certificate, `xcrun notarytool store-credentials`; then
+  run the script and the `gh release create` command it prints (app-macos/README.md, "Release")
+- Try the released app in place of the hand-made one in `~/Applications`: macOS asks for its permissions once more
 - 🔧 Connect the 7B and ESP32-2424S012 and check them (pull/3, pull/4, pull/5 were merged on 2026-12-21 by Oleh's decision
   with only the ES3C35P checked)
 - Look at the Mac app's Settings and menu bar panel; approve a Claude Code request from the panel; try brightness on the board
@@ -33,6 +36,18 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-22 — One command for the Mac release (branch `feat/mac-release-build`)
+
+Done: `scripts/release-mac.sh 1.0.0` builds the editor, the plugins and the app and makes `DeckPult-1.0.0-mac-arm64.dmg`. The app
+brings its own Node.js 24 LTS (D-049): pinned, checked against its hash and signature, signed again with only the right to compile
+JavaScript. Developer ID signing and notarization run when two variables are set; without them the script says UNSIGNED. The app
+has permission texts in three languages, also for the local network and Automation, which had none. "Check for Updates" offers a release
+only if it has a file for this Mac. Licences of all parts are inside. CI builds the image and starts the app.
+Checked: the image on this Mac without credentials: 29 MB, 126 MB installed; all parts found; the built plugin host passes its 4 tests
+with the bundled Node under the hardened runtime (Matter included). The signing steps ran with stand-ins for Apple's tools:
+accepted, refused, no profile, no identity. Update check: tests, and GitHub's real answer (404: no release yet). Mac 224 tests.
+Left: never signed or notarized for real. The released app was started by CI only, not next to a deck. No app icon.
 
 ## 2026-12-22 — "Muted" in the app's language, a reliable virtual deck test (branch `fix/muted-and-deck-test`)
 
