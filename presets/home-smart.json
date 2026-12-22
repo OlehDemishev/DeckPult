@@ -137,8 +137,6 @@
       {
         "pageId": "lamp",
         "name": "Lamp",
-        "cols": 5,
-        "rows": 4,
         "tiles": [
           {
             "keyId": "brightness",
@@ -156,27 +154,11 @@
             "iconId": "sym:power"
           },
           {
-            "keyId": "back",
-            "col": 2,
-            "row": 0,
-            "kind": "TILE_KIND_FOLDER",
-            "label": "Back",
-            "iconId": "sym:left",
-            "targetPageId": "lamps"
-          },
-          {
             "keyId": "tone",
             "col": 0,
             "row": 1,
             "kind": "TILE_KIND_ENCODER",
-            "label": "White"
-          },
-          {
-            "keyId": "timer",
-            "col": 1,
-            "row": 1,
-            "kind": "TILE_KIND_ENCODER",
-            "label": "Timer"
+            "label": "White tone"
           },
           {
             "keyId": "white",
@@ -187,9 +169,62 @@
             "bgColor": 16185074
           },
           {
-            "keyId": "warm",
+            "keyId": "colours",
             "col": 1,
             "row": 2,
+            "kind": "TILE_KIND_FOLDER",
+            "label": "Colours",
+            "targetPageId": "colours",
+            "bgColor": 12726398
+          },
+          {
+            "keyId": "timer",
+            "col": 2,
+            "row": 2,
+            "kind": "TILE_KIND_ENCODER",
+            "label": "Timer"
+          },
+          {
+            "keyId": "back",
+            "col": 3,
+            "row": 2,
+            "kind": "TILE_KIND_FOLDER",
+            "label": "Back",
+            "iconId": "sym:left",
+            "targetPageId": "lamps"
+          }
+        ],
+        "swipes": [
+          {
+            "direction": "SWIPE_DIRECTION_LEFT",
+            "action": "SWIPE_ACTION_NONE"
+          },
+          {
+            "direction": "SWIPE_DIRECTION_RIGHT",
+            "action": "SWIPE_ACTION_NONE"
+          }
+        ],
+        "cols": 4,
+        "rows": 3
+      },
+      {
+        "pageId": "colours",
+        "name": "Lamp: colours",
+        "cols": 4,
+        "rows": 3,
+        "tiles": [
+          {
+            "keyId": "colour_white",
+            "col": 0,
+            "row": 0,
+            "kind": "TILE_KIND_HOST",
+            "label": "White",
+            "bgColor": 16185074
+          },
+          {
+            "keyId": "warm",
+            "col": 1,
+            "row": 0,
             "kind": "TILE_KIND_HOST",
             "label": "Warm white",
             "bgColor": 16765066
@@ -197,58 +232,75 @@
           {
             "keyId": "yellow",
             "col": 2,
-            "row": 2,
+            "row": 0,
             "kind": "TILE_KIND_HOST",
-            "bgColor": 16769024
+            "bgColor": 16769024,
+            "label": "Yellow"
           },
           {
             "keyId": "orange",
             "col": 3,
-            "row": 2,
+            "row": 0,
             "kind": "TILE_KIND_HOST",
-            "bgColor": 14708736
+            "bgColor": 14708736,
+            "label": "Orange"
           },
           {
             "keyId": "red",
-            "col": 4,
-            "row": 2,
+            "col": 0,
+            "row": 1,
             "kind": "TILE_KIND_HOST",
-            "bgColor": 10493984
+            "bgColor": 10493984,
+            "label": "Red"
           },
           {
             "keyId": "pink",
-            "col": 0,
-            "row": 3,
+            "col": 1,
+            "row": 1,
             "kind": "TILE_KIND_HOST",
-            "bgColor": 12726398
+            "bgColor": 12726398,
+            "label": "Pink"
           },
           {
             "keyId": "purple",
-            "col": 1,
-            "row": 3,
+            "col": 2,
+            "row": 1,
             "kind": "TILE_KIND_HOST",
-            "bgColor": 6029478
+            "bgColor": 6029478,
+            "label": "Purple"
           },
           {
             "keyId": "blue",
-            "col": 2,
-            "row": 3,
+            "col": 3,
+            "row": 1,
             "kind": "TILE_KIND_HOST",
-            "bgColor": 10398
+            "bgColor": 10398,
+            "label": "Blue"
           },
           {
             "keyId": "cyan",
-            "col": 3,
-            "row": 3,
+            "col": 0,
+            "row": 2,
             "kind": "TILE_KIND_HOST",
-            "bgColor": 34175
+            "bgColor": 34175,
+            "label": "Teal"
           },
           {
             "keyId": "green",
-            "col": 4,
-            "row": 3,
+            "col": 1,
+            "row": 2,
             "kind": "TILE_KIND_HOST",
-            "bgColor": 35328
+            "bgColor": 35328,
+            "label": "Green"
+          },
+          {
+            "keyId": "colours_back",
+            "col": 3,
+            "row": 2,
+            "kind": "TILE_KIND_FOLDER",
+            "label": "Back",
+            "targetPageId": "lamp",
+            "iconId": "sym:left"
           }
         ],
         "swipes": [
@@ -413,8 +465,7 @@
       "pluginId": "smart-home",
       "actionId": "lamp_timer",
       "params": {
-        "deviceId": "$lamp",
-        "compact": true
+        "deviceId": "$lamp"
       }
     },
     "tone": {
@@ -423,7 +474,7 @@
       "actionId": "lamp_white",
       "params": {
         "deviceId": "$lamp",
-        "compact": true
+        "sayWhite": true
       }
     },
     "white": {
@@ -514,6 +565,15 @@
       "params": {
         "deviceId": "$lamp",
         "colour": "green"
+      }
+    },
+    "colour_white": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_white",
+      "params": {
+        "deviceId": "$lamp",
+        "white": 50
       }
     }
   }

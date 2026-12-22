@@ -54,9 +54,9 @@ function pack(tiles: readonly Tile[], grid: Grid, ordered: boolean): Tile[][] {
 
 /**
  * The source layout's pages, laid out for `target`. The result keeps `keepIds`' layoutId and revision (the app owns
- * them) and only the fields the contract knows at the top level. Pages in `grids` get that grid instead of the deck's own.
+ * them) and only the fields the contract knows at the top level.
  */
-export function reflowLayout(source: LayoutDoc, target: Screen, keepIds: { layoutId?: string; revision?: number }, pageName: (name: string, n: number) => string, grids?: ReadonlyMap<string, Grid>): ReflowResult {
+export function reflowLayout(source: LayoutDoc, target: Screen, keepIds: { layoutId?: string; revision?: number }, pageName: (name: string, n: number) => string): ReflowResult {
   const grid = autoGrid(target);
   const ordered = autoMode(target) !== "grid";
   const taken = new Set<string>();
@@ -75,8 +75,7 @@ export function reflowLayout(source: LayoutDoc, target: Screen, keepIds: { layou
   for (const page of source.pages) {
     const tiles = readingOrder(page.tiles ?? []);
     // Ring and carousel pages show tiles in order; with the grid left to the deck positions are checked against 8 x 8.
-    const own = ordered ? undefined : grids?.get(page.pageId ?? "");
-    const g = own ?? (ordered ? { cols: tiles.length <= grid.cols * 8 ? grid.cols : 8, rows: 8 } : grid);
+    const g = ordered ? { cols: tiles.length <= grid.cols * 8 ? grid.cols : 8, rows: 8 } : grid;
     const pieces = pack(tiles, g, ordered);
     wanted += pieces.length;
     pieces.forEach((tiles, n) => {
@@ -87,11 +86,11 @@ export function reflowLayout(source: LayoutDoc, target: Screen, keepIds: { layou
         taken.add(id);
         extraPages++;
       }
-      // Grid and mode are otherwise left to the target deck.
+      // Grid and mode are left to the target deck.
       let p: Page = cloneJson(page);
       p = setField(p, "mode", undefined);
-      p = setField(p, "cols", own?.cols);
-      p = setField(p, "rows", own?.rows);
+      p = setField(p, "cols", undefined);
+      p = setField(p, "rows", undefined);
       p.pageId = id;
       if (n > 0) p.name = cutToBytes(pageName(page.name ?? "", n + 1), MAX_TEXT_BYTES);
       p.tiles = tiles.map((t) => {

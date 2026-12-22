@@ -470,8 +470,8 @@ test("the smart home gets its page, and the main page a tile that opens it and s
   // The mock has two lamps to use; a third was only seen on the network.
   expect(added.tiles!.map((t) => t.label)).toEqual(["Desk", "Shelf", "All off"]);
   const own = ed.doc!.pages[pages + 1]!;
-  expect(ed.doc!.pages.slice(pages).map((p) => p.name)).toEqual(["Smart home", "Desk", "Shelf"]);
-  expect(ed.hostBinding(own.pageId!, "yellow-1")).toMatchObject({ actionId: "lamp_colour", params: { deviceId: "bf01", colour: "yellow" } });
+  expect(ed.doc!.pages.slice(pages).map((p) => p.name)).toEqual(["Smart home", "Desk", "Shelf", "Desk: colours"]);
+  expect(ed.hostBinding(ed.doc!.pages[pages + 3]!.pageId!, "yellow-1")).toMatchObject({ actionId: "lamp_colour", params: { deviceId: "bf01", colour: "yellow" } });
   expect(own.tiles!.find((t) => t.keyId === "back-1")).toMatchObject({ targetPageId: added.pageId });
   if (result === "added") {
     const tile = page().tiles!.at(-1)!;
@@ -484,7 +484,7 @@ test("the smart home gets its page, and the main page a tile that opens it and s
   expect(JSON.stringify(ed.doc)).toBe(once);
   // A new name reaches the device's page.
   ed.renameDevicePage("bf01", "Desk", "Kitchen");
-  expect(ed.doc!.pages[pages + 1]!.name).toBe("Kitchen");
+  expect([ed.doc!.pages[pages + 1]!.name, ed.doc!.pages[pages + 3]!.name]).toEqual(["Kitchen", "Kitchen: colours"]);
   // A device connected later gets its tile and its page, the others stay.
   const settings = ed.mock!.pluginSettings.get("smart-home")!;
   const lamps = JSON.parse(String(settings.lights));

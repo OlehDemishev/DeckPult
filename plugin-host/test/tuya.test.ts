@@ -299,7 +299,7 @@ describe("tiles", () => {
     await until(() => p.shown("warm")?.toggleState === true);
     expect(p.shown("warm")).toMatchObject({ valueText: "" });
     expect(p.shown("warm")).not.toHaveProperty("bgColor");
-    await p.appear("lamp_white", { deviceId: "bf1", compact: true });
+    await p.appear("lamp_white", { deviceId: "bf1", sayWhite: true });
     const white = p.shown("lamp_white")!;
     expect(white).toMatchObject({ valueText: "Warm white" });
     lamp.change({ "21": "colour", "24": "00e103e803e8" });
@@ -352,6 +352,8 @@ describe("tiles", () => {
     await send("willAppear", "main", "lamp_toggle");
     await send("willAppear", "desk", "lamp_brightness");
     await send("willAppear", "desk", "lamp_toggle");
+    // Its colours are more tiles still, but not where it is switched.
+    for (const colour of ["red", "green", "blue"]) await p.runtime.handleMessage({ event: "willAppear", ...p.tile("lamp_colour", { deviceId: "bf1", colour }, colour), pageId: "colours" });
     await send("keyDown");
     expect(opened()).toEqual([]);
     await send("keyUp");
@@ -378,9 +380,6 @@ describe("tiles", () => {
     await p.turn("lamp_timer", 0, { deviceId: "bf1" }, true);
     expect(lamp.sets.at(-1)).toEqual({ "20": true, "26": 1800 });
     expect(p.shown("lamp_timer")).toMatchObject({ valueText: "30 min", progress: 0.3, toggleState: true });
-    await p.appear("lamp_timer", { deviceId: "bf1", compact: true });
-    expect(p.shown("lamp_timer")).toMatchObject({ valueText: "0:30", progress: 0.3 });
-    await p.appear("lamp_timer", { deviceId: "bf1" });
     await p.turn("lamp_timer", 3, { deviceId: "bf1" });
     expect(lamp.dps["26"]).toBe(45 * 60);
     await p.turn("lamp_timer", 0, { deviceId: "bf1" }, true);

@@ -2,7 +2,7 @@
 // its methods; everything that changes the document goes through apply(), so undo and autosave never miss an edit.
 import { exportLayoutJson, parseImportedPreset, presetFileName } from "../presets/io";
 import { HOME_PACK, HOME_TILE, LAMP_PLUGIN, lampsFrom, usable } from "../host/lamps";
-import { PRESETS, type PresetPack, appendPresetPages, fillLamps, fitDevicePages, preparePreset } from "../presets/presets";
+import { PRESETS, type PresetPack, appendPresetPages, fillLamps, devicePageName, enlargeControls, preparePreset } from "../presets/presets";
 import { type ReflowResult, reflowLayout, turnLayout } from "../model/reflow";
 import { Bridge, nativeTransport } from "../bridge/client";
 import { MockApp } from "../bridge/mock";
@@ -444,10 +444,10 @@ export class Editor {
 
   /** A pack laid out for this deck. */
   private preparePack(pack: PresetPack): ReflowResult {
-    const { preset, grids } = pack.bindings ? fitDevicePages(pack, this.screen!) : { preset: pack, grids: undefined };
+    const preset = pack.bindings ? enlargeControls(pack, this.screen!) : pack;
     const result = preparePreset(preset, this.platform, this.screen!, { layoutId: this.doc?.layoutId, revision: this.doc?.revision }, (name, n) =>
       this.t("editor.copy.page_name", { name, n }),
-    grids);
+    );
     // A lamp's page takes no swipes, so that a finger beside a bar does not leave it. In parts, it needs them.
     if (pack.bindings && result.extraPages) result.doc.pages = result.doc.pages.map((page) => setField(page, "swipes", undefined));
     return result;
@@ -555,7 +555,8 @@ export class Editor {
         if (index < 0) return null;
         const filled = fillLamps(pack, [lamp]);
         const own = this.preparePack({ ...filled, layout: { ...filled.layout, pages: filled.layout.pages.slice(1) } });
-        own.doc.pages = own.doc.pages.map((p) => ({ ...p, tiles: (p.tiles ?? []).map((t) => (t.kind === "TILE_KIND_FOLDER" ? setField(t, "targetPageId", there) : t)) }));
+        // "Back" led to the pack's own list, which stays out: it leads to the one on the deck.
+        own.doc.pages = own.doc.pages.map((p) => ({ ...p, tiles: (p.tiles ?? []).map((t) => (t.keyId === "back-1" ? setField(t, "targetPageId", there) : t)) }));
         const page = doc.pages[index]!;
         const tile: Tile = { keyId: "lamp", kind: "TILE_KIND_HOST", label: cutToBytes(lamp.label, MAX_TEXT_BYTES) };
         const tiled = addTile(doc, index, pageGrid(screen, page.cols ?? 0, page.rows ?? 0), this.ordered, undefined, tile);
@@ -575,16 +576,19 @@ export class Editor {
 
   /** The name a device's page has from the device follows a new one. Its tiles are renamed by the plugin. */
   renameDevicePage(id: string, from: string, to: string) {
-    const name = cutToBytes(to.trim(), MAX_TEXT_BYTES);
-    const old = cutToBytes(from, MAX_TEXT_BYTES);
+    const templates = PRESETS.find((p) => p.id === HOME_PACK)?.layout.pages.map((p) => p.name ?? "").filter((n) => n.startsWith("Lamp")) ?? [];
+    const next = (p: Page) => {
+      const template = templates.find((t) => p.name === devicePageName(t, from));
+      return template === undefined ? undefined : devicePageName(template, to.trim());
+    };
     const its = (p: Page) =>
-      p.name === old &&
+      next(p) !== undefined &&
       (p.tiles ?? []).some((t) => {
         const a = this.hostBinding(p.pageId ?? "", t.keyId ?? "");
         return a?.kind === "plugin" && a.pluginId === LAMP_PLUGIN && a.actionId !== "lamp_open" && a.params.deviceId === id;
       });
-    if (!name || name === old || !this.doc?.pages.some(its)) return;
-    this.apply((doc) => ({ ...doc, pages: doc.pages.map((p) => (its(p) ? { ...p, name } : p)) }));
+    if (!to.trim() || to.trim() === from || !this.doc?.pages.some(its)) return;
+    this.apply((doc) => ({ ...doc, pages: doc.pages.map((p) => (its(p) ? { ...p, name: next(p) } : p)) }));
   }
 
   /** The page made by `addSmartHome`: it has the key for all lamps and a device's tile. One still waiting for a device does not count. */

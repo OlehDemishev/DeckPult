@@ -40,6 +40,13 @@
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
 
+## 2026-12-22 — A lamp's colours on a page of their own (branch `feat/smart-home-colours`)
+
+Done: the lamp's page has large controls again (brightness, on/off, white tone), a "White" key, the timer and "Colours", which opens a third level: white,
+warm white and eight colours. It stays open after a choice. Lamps without colours get neither. The finer grid from before is gone.
+Checked: editor 214, plugin host 94, all three levels in the simulator with Oleh's layout, landscape and portrait.
+Left: Oleh's look at it on the ES3C35P before the merge.
+
 ## 2026-12-22 — Smart home in two levels: devices, and a page for each (branch `feat/smart-home-page`)
 
 Done: "Smart home" is now a list of devices (name, on or off). A tap opens the device's page: brightness, on/off, timer, white tone, colours, back;

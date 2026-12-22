@@ -40,6 +40,6 @@ Tier 1 board and automatically reflows to the target deck's screen size and orie
 - `layout` is a standard DeckPult `LayoutDoc` (`docs/EDITOR.md`, canonical proto3 JSON).
 - When `adaptPrimaryModifier` is `true`, the editor remaps the primary shortcut modifier (`gui` / Cmd on macOS ↔ `ctrl` on Windows) for standard shortcuts while keeping terminal interrupts and function keys intact.
 - `bindings` (optional) says what tiles do on the computer: host actions (`docs/EDITOR.md`) by `keyId`, which must be unique in the pack.
-  A plugin parameter `deviceId` of `$lamp1`, `$lamp2`… stands for the user's lamps; a label `Lamp 1` becomes the lamp's name. A page whose tiles use `$lamp` is made once per lamp, key ids and page id numbered. Tiles for
+  A plugin parameter `deviceId` of `$lamp1`, `$lamp2`… stands for the user's lamps; a label `Lamp 1` becomes the lamp's name. Pages whose tiles use `$lamp` are made once per lamp, key ids and page ids numbered; one with colours only for a lamp that has them. Tiles for
   lamps the user does not have are left out.
 - Community presets for the GitHub gallery follow the exact same JSON schema.

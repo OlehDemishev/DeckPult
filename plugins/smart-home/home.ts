@@ -236,13 +236,18 @@ export class Home {
     else await this.press({ ...ev, actionId: "lamp_toggle" });
   }
 
-  /** Found by its tiles, so it may be renamed, moved or changed freely: the other page with most tiles for this device. */
+  /**
+   * Found by its tiles, so it may be renamed, moved or changed freely: the other page that switches
+   * this device, with most tiles for it. A page with only its colours is not the one. */
   private pageOf(ev: KeyActionEvent, id: string): string | undefined {
     const count = new Map<string, number>();
+    const switches = new Set<string>();
     for (const t of this.tiles.values()) {
       if (t.deviceId !== ev.deviceId || t.pageId === ev.pageId || t.actionId === "lamp_open" || text(t.params.deviceId) !== id) continue;
+      if (t.actionId === "lamp_toggle" || t.actionId === "lamp_brightness") switches.add(t.pageId);
       count.set(t.pageId, (count.get(t.pageId) ?? 0) + 1);
     }
+    for (const page of count.keys()) if (!switches.has(page)) count.delete(page);
     return [...count].reduce<[string, number] | undefined>((best, c) => (best && best[1] >= c[1] ? best : c), undefined)?.[0];
   }
 
@@ -347,10 +352,6 @@ export class Home {
     if (own) return this.ctx.setTile({ ...target, toggleState: isSet(ev, state), valueText: "" });
     if (ev.actionId === "lamp_timer") {
       const minutes = Math.ceil((state.timer ?? 0) / 60);
-      if (ev.params.compact === true) {
-        const left = `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
-        return this.ctx.setTile({ ...target, valueText: minutes ? left : t("plugin.smart-home.tile.timer"), toggleState: minutes > 0, progress: progressOf(ev.actionId, state) });
-      }
       return this.ctx.setTile({ ...target, ...label, toggleState: minutes > 0, valueText: t("plugin.smart-home.tile.minutes", { n: minutes }), progress: progressOf(ev.actionId, state) });
     }
     if (ev.actionId === "lamp_open" || ev.params.showName === true) {
@@ -360,7 +361,7 @@ export class Home {
       ...target,
       ...label,
       toggleState: state.on,
-      valueText: ev.params.compact === true && ev.actionId === "lamp_white" ? whiteName(state, t) : valueOf(ev.actionId, state, t),
+      valueText: ev.params.sayWhite === true && ev.actionId === "lamp_white" ? whiteName(state, t) : valueOf(ev.actionId, state, t),
       // The tile for white looks like the white it gives, also while the lamp shows a colour.
       bgColor: ev.actionId === "lamp_white" && state.on && state.white !== undefined ? whiteColour(state.white) : tileColour(state),
       ...(state.percent === undefined ? {} : { progress: progressOf(ev.actionId, state) }),
@@ -368,7 +369,7 @@ export class Home {
   }
 }
 
-/** `compact: true` is for a bar on a low tile, where the deck has room for the value but not for the label: it says what it is. */
+/** `sayWhite: true`: the bar for the white tone says that it is about white, for a tile wide enough for that. */
 function whiteName(state: LampState, t: PluginContext["t"]): string {
   const white = state.on && !state.coloured ? (state.white ?? 50) : 50;
   return t(white < 34 ? "plugin.smart-home.tile.warm_white" : white < 67 ? "plugin.smart-home.tile.white" : "plugin.smart-home.tile.cold_white");
