@@ -49,6 +49,14 @@
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
 
+## 2026-12-22 — A layout with tiles without a size can be saved again (branch `fix/tile-spans`)
+
+Done: scripts had written the lamp pages of Oleh's small deck without `colSpan` / `rowSpan`. The deck and the editor showed them as one cell, but the
+app refused every later save of that deck. Both apps now read a missing span as 1, wherever pages come from. When the app refuses a layout and
+the editor finds no problem itself, it shows the app's reason, in the full-width line instead of the toolbar, which cut it off.
+Checked: new tests for macOS, Windows (Core, on the Mac) and the editor; the refused document from the backup is accepted now.
+Left: in Oleh's installed app from the next build on. That small deck works again since the pages were copied from the big one.
+
 ## 2026-12-22 — The newer link of a deck stays (branch `fix/newest-link-wins`)
 
 Done: when a deck is unplugged and plugged in again at once, the Hello of the old link could be handled after that of the new one; the old link then

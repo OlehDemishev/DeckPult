@@ -103,6 +103,7 @@
   "editor.error.generic": "Something went wrong. Try again.",
   "editor.error.invalid_icon": "DeckPult refused this icon.",
   "editor.error.invalid_layout": "DeckPult refused the layout. Check the problems on the right.",
+  "editor.error.invalid_layout_detail": "DeckPult refused the layout: {detail}",
   "editor.error.no_answer": "DeckPult does not answer. Restart DeckPult.",
   "editor.error.not_found": "This deck or icon is no longer there.",
   "editor.error.storage": "DeckPult could not save on this computer. Check the free disk space.",

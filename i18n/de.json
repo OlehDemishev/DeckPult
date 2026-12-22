@@ -103,6 +103,7 @@
   "editor.error.generic": "Etwas ist schiefgegangen. Versuche es noch einmal.",
   "editor.error.invalid_icon": "DeckPult hat dieses Symbol abgelehnt.",
   "editor.error.invalid_layout": "DeckPult hat das Layout abgelehnt. Prüfe die Probleme rechts.",
+  "editor.error.invalid_layout_detail": "DeckPult hat das Layout abgelehnt: {detail}",
   "editor.error.no_answer": "DeckPult antwortet nicht. Starte DeckPult neu.",
   "editor.error.not_found": "Dieses Deck oder Symbol gibt es nicht mehr.",
   "editor.error.storage": "DeckPult konnte auf diesem Computer nicht speichern. Prüfe den freien Speicher.",
