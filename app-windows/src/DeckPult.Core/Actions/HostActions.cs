@@ -513,6 +513,13 @@ public interface IHostActionExecutor
 
     /// <summary>The share in use, 0 to 1, of <c>cpu</c> or <c>memory</c>; null if unknown.</summary>
     double? ReadLoad(string source);
+
+    /// <summary>The programs that announce music or video, and whether each plays; empty if none does or it is unknown.</summary>
+    IReadOnlyDictionary<string, PlayerState> ReadPlayers();
+
+    /// <summary>Locks the computer's screen.</summary>
+    /// <exception cref="InvalidOperationException">Windows refused.</exception>
+    void LockScreen();
 }
 
 public readonly record struct VolumeLevel(int Percent, bool Muted);
@@ -722,18 +729,32 @@ public sealed partial class ActionEngine : IDisposable
         if (msg.Envelope.BodyCase == Envelope.BodyOneofCase.KeyEvent)
         {
             var ev = msg.Envelope.KeyEvent;
+            if (ev.PageId == SideStrips.PageId)
+            {
+                if (ev.Press == PressType.Down) SideKey(ev.KeyId);
+                return;
+            }
             if (ev.Press == PressType.Down) _ = RunBindingAsync(msg.DeviceId, ev.PageId, ev.KeyId);
         }
         else if (msg.Envelope.BodyCase == Envelope.BodyOneofCase.EncoderEvent)
         {
             var ev = msg.Envelope.EncoderEvent;
+            if (ev.PageId == SideStrips.PageId)
+            {
+                if (ev.EncoderId == SideStrips.Volume) _ = TurnSideVolumeAsync(ev.Delta, ev.Pressed);
+                return;
+            }
             _ = HandleEncoderAsync(msg.DeviceId, ev.PageId, ev.EncoderId, ev.Delta, ev.Pressed);
         }
         else if (msg.Envelope.BodyCase == Envelope.BodyOneofCase.LayoutState)
         {
             // A layout became active on the deck: its tiles show nothing yet.
             lock (_gate) ForgetWidgets(msg.DeviceId);
-            if (_started) _ = PollWidgetsAsync(force: true);
+            if (_started)
+            {
+                _ = PollWidgetsAsync(force: true);
+                _ = SendSideStateAsync(msg.DeviceId);
+            }
         }
     }
 

@@ -249,4 +249,9 @@ internal static class NativeMethods
 
     [DllImport("kernel32.dll")]
     public static extern uint GetOEMCP();
+
+    // ---- winuser.h: the side strips' lock key ----
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool LockWorkStation();
 }

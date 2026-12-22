@@ -21,10 +21,12 @@ pages can follow the application in front. The deck sends only ids; what they do
 | `Actions/StartMenuApps.cs` (Core) | The list the editor offers: Start-menu shortcuts; the id is the program's name without `.exe`. Store apps without a shortcut are not listed yet. |
 | `Actions/ProcessRunner.cs` (Core) | `cmd.exe /d /s /c "command"`, no window, ended with everything it started after 60 s. A widget's command: 10 s, the first 64 KB of output, read as UTF-8 or else in the console's code page. |
 | `Actions/ActionEngine.Widgets.cs`, `Actions/CpuMeter.cs` (Core) | Live widgets: looked at once a second, each read at its own interval, sent when the value changed and again after every `LayoutState`. Volume tiles and the volume dial (5 % per step, a tap mutes). |
+| `Actions/ActionEngine.Side.cs`, `Actions/SideStrips.cs` (Core) | The strips beside the grid (D-051): volume, mute, lock, and whether music plays or paused in the last 5 minutes. Read once a second while a deck is connected, sent on change and after every `LayoutState`. |
+| `WindowsMedia.cs` (Windows) | Whether a player Windows knows plays (`GlobalSystemMediaTransportControlsSessionManager`), never what. Locking is `LockWorkStation`. |
 | `WindowsVolume.cs`, `WindowsLoad.cs` (Windows) | Volume and mute of the default output through Core Audio (COM), `GetSystemTimes` for the CPU (busy share between two readings), `GlobalMemoryStatusEx` for memory. |
 | `WindowsActions.cs`, `ShortcutTarget.cs`, `ForegroundAppWatcher.cs` (Windows) | ShellExecute for applications and links, the shell's ShellLink object for shortcut targets, `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)` for the application in front (windows of elevated programs are not seen). |
 
-Not there on Windows yet: the side strips' state and the plugin host. The app has not run on a real Windows computer; the
+Not there on Windows yet: the plugin host and the weather panel. The app has not run on a real Windows computer; the
 logic in Core is tested on macOS, and CI runs parts of `DeckPult.Windows` on a Windows server (`tests/DeckPult.Windows.Tests`).
 
 ## Layouts, icons, editor (DeckPult.Core, tested on macOS/Linux)

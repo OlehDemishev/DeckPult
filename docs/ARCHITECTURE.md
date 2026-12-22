@@ -50,7 +50,10 @@ when the tiles fill the width). No layout page can have the id `@side`, so these
 
 The host sends both updates after every `LayoutState` and on every change. Until the first one, and again when the link is
 lost, the deck hides volume, mute and lock. Home and screen off work on the device alone; play/pause and next otherwise are HID media
-keys. A firmware without strips answers `UNKNOWN_PAGE`, which the host ignores. The Windows app does not send them yet.
+keys. A firmware without strips answers `UNKNOWN_PAGE`, which the host ignores.
+
+The Windows app asks the computer once a second while a deck is connected. Its players are those Windows lists itself (Spotify,
+browsers and others); it never takes the music keys, because Windows hands media keys to browsers too.
 
 ## Panels (D-052)
 Two panels lie over the page (firmware: `deck_ui.c`, "Panels"): a swipe down opens the weather, a swipe up all pages of the

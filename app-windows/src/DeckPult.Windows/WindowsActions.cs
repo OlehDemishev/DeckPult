@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using DeckPult.Core.Actions;
 using DeckPult.Core.Link;
 
@@ -19,12 +20,14 @@ public sealed class WindowsActions : IHostActionExecutor
     private IReadOnlyList<InstalledAppInfo> _apps = [];
     private long _appsReadAt = long.MinValue;
     private readonly WindowsVolume _volume;
+    private readonly WindowsMedia _media;
     private readonly CpuMeter _cpu = new(WindowsLoad.ReadCpuTimes, TimeProvider.System);
 
     public WindowsActions(ILinkLog log)
     {
         _log = log;
         _volume = new WindowsVolume(log);
+        _media = new WindowsMedia(log);
         _locator = new AppLocator(InstalledFolders(), ListApps);
     }
 
@@ -139,6 +142,13 @@ public sealed class WindowsActions : IHostActionExecutor
         "memory" => WindowsLoad.ReadMemory(),
         _ => null,
     };
+
+    public IReadOnlyDictionary<string, PlayerState> ReadPlayers() => _media.Read();
+
+    public void LockScreen()
+    {
+        if (!NativeMethods.LockWorkStation()) throw new InvalidOperationException($"cannot lock (error {Marshal.GetLastWin32Error()})");
+    }
 
     /// <summary>Opens a file or link the way a double click does.</summary>
     private static void Start(string target)

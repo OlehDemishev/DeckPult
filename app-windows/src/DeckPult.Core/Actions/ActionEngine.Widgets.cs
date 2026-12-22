@@ -47,6 +47,7 @@ public sealed partial class ActionEngine
             {
                 // Not awaited: one slow widget must not hold up the others' next round.
                 _ = PollWidgetsAsync();
+                _ = PollSideAsync();
             }
             while (await timer.WaitForNextTickAsync(_stopped.Token).ConfigureAwait(false));
         }

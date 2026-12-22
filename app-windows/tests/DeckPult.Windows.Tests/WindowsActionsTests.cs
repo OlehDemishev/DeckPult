@@ -59,4 +59,12 @@ public sealed class WindowsActionsTests
             if (before.Muted) volume.ToggleMute();
         }
     }
+
+    /// <summary>Nothing plays on CI; this shows that Windows can be asked.</summary>
+    [Fact]
+    public void PlayersCanBeRead()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        Assert.DoesNotContain(PlayerState.Playing, new WindowsMedia(new Log()).Read().Values);
+    }
 }
