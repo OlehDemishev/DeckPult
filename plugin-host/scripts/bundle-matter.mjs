@@ -11,7 +11,8 @@ const outdir = `${root}dist/plugin-host/src/`;
 const withoutSqlite = {
   name: "without-sqlite",
   setup(b) {
-    b.onResolve({ filter: /\/sqlite\// }, ({ importer }) => importer.includes("/@matter/nodejs/") && ({ path: "sqlite", namespace: "empty" }));
+    b.onResolve({ filter: /\/sqlite\// }, ({ importer }) =>
+      /[\\/]@matter[\\/]nodejs[\\/]/.test(importer) ? { path: "sqlite", namespace: "empty" } : undefined);
     b.onLoad({ filter: /.*/, namespace: "empty" }, () => ({ contents: "export {}" }));
   },
 };
