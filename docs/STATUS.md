@@ -6,7 +6,7 @@
 **Updated:** 2026-12-22
 
 **Now:**
-- Firmware updates from the Mac app (pull/59): built and tested on the computer; next is the first try on the ES3C35P, with Oleh
+- Firmware updates from the Mac app (pull/59): a good update and the return from a crashing one work on the ES3C35P; the pulled cable is next, with Oleh
 - Smart home from the deck (pull/50, pull/52): works on Oleh's lamp, also with the app built from `main` (0.0.1, installed on their Mac)
 - Mac first: Oleh wants the Mac side finished before Windows goes on (2026-12-22). The Windows work ends with pull/45–48;
   no further Windows stage without asking him
@@ -16,8 +16,7 @@
 - Hardware gates on the 7B and the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- Approve D-053, the plan for firmware updates from the app; it adds messages to the frozen protocol
-- 🔧 Say when the ES3C35P may get the first firmware with updates (pull/59); its flash is copied and the way back tried first
+- 🔧 Pull the cable in the middle of an update, then watch one go through (pull/59)
 - Before the first release: make the release key for firmware and keep it (docs/FIRMWARE-UPDATE.md, "Signature")
 - Say which key of the full main page gives way to the "Smart home" tile
 - Smart home, not tried yet: long press, the timer to its end, the timer with the Mac asleep, a second lamp
@@ -56,7 +55,10 @@ code; all three firmwares build.
 An independent review by a second agent approved the protocol change and found mistakes in the code, now fixed. The worst: with about every
 second update the 20-second trial ended at once, so a bad firmware would have stayed. Also: a firmware on trial could delete a layout it
 cannot read, the update screen could stay for good, and the app could report success after a cable pulled during the trial.
-Left: 🔧 nothing was tried on a deck, above all not the return to the old firmware. No release key exists, so normal builds take no updates.
+On the ES3C35P (2026-12-22, D-053 accepted by Oleh that day): its flash was copied, and the old firmware came back from the copy over USB.
+An update to 0.0.2 took 42 s and was kept after its trial; 0.0.3, built to crash after 12 s, gave way to 0.0.2 by itself, and the app
+code said so. The layout stayed. This ran the app's USB and update code without its window. The deck now runs the test build 0.0.2-dev.
+Left: 🔧 the pulled cable on the deck, and the button in the app's window. No release key exists, so normal builds take no updates.
 Windows does not offer updates.
 
 ## 2026-12-22 — Plan for firmware updates from the app (branch `feat/firmware-update`)
