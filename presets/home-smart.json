@@ -1,0 +1,220 @@
+{
+  "presetVersion": 1,
+  "id": "home-smart",
+  "category": "home",
+  "apps": [
+    "LSC Smart Connect",
+    "Tuya",
+    "Smart Life"
+  ],
+  "layout": {
+    "format": 1,
+    "startPageId": "lamps",
+    "pages": [
+      {
+        "pageId": "lamps",
+        "name": "Smart home",
+        "cols": 4,
+        "rows": 3,
+        "tiles": [
+          {
+            "keyId": "lamp1",
+            "col": 0,
+            "row": 0,
+            "kind": "TILE_KIND_ENCODER",
+            "label": "Lamp 1",
+            "iconId": "sym:power"
+          },
+          {
+            "keyId": "lamp2",
+            "col": 1,
+            "row": 0,
+            "kind": "TILE_KIND_ENCODER",
+            "label": "Lamp 2",
+            "iconId": "sym:power"
+          },
+          {
+            "keyId": "lamp3",
+            "col": 2,
+            "row": 0,
+            "kind": "TILE_KIND_ENCODER",
+            "label": "Lamp 3",
+            "iconId": "sym:power"
+          },
+          {
+            "keyId": "all_off",
+            "col": 3,
+            "row": 0,
+            "kind": "TILE_KIND_HOST",
+            "label": "All off",
+            "iconId": "sym:close"
+          },
+          {
+            "keyId": "tone",
+            "col": 0,
+            "row": 1,
+            "kind": "TILE_KIND_ENCODER",
+            "label": "White tone"
+          },
+          {
+            "keyId": "hue",
+            "col": 1,
+            "row": 1,
+            "kind": "TILE_KIND_ENCODER",
+            "label": "Colour"
+          },
+          {
+            "keyId": "warm",
+            "col": 2,
+            "row": 1,
+            "kind": "TILE_KIND_HOST",
+            "label": "Warm",
+            "bgColor": 11823634
+          },
+          {
+            "keyId": "cold",
+            "col": 3,
+            "row": 1,
+            "kind": "TILE_KIND_HOST",
+            "label": "Cold",
+            "bgColor": 4881832
+          },
+          {
+            "keyId": "orange",
+            "col": 0,
+            "row": 2,
+            "kind": "TILE_KIND_HOST",
+            "label": "Orange",
+            "bgColor": 10373632
+          },
+          {
+            "keyId": "green",
+            "col": 1,
+            "row": 2,
+            "kind": "TILE_KIND_HOST",
+            "label": "Green",
+            "bgColor": 40448
+          },
+          {
+            "keyId": "blue",
+            "col": 2,
+            "row": 2,
+            "kind": "TILE_KIND_HOST",
+            "label": "Blue",
+            "bgColor": 10398
+          },
+          {
+            "keyId": "purple",
+            "col": 3,
+            "row": 2,
+            "kind": "TILE_KIND_HOST",
+            "label": "Purple",
+            "bgColor": 6029470
+          }
+        ]
+      }
+    ]
+  },
+  "bindings": {
+    "lamp1": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "tuya_toggle",
+      "params": {
+        "deviceId": "$lamp1"
+      }
+    },
+    "lamp2": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "tuya_toggle",
+      "params": {
+        "deviceId": "$lamp2"
+      }
+    },
+    "lamp3": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "tuya_toggle",
+      "params": {
+        "deviceId": "$lamp3"
+      }
+    },
+    "all_off": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "tuya_all_off",
+      "params": {}
+    },
+    "tone": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "tuya_white",
+      "params": {
+        "deviceId": "$lamp1"
+      }
+    },
+    "hue": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "tuya_colour",
+      "params": {
+        "deviceId": "$lamp1"
+      }
+    },
+    "warm": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "tuya_white",
+      "params": {
+        "deviceId": "$lamp1",
+        "white": 0
+      }
+    },
+    "cold": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "tuya_white",
+      "params": {
+        "deviceId": "$lamp1",
+        "white": 100
+      }
+    },
+    "orange": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "tuya_colour",
+      "params": {
+        "deviceId": "$lamp1",
+        "colour": "orange"
+      }
+    },
+    "green": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "tuya_colour",
+      "params": {
+        "deviceId": "$lamp1",
+        "colour": "green"
+      }
+    },
+    "blue": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "tuya_colour",
+      "params": {
+        "deviceId": "$lamp1",
+        "colour": "blue"
+      }
+    },
+    "purple": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "tuya_colour",
+      "params": {
+        "deviceId": "$lamp1",
+        "colour": "purple"
+      }
+    }
+  }
+}

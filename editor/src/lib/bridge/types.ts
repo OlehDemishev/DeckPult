@@ -64,6 +64,12 @@ export interface PluginField {
   defaultValue?: string | number | boolean;
   options?: Array<{ value: string; label: string }>;
   required?: boolean;
+  /** Settings: the editor has its own place for it (the lamp wizard); not in the form. */
+  managed?: boolean;
+  /** Action parameters: for keys only; a dial turns this value itself. */
+  keyOnly?: boolean;
+  /** Action parameters, `select`: more options from this setting, a JSON list of `{value, label}`. */
+  optionsFrom?: string;
   /** Settings: the plugin fills it in, the user reads it. */
   readOnly?: boolean;
   /** Settings: an order to the plugin, sent once and then emptied (a pairing code). */

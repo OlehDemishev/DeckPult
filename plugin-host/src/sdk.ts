@@ -16,6 +16,12 @@ export interface SchemaField {
   required?: boolean;
   /** Settings only: the plugin fills it in, the user reads it. */
   readOnly?: boolean;
+  /** Settings only: the editor has its own place for it (the lamp wizard) and leaves it out of the form. */
+  managed?: boolean;
+  /** Action parameters: for keys only. A dial turns this value itself, so its tile has no such parameter. */
+  keyOnly?: boolean;
+  /** Action parameters, `select`: more options from this setting, a JSON list of `{value, label}` the plugin keeps up to date. */
+  optionsFrom?: string;
   /** Settings only: an order to the plugin (a pairing code, say). The editor sends it once and empties the field. */
   once?: boolean;
 }

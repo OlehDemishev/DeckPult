@@ -1,7 +1,8 @@
 // The editor's state: decks, the open document with undo, selection, saving and sync. Components read it and call
 // its methods; everything that changes the document goes through apply(), so undo and autosave never miss an edit.
 import { exportLayoutJson, parseImportedPreset, presetFileName } from "../presets/io";
-import { type PresetPack, appendPresetPages, preparePreset } from "../presets/presets";
+import { LAMP_PLUGIN, lampsFrom } from "../host/lamps";
+import { type PresetPack, appendPresetPages, fillLamps, preparePreset } from "../presets/presets";
 import { type ReflowResult, reflowLayout, turnLayout } from "../model/reflow";
 import { Bridge, nativeTransport } from "../bridge/client";
 import { MockApp } from "../bridge/mock";
@@ -440,8 +441,11 @@ export class Editor {
   }
 
   /** Applies a bundled starter pack by replacing the layout or appending its pages (one undo step). */
-  applyPreset(preset: PresetPack, mode: "append" | "replace"): boolean {
+  async applyPreset(pack: PresetPack, mode: "append" | "replace"): Promise<boolean> {
     if (!this.screen || !this.deviceId) return false;
+    const deviceId = this.deviceId;
+    const preset = pack.bindings ? fillLamps(pack, lampsFrom(await this.getPluginSettings(LAMP_PLUGIN)).filter((l) => l.hasKey)) : pack;
+    if (deviceId !== this.deviceId) return false;
     const result = preparePreset(
       preset,
       this.platform,
@@ -451,6 +455,7 @@ export class Editor {
     );
     if (!this.doc || mode === "replace") {
       this.applyCopy(result);
+      this.bindPreset(preset, 0);
       this.toast(this.t("editor.presets.applied", { name: this.t(`preset.${preset.id}.title` as MessageKey) }), "info", {
         label: this.t("editor.undo"),
         run: () => this.undo(),
@@ -472,11 +477,22 @@ export class Editor {
       return false;
     }
     if (addedAt >= 0) this.selectPage(addedAt);
+    this.bindPreset(preset, addedAt);
     this.toast(this.t("editor.presets.added", { name: this.t(`preset.${preset.id}.title` as MessageKey) }), "info", {
       label: this.t("editor.undo"),
       run: () => this.undo(),
     });
     return true;
+  }
+
+  /** What a pack's tiles do on this computer. Pages may have got new ids and tiles another page, so key ids count. */
+  private bindPreset(preset: PresetPack, firstPage: number) {
+    for (const page of this.doc?.pages.slice(firstPage) ?? []) {
+      for (const tile of page.tiles ?? []) {
+        const action = preset.bindings?.[tile.keyId ?? ""];
+        if (action && page.pageId && tile.keyId) this.setHostBinding(page.pageId, tile.keyId, action);
+      }
+    }
   }
 
   /** Exports the open layout as a portable `.deckpult.json` file download. */
@@ -1081,10 +1097,10 @@ export class Editor {
     }
   }
 
-  async savePluginSettings(pluginId: string, settings: Record<string, unknown>): Promise<boolean> {
+  async savePluginSettings(pluginId: string, settings: Record<string, unknown>, quiet = false): Promise<boolean> {
     try {
       await this.bridge.request("plugins.saveSettings", { pluginId, settings });
-      this.toast(this.t("editor.plugins.saved"));
+      if (!quiet) this.toast(this.t("editor.plugins.saved"));
       return true;
     } catch (e) {
       this.toast(this.errorText(e), "error");

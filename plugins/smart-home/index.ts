@@ -1,119 +1,13 @@
-// Smart Home plugin (D-066, D-067): Home Assistant REST, Tuya Local LAN v3.3 (no cloud fallback), and Matter (`matter.ts`).
-import { createCipheriv, createDecipheriv } from "node:crypto";
-import { createConnection } from "node:net";
+// Smart Home plugin (D-066, D-067): Home Assistant REST, Tuya lamps on the local network (`tuya.ts`), and Matter (`matter.ts`).
 import type { DeckPultPlugin, EncoderActionEvent, KeyActionEvent, PluginContext, PluginManifest } from "../../plugin-host/src/sdk.js";
 import { MATTER_ACTION, MATTER_SETTINGS, MatterDevices, openMatterController, type OpenMatter } from "./matter.js";
-
-// ---- Tuya Local LAN v3.3 Protocol (D-067: strictly local LAN, AES-128-ECB + CRC32) --------------------------------
-
-const TUYA_PREFIX = 0x000055aa;
-const TUYA_SUFFIX = 0x0000aa55;
-export const TUYA_CMD_CONTROL = 0x07;
-export const TUYA_CMD_DP_QUERY = 0x0a;
-
-const CRC32_TABLE = (() => {
-  const t = new Uint32Array(256);
-  for (let i = 0; i < 256; i++) {
-    let c = i;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    t[i] = c >>> 0;
-  }
-  return t;
-})();
-
-export function crc32(buf: Uint8Array): number {
-  let c = 0xffffffff;
-  for (let i = 0; i < buf.length; i++) c = CRC32_TABLE[(c ^ buf[i]!) & 0xff]! ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
-
-export function tuyaEncrypt(plainJson: string, localKey: string): Buffer {
-  const key = Buffer.from(localKey, "utf8");
-  if (key.length !== 16) throw new Error("Tuya localKey must be exactly 16 ASCII bytes");
-  const cipher = createCipheriv("aes-128-ecb", key, null);
-  return Buffer.concat([cipher.update(Buffer.from(plainJson, "utf8")), cipher.final()]);
-}
-
-export function tuyaDecrypt(encrypted: Buffer, localKey: string): string {
-  const key = Buffer.from(localKey, "utf8");
-  if (key.length !== 16) throw new Error("Tuya localKey must be exactly 16 ASCII bytes");
-  const decipher = createDecipheriv("aes-128-ecb", key, null);
-  return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
-}
-
-export function tuyaPackV33(seq: number, cmd: number, payloadJson: string, localKey: string): Buffer {
-  const enc = tuyaEncrypt(payloadJson, localKey);
-  const v33Header = cmd === TUYA_CMD_CONTROL ? Buffer.concat([Buffer.from("3.3"), Buffer.alloc(12)]) : Buffer.alloc(0);
-  const body = Buffer.concat([v33Header, enc]);
-  const frameLen = body.length + 8; // body + 4-byte CRC + 4-byte suffix
-  const header = Buffer.alloc(16);
-  header.writeUInt32BE(TUYA_PREFIX, 0);
-  header.writeUInt32BE(seq >>> 0, 4);
-  header.writeUInt32BE(cmd >>> 0, 8);
-  header.writeUInt32BE(frameLen >>> 0, 12);
-  const withoutCrc = Buffer.concat([header, body]);
-  const tail = Buffer.alloc(8);
-  tail.writeUInt32BE(crc32(withoutCrc), 0);
-  tail.writeUInt32BE(TUYA_SUFFIX, 4);
-  return Buffer.concat([withoutCrc, tail]);
-}
-
-export interface TuyaLanDevice {
-  id: string;
-  ip: string;
-  localKey: string;
-  dps?: string;
-}
-
-/** Tuya devices with their local keys. They are settings, not tile parameters: settings live in the Keychain. */
-export function tuyaDevicesFromSettings(settings: Record<string, unknown>): TuyaLanDevice[] {
-  const raw = String(settings.tuyaDevicesJson ?? "").trim();
-  if (!raw) return [];
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return [];
-  }
-  if (!Array.isArray(parsed)) return [];
-  return parsed.flatMap((item: Record<string, unknown> | null) => {
-    if (!item || typeof item !== "object") return [];
-    const id = String(item.id ?? "").trim();
-    const ip = String(item.ip ?? "").trim();
-    const localKey = String(item.localKey ?? "").trim();
-    if (!id || !ip || Buffer.byteLength(localKey) !== 16) return [];
-    return [{ id, ip, localKey, dps: String(item.dps ?? "20").trim() || "20" }];
-  });
-}
-
-export async function tuyaSendLocalDps(dev: TuyaLanDevice, dps: Record<string, unknown>, timeoutMs = 4000): Promise<void> {
-  const payload = JSON.stringify({ devId: dev.id, gwId: dev.id, uid: dev.id, t: String(Math.floor(Date.now() / 1000)), dps });
-  const frame = tuyaPackV33(1, TUYA_CMD_CONTROL, payload, dev.localKey);
-  await new Promise<void>((resolve, reject) => {
-    const socket = createConnection({ host: dev.ip, port: 6668 });
-    const timer = setTimeout(() => {
-      socket.destroy();
-      reject(new Error(`Tuya LAN timeout (${dev.ip})`));
-    }, timeoutMs);
-    socket.on("error", (err) => {
-      clearTimeout(timer);
-      reject(err);
-    });
-    socket.on("connect", () => {
-      socket.write(frame, () => {
-        clearTimeout(timer);
-        socket.end();
-        resolve();
-      });
-    });
-  });
-}
+import { isTuyaAction, localTuya, TUYA_ACTIONS, TUYA_SETTINGS, TuyaLamps, type TuyaDriver } from "./tuya.js";
 
 // ---- Drivers & Adapters -------------------------------------------------------------------------------------------
 
 export interface SmartHomeDriver {
   haFetch(baseUrl: string, token: string, path: string, method: "GET" | "POST", body?: unknown): Promise<unknown>;
-  tuyaSet(dev: TuyaLanDevice, dps: Record<string, unknown>): Promise<void>;
+  tuya: TuyaDriver;
   /** Called when Matter is first used: the library is large, and most people have no Matter devices. */
   openMatter: OpenMatter;
 }
@@ -133,14 +27,14 @@ const defaultDriver: SmartHomeDriver = {
     const text = await res.text();
     return text ? JSON.parse(text) : {};
   },
-  tuyaSet: (dev, dps) => tuyaSendLocalDps(dev, dps),
+  tuya: localTuya,
   openMatter: openMatterController,
 };
 
 export const SMART_HOME_MANIFEST: PluginManifest = {
   id: "smart-home",
   name: "plugin.smart-home.name",
-  version: "0.5.0",
+  version: "0.6.0",
   description: "plugin.smart-home.desc",
   actions: [
     {
@@ -157,25 +51,13 @@ export const SMART_HOME_MANIFEST: PluginManifest = {
       description: "plugin.smart-home.action.ha_scene.desc",
       params: [{ key: "entityId", label: "plugin.smart-home.action.ha_scene.param.entityId.label", type: "text", required: true, placeholder: "plugin.smart-home.action.ha_scene.param.entityId.placeholder" }],
     },
-    {
-      id: "tuya_toggle",
-      name: "plugin.smart-home.action.tuya_toggle.name",
-      description: "plugin.smart-home.action.tuya_toggle.desc",
-      params: [
-        { key: "deviceId", label: "plugin.smart-home.action.tuya_toggle.param.deviceId.label", type: "text", required: true, placeholder: "plugin.smart-home.action.tuya_toggle.param.deviceId.placeholder" },
-      ],
-    },
+    ...TUYA_ACTIONS,
     MATTER_ACTION,
   ],
   settings: [
     { key: "haUrl", label: "plugin.smart-home.setting.haUrl.label", type: "text", placeholder: "plugin.smart-home.setting.haUrl.placeholder" },
     { key: "haToken", label: "plugin.smart-home.setting.haToken.label", type: "password" },
-    {
-      key: "tuyaDevicesJson",
-      label: "plugin.smart-home.setting.tuyaDevicesJson.label",
-      type: "textarea",
-      placeholder: "plugin.smart-home.setting.tuyaDevicesJson.placeholder",
-    },
+    ...TUYA_SETTINGS,
     ...MATTER_SETTINGS,
   ],
 };
@@ -185,9 +67,9 @@ const onOff = (ctx: PluginContext, on: boolean) => ctx.t(on ? "plugin.smart-home
 export function createSmartHomePlugin(overrides: Partial<SmartHomeDriver> = {}): DeckPultPlugin {
   const driver: SmartHomeDriver = { ...defaultDriver, ...overrides };
   const watched = new Map<string, KeyActionEvent>();
-  const tuyaStates = new Map<string, boolean>();
   const haBrightness = new Map<string, number>();
   const matter = new MatterDevices(driver.openMatter);
+  const tuya = new TuyaLamps(driver.tuya);
   let ctxRef: PluginContext | null = null;
   let timer: ReturnType<typeof setInterval> | undefined;
 
@@ -229,21 +111,26 @@ export function createSmartHomePlugin(overrides: Partial<SmartHomeDriver> = {}):
         }
       }, 15_000);
       matter.start(ctx);
+      tuya.start(ctx);
     },
     async onStop() {
       clearInterval(timer);
+      tuya.stop();
       await matter.stop();
     },
     onSettingsChanged(ctx) {
       matter.settingsChanged(ctx);
+      tuya.settingsChanged(ctx);
     },
     async onWillAppear(_ctx, ev) {
       watched.set(`${ev.deviceId}/${ev.pageId}/${ev.keyId}`, ev);
       if (ev.actionId === "ha_toggle") await refreshHaTile(ev);
       else if (ev.actionId === MATTER_ACTION.id) await matter.appear(ev);
+      else if (isTuyaAction(ev.actionId)) tuya.appear(ev);
     },
     onWillDisappear(_ctx, ev) {
       matter.disappear(ev);
+      tuya.disappear(ev);
       watched.delete(`${ev.deviceId}/${ev.pageId}/${ev.keyId}`);
     },
     async onKeyDown(ctx, ev) {
@@ -262,28 +149,18 @@ export function createSmartHomePlugin(overrides: Partial<SmartHomeDriver> = {}):
         if (!haUrl || !haToken || !entityId) return;
         const domain = entityId.startsWith("script.") ? "script" : "scene";
         await driver.haFetch(haUrl, haToken, `/api/services/${domain}/turn_on`, "POST", { entity_id: entityId });
-      } else if (ev.actionId === "tuya_toggle") {
-        const id = String(ev.params.deviceId ?? "").trim();
-        const dev = tuyaDevicesFromSettings(settings).find((d) => d.id === id);
-        if (!dev) {
-          ctx.log("warn", "the Tuya device of this tile is not in the plugin settings");
-          return;
-        }
-        const nextOn = !(tuyaStates.get(id) ?? false);
-        await driver.tuyaSet(dev, { [dev.dps ?? "20"]: nextOn });
-        tuyaStates.set(id, nextOn);
-        ctx.setTile({
-          deviceId: ev.deviceId,
-          pageId: ev.pageId,
-          keyId: ev.keyId,
-          toggleState: nextOn,
-          valueText: onOff(ctx, nextOn),
-        });
+      } else if (isTuyaAction(ev.actionId)) {
+        await tuya.press(ev);
       } else if (ev.actionId === MATTER_ACTION.id) {
         await matter.toggle(ev);
       }
     },
     async onEncoder(ctx, ev: EncoderActionEvent) {
+      if (isTuyaAction(ev.actionId)) {
+        // A tap on a dial switches; its own action is what turning does.
+        await (ev.pressed ? tuya.press({ ...ev, actionId: ev.actionId === "tuya_all_off" ? ev.actionId : "tuya_toggle" }) : tuya.turn(ev));
+        return;
+      }
       if (ev.pressed) {
         await this.onKeyDown!(ctx, ev);
         return;
