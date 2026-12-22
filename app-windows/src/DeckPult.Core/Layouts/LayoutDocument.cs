@@ -33,6 +33,13 @@ public sealed class LayoutDocument
         Wallpaper = wallpaper;
         Transition = transition;
         Pages = pages.Select(p => p.Clone()).ToList();
+        // A tile without a span takes one cell, as the deck and the editor show it: files, the editor and the deck all come
+        // through here, so a layout that shows well can always be saved again.
+        foreach (var tile in Pages.SelectMany(p => p.Tiles))
+        {
+            if (tile.ColSpan == 0) tile.ColSpan = 1;
+            if (tile.RowSpan == 0) tile.RowSpan = 1;
+        }
         ContentKey = ComputeContentKey();
     }
 

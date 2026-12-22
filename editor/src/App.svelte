@@ -155,9 +155,7 @@
       <div class="right">
         {#if ed.device}
           <span class="save-state" aria-live="polite">
-            {#if ed.saveError}
-              <span class="error">{ed.saveError}</span>
-            {:else if ed.saving}
+            {#if ed.saving}
               {ed.t("editor.save.saving")}
             {/if}
           </span>
@@ -181,10 +179,17 @@
       </div>
     </header>
 
-    {#if syncNote || (errorIssues && ed.doc)}
-      <div class="notice" class:bad={ed.sync.state === "failed" || ed.sync.state === "conflict" || errorIssues > 0} role="status">
+    {#if syncNote || ed.saveError || (errorIssues && ed.doc)}
+      <div
+        class="notice"
+        class:bad={!!ed.saveError || ed.sync.state === "failed" || ed.sync.state === "conflict" || errorIssues > 0}
+        role="status"
+      >
         {#if errorIssues && ed.doc}
           <span id="send-blocked">{ed.t("editor.send.fix_first", { n: errorIssues })}</span>
+        {:else if ed.saveError}
+          <!-- Here and not in the toolbar, which cuts long texts off. -->
+          <span>{ed.saveError}</span>
         {:else}
           <span>{syncNote}</span>
         {/if}
@@ -385,9 +390,6 @@
   .save-state {
     font-size: 12px;
     color: var(--faint);
-  }
-  .save-state .error {
-    color: var(--danger);
   }
   .send {
     position: relative;

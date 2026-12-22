@@ -116,7 +116,8 @@ Text messages, each one JSON object. Editor to app: `window.webkit.messageHandle
 
 Requests are answered in any order. Events sent before `app.info` was answered are dropped: the editor asks for the state first.
 Error codes: `bad_request`, `unknown_method`, `not_found`, `invalid_layout`, `invalid_icon`, `storage`, `busy`.
-An error may carry `detail` (English, for logs only, never shown).
+An error may carry `detail` (English, for logs). The editor shows it only for `invalid_layout` when it finds no problem itself.
+A tile without `colSpan` or `rowSpan` takes one cell: the app fills in 1 wherever it reads pages.
 
 | Method | Params | Result |
 |---|---|---|

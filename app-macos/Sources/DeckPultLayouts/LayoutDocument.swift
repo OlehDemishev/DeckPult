@@ -38,7 +38,21 @@ public struct LayoutDocument: Sendable, Equatable {
         self.rotation = rotation
         self.wallpaper = wallpaper
         self.transition = transition
-        self.pages = pages
+        self.pages = Self.withSpans(pages)
+    }
+
+    /// A tile without a span takes one cell, as the deck and the editor show it. Everything that reads pages (files, the
+    /// editor, the deck) comes through here, so a layout that shows well can always be saved again.
+    private static func withSpans(_ pages: [DPPage]) -> [DPPage] {
+        pages.map { page in
+            guard page.tiles.contains(where: { $0.colSpan == 0 || $0.rowSpan == 0 }) else { return page }
+            var page = page
+            for index in page.tiles.indices {
+                if page.tiles[index].colSpan == 0 { page.tiles[index].colSpan = 1 }
+                if page.tiles[index].rowSpan == 0 { page.tiles[index].rowSpan = 1 }
+            }
+            return page
+        }
     }
 
     // MARK: - JSON
@@ -106,7 +120,7 @@ public struct LayoutDocument: Sendable, Equatable {
                 throw LayoutError("page \(index) is not a valid Page")
             }
         }
-        self.pages = pages
+        self.pages = Self.withSpans(pages)
     }
 
     /// The document as JSON, pages in canonical proto3 JSON.

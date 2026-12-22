@@ -103,6 +103,7 @@
   "editor.error.generic": "Щось пішло не так. Спробуйте ще раз.",
   "editor.error.invalid_icon": "DeckPult відхилив цей значок.",
   "editor.error.invalid_layout": "DeckPult відхилив розкладку. Перегляньте помилки праворуч.",
+  "editor.error.invalid_layout_detail": "DeckPult відхилив розкладку: {detail}",
   "editor.error.no_answer": "DeckPult не відповідає. Перезапустіть DeckPult.",
   "editor.error.not_found": "Цього пульта або значка вже немає.",
   "editor.error.storage": "DeckPult не зміг зберегти на цьому комп’ютері. Перевірте вільне місце на диску.",

@@ -1272,6 +1272,9 @@ export class Editor {
 
   errorText(e: unknown): string {
     const code = e instanceof BridgeError ? e.code : "generic";
+    // Without a problem of its own to show, the editor passes on what the app found.
+    if (e instanceof BridgeError && code === "invalid_layout" && e.detail && !this.blocked)
+      return this.t("editor.error.invalid_layout_detail", { detail: e.detail });
     const key = `editor.error.${code}` as MessageKey;
     return key in CATALOGS.en ? this.t(key) : this.t("editor.error.generic");
   }
