@@ -96,6 +96,11 @@ export interface PluginContext {
   readonly pluginId: string;
   setTile(update: TileUpdatePayload): void;
   switchPage(deviceId: string, pageId: string): void;
+  /**
+   * Opens a page and keeps it open while the plugin waits for the user; `null` lets go, and the deck returns to the page it
+   * showed before, as far as the app knows. The app lets go too when the plugin's connection ends.
+   */
+  holdPage(deviceId: string, pageId: string | null): void;
   /** Shows what waits on the user in the app, or (null) that nothing waits any more. */
   showRequest(request: PluginRequest | null): void;
   getSettings(): Record<string, unknown>;
@@ -141,5 +146,6 @@ export type PluginToHostMessage =
   | { event: "register"; token: string; plugins: PluginManifest[] }
   | ({ event: "setTile" } & TileUpdatePayload)
   | { event: "switchPage"; deviceId: string; pageId: string }
+  | { event: "holdPage"; deviceId: string; pageId: string | null }
   | { event: "saveSettings"; pluginId: string; settings: Record<string, unknown> }
   | { event: "request"; pluginId: string; request: PluginRequest | null };

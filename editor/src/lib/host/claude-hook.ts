@@ -14,8 +14,10 @@ export function hookSecretFileName(port: number): string {
   return port === DEFAULT_HOOK_PORT ? "claude-hook.header" : `claude-hook-${port}.header`;
 }
 
+type HookKind = "permission" | "post-tool" | "prompt" | "stop";
+
 /** One hook command: posts the hook's input to the plugin and prints its answer for Claude. */
-export function claudeHookCommand(kind: "pre-tool" | "stop", port: number): string {
+export function claudeHookCommand(kind: HookKind, port: number): string {
   return [
     "curl -sf",
     // A proxy from the environment must never see the secret.
@@ -30,6 +32,21 @@ export function claudeHookCommand(kind: "pre-tool" | "stop", port: number): stri
 }
 
 export function claudeHookSettings(port: number): string {
-  const hook = (kind: "pre-tool" | "stop") => ({ hooks: [{ type: "command", command: claudeHookCommand(kind, port) }] });
-  return JSON.stringify({ hooks: { PreToolUse: [{ matcher: ".*", ...hook("pre-tool") }], Stop: [hook("stop")] } }, null, 2);
+  // Only a permission request waits for a key; the others report and must not hold Claude up.
+  const hook = (kind: HookKind) => [
+    { hooks: [{ type: "command", command: claudeHookCommand(kind, port), timeout: kind === "permission" ? 300 : 5 }] },
+  ];
+  return JSON.stringify(
+    {
+      hooks: {
+        PermissionRequest: hook("permission"),
+        PostToolUse: hook("post-tool"),
+        UserPromptSubmit: hook("prompt"),
+        Stop: hook("stop"),
+        SessionEnd: hook("stop"),
+      },
+    },
+    null,
+    2,
+  );
 }

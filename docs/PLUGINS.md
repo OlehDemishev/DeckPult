@@ -43,6 +43,7 @@ switches) but starts no plugin host yet, so plugin actions do nothing there.
 | `register` | `{ token, plugins: PluginManifest[] }` | Authenticates and announces plugins with their action and settings schemas |
 | `setTile` | `{ deviceId, pageId, keyId, label?, iconId?, bgColor?, valueText?, progress?, toggleState? }` | Sends `TileUpdate` to the connected deck. A field left out stays as it was; `bgColor` 0 is the deck's own colour. The app cuts `valueText` to 31 and `label` to 47 bytes of UTF-8; a Cyrillic letter takes two |
 | `switchPage` | `{ deviceId, pageId }` | Sends `ActivePage` to the connected deck |
+| `holdPage` | `{ deviceId, pageId \| null }` | Opens a page and keeps it while the plugin waits for the user: app rules do not switch away. With `null`, or when the connection ends, the deck returns to the page the app knows last (an app rule, a "go to page" action or a pressed host key; decks do not report swipes) |
 | `saveSettings` | `{ pluginId, settings }` | Stores the given fields; the others stay as they are (the same holds for the editor) |
 | `request` | `{ pluginId, request: { id, title, source, detail, position, count, expiresInMs } \| null }` | What the plugin waits on the user for, shown as a card in the macOS menu bar panel with Deny and Approve; `null` once nothing waits. One per plugin, the newest replaces the one before. Texts are final, in the app's language; the app cuts `title` and `source` to 120 and `detail` to 500 characters. Gone when the plugin's connection ends |
 
@@ -74,7 +75,7 @@ First-party plugins hold no text for the user, only keys of `i18n/{en,de,uk}.jso
 - **Tiles.** The app names its language in `registered`. A plugin gets a text with `ctx.t("plugin.mail.tile.unread", { n: 3 })`; the
   compiler refuses unknown keys. The build copies the catalogs into `plugin-host/dist/i18n`. Without a language, or with an unknown one,
   it is English.
-- **Answers for Claude Code** (`permissionDecisionReason`, `stopReason`) are translated too, since Claude Code can show them.
+- **Answers for Claude Code** (`message` of a denial) are translated too, since Claude Code can show them.
 - **Not translated:** log messages, and what comes from elsewhere (tool and track names, mail subjects, the status files of Gemini and
   AI Hub Bar).
 
@@ -89,7 +90,7 @@ catalogs with each other.
 
 ## First-Party Plugins (`plugins/`)
 
-1. **`claude-code`** — session status, Confirm / Cancel / Stop for Claude Code's tool requests, optional AI Hub Bar limits (`D-062`); see below.
+1. **`claude-code`** — session status, Confirm / Cancel / Stop when Claude Code asks for permission (`D-069`), optional AI Hub Bar limits (`D-062`); see below.
 2. **`gemini`** — Gemini CLI status from a JSON file, and the generic quick AI prompt action (`D-063`). Nothing writes that file yet:
    Gemini CLI does not, so the tile shows Ready until a hook or script does.
 3. **`system-media`** — CPU, RAM, volume, now playing, and playback controls. CPU is the busy share of time between two readings;
@@ -131,14 +132,22 @@ The plugin listens on `127.0.0.1:47832` (setting `hookPort`). The editor's Plugi
   installed app) leaves the first one's secret alone. The editor's hooks name the file for the port it shows. `curl`
   reads the header from that file, so it is neither in Claude's settings nor in a process list. Requests without it, with an
   `Origin` header or for another `Host` get 403; a body over 1 MiB gets 413.
+- **When the deck asks** (D-069). Only when Claude Code would ask the user (`PermissionRequest`), not before every tool. The question
+  is open in Claude and on the deck at once; the first answer counts, also next to other programs with such a hook. Claude's own
+  questions and plans (`AskUserQuestion`, `ExitPlanMode`) stay in Claude: they need more than a yes.
+- **The page opens by itself.** While a request waits, each deck shows the page with its Confirm tile (`holdPage`), then returns.
+  A deck whose screen is off stays dark.
+- **Answered in Claude.** Claude Code does not tell a waiting hook that. The request leaves the deck when that tool has run
+  (`PostToolUse` with the same session, tool and input), with the next prompt, or when the turn ends. Until then a key press for it
+  has no effect in Claude. After a "no" in Claude it can stay until one of these, 2 minutes at most.
 - **Several sessions.** Tool requests wait side by side. The status tile shows the oldest (`Approve Bash · project (1/2)`), and a key
-  answers that one only. Confirm is ignored in the first 400 ms after a request came up, so that a double tap does not approve
-  the next one unseen. A request goes away when its hook does, and is denied after 2 minutes.
+  answers that one only. Confirm is ignored in the first second after a request came up, so that a double tap does not approve
+  the next one unseen. A request goes away when its hook does, or after 2 minutes; the question then stays in Claude.
 - **On the Mac.** The macOS menu bar panel shows the same request as a card (project, tool, the command or file, its place in
   the queue, time left) with Deny and Approve, and the menu bar icon gets an orange dot while it waits. The card answers that
   request only: one that has gone meanwhile is not answered by a late click. It appears only when the deck would ask too, so
   a Confirm tile is still needed.
-- **Stop** denies the waiting request and ends that session's turn (`"continue": false`). Without a waiting request it does nothing.
+- **Stop** denies the waiting request and ends that session's turn (`"interrupt": true`). Without a waiting request it does nothing.
 - **No decision** (Claude asks in its own way) while no connected deck has a Confirm tile, when DeckPult is not running, and when a
   request is refused.
 - A port that cannot be used is logged and shown on the status tile (`Hook port error`). Changing the port takes effect at once.

@@ -72,6 +72,7 @@ To change one, open a PR that adds a new entry superseding it; do not silently d
 - **D-066 Smart home: Matter (matter.js) + Tuya local LAN + Home Assistant.** No native HomeKit (Mac Catalyst + App Store only) and no Google Home APIs (Android/iOS only) — both reached through Matter multi-admin. Xiaomi in the next batch.
 - **D-067 Tuya: local LAN only** (no cloud fallback), with an in-editor wizard for obtaining local keys.
 - **D-068 v1 presets:** macOS, Windows, Developer, Claude Code & AI, Windows management, Media, Smart home. GitHub gallery from first release.
+- **D-069 The deck asks only when Claude Code itself asks for permission** (`PermissionRequest` hook; replaces the PreToolUse hook of D-062). The question is open in Claude and on the deck at once and the first answer counts. No answer on the deck, a timeout or closing DeckPult decides nothing. PreToolUse fired for every tool call, so an unattended deck denied all work after 2 minutes. While a request waits, the deck opens the page with its Confirm tile and then returns to the page the app knows last. *(Approved by Oleh, 2026-12-22)*
 
 ## Languages
 - **D-070 English source; German and Ukrainian in v1; no Russian** (free product). All strings via i18n files. Later: ES, ZH-Hans, FR, PT, JA.

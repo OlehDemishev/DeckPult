@@ -38,6 +38,7 @@ export class PluginRuntime {
       pluginId: id,
       setTile: (update: TileUpdatePayload) => this.send({ event: "setTile", ...update }),
       switchPage: (deviceId: string, pageId: string) => this.send({ event: "switchPage", deviceId, pageId }),
+      holdPage: (deviceId: string, pageId: string | null) => this.send({ event: "holdPage", deviceId, pageId }),
       showRequest: (request: PluginRequest | null) => this.send({ event: "request", pluginId: id, request }),
       getSettings: () => ({ ...(this.settings.get(id) ?? {}) }),
       saveSettings: (changes: Record<string, unknown>) => {

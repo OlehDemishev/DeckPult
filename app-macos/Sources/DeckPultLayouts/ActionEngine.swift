@@ -71,7 +71,9 @@ public final class ActionEngine {
     public let store: HostActionStore
     private let registry: DeviceRegistry
     private let executor: any HostActionExecutor
-    public var plugins: PluginHub?
+    public var plugins: PluginHub? {
+        didSet { plugins?.onHoldPage = { [weak self] in self?.holdPage($2, on: $1, for: $0) } }
+    }
     /// Volume, lock and music for the strips beside the grid. Nil: decks show only what works without the computer.
     public var side: (any SideControls)? {
         didSet { side?.onChange = { [weak self] in self?.sendSideState() } }
@@ -84,6 +86,10 @@ public final class ActionEngine {
     private var configs: [String: HostActionsConfig] = [:]
     private var allowlist = CommandAllowlist()
     private var lastAutoSwitchedPage: [String: String] = [:]
+    /// The page each deck shows, as far as this computer knows: swipes and folders are not reported.
+    private var lastKnownPage: [String: String] = [:]
+    /// Pages that plugins keep open while they wait for the user, by deck.
+    private var heldPages: [String: (connection: UUID, pageId: String)] = [:]
     private var toggleStates: [String: Bool] = [:]
     private var lastWidgetValues: [String: (text: String, progress: Float?)] = [:]
     private var lastWidgetPollAt: [String: Date] = [:]
@@ -212,6 +218,8 @@ public final class ActionEngine {
         notifyPluginTilesDisappear(for: deviceId)
         configs.removeValue(forKey: deviceId)
         lastAutoSwitchedPage.removeValue(forKey: deviceId)
+        lastKnownPage.removeValue(forKey: deviceId)
+        heldPages.removeValue(forKey: deviceId)
     }
 
     public var approvedHashes: [String] {
@@ -255,6 +263,7 @@ public final class ActionEngine {
             let deviceId = msg.deviceId
             let pageId = event.pageID
             let keyId = event.keyID
+            if pageId != SideStrips.pageId, pageId != heldPages[deviceId]?.pageId { lastKnownPage[deviceId] = pageId }
             if pageId == SideStrips.pageId {
                 if keyId == "lock" {
                     runSide { try $0.lockScreen() }
@@ -601,7 +610,31 @@ public final class ActionEngine {
         switchDeckPage(deviceId: deviceId, pageId: pageId)
     }
 
+    /// Opens a plugin's page and keeps app rules from switching away. Afterwards the deck goes back to the page known last;
+    /// without one it stays.
+    private func holdPage(_ pageId: String?, on deviceId: String?, for connection: UUID) {
+        guard let deviceId else {
+            for (deck, held) in heldPages where held.connection == connection { holdPage(nil, on: deck, for: connection) }
+            return
+        }
+        if let pageId {
+            guard heldPages[deviceId]?.pageId != pageId else { return }
+            heldPages[deviceId] = (connection, pageId)
+            sendActivePage(pageId, to: deviceId)
+        } else if let held = heldPages[deviceId], held.connection == connection {
+            heldPages[deviceId] = nil
+            if let back = lastKnownPage[deviceId], back != held.pageId { sendActivePage(back, to: deviceId) }
+        }
+    }
+
     private func switchDeckPage(deviceId: String, pageId: String) {
+        lastKnownPage[deviceId] = pageId
+        // Opened once the plugin lets go.
+        if heldPages[deviceId] != nil { return }
+        sendActivePage(pageId, to: deviceId)
+    }
+
+    private func sendActivePage(_ pageId: String, to deviceId: String) {
         let msg = DPActivePage.with { $0.pageID = pageId }
         do {
             try registry.send(.activePage(msg), to: deviceId)

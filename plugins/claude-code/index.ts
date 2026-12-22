@@ -1,4 +1,4 @@
-// Claude Code plugin (D-062): local hook server for PreToolUse Confirm/Cancel/Stop + session status + AI Hub Bar limits.
+// Claude Code plugin (D-062): local hook server for PermissionRequest Confirm/Cancel/Stop (D-069) + session status + AI Hub Bar limits.
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -40,6 +40,9 @@ export const CLAUDE_CODE_MANIFEST: PluginManifest = {
   ],
 };
 
+/** Claude's questions and plans need a choice or a text, not a yes. */
+const OWN_QUESTIONS = new Set(["AskUserQuestion", "ExitPlanMode"]);
+
 export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPlugin & {
   readonly boundPort: number | null;
   submitHookEvent(kind: string, body: Record<string, unknown>, aborted?: AbortSignal): Promise<object>;
@@ -49,12 +52,14 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
   let hookError = false;
   const statusTiles = new Map<string, KeyActionEvent>();
   const limitTiles = new Map<string, KeyActionEvent>();
-  const confirmTiles = new Set<string>();
+  const confirmTiles = new Map<string, KeyActionEvent>();
   let ctxRef: PluginContext | null = null;
   let limitsTimer: ReturnType<typeof setInterval> | undefined;
   const approvals = new Approvals({ ...opts.approvals, onChange: () => pushStatus() });
   const now = opts.approvals?.now ?? (() => performance.now());
   let shownRequest = "null";
+  /** Decks that show their Confirm page because a request waits. */
+  const held = new Map<string, string>();
 
   const reader = opts.readLimitsFile ?? ((p: string) => readFile(p, "utf8"));
 
@@ -99,9 +104,25 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
     ctx.showRequest(request);
   }
 
+  /** While a request waits, every deck shows the page with its (first) Confirm tile; nobody would see it on another page. */
+  function holdPages(ctx: PluginContext) {
+    const wanted = new Map<string, string>();
+    if (approvals.current) {
+      for (const { deviceId, pageId } of confirmTiles.values()) if (!wanted.has(deviceId)) wanted.set(deviceId, pageId);
+    }
+    for (const deviceId of new Set([...held.keys(), ...wanted.keys()])) {
+      const pageId = wanted.get(deviceId) ?? null;
+      if (pageId === (held.get(deviceId) ?? null)) continue;
+      if (pageId === null) held.delete(deviceId);
+      else held.set(deviceId, pageId);
+      ctx.holdPage(deviceId, pageId);
+    }
+  }
+
   function pushStatus() {
     if (!ctxRef) return;
     pushRequest(ctxRef);
+    holdPages(ctxRef);
     const { text, bgColor } = status(ctxRef);
     for (const tile of statusTiles.values()) {
       ctxRef.setTile({
@@ -143,9 +164,9 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
   /** The answer is Claude Code's hook output; `{}` means "no decision", and Claude asks in its own way. */
   async function submitHookEvent(kind: string, body: Record<string, unknown>, aborted?: AbortSignal): Promise<object> {
     const session = sessionId(body);
-    if (kind === "pre-tool") {
-      if (confirmTiles.size === 0) {
-        // Nobody could press Confirm: waiting here would only hold Claude up and then deny.
+    if (kind === "permission") {
+      if (confirmTiles.size === 0 || OWN_QUESTIONS.has(String(body.tool_name))) {
+        // Nobody could press Confirm, or a yes alone would be no answer: the question stays in Claude only.
         approvals.working(session);
         return {};
       }
@@ -154,15 +175,17 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
       const { verdict } = answer;
       const reason = ctxRef.t(answer.reason);
       return {
-        ...(verdict === "stop" ? { continue: false, stopReason: reason } : {}),
         hookSpecificOutput: {
-          hookEventName: "PreToolUse",
-          permissionDecision: verdict === "allow" ? "allow" : "deny",
-          permissionDecisionReason: reason,
+          hookEventName: "PermissionRequest",
+          decision:
+            verdict === "allow"
+              ? { behavior: "allow" }
+              : { behavior: "deny", message: reason, ...(verdict === "stop" ? { interrupt: true } : {}) },
         },
       };
     }
-    if (kind === "working" || kind === "post-tool") approvals.working(session);
+    if (kind === "post-tool") approvals.ran(toolRequest(body));
+    else if (kind === "prompt") approvals.prompted(session);
     else if (kind === "stop") approvals.ended(session);
     else approvals.idle(session);
     return {};
@@ -211,13 +234,13 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
 
     async onStop() {
       clearInterval(limitsTimer);
-      approvals.clear("plugin.claude-code.reason.app_closed");
+      approvals.clear();
       if (ctxRef) pushRequest(ctxRef);
       await server?.close();
       server = null;
     },
 
-    async onWillAppear(_ctx, ev) {
+    async onWillAppear(ctx, ev) {
       const k = `${ev.deviceId}/${ev.pageId}/${ev.keyId}`;
       if (ev.actionId === "status") {
         statusTiles.set(k, ev);
@@ -226,15 +249,17 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
         limitTiles.set(k, ev);
         await refreshLimits();
       } else if (ev.actionId === "confirm") {
-        confirmTiles.add(k);
+        confirmTiles.set(k, ev);
+        holdPages(ctx);
       }
     },
 
-    onWillDisappear(_ctx, ev) {
+    onWillDisappear(ctx, ev) {
       const k = `${ev.deviceId}/${ev.pageId}/${ev.keyId}`;
       statusTiles.delete(k);
       limitTiles.delete(k);
       confirmTiles.delete(k);
+      holdPages(ctx);
     },
 
     onRequestAnswer(_ctx, ev) {
