@@ -79,6 +79,9 @@ Signs: `clear`, `night`, `partly`, `partly_night`, `cloud`, `fog`, `rain`, `snow
 deck draw the report. The host sends all fields after every `LayoutState` and every 30 minutes. The deck keeps them in RAM
 only, also when the host is gone; a restart forgets them. The Windows app does not send them yet.
 
+A third panel shows a question of the computer with its answer keys (`Question` / `QuestionAnswer`, D-071): see
+docs/CLAUDE-QUESTIONS.md.
+
 ## Storage split (D-030)
 | On the device | On each computer |
 |---|---|

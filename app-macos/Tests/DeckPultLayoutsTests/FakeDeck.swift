@@ -187,6 +187,7 @@ final class FakeDeck {
                 $0.usbHid = true
                 $0.ble = true
                 $0.wifi = true
+                $0.questions = true
             }
         }
     }
@@ -265,7 +266,7 @@ final class FakeDeck {
         handle(envelope, on: link)
     }
 
-    private func send(_ body: DPEnvelope.OneOf_Body, on link: Link) {
+    func send(_ body: DPEnvelope.OneOf_Body, on link: Link) {
         link.seq += 1
         link.channel.deliver(.with {
             $0.seq = link.seq

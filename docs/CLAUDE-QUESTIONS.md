@@ -1,4 +1,7 @@
-# Claude's questions on the deck (design, not built yet)
+# Claude's questions on the deck (D-071)
+
+Built: protocol, firmware, virtual deck, plugin and the Mac app's side, tested against a stand-in for Claude's window. Not
+built: the real one ("Open"). Until then the app does not announce the feature, and nothing changes for the user.
 
 At the end of a turn the Claude desktop app can show one question with one or two answer buttons. The deck shows it too.
 Oleh approved the look on 2026-12-22, passed on by the orchestrator session. Pictures: `.claude/mockups/claude-question-2026-12-22/` on Oleh's Mac.
@@ -19,20 +22,27 @@ Oleh approved the look on 2026-12-22, passed on by the orchestrator session. Pic
 - `Envelope.question_answer = 24`, device -> host: id and FIRST, SECOND, OPEN, NEXT or CLOSE.
 
 ## Firmware
-A third panel in `deck_ui.c` beside weather and pages, with the status bar and side strips of a grid page. Swipes do nothing on it.
-Keys act on release and are dead after an answer until the next `question`. A lost link closes it.
+A third panel in `deck_ui.c` beside weather and pages, with the status bar and side strips of a grid page. Swipes do nothing on
+it. Keys act on release. They ignore the first second after the question changed, and rest (dimmed) after an answer until the next
+`question`. A wide screen has a key for the next question; on a 3:2 one the question itself leads there (arrow). Upright and round
+screens stack the parts. The question goes when no computer is linked. Lengths: `proto/deckpult.options`.
+The deck's fonts have no letter "ё" and no symbols: the app replaces or drops them.
 
 ## Plugin and app
-- The hook for `PostToolUse` has no matcher, so `mcp__ccd_turn__wrap_up` should arrive with `ask` and `actions` (not tried yet). The
-  question counts from `Stop` on and goes with the session's next `UserPromptSubmit`, `SessionEnd` or tool call. `Stop` and
-  `SessionEnd` both post to `/hook/stop`: tell them apart by `hook_event_name`.
-- The plugin sends the open questions to the app only if `registered` names the feature. The app picks the question of the session in
-  view, else the oldest.
-- Finding the session in view, opening a session and pressing a button sit behind one Swift protocol with a stand-in for tests.
-  Without a real implementation the app does not announce the feature.
+- `plugins/claude-code/questions.ts`: the hook for `PostToolUse` has no matcher, so `mcp__ccd_turn__wrap_up` should arrive with
+  `ask` and `actions` (not tried yet). The question counts from `Stop` on and goes with the session's next prompt, tool call or
+  `SessionEnd`. `Stop` and `SessionEnd` both post to `/hook/stop`: `hook_event_name` tells them apart. While a permission request
+  waits, the plugin reports no questions.
+- Messages: `questions` and `openQuestion`, only to an app whose `registered` lists the feature `questions` (docs/PLUGINS.md).
+- `DeckQuestions` (Mac app) picks the question per deck: the one chosen with "next", else that of the session in view, else the
+  oldest. It opens by itself on pages with Claude's Confirm key and on the page a per-app rule opens for Claude's app.
+- `ClaudeWindow` is the only part that knows Claude's window: session in view, open a session, press a button. `press` checks the
+  session and the box right before pressing. If it throws, or the session has not gone on 6 seconds later, the deck shows "Not sent".
 
 ## Open
 - Accessibility mode in the running Claude app: Oleh has not decided. Do not switch it on.
+- `ClaudeWindow` for the real app; `AppModel.claudeWindow()` returns none until then.
+- The Claude tile turns orange only where the plugin's Status tile is: Oleh's main page has none yet.
 - Hook `session_id` = `cliSessionId` in Claude's own session files, beside the `local_` id. That format is undocumented.
 - Whether `claude://claude.ai/epitaxy/local_<id>` selects the session is not tried.
 - Flashing both decks and installing the app: at the end, only on Oleh's yes.

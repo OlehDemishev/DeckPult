@@ -51,6 +51,14 @@ static void send_encoder_event(void *ctx, const deckpult_v0_EncoderEvent *event)
     g_encs[g_enc_count++ % 32] = *event;
 }
 
+static deckpult_v0_QuestionAnswer g_answers[8];
+static int g_answer_count, g_question_changes;
+
+static void send_question_answer(void *ctx, const deckpult_v0_QuestionAnswer *answer) {
+    (void)ctx;
+    g_answers[g_answer_count++ % 8] = *answer;
+}
+
 static void changed(void *ctx, deck_change_t what, const char *key_id) {
     (void)ctx;
     (void)key_id;
@@ -59,6 +67,7 @@ static void changed(void *ctx, deck_change_t what, const char *key_id) {
     if (what == DECK_CHANGED_SIDE) g_side_changes++;
     if (what == DECK_CHANGED_WEATHER) g_weather_changes++;
     if (what == DECK_CHANGED_SETTINGS) g_settings_changes++;
+    if (what == DECK_CHANGED_QUESTION) g_question_changes++;
     if (what == DECK_CHANGED_SCREEN) snprintf(g_screen, sizeof(g_screen), "%s", key_id ? key_id : "");
     if (what == DECK_CHANGED_OTHER_PAGE) {
         g_other_page_changes++;
@@ -66,7 +75,7 @@ static void changed(void *ctx, deck_change_t what, const char *key_id) {
     }
 }
 
-static const deck_sinks_t k_sinks = {NULL, run_hid, send_key_event, changed, send_encoder_event, NULL};
+static const deck_sinks_t k_sinks = {NULL, run_hid, send_key_event, changed, send_encoder_event, send_question_answer};
 static const deck_screen_t k_round = {240, 240, true, DECK_SCREEN_SMALL};
 
 // ---- Fixture layout: "desk" revision 42, pages main (HID, widget, folder) and claude (host, toggles, encoder) ----
@@ -631,6 +640,44 @@ static void test_envelope_dispatch(void) {
     teardown(&e);
 }
 
+// The host's question (D-071): one answer per message, and it opens by itself on its pages until the user closes it.
+static void test_question(void) {
+    env_t e;
+    setup(&e, true);
+    g_answer_count = g_question_changes = 0;
+    deckpult_v0_Envelope env;
+    load_fixture("question", &env);
+    CHECK(deck_handle_host_message(e.deck, &env, &e.error));
+    CHECK(g_question_changes == 1);
+    const deckpult_v0_Question *q = deck_question(e.deck);
+    CHECK(q && q->answers_count == 2 && strcmp(q->id, "q7") == 0);
+    CHECK(!deck_question_here(e.deck));  // the current page is "main"
+    CHECK(!deck_question_press(e.deck, deckpult_v0_QuestionAction_QUESTION_ACTION_OPEN));
+    CHECK(deck_question_press(e.deck, deckpult_v0_QuestionAction_QUESTION_ACTION_SECOND));
+    CHECK(deck_question_waiting(e.deck));
+    CHECK(!deck_question_press(e.deck, deckpult_v0_QuestionAction_QUESTION_ACTION_FIRST));
+    CHECK(g_answer_count == 1 && g_answers[0].action == deckpult_v0_QuestionAction_QUESTION_ACTION_SECOND);
+    CHECK_STR(g_answers[0].id, "q7");
+
+    deckpult_v0_ActivePage to = {"claude"};
+    CHECK(deck_active_page(e.deck, &to, &e.error));
+    CHECK(deck_question_here(e.deck));
+    CHECK(deck_question_press(e.deck, deckpult_v0_QuestionAction_QUESTION_ACTION_CLOSE));
+    CHECK(!deck_question_here(e.deck) && deck_question(e.deck));
+    env.body.question->show = false;
+    CHECK(deck_handle_host_message(e.deck, &env, &e.error));
+    CHECK(!deck_question_here(e.deck) && !deck_question_waiting(e.deck));  // closed stays closed
+    env.body.question->show = true;
+    CHECK(deck_handle_host_message(e.deck, &env, &e.error));
+    CHECK(deck_question_here(e.deck));
+
+    env.body.question->id[0] = 0;
+    CHECK(deck_handle_host_message(e.deck, &env, &e.error));
+    CHECK(!deck_question(e.deck) && !deck_question_press(e.deck, deckpult_v0_QuestionAction_QUESTION_ACTION_CLOSE));
+    pb_release(deckpult_v0_Envelope_fields, &env);
+    teardown(&e);
+}
+
 // The layout says how the deck stands: size and automatic grid follow, across a restart too.
 static void test_rotation(void) {
     env_t e;
@@ -833,6 +880,7 @@ int main(int argc, char **argv) {
     test_layout_survives_reboot();
     test_default_layout();
     test_envelope_dispatch();
+    test_question();
     test_rotation();
     test_virtual_encoder();
 
