@@ -25,6 +25,8 @@ computer with a deck. On Windows `system-media` cannot read or control anything 
 ## Security
 
 - The first message of a connection must be `register` with the right `token`; otherwise the connection is closed.
+  Until then it may stay 5 s, send 256 KB and be one of 8 such connections. A request with an `Origin` header, which means a web
+  page, is refused.
 - A connection gets the settings and events of the plugins it registered and no others, and can save only their settings. A plugin
   id belongs to the connection that registered it first. All first-party plugins share one connection and one process (D-061):
   between them the separation is made by the plugin host, not by the system.
