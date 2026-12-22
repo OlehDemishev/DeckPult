@@ -21,8 +21,8 @@ describe("Claude Code hook snippet", () => {
 
   it("gives Windows a command for Git Bash and PowerShell alike", () => {
     const command = claudeHookCommand("permission", 47900, "windows");
-    expect(command).toContain('-H "@$HOME/.deckpult/claude-hook-47900.header"');
-    expect(command).toMatch(/^curl\.exe .*; exit 0$/);
+    expect(command).toContain('-H "@claude-hook-47900.header"');
+    expect(command).toMatch(/^cd "\$HOME\/\.deckpult"; curl\.exe .*; exit 0$/);
     expect(command).not.toMatch(/\|\||&&|'|\*/);
     expect(claudeHookSettings(47832, "windows")).toContain("curl.exe");
   });

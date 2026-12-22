@@ -133,3 +133,24 @@ test("stops reconnecting once the app is gone", async () => {
     new PluginBridgeClient(new PluginRuntime(() => {}), { port, token: "t", reconnectMs: 5, maxAttempts: 3, onGiveUp: resolve }).start();
   });
 });
+
+test("a failed connection without a close event counts too", async () => {
+  // Node.js 22.23.5 on Windows sends only the error.
+  let opened = 0;
+  class OnlyErrors extends EventTarget {
+    constructor() {
+      super();
+      opened += 1;
+      setTimeout(() => this.dispatchEvent(new Event("error")), 1);
+    }
+  }
+  vi.stubGlobal("WebSocket", OnlyErrors);
+  try {
+    await new Promise<void>((resolve) => {
+      new PluginBridgeClient(new PluginRuntime(() => {}), { port: 1, token: "t", reconnectMs: 1, maxAttempts: 3, onGiveUp: resolve }).start();
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  expect(opened).toBe(3);
+});

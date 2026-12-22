@@ -91,6 +91,22 @@ public class DeckRegistryTests
         Assert.Single(registry.Decks);
     }
 
+    /// <summary>Unplugged and plugged in again at once: the Hello of the old link can come after that of the new one.</summary>
+    [Fact]
+    public async Task OlderLinkSayingHelloLateDoesNotReplaceTheNewer()
+    {
+        var registry = new DeckRegistry(NullLinkLog.Instance);
+        var channel = new MemoryChannel(LinkKind.Usb, "old");
+        var old = new HostSession(channel, Host, TimeProvider.System, NullLinkLog.Instance);
+        registry.Track(old);
+        old.Start();
+        var (newer, _) = await Connect(registry, LinkKind.Usb);
+        channel.Deliver(Hello("dp-a1b2c3d4e5f6"));
+        Assert.Equal(CloseReason.Replaced, await old.Completion.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.False(newer.Completion.IsCompleted);
+        Assert.Equal(newer.Token, Assert.Single(registry.Decks).ActiveToken);
+    }
+
     [Fact]
     public async Task MessagesCarryDeviceAndLink()
     {

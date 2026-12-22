@@ -66,6 +66,9 @@ public sealed class HostSession : IAsyncDisposable
     public LinkKind Kind => _channel.Kind;
 
     /// <summary>This session on this link; changes when the deck restarts its session.</summary>
+    /// <summary>Counts up: a newer session has a higher one.</summary>
+    internal long Id => _id;
+
     public LinkToken Token => new(_id, _epoch);
     public string Description => _channel.Description;
     public bool IsEstablished => _established && !_completion.Task.IsCompleted;

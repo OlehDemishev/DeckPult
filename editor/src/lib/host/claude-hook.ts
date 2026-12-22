@@ -23,12 +23,14 @@ export function claudeHookCommand(kind: HookKind, port: number, platform: Platfo
   if (platform === "windows") {
     // Claude Code runs it in Git Bash or, where that is not installed, in PowerShell, so it has to mean the same in both:
     // `curl.exe` (in PowerShell 5 `curl` is something else), `$HOME` inside double quotes, and `;` instead of `||`.
-    // No `*` for the proxy: Git's curl would take it for file names.
+    // No `*` for the proxy: Git's curl would take it for file names. `cd` first: Git's curl cannot open a file whose path has
+    // letters outside the system's code page (a user "Jörg" on a Russian Windows), but the file's own name it can.
     return [
+      'cd "$HOME/.deckpult";',
       "curl.exe -sf",
       "--noproxy 127.0.0.1",
       '-H "Content-Type: application/json"',
-      `-H "@$HOME/.deckpult/${hookSecretFileName(port)}"`,
+      `-H "@${hookSecretFileName(port)}"`,
       `--data-binary "@-" http://127.0.0.1:${port}/hook/${kind};`,
       "exit 0",
     ].join(" ");
