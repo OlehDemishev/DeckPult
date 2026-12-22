@@ -38,8 +38,11 @@ NAME=DeckPult-$VERSION-mac-arm64.dmg # UpdateCheck.swift looks for this ending
 DMG=$WORK/$NAME                      # moved to $OUT once every check has passed
 MOUNT=$WORK/mount
 cleanup() {
-  [[ -d $MOUNT ]] && hdiutil detach -quiet "$MOUNT" 2>/dev/null
-  rm -rf "$WORK"
+  # Right after its programs ended the image may still count as in use. It is read-only, so force loses nothing.
+  if [[ -d $MOUNT ]]; then
+    hdiutil detach -quiet "$MOUNT" 2>/dev/null || hdiutil detach -quiet -force "$MOUNT" || true
+  fi
+  rm -rf "$WORK" || true
 }
 trap cleanup EXIT
 APP=$WORK/image/DeckPult.app

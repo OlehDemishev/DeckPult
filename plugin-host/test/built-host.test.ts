@@ -7,11 +7,14 @@ import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import { WebSocketServer, type WebSocket } from "ws";
 import { PluginBridgeClient } from "../src/client.js";
 import { PluginRuntime } from "../src/host.js";
 import { secretFileName } from "../../plugins/claude-code/hook-server.js";
+
+// Each wait below has a limit of its own, about 5 s, and says what is missing. A test is several of them, and starts a program.
+vi.setConfig({ testTimeout: 30_000 });
 
 // scripts/release-mac.sh runs these tests with the Node and the build inside the finished app.
 const node = process.env.DECKPULT_TEST_NODE ?? process.execPath;
