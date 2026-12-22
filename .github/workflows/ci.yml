@@ -108,6 +108,20 @@ jobs:
         working-directory: plugin-host
       - run: swift build --package-path app-macos
       - run: swift test --package-path app-macos
+
+  mac-release:
+    name: Mac release build
+    runs-on: xcode-27 # scripts/release-mac.sh says why
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            editor/package-lock.json
+            plugin-host/package-lock.json
       # The finished app on a Mac that never saw the source: it starts, and starts the plugins with its own Node.
       - name: Release build
         run: scripts/release-mac.sh 0.0.1

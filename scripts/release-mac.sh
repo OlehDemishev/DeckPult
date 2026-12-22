@@ -21,6 +21,9 @@ step() { printf '\n== %s\n' "$*"; }
 VERSION=${1:-}
 [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "usage: $0 <version>, three numbers such as 1.0.0"
 [[ $(uname -s) == Darwin && $(uname -m) == arm64 ]] || fail "needs a Mac with Apple silicon"
+# Xcode 26 makes an app that looks for its texts and its editor in this computer's build folder, so it works only here.
+XCODE=$(xcodebuild -version 2>/dev/null | awk 'NR == 1 { print int($2) }')
+[[ ${XCODE:-0} -ge 27 ]] || fail "needs Xcode 27 or newer (xcode-select shows which one is in use)"
 IDENTITY=${DECKPULT_SIGN_IDENTITY:-}
 NOTARY=${DECKPULT_NOTARY_PROFILE:-}
 [[ -z $NOTARY || $IDENTITY == "Developer ID Application:"* ]] ||

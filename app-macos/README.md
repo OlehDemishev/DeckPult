@@ -201,7 +201,8 @@ scripts/release-mac.sh 1.0.0     # app-macos/dist/DeckPult-1.0.0-mac-arm64.dmg a
 One command builds the editor, the plugins and the app, puts them with Node.js into `DeckPult.app`, signs it and makes a disk
 image. Then it checks the image as it is: every part is inside (`DeckPult --check-bundle`), and the built plugin host passes its
 tests with the Node of the app. An image that fails is not kept. The script publishes nothing and makes no tag; it prints the
-`gh release create` command. Needs what "Commands" needs, plus Node 22.13 or newer to build. Macs with Apple silicon only.
+`gh release create` command. Needs what "Commands" needs, but Xcode 27 or newer,
+plus Node 22.13 or newer. Macs with Apple silicon only.
 
 - **Node.js** (D-049). The official build from nodejs.org, version and SHA-256 pinned in the script and its signature checked (Node.js
   Foundation). It is signed again with one right instead of six: `allow-jit`. Update it with every Node security release: change
