@@ -6,13 +6,16 @@
 **Updated:** 2026-12-22
 
 **Now:**
-- Waveshare 7B (pull/60): 36 frames a second, 10 minutes of self-test without a fault; a look by Oleh is next
+- Waveshare 7B (pull/60): 36 frames a second, self-tests without a fault; next: Oleh's pages on it (needs pull/61), then their look
 - Firmware updates from the Mac app (pull/59, merged): good update, crashing firmware and pulled cable passed on the ES3C35P, confirmed by Oleh
 - Smart home from the deck (pull/50, pull/52): works on Oleh's lamp, also with the app built from `main` (0.0.1, installed on their Mac)
 - Mac first: Oleh wants the Mac side finished before Windows goes on (2026-12-22). The Windows work ends with pull/45–48;
   no further Windows stage without asking him
 
 **Next:**
+- After the 7B, a branch of its own: three failures from the first run on a real Russian Windows 11 (`main` at c6dfb1a): the Claude hook through Git
+  Bash sends nothing (curl cannot read the file given to `-H`; PowerShell works), command output loses letters outside the console code page
+  ("Grüße" becomes "Gru?e"), the plug-in host test "stops reconnecting once the app is gone" runs into its 30 s limit
 - Mac app: the first release (`scripts/release-mac.sh`), once Oleh has the Apple credentials
 - Hardware gates on the 7B and the ESP32-2424S012; then Phase 3b or Phase 6
 
