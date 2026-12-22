@@ -18,8 +18,7 @@
 
 **Needs Oleh:**
 - 🔧 Smart home page on the ES3C35P: look at it, and say which key of the full main page gives way to its tile
-- 🔧 Real lamp (LSC Frameless Ceiling Light, in Smart Life): white and colours work from the deck (2026-12-22); opening its page and brightness too; still to confirm: on/off, long press, timer, all off, and the new white and colour keys
-- 🔧 LSC lamps: which models, and in which app they are; then the lamp wizard with them (Matter, or keys from Tuya)
+- 🔧 Real lamp (LSC Frameless Ceiling Light): works from the deck, by Oleh's word on 2026-12-22; not tried: long press, the timer to its end, the timer with the Mac asleep, a second lamp
 - On GitHub, Settings > Security: turn on "Private vulnerability reporting" and Dependabot alerts (docs/SECURITY-AUDIT.md, 22 and 37)
 - First Mac release: Apple Developer Program, a "Developer ID Application" certificate, `xcrun notarytool store-credentials`; then
   run the script and the `gh release create` command it prints (app-macos/README.md, "Release")
@@ -60,8 +59,9 @@ since. Both apps now tell plugins when a key is held and let go. No firmware or 
 Checked: plugin host 94, editor 213, `swift test`, .NET 384; both pages in the simulator with Oleh's layout, landscape and portrait.
 After Oleh's first try (2026-12-22): ready keys for white, warm white, yellow, orange, pink and turquoise beside the four colours, white first, all
 in one view on a finer grid; the bar for the white tone looks and reads like the white it gives. The colour bar gave way.
-Confirmed on the real lamp: opening its page, brightness, colours.
-Left: on/off, long press, timer and all off on the real lamp. The timer is the lamp's own countdown (data point 26); Oleh's lamp reports it, running it
+Confirmed on the real lamp by Oleh (by voice, 2026-12-22): opening its page, brightness, colours, on/off, all off, and the timer's start, countdown and
+end by hand.
+Left: not tried are the long press, the timer running to its end, the timer with the Mac asleep, and a second lamp. The timer is the lamp's own countdown (data point 26); Oleh's lamp reports it, running it
 is not tried yet. No schedules by time of day. Swiping past the last or first page also reaches the device pages.
 
 ## 2026-12-22 — Smart home page for lamps of any brand (branch `feat/smart-home-page`)
