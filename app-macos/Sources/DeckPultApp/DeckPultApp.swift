@@ -169,7 +169,8 @@ final class AppModel {
         let engine = ActionEngine(
             store: HostActionStore(root: root),
             registry: links.registry,
-            executor: MacOSActionExecutor()
+            executor: MacOSActionExecutor(),
+            mutedText: strings["shell.tile.muted"]
         )
         // A copy with its own data folder must not touch the settings of the real one.
         let service = KeychainPluginSettingsStore.defaultService + (Self.customDataFolder == nil ? "" : ".dev")
