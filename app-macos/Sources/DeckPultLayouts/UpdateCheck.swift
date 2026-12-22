@@ -15,6 +15,9 @@ public enum UpdateCheck {
     public typealias Fetch = @Sendable (URL) async throws -> (Data, Int)
 
     public static let latestURL = URL(string: "https://api.github.com/repos/OlehDemishev/DeckPult/releases/latest")!
+    /// How the file for this kind of Mac ends (scripts/release-mac.sh). All parts of DeckPult share the releases (D-005), so
+    /// one may come without it.
+    static let fileSuffix = "-mac-arm64.dmg"
     static let releasePage = "https://github.com/OlehDemishev/DeckPult/releases/tag/"
 
     public static func check(current: String, fetch: Fetch = download) async -> Result {
@@ -26,7 +29,10 @@ public enum UpdateCheck {
               let page = URL(string: releasePage + tag)
         else { return .failed }
         let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
-        return isNewer(version, than: current) ? .available(version: version, page: page) : .upToDate(latest: version)
+        guard isNewer(version, than: current) else { return .upToDate(latest: version) }
+        let files = (object["assets"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+        guard files.contains(where: { $0.hasSuffix(fileSuffix) }) else { return .upToDate(latest: current) }
+        return .available(version: version, page: page)
     }
 
     /// "v1.2.3", "1.2", "1.2.3-beta.1".

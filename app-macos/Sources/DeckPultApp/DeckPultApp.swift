@@ -14,6 +14,8 @@ enum Launcher {
     @MainActor private static var instance: InstanceLock?
 
     @MainActor static func main() {
+        // For scripts/release-mac.sh: before anything that a running DeckPult or its data could notice.
+        if CommandLine.arguments.contains("--check-bundle") { exit(checkBundle() ? 0 : 1) }
         ProcessResponsibility.becomeOwnResponsibleProcessIfNeeded()
         // After the relaunch above, which would give the lock up.
         switch InstanceLock.acquire(in: AppModel.dataFolder) {
@@ -27,6 +29,22 @@ enum Launcher {
             Logger(subsystem: "org.deckpult.app", category: "app").error("no instance lock (errno \(code))")
         }
         DeckPultApp.main()
+    }
+}
+
+extension Launcher {
+    /// Says whether every part the app needs is inside its own bundle.
+    @MainActor private static func checkBundle() -> Bool {
+        let parts: [(String, Bool)] = [
+            ("app bundle", PluginHostProcess.appBundle != nil),
+            ("texts", (try? Strings.bundledCatalogs())?.count == Bundle.main.localizations.count),
+            ("editor", EditorFiles(root: EditorFiles.bundledRoot(), missingTitle: "", missingMessage: "").root != nil),
+            ("node", PluginHostProcess.findNode() != nil),
+            ("plugin host", PluginHostProcess.findScript() != nil),
+        ]
+        print("DeckPult \(AppModel.appVersion)")
+        for (name, found) in parts { print("  \(name): \(found ? "ok" : "MISSING")") }
+        return parts.allSatisfy(\.1)
     }
 }
 
@@ -169,7 +187,8 @@ final class AppModel {
         let engine = ActionEngine(
             store: HostActionStore(root: root),
             registry: links.registry,
-            executor: MacOSActionExecutor()
+            executor: MacOSActionExecutor(),
+            mutedText: strings["shell.tile.muted"]
         )
         // A copy with its own data folder must not touch the settings of the real one.
         let service = KeychainPluginSettingsStore.defaultService + (Self.customDataFolder == nil ? "" : ".dev")

@@ -1,0 +1,16 @@
+# Values made up for tests (docs/SECURITY-AUDIT.md, item 24). Anything gitleaks finds beyond these is new.
+25d49b8ac1f81dc61778bfb045c85daaf967b0c8:plugin-host/test/tuya.test.ts:generic-api-key:16
+25d49b8ac1f81dc61778bfb045c85daaf967b0c8:plugin-host/test/tuya.test.ts:generic-api-key:377
+2c53aeb6fbd31a4288edebc9c3f95775252b9866:app-windows/tests/DeckPult.Tests/Link/WifiTests.cs:generic-api-key:267
+2c53aeb6fbd31a4288edebc9c3f95775252b9866:app-windows/tests/DeckPult.Tests/Link/WifiTests.cs:generic-api-key:649
+2c53aeb6fbd31a4288edebc9c3f95775252b9866:app-windows/tests/DeckPult.Tests/Link/WifiTests.cs:generic-api-key:678
+72d5e49906d2dfdbde2c6c2aa99c75ddcd1febf5:tools/virtual-deck/test/link-codec.test.ts:generic-api-key:170
+72d5e49906d2dfdbde2c6c2aa99c75ddcd1febf5:tools/virtual-deck/test/link-session.test.ts:generic-api-key:496
+7473a778e952b0c90b668c4ec579dc77fb9a4a81:plugin-host/test/plugins.test.ts:generic-api-key:277
+92fb6c4780ec2164143084fc060a50d6e753e7a1:tests/link-vectors.json:generic-api-key:73
+92fb6c4780ec2164143084fc060a50d6e753e7a1:tests/link-vectors.json:generic-api-key:74
+92fb6c4780ec2164143084fc060a50d6e753e7a1:tests/protocol-fixtures/json/wifi_config.json:generic-api-key:8
+d4b3b8c4278999a596f4d214141a1f9a04416fd5:plugin-host/test/plugins.test.ts:generic-api-key:202
+d4b3b8c4278999a596f4d214141a1f9a04416fd5:plugin-host/test/plugins.test.ts:generic-api-key:259
+dfaf4761a88affdeb8e64e26669c7a0d1ab3d375:app-macos/Tests/DeckPultLinkTests/CodecTests.swift:generic-api-key:228
+e6bb4c42cb0e3b8b96a2e772fd23a50e5716af90:simulator/tests/link_manager_test.cpp:generic-api-key:544
