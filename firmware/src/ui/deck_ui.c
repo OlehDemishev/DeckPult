@@ -1857,12 +1857,54 @@ static bool pres_input_idle(void) {
            lv_display_get_inactive_time(NULL) >= PRES_IDLE_MS;
 }
 
+#if DECKPULT_PERF
+// What the finger notices beside the frame rate, in ms: how long a page stays deaf after the settle, how long a release
+// waited for a picture, how long until the pictures around the new page are ready.
+static struct {
+    uint32_t deaf, deaf_max, moves, wait_max, waits, ready_max, no_picture, shown_ms;
+    bool preparing;
+} s_feel;
+
+static void feel_ready(void) {
+    if (!s_feel.preparing) return;
+    int16_t want[PC_MAX_SLOTS];
+    int n = prep_want(want, ui.pres->pic_slots);
+    for (int i = 0; i < n; i++)
+        if (pc_get(&ui.pc, want[i]) < 0) return;
+    s_feel.preparing = false;
+    uint32_t ms = lv_tick_elaps(s_feel.shown_ms);
+    if (ms > s_feel.ready_max) s_feel.ready_max = ms;
+    deck_log("feel: %lu moves; deaf after it %lu ms, at most %lu; pictures ready after %lu ms, at most %lu; "
+             "%lu releases waited, at most %lu ms; %lu drags without a picture",
+             (unsigned long)s_feel.moves, (unsigned long)s_feel.deaf, (unsigned long)s_feel.deaf_max, (unsigned long)ms,
+             (unsigned long)s_feel.ready_max, (unsigned long)s_feel.waits, (unsigned long)s_feel.wait_max,
+             (unsigned long)s_feel.no_picture);
+}
+
+static void feel_shown(void) {
+    s_feel.moves++;
+    s_feel.deaf = ui.pres_hold_wait ? lv_tick_elaps(ui.pres_hold_ms) : 0;
+    if (s_feel.deaf > s_feel.deaf_max) s_feel.deaf_max = s_feel.deaf;
+    s_feel.shown_ms = lv_tick_get();
+    s_feel.preparing = true;
+}
+
+static void feel_release(uint32_t since) {
+    uint32_t ms = lv_tick_elaps(since);
+    s_feel.waits++;
+    if (ms > s_feel.wait_max) s_feel.wait_max = ms;
+}
+#endif
+
 static void prep_timer_cb(lv_timer_t *t) {
     (void)t;
 #ifdef DECKPULT_PRES_NO_PREFETCH  // test build: every drag starts with no picture ready (the slow path)
     return;
 #endif
     if (!ui.pres || !pres_input_idle() || ui.rebuild_pending) return;
+#if DECKPULT_PERF
+    feel_ready();
+#endif
     // The shown page's picture is copied from the screen: not while a hint or the pairing code lies over it.
     if (link_ui_hint_visible() || link_ui_pairing_visible()) return;
     if (ui.prep.page < 0) {
@@ -1880,6 +1922,9 @@ static void pres_block_enable(bool on) {
 
 static void pres_finish_now(void) {
     if (!ui.pres_on) return;
+#if DECKPULT_PERF
+    feel_shown();
+#endif
     pres_apply_pending();
     ui.pres->finish();
     ui.pres_on = false;
@@ -1977,6 +2022,9 @@ static bool drag_start_presenter(void) {
     }
     int16_t cur = (int16_t)shown_index();
     int slot = pc_get(&ui.pc, cur);
+#if DECKPULT_PERF
+    if (slot < 0) s_feel.no_picture++;
+#endif
     if (slot < 0) {
         // No picture of the screen yet (touched soon after a page change or a live value changed): copy the frame
         // buffer now, about 10 ms. A tile that is pressed down shows in it as pressed.
@@ -2360,12 +2408,19 @@ static void pres_swipe_end(bool commit, bool has_page, int32_t off, int32_t sign
     bool none = ui.trans_mode == deckpult_v0_PageTransition_PAGE_TRANSITION_NONE;
     if (commit && has_page) {
         // The picture of the target must exist before the page switches; if it was still missing, finish it now.
+#if DECKPULT_PERF
+        uint32_t since = lv_tick_get();
+        bool missing = ui.pres_new_slot < 0;
+#endif
         for (int i = 0; ui.pres_new_slot < 0 && i < 64; i++) {
             if (prep_piece_for(ui.drag_target_page)) {
                 ui.pres_new_slot = pc_get(&ui.pc, (int16_t)ui.drag_target_page);
                 ui.pres_new_page = ui.drag_target_page;
             }
         }
+#if DECKPULT_PERF
+        if (missing) feel_release(since);
+#endif
         if (ui.pres_new_slot >= 0) {
             pres_push_view(LV_CLAMP(-dim, off, dim));
             {
