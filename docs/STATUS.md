@@ -6,8 +6,7 @@
 **Updated:** 2026-12-22
 
 **Now:**
-- Tuya/LSC lamps from the deck (`feat/smart-lamps`, pull/50): done against simulated lamps, waits for a real one before the merge
-- Smart home page for lamps of any brand (`feat/smart-home-page`, on top of it): waits for Oleh's look on the ES3C35P
+- Smart home from the deck (pull/50, pull/52): works on Oleh's lamp; the app built from `main` has not run with it yet
 - Mac first: Oleh wants the Mac side finished before Windows goes on (2026-12-22). The Windows work ends with pull/45–48;
   no further Windows stage without asking him
 
@@ -17,8 +16,8 @@
 - Hardware gates on the 7B and the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- 🔧 Smart home page on the ES3C35P: look at it, and say which key of the full main page gives way to its tile
-- 🔧 Real lamp (LSC Frameless Ceiling Light): works from the deck, by Oleh's word on 2026-12-22; not tried: long press, the timer to its end, the timer with the Mac asleep, a second lamp
+- Say which key of the full main page gives way to the "Smart home" tile
+- Smart home, not tried yet: long press, the timer to its end, the timer with the Mac asleep, a second lamp
 - On GitHub, Settings > Security: turn on "Private vulnerability reporting" and Dependabot alerts (docs/SECURITY-AUDIT.md, 22 and 37)
 - Before Phase 3b starts: is the phone deck a store app or a web page, and should lamps work while the computer is off? (D-090)
 - First Mac release (the Apple Developer account is there): a "Developer ID Application" certificate, `xcrun notarytool store-credentials`; then
@@ -50,6 +49,16 @@ Done: D-090 and Phase 3b say what Oleh wants from it: everything the deck can do
 The order does not change: the Mac comes first.
 Checked: documents only.
 Left: Oleh's answers, before Phase 3b starts.
+
+## 2026-12-22 — Smart home confirmed on the real lamp (branch `docs/smart-home-confirmed`)
+
+Done: Oleh tried the ten colour keys on the ES3C35P with the LSC ceiling light: "everything works great" (by voice, in Russian), white and yellow
+included. With what was confirmed before, the smart home of pull/50 and pull/52 is checked on the device. A separate page for the
+colours (pull/56) was tried out and dropped: Oleh keeps all ten on the lamp's page.
+Checked: by Oleh on the device. That app was built before `main` with the security limits and the bundled Node.js was merged in; since then only
+the tests have run.
+Left: install the app from `main` (new bundle layout) and check the lamp with it. Not tried: long press, the timer to its end, the timer with the
+Mac asleep, a second lamp.
 
 ## 2026-12-22 — Smart home in two levels: devices, and a page for each (branch `feat/smart-home-page`)
 
