@@ -32,10 +32,11 @@ public static class ProcessRunner
 
     /// <summary>
     /// The same for a command whose output is shown: cmd.exe and the programs that follow the console print in UTF-8, so
-    /// letters outside the system's own code page arrive too. The console belongs to this one command.
+    /// letters outside the system's own code page arrive too. cmd.exe looks at the code page only when it starts, so a second
+    /// one runs the command. The console belongs to this one command.
     /// </summary>
     public static ProcessStartInfo ForCmdOutput(string command, string? workingDir, string cmdPath = "cmd.exe") =>
-        ForCmd($"chcp 65001>nul & {command}", workingDir, cmdPath);
+        ForCmd($"chcp 65001>nul & \"{cmdPath}\" /d /s /c \"{command}\"", workingDir, cmdPath);
 
     /// <summary>
     /// Returns the exit code. Output is not kept. After <paramref name="timeout"/> the program and everything it

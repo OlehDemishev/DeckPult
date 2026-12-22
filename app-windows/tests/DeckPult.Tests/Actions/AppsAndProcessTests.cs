@@ -112,7 +112,7 @@ public sealed class AppsAndProcessTests : IDisposable
         Assert.Equal("/d /s /c \"echo \"a b\" & dir\"", info.Arguments);
         Assert.Equal(@"C:\work", info.WorkingDirectory);
         Assert.Equal("", ProcessRunner.ForCmd("x", null).WorkingDirectory);
-        Assert.Equal("/d /s /c \"chcp 65001>nul & dir\"", ProcessRunner.ForCmdOutput("dir", null).Arguments);
+        Assert.Equal("/d /s /c \"chcp 65001>nul & \"cmd.exe\" /d /s /c \"dir\"\"", ProcessRunner.ForCmdOutput("dir", null).Arguments);
     }
 
     private static ProcessStartInfo Sh(string script)
