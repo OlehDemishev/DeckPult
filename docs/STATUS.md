@@ -19,6 +19,7 @@
 - First Mac release: Apple Developer Program, a "Developer ID Application" certificate, `xcrun notarytool store-credentials`; then
   run the script and the `gh release create` command it prints (app-macos/README.md, "Release")
 - Try the released app in place of the hand-made one in `~/Applications`: macOS asks for its permissions once more
+- Decide on Tuya keys without a developer account: ask Tuya for an own client id? (docs/TUYA-KEYS.md, with a draft)
 - 🔧 Connect the 7B and ESP32-2424S012 and check them (pull/3, pull/4, pull/5 were merged on 2026-12-21 by Oleh's decision
   with only the ES3C35P checked)
 - Look at the Mac app's Settings and menu bar panel; approve a Claude Code request from the panel; try brightness on the board
@@ -73,6 +74,12 @@ could get lost.
 Checked: with every message of the deck delayed by 40 ms the old test failed each time and "runs a script … --key-file" in 3
 of 8 runs; after the fix 10 full runs and 25 runs of the latter passed. Virtual deck 135, Mac 222 tests, i18n check.
 Left: nothing. Other red CI runs of 2026-12-21/22 were GitHub not providing a macOS machine, not tests.
+## 2026-12-22 — Tuya keys without a developer account: research (branch `docs/tuya-key-research`)
+
+Done: docs/TUYA-KEYS.md. A QR login with Smart Life gives the keys without a developer account, but the known programs use Home Assistant's client id.
+Recommendation: ask Tuya for an id of our own, build it only then.
+Checked: read source code, documentation, terms and user reports; no account used, nothing built.
+Left: Tuya's terms do not settle the use of another project's id. Whether the LSC app can scan the code was not tested by anyone found.
 
 ## 2026-12-22 — Screen off and wake from the Windows tray (branch `feat/windows-screen-power`)
 
