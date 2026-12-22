@@ -16,8 +16,13 @@ public sealed class WindowsActionsTests
         if (!OperatingSystem.IsWindows()) return;
         var actions = new WindowsActions(new Log());
         Assert.Equal("\"a b\" & c", (await actions.RunShellOutputAsync("echo \"a b\" ^& c", null)).Trim());
-        // cmd prints in the console's code page, not in UTF-8.
-        Assert.Equal("Grüße", (await actions.RunShellOutputAsync("echo Grüße", null)).Trim());
+        foreach (var (command, expected) in new[]
+        {
+            ("echo \"a=1&b=2\"", "\"a=1&b=2\""), ("echo hi! %OS% ^^ 100%", "hi! Windows_NT ^ 100%"), ("echo x|findstr x", "x"),
+        })
+            Assert.Equal(expected, (await actions.RunShellOutputAsync(command, null)).Trim());
+        // No code page of a console has all of these.
+        Assert.Equal("Grüße, Київ і їжак", (await actions.RunShellOutputAsync("echo Grüße, Київ і їжак", null)).Trim());
         Assert.Equal(Path.GetTempPath().TrimEnd('\\'), (await actions.RunShellOutputAsync("cd", Path.GetTempPath())).Trim(), ignoreCase: true);
         await Assert.ThrowsAsync<InvalidOperationException>(() => actions.RunShellOutputAsync("exit 3", null));
     }
