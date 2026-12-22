@@ -145,21 +145,34 @@ public final class PluginHostProcess {
 
     // MARK: - Finding Node and the host
 
-    public nonisolated static func findNode() -> URL? {
-        ["/opt/homebrew/bin/node", "/usr/local/bin/node", "/usr/bin/node"]
-            .first { FileManager.default.isExecutableFile(atPath: $0) }.map { URL(filePath: $0) }
+    /// The app bundle this code runs in; nil for `swift run` and tests.
+    public nonisolated static var appBundle: URL? {
+        Bundle.main.bundleURL.pathExtension == "app" ? Bundle.main.bundleURL : nil
     }
 
-    /// `plugin-host/dist` next to or above the executable (`app-macos/.build/…/DeckPult`), else in the working folder.
-    public nonisolated static func findScript() -> URL? {
+    /// The app brings its own Node (scripts/release-mac.sh) and uses no other: what is installed may be missing, too old,
+    /// or changed by any program. Only a development build takes the installed one.
+    public nonisolated static func findNode(app: URL? = appBundle) -> URL? {
+        let paths = app.map { [$0.appending(path: "Contents/Helpers/node").path] }
+            ?? ["/opt/homebrew/bin/node", "/usr/local/bin/node", "/usr/bin/node"]
+        return paths.first { FileManager.default.isExecutableFile(atPath: $0) }.map { URL(filePath: $0) }
+    }
+
+    /// In the app's resources; for a development build `plugin-host/dist` above the executable
+    /// (`app-macos/.build/…/DeckPult`), else in the working folder.
+    public nonisolated static func findScript(app: URL? = appBundle) -> URL? {
         let relative = "plugin-host/dist/plugin-host/src/index.js"
-        var folder = URL(filePath: CommandLine.arguments[0]).deletingLastPathComponent()
         var candidates: [URL] = []
-        for _ in 0..<6 {
-            candidates.append(folder.appending(path: relative))
-            folder = folder.deletingLastPathComponent()
+        if let app {
+            candidates.append(app.appending(path: "Contents/Resources").appending(path: relative))
+        } else {
+            var folder = URL(filePath: CommandLine.arguments[0]).deletingLastPathComponent()
+            for _ in 0..<6 {
+                candidates.append(folder.appending(path: relative))
+                folder = folder.deletingLastPathComponent()
+            }
+            candidates.append(URL(filePath: FileManager.default.currentDirectoryPath).appending(path: relative))
         }
-        candidates.append(URL(filePath: FileManager.default.currentDirectoryPath).appending(path: relative))
         return candidates.first { FileManager.default.fileExists(atPath: $0.path) }
     }
 }

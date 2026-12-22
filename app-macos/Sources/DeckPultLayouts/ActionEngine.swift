@@ -41,6 +41,8 @@ public protocol HostActionExecutor: Sendable {
     func runShellOutput(_ command: String, workingDir: String?) async throws -> String
     func adjustVolume(deltaSteps: Int) async throws -> (percent: Int, muted: Bool)
     func toggleMute() async throws -> (percent: Int, muted: Bool)
+    func readVolume() async -> (percent: Int, muted: Bool)?
+    /// Every widget source except the volume and commands.
     func readSystemMetric(_ source: String) async -> (text: String, progress: Float?)?
 }
 
@@ -52,6 +54,7 @@ public extension HostActionExecutor {
     }
     func adjustVolume(deltaSteps: Int) async throws -> (percent: Int, muted: Bool) { (50, false) }
     func toggleMute() async throws -> (percent: Int, muted: Bool) { (0, true) }
+    func readVolume() async -> (percent: Int, muted: Bool)? { nil }
     func readSystemMetric(_ source: String) async -> (text: String, progress: Float?)? { nil }
 }
 
@@ -71,6 +74,8 @@ public final class ActionEngine {
     public let store: HostActionStore
     private let registry: DeviceRegistry
     private let executor: any HostActionExecutor
+    /// What a volume tile shows while the sound is off, in the app's language.
+    private let mutedText: String
     public var plugins: PluginHub? {
         didSet { plugins?.onHoldPage = { [weak self] in self?.holdPage($2, on: $1, for: $0) } }
     }
@@ -106,6 +111,7 @@ public final class ActionEngine {
         store: HostActionStore,
         registry: DeviceRegistry,
         executor: any HostActionExecutor,
+        mutedText: String = "Muted",
         delaySleep: @escaping @Sendable (UInt32) async -> Void = { ms in
             try? await Task.sleep(nanoseconds: UInt64(ms) * 1_000_000)
         }
@@ -113,6 +119,7 @@ public final class ActionEngine {
         self.store = store
         self.registry = registry
         self.executor = executor
+        self.mutedText = mutedText
         self.delaySleep = delaySleep
         self.configs = store.loadAllConfigs()
         self.allowlist = store.loadAllowlist()
@@ -402,9 +409,8 @@ public final class ActionEngine {
             } catch {
                 throw .executionFailed(String(describing: error))
             }
-            let text = state.muted ? "Muted" : "\(state.percent)%"
-            let prog = state.muted ? Float(0) : Float(max(0, min(100, state.percent))) / 100.0
-            sendTileUpdate(deviceId: deviceId, pageId: pageId, keyId: keyId, valueText: text, progress: prog)
+            let reading = volumeReading(state)
+            sendTileUpdate(deviceId: deviceId, pageId: pageId, keyId: keyId, valueText: reading.text, progress: reading.progress)
         } else if mode == "shell" {
             let cmd = pressed ? pressCmd : (delta > 0 ? cwCmd : (delta < 0 ? ccwCmd : ""))
             guard !cmd.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
@@ -436,10 +442,8 @@ public final class ActionEngine {
         case .widget(let source, _, let cmd, let wd):
             if source == "volume" {
                 do {
-                    let state = try await executor.toggleMute()
-                    let text = state.muted ? "Muted" : "\(state.percent)%"
-                    let prog = state.muted ? Float(0) : Float(max(0, min(100, state.percent))) / 100.0
-                    sendTileUpdate(deviceId: deviceId, pageId: pageId, keyId: keyId, valueText: text, progress: prog)
+                    let reading = volumeReading(try await executor.toggleMute())
+                    sendTileUpdate(deviceId: deviceId, pageId: pageId, keyId: keyId, valueText: reading.text, progress: reading.progress)
                 } catch {
                     throw .executionFailed(String(describing: error))
                 }
@@ -584,6 +588,8 @@ public final class ActionEngine {
                     .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 reading = (String(firstLine.prefix(31)), nil)
             }
+        } else if source == "volume" {
+            reading = await executor.readVolume().map(volumeReading)
         } else {
             reading = await executor.readSystemMetric(source)
         }
@@ -593,6 +599,11 @@ public final class ActionEngine {
         }
         lastWidgetValues[cacheKey] = reading
         sendTileUpdate(deviceId: deviceId, pageId: pageId, keyId: keyId, valueText: reading.text, progress: reading.progress)
+    }
+
+    private func volumeReading(_ volume: (percent: Int, muted: Bool)) -> (text: String, progress: Float?) {
+        let percent = max(0, min(100, volume.percent))
+        return volume.muted ? (mutedText, 0) : ("\(percent)%", Float(percent) / 100)
     }
 
     private func sendTileUpdate(deviceId: String, pageId: String, keyId: String,

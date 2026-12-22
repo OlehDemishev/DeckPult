@@ -3,8 +3,8 @@
 <plist version="1.0">
 <dict>
 	<!-- Linked into the `swift run` executable (Package.swift). No CFBundleIdentifier on purpose: it would move the
-	     app's preferences (host id, Wi-Fi port) to another defaults domain. The .app bundle will get its own,
-	     localised Info.plist. -->
+	     app's preferences (host id, Wi-Fi port) to another defaults domain. The .app bundle has its own:
+	     DeckPult-App-Info.plist. -->
 	<key>CFBundleName</key>
 	<string>DeckPult</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
