@@ -39,6 +39,18 @@ The deck's fonts have no letter "ё" and no symbols: the app replaces or drops t
 - `ClaudeWindow` is the only part that knows Claude's window: session in view, open a session, press a button. `press` checks the
   session and the box right before pressing. If it throws, or the session has not gone on 6 seconds later, the deck shows "Not sent".
 
+## Trial with the real Claude app (2026-12-22, allowed by Oleh)
+Claude's window was read through macOS accessibility after setting `AXManualAccessibility` on the app; nothing was stored.
+- Session in view: the web area's address ends in `local_<id>`. Also readable with Claude's window behind another app.
+- `claude://claude.ai/epitaxy/local_<id>` opens the session: in view after 267 ms.
+- Question box: a static text equal to `ask`; a near ancestor holds buttons named like the answers' labels. `AXPress` on the first
+  button of a test question answered it, and the box was gone at once.
+- Reading the whole window (about 800 elements) took 30-50 ms.
+- Load: CPU 9-14 % instead of 4-8 %, a short peak of 131 % after switching the session; memory the same (1.6-1.7 GB).
+- Setting the attribute to false switches the mode off (15 elements left, no address). The attribute itself always reads false.
+- The hook runs after every wrap-up call (65 of 65). Its input was not looked at, so `ask` and `actions` in it are still assumed.
+- Not tried: a window on another desktop or minimised; a long chat.
+
 ## Open
 - Accessibility mode in the running Claude app: Oleh has not decided. Do not switch it on.
 - `ClaudeWindow` for the real app; `AppModel.claudeWindow()` returns none until then.
