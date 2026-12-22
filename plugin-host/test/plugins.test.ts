@@ -4,13 +4,7 @@ import type { PluginToHostMessage } from "../src/sdk.js";
 import { createClaudeCodePlugin } from "../../plugins/claude-code/index.js";
 import { createGeminiPlugin } from "../../plugins/gemini/index.js";
 import { accountsFromSettings, createMailPlugin } from "../../plugins/mail/index.js";
-import {
-  createSmartHomePlugin,
-  TUYA_CMD_CONTROL,
-  tuyaDecrypt,
-  tuyaEncrypt,
-  tuyaPackV33,
-} from "../../plugins/smart-home/index.js";
+import { createSmartHomePlugin } from "../../plugins/smart-home/index.js";
 import {
   busyPercent,
   createSystemMediaPlugin,
@@ -296,23 +290,9 @@ describe("Mail IMAP plugin (D-064)", () => {
 });
 
 describe("Smart Home plugin (D-066, D-067)", () => {
-  test("Tuya Local LAN v3.3 encryption and frame packing round-trip cleanly", () => {
-    const key = "0123456789abcdef";
-    const json = JSON.stringify({ devId: "bf123", dps: { "20": true } });
-    const enc = tuyaEncrypt(json, key);
-    expect(tuyaDecrypt(enc, key)).toBe(json);
-
-    const frame = tuyaPackV33(7, TUYA_CMD_CONTROL, json, key);
-    expect(frame.readUInt32BE(0)).toBe(0x000055aa);
-    expect(frame.readUInt32BE(4)).toBe(7);
-    expect(frame.readUInt32BE(8)).toBe(TUYA_CMD_CONTROL);
-    expect(frame.readUInt32BE(frame.length - 4)).toBe(0x0000aa55);
-  });
-
-  test("Home Assistant toggle/dimmer and Tuya local toggle work", async () => {
+  test("Home Assistant toggle/dimmer works", async () => {
     const { runtime, sent } = harness();
     const haCalls: string[] = [];
-    const tuyaCalls: Array<{ ip: string; dps: Record<string, unknown> }> = [];
     let haOn = false;
     runtime.register(
       createSmartHomePlugin({
@@ -321,9 +301,6 @@ describe("Smart Home plugin (D-066, D-067)", () => {
           if (method === "POST" && path.includes("/toggle")) haOn = !haOn;
           if (method === "POST" && path.includes("/turn_on") && body) haOn = true;
           return { state: haOn ? "on" : "off", attributes: { brightness: haOn ? 204 : 0 } };
-        },
-        tuyaSet: async (dev, dps) => {
-          tuyaCalls.push({ ip: dev.ip, dps });
         },
       }),
     );
@@ -335,7 +312,6 @@ describe("Smart Home plugin (D-066, D-067)", () => {
         "smart-home": {
           haUrl: "http://ha.local:8123",
           haToken: "tok",
-          tuyaDevicesJson: JSON.stringify([{ id: "bf999", ip: "192.168.1.42", localKey: "0123456789abcdef" }]),
         },
       },
     });
@@ -347,18 +323,6 @@ describe("Smart Home plugin (D-066, D-067)", () => {
 
     await runtime.handleMessage({ event: "encoder", deviceId: "dp-1", pageId: "sh", keyId: "l1", pluginId: "smart-home", actionId: "ha_toggle", delta: -2, layer: 0, pressed: false, params: { entityId: "light.desk" } });
     expect(sent.some((m) => m.event === "setTile" && m.keyId === "l1" && m.valueText === "60%")).toBe(true);
-
-    // Tuya Local LAN toggle (LSC bulb DPS 20)
-    await runtime.handleMessage({
-      event: "keyDown",
-      deviceId: "dp-1",
-      pageId: "sh",
-      keyId: "t1",
-      pluginId: "smart-home",
-      actionId: "tuya_toggle",
-      params: { deviceId: "bf999" },
-    });
-    expect(tuyaCalls).toEqual([{ ip: "192.168.1.42", dps: { "20": true } }]);
 
     await runtime.stopAll();
   });

@@ -3,7 +3,9 @@
   import type { PluginField, PluginManifest } from "../lib/bridge/types";
   import { claudeHookSettings, hookPortFrom } from "../lib/host/claude-hook";
   import type { Editor } from "../lib/store/editor.svelte";
+  import { LAMP_PLUGIN } from "../lib/host/lamps";
   import Dialog from "./Dialog.svelte";
+  import LampWizard from "./LampWizard.svelte";
 
   let { ed, onclose }: { ed: Editor; onclose: () => void } = $props();
 
@@ -47,7 +49,7 @@
   // again: the others may hold what the user is typing.
   $effect(() => {
     const p = selected;
-    const reported = p?.settings.filter((f) => f.readOnly) ?? [];
+    const reported = p?.settings.filter((f) => f.readOnly && !f.managed) ?? [];
     if (!p || reported.length === 0) return;
     const timer = setInterval(async () => {
       const loaded = await ed.getPluginSettings(p.id);
@@ -72,7 +74,7 @@
         const keys = new Set(settings.filter(drop).map((f) => f.key));
         return Object.fromEntries(Object.entries(draft).filter(([key]) => !keys.has(key)));
       };
-      const saved = await ed.savePluginSettings(id, without((f) => f.readOnly));
+      const saved = await ed.savePluginSettings(id, without((f) => f.readOnly || f.managed));
       if (saved) draft = without((f) => f.once);
     } finally {
       saving = false;
@@ -148,11 +150,11 @@
 
           <div class="section">
             <span class="sec-title">{ed.t("editor.plugins.settings_heading")}</span>
-            {#if selected.settings.length === 0}
+            {#if selected.settings.every((f) => f.managed)}
               <p class="hint">{ed.t("editor.plugins.no_settings")}</p>
             {:else}
               <div class="form" aria-busy={loadingSettings}>
-                {#each selected.settings as field (field.key)}
+                {#each selected.settings.filter((f) => !f.managed) as field (field.key)}
                   {@const val = draft[field.key] ?? field.defaultValue ?? (field.type === "boolean" ? false : "")}
                   <div class="field">
                     {#if field.type === "boolean"}
@@ -228,6 +230,10 @@
               </div>
             {/if}
           </div>
+
+          {#if selected.id === LAMP_PLUGIN && selected.settings.some((f) => f.key === "tuyaOrder")}
+            <LampWizard {ed} />
+          {/if}
 
           {#if selected.id === "claude-code"}
             <div class="section hook-box">

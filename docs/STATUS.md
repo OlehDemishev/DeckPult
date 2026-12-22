@@ -6,6 +6,7 @@
 **Updated:** 2026-12-22
 
 **Now:**
+- Tuya/LSC lamps from the deck (`feat/smart-lamps`): done against simulated lamps, waits for a real one before the merge
 - Mac first: Oleh wants the Mac side finished before Windows goes on (2026-12-22). The Windows work ends with pull/45–48;
   no further Windows stage without asking him
 
@@ -16,6 +17,7 @@
 - Hardware gates on the 7B and the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- 🔧 LSC lamps: which models, and in which app they are; then the lamp wizard with them (Matter, or keys from Tuya)
 - 🔧 Connect the 7B and ESP32-2424S012 and check them (pull/3, pull/4, pull/5 were merged on 2026-12-21 by Oleh's decision
   with only the ES3C35P checked)
 - Look at the Mac app's Settings and menu bar panel; approve a Claude Code request from the panel; try brightness on the board
@@ -34,6 +36,17 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-22 — Tuya and LSC lamps from the deck (branch `feat/smart-lamps`)
+
+Done: lamps on the local network with protocol 3.3, 3.4 and 3.5, version and address found by themselves. On/off, brightness, white tone, colour, all
+lamps off; keys and dials; tiles follow the lamp, also when the phone app changes it. A lamp wizard in the editor (Plugins →
+Smart Home) finds lamps and gets their keys from Tuya once (D-067), instead of JSON by hand. A tile picks its lamp from a list, and a dial
+can run a plugin action. New pack "Smart home" (packs can now carry actions). Details: docs/PLUGINS.md, "Tuya lamps".
+Checked: plugin host 82 tests (31 new) and its build; editor 210, check and build; `swift test` 222; 912
+i18n keys. tinytuya's own client talks to the simulated lamps in all three versions. Wizard and pack looked at in a browser.
+Left: no real lamp, no real request to Tuya yet: not to be merged before Oleh saw it work. The app bundle needs
+`NSLocalNetworkUsageDescription`. "All lamps off" covers Tuya lamps only, not Matter or Home Assistant.
 
 ## 2026-12-22 — Screen off and wake from the Windows tray (branch `feat/windows-screen-power`)
 

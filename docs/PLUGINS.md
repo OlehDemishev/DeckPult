@@ -100,8 +100,30 @@ catalogs with each other.
 4. **`window-management`** — halves, thirds, maximize, next display, minimize all, cycle app windows (`D-065`). On macOS a window is placed
    in the usable part of its own screen (`NSScreen.visibleFrame`, so beside the Dock and below the menu bar).
 5. **`mail`** — read-only multi-account IMAP over TLS (`node:tls`): unread count, last sender/subject, open mail client (`D-064`).
-6. **`smart-home`** — Home Assistant REST API, Matter, and Tuya local LAN v3.3 (`D-066`, `D-067`). Tuya devices and their local keys are in
-   the plugin settings (`tuyaDevicesJson`); a tile names the device id only. Matter: see below.
+6. **`smart-home`** — Home Assistant REST API, Matter, and Tuya lamps (LSC and others) on the local network (`D-066`, `D-067`); see below.
+
+### Tuya lamps (LSC, Smart Life and others)
+
+Protocol versions 3.3, 3.4 and 3.5, written from the formats in [tinytuya](https://github.com/jasonacox/tinytuya) (MIT; none of its code is
+used). `tuya-protocol.ts` has the messages, `tuya-connection.ts` one connection, `tuya-discovery.ts` the search, `lamp.ts` what a lamp can do,
+`tuya.ts` tiles and orders, `tuya-cloud.ts` the one request for keys.
+
+- **Finding.** Devices announce themselves on UDP 6666 and 6667; 3.5 devices also answer a call on 7000. The announcement gives id, address
+  and version, so a new address is followed. Without a version each of the three is tried. DeckPult listens only once a lamp has a key or
+  the user searches.
+- **Keys.** Every device has a local key that only Tuya can tell. The editor's lamp wizard (Plugins → Smart Home) explains the way through a free developer
+  account and asks Tuya once for names and keys; or a key is typed in. Access ID and secret are not kept. This is the only request to
+  Tuya: switching never uses the cloud. A lamp that is reset or added anew gets a new key.
+- **Where they are.** Ids, addresses and keys are in the private setting `_tuya` (Keychain). The editor gives orders in `tuyaOrder`, which
+  the plugin empties at once, and reads `tuyaLamps` and `tuyaStatus`, which hold no keys. Log messages quote no request and no key.
+- **Actions.** `tuya_toggle`, `tuya_brightness`, `tuya_white`, `tuya_colour`, `tuya_all_off` (lamps only, never sockets). On a dial, a drag turns the value and
+  a tap switches; `tuya_toggle` on a dial dims. What a lamp can do is read from its data points: 20–24, or 1–5 in older ones.
+- **State.** Connections stay open, so tiles follow the phone app. A tile that shows the lamp takes the colour of its light. A key for one
+  setting ("Warm") keeps its look and is marked while the lamp is at that setting. A lost lamp shows "No answer" and is tried again after
+  5 seconds, then less often, at most a minute apart.
+- **Fields for the editor.** `managed`: a setting with a place of its own, not in the form. `optionsFrom`: a parameter's options come from a
+  setting. `keyOnly`: a parameter that a dial does not have, because it turns it.
+- **Pack.** `presets/home-smart.json` puts the user's lamps into its tiles (`$lamp1`…); see `presets/README.md`.
 
 ### Matter
 
@@ -170,7 +192,8 @@ against the real hub over loopback, with a key press from a simulated deck that 
 parallel sessions and the copied `curl` command; settings separation and migration; restarts, output and end of the host; limits of
 widget commands; application approval; a key in all languages for every manifest text, and the app's language on the tiles. Matter runs
 against simulated devices (matter.js device nodes with real pairing and encryption on a network in memory): pairing by digits and QR code,
-on/off, dimming, changes at the device, restart, removal. The other plugins' logic runs against mocks.
+on/off, dimming, changes at the device, restart, removal. Tuya lamps run against simulated ones on real sockets, in all three versions,
+with messages made by tinytuya as reference; tinytuya's own client was run by hand against the simulated lamps on 2026-12-22. The other plugins' logic runs against mocks.
 
 By hand on 2026-12-21: the macOS app with the built host and a virtual deck on a pseudo terminal, and real `claude -p` sessions with
 the editor's hooks: Confirm let the command run, Cancel denied it, Stop ended the turn; the status tile showed Idle, the request,
@@ -178,5 +201,5 @@ Working… and Stopped. The CPU, RAM, volume, now-playing and Gemini status tile
 settings. Then, on the owner's yes, the window, volume and playback keys through the plugin code: windows land exactly in the
 visible frame, volume and mute follow the key and the encoder, and the playback keys send to Music what `osascript` would.
 
-Not tested: a real Matter device (and with it the real network, Wi-Fi or Thread, and sharing from Apple or Google Home), real mail, Home Assistant or Tuya devices, moving windows, playback control, and anything on a
+Not tested: a real Matter device (and with it the real network, Wi-Fi or Thread, and sharing from Apple or Google Home), real mail, Home Assistant, a real Tuya lamp or a real request for keys, moving windows, playback control, and anything on a
 real deck.

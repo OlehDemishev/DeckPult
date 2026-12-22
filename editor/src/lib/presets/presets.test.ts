@@ -4,7 +4,7 @@ import { screenOf } from "../geometry/screen";
 import { SYMBOLS } from "../icons/symbols";
 import { MODIFIER } from "../model/types";
 import { validate } from "../model/validate";
-import { PRESETS, appendPresetPages, preparePreset, presetsByCategory } from "./presets";
+import { PRESETS, appendPresetPages, fillLamps, preparePreset, presetsByCategory } from "./presets";
 
 const split = (name: string, n: number) => `${name} (${n})`;
 
@@ -65,5 +65,29 @@ describe("bundled preset packs", () => {
     const addedGit = merged!.doc.pages[merged!.firstAddedIndex + 1]!;
     const folder = addedIde.tiles!.find((t) => t.keyId === "git_dir")!;
     expect(folder.targetPageId).toBe(addedGit.pageId);
+  });
+});
+
+describe("Smart home pack", () => {
+  const pack = PRESETS.find((p) => p.id === "home-smart")!;
+  const tilesOf = (p: typeof pack) => p.layout.pages[0]!.tiles!;
+
+  test("every tile that needs the computer has an action, and every action a tile", () => {
+    expect(tilesOf(pack).map((t) => t.keyId).sort()).toEqual(Object.keys(pack.bindings!).sort());
+  });
+
+  test("takes the user's lamps and leaves out tiles for lamps they do not have", () => {
+    const two = fillLamps(pack, [{ value: "bf1", label: "Desk" }, { value: "bf2", label: "Shelf" }]);
+    expect(tilesOf(two).map((t) => t.label)).toEqual(expect.arrayContaining(["Desk", "Shelf", "All off"]));
+    expect(tilesOf(two).some((t) => t.keyId === "lamp3")).toBe(false);
+    expect(two.bindings!.lamp2).toMatchObject({ actionId: "tuya_toggle", params: { deviceId: "bf2" } });
+    expect(JSON.stringify(two)).not.toContain("$lamp");
+  });
+
+  test("without lamps the first one's tiles wait for a choice", () => {
+    const none = fillLamps(pack, []);
+    expect(none.bindings!.lamp1).toMatchObject({ params: { deviceId: "" } });
+    expect(none.bindings!.lamp2).toBeUndefined();
+    expect(none.bindings!.all_off).toBeDefined();
   });
 });
