@@ -1,11 +1,12 @@
 // Bundled starter packs from ../presets/*.json, reflowed for any deck and adapted for macOS or Windows.
+import type { HostAction } from "../bridge/types";
 import type { Screen } from "../geometry/screen";
 import type { Platform } from "../hid/keys";
-import { MAX_PAGES, cloneJson, setField, uniqueId } from "../model/doc";
+import { MAX_PAGES, MAX_TEXT_BYTES, cloneJson, cutToBytes, setField, uniqueId } from "../model/doc";
 import { type ReflowResult, reflowLayout } from "../model/reflow";
 import { MODIFIER, type HidAction, type LayoutDoc, type Page, type Tile } from "../model/types";
 
-export type PresetCategory = "creator" | "professions";
+export type PresetCategory = "creator" | "professions" | "home";
 
 export interface PresetPack {
   presetVersion: number;
@@ -14,6 +15,8 @@ export interface PresetPack {
   apps: string[];
   adaptPrimaryModifier?: boolean;
   layout: LayoutDoc;
+  /** What tiles do on the computer, by key id (unique in the pack). The lamp ids `$lamp1`, `$lamp2`… stand for the user's lamps. */
+  bindings?: Record<string, HostAction>;
 }
 
 const modules = import.meta.glob<PresetPack>("../../../../presets/*.json", { eager: true, import: "default" });
@@ -27,6 +30,7 @@ const ORDER: readonly string[] = [
   "prof-ai-workflow",
   "prof-office-meetings",
   "prof-system-media",
+  "home-smart",
 ];
 
 export const PRESETS: readonly PresetPack[] = Object.values(modules).sort((a, b) => {
@@ -44,6 +48,28 @@ export function presetsByCategory(category: PresetCategory): PresetPack[] {
 
 export function presetTileCount(preset: PresetPack): number {
   return preset.layout.pages.reduce((sum, p) => sum + (p.tiles?.length ?? 0), 0);
+}
+
+const lampSlot = (action: HostAction | undefined): number => {
+  const id = action?.kind === "plugin" ? /^\$lamp(\d+)$/.exec(String(action.params.deviceId ?? "")) : null;
+  return id ? Number(id[1]) : 0;
+};
+
+/** Puts the user's lamps into a pack. Tiles for lamps they do not have go; without any, those of the first stay to be chosen. */
+export function fillLamps(preset: PresetPack, lamps: ReadonlyArray<{ value: string; label: string }>): PresetPack {
+  const bindings: Record<string, HostAction> = {};
+  const pages = preset.layout.pages.map((page) => ({
+    ...page,
+    tiles: (page.tiles ?? []).flatMap((tile): Tile[] => {
+      const action = preset.bindings?.[tile.keyId ?? ""];
+      const slot = lampSlot(action);
+      const lamp = lamps[slot - 1];
+      if (slot > Math.max(1, lamps.length)) return [];
+      if (action) bindings[tile.keyId!] = slot && action.kind === "plugin" ? { ...action, params: { ...action.params, deviceId: lamp?.value ?? "" } } : action;
+      return [lamp && tile.label === `Lamp ${slot}` ? { ...tile, label: cutToBytes(lamp.label, MAX_TEXT_BYTES) } : tile];
+    }),
+  }));
+  return { ...preset, layout: { ...preset.layout, pages }, bindings };
 }
 
 function adaptAction(action: HidAction): HidAction {

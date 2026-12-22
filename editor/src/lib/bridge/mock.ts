@@ -1,6 +1,7 @@
 // A pretend app for the plain browser: three decks (one per Tier 1 board) in different states, the sync rules of
 // docs/EDITOR.md in small, and controls to make things happen (connect, a change on the deck, a failing send).
 // It speaks the bridge's JSON text, so the editor runs exactly the code it runs in the real apps.
+import type { Lamp } from "../host/lamps";
 import { commandHash } from "../host/sha256";
 import { cloneJson } from "../model/doc";
 import type { LayoutDoc } from "../model/types";
@@ -8,7 +9,7 @@ import { decodeIcon, encodeIcon, fromBase64, iconIdOf, toBase64 } from "../icons
 import { pickLocale } from "../i18n";
 import type { Transport } from "./client";
 import { deskLayout, deskOnDeck, roundLayout, studioLayout } from "./mock-data";
-import type { Device, Events, HostActionsConfig, InstalledAppInfo, LinkKind, PluginManifest, Sync, SyncError } from "./types";
+import type { Device, Events, HostActionsConfig, InstalledAppInfo, LinkKind, PluginField, PluginManifest, Sync, SyncError } from "./types";
 
 interface MockDeck {
   device: Device;
@@ -51,6 +52,12 @@ function sampleIcon(): Uint8Array {
   return encodeIcon({ width: n, height: n, palette, pixels: px });
 }
 
+const LAMP_PARAM: PluginField = { key: "deviceId", label: "plugin.smart-home.param.lamp", type: "select", required: true, optionsFrom: "tuyaLamps" };
+const MOCK_LAMPS: Lamp[] = [
+  { value: "bf01", label: "Desk", ip: "192.168.1.41", version: "3.4", hasKey: true, state: "online", can: { dim: true, white: true, colour: true } },
+  { value: "bf02", label: "Tuya …c81f", ip: "192.168.1.52", version: "3.5", hasKey: false, state: "no_key", can: { dim: false, white: false, colour: false } },
+];
+
 export class MockApp implements Transport {
   readonly kind = "mock" as const;
   private listener: (m: unknown) => void = () => {};
@@ -67,7 +74,7 @@ export class MockApp implements Transport {
     { name: "Terminal", bundleId: "com.apple.Terminal", path: "/System/Applications/Utilities/Terminal.app" },
     { name: "Slack", bundleId: "com.tinyspeck.slackmacgap", path: "/Applications/Slack.app" },
   ];
-  readonly pluginSettings = new Map<string, Record<string, unknown>>();
+  readonly pluginSettings = new Map<string, Record<string, unknown>>([["smart-home", { tuyaLamps: JSON.stringify(MOCK_LAMPS) }]]);
   readonly mockPlugins: PluginManifest[] = [
     {
       id: "claude-code",
@@ -103,11 +110,16 @@ export class MockApp implements Transport {
       description: "plugin.smart-home.desc",
       actions: [
         { id: "ha_toggle", name: "plugin.smart-home.action.ha_toggle.name", description: "plugin.smart-home.action.ha_toggle.desc", isWidget: true, supportsEncoder: true, params: [{ key: "entityId", label: "plugin.smart-home.action.ha_toggle.param.entityId.label", type: "text", required: true, placeholder: "plugin.smart-home.action.ha_toggle.param.entityId.placeholder" }] },
-        { id: "tuya_toggle", name: "plugin.smart-home.action.tuya_toggle.name", description: "plugin.smart-home.action.tuya_toggle.desc", params: [{ key: "deviceId", label: "plugin.smart-home.action.tuya_toggle.param.deviceId.label", type: "text", required: true }] },
+{ id: "tuya_toggle", name: "plugin.smart-home.action.tuya_toggle.name", description: "plugin.smart-home.action.tuya_toggle.desc", isWidget: true, supportsEncoder: true, params: [LAMP_PARAM] },
+        { id: "tuya_brightness", name: "plugin.smart-home.action.tuya_brightness.name", description: "plugin.smart-home.action.tuya_brightness.desc", isWidget: true, supportsEncoder: true, params: [LAMP_PARAM, { key: "percent", label: "plugin.smart-home.param.brightness", type: "number", defaultValue: 50, keyOnly: true }] },
+        { id: "tuya_white", name: "plugin.smart-home.action.tuya_white.name", description: "plugin.smart-home.action.tuya_white.desc", isWidget: true, supportsEncoder: true, params: [LAMP_PARAM, { key: "white", label: "plugin.smart-home.param.white", type: "number", defaultValue: 0, keyOnly: true }] },
+        { id: "tuya_all_off", name: "plugin.smart-home.action.tuya_all_off.name", description: "plugin.smart-home.action.tuya_all_off.desc", isWidget: true, supportsEncoder: false, params: [] },
       ],
       settings: [
         { key: "haUrl", label: "plugin.smart-home.setting.haUrl.label", type: "text", placeholder: "plugin.smart-home.setting.haUrl.placeholder" },
         { key: "haToken", label: "plugin.smart-home.setting.haToken.label", type: "password" },
+        { key: "tuyaOrder", label: "plugin.smart-home.name", type: "password", once: true, managed: true },
+        { key: "tuyaLamps", label: "plugin.smart-home.name", type: "textarea", readOnly: true, managed: true },
       ],
     },
   ];

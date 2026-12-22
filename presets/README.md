@@ -17,6 +17,9 @@ Tier 1 board and automatically reflows to the target deck's screen size and orie
 - `prof-office-meetings.json` — Video calls (Zoom / Meet / Teams) & everyday office editing.
 - `prof-system-media.json` — Everyday OS shortcuts, clipboard, screenshots and media playback.
 
+### Home (`home`)
+- `home-smart.json` — Tuya and LSC lamps: a dial per lamp, all lamps off, white tone and colours. Needs the computer.
+
 ## Preset file format
 
 ```json
@@ -36,4 +39,7 @@ Tier 1 board and automatically reflows to the target deck's screen size and orie
 
 - `layout` is a standard DeckPult `LayoutDoc` (`docs/EDITOR.md`, canonical proto3 JSON).
 - When `adaptPrimaryModifier` is `true`, the editor remaps the primary shortcut modifier (`gui` / Cmd on macOS ↔ `ctrl` on Windows) for standard shortcuts while keeping terminal interrupts and function keys intact.
+- `bindings` (optional) says what tiles do on the computer: host actions (`docs/EDITOR.md`) by `keyId`, which must be unique in the pack.
+  A plugin parameter `deviceId` of `$lamp1`, `$lamp2`… stands for the user's lamps; a label `Lamp 1` becomes the lamp's name. Tiles for
+  lamps the user does not have are left out.
 - Community presets for the GitHub gallery follow the exact same JSON schema.

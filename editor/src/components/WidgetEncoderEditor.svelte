@@ -1,10 +1,12 @@
 <script lang="ts">
   // Configures live widgets (TILE_KIND_WIDGET), virtual encoders (TILE_KIND_ENCODER), and host two-state toggles.
   import type { EncoderMode, HostAction, HostStep, WidgetSource } from "../lib/bridge/types";
+  import { defaultParams } from "../lib/host/plugins";
   import type { MessageKey } from "../lib/i18n";
   import type { Tile } from "../lib/model/types";
   import type { Editor } from "../lib/store/editor.svelte";
   import AppApproval from "./AppApproval.svelte";
+  import PluginBinding from "./PluginBinding.svelte";
 
   let {
     ed,
@@ -35,7 +37,16 @@
   );
 
   const widgetSources: WidgetSource[] = ["clock", "cpu", "memory", "volume", "shell"];
-  const encoderModes: EncoderMode[] = ["volume", "shell"];
+  const encoderModes: Array<EncoderMode | "plugin"> = ["volume", "shell", "plugin"];
+  type PluginAction = Extract<HostAction, { kind: "plugin" }>;
+  const dialPlugin = $derived(raw && raw.kind === "plugin" ? raw : null);
+
+  function setEncoderMode(next: EncoderMode | "plugin") {
+    if (next !== "plugin") return save({ ...encoder, mode: next });
+    const plugin = (ed.plugins ?? []).find((p) => p.actions.some((a) => a.supportsEncoder));
+    const action = plugin?.actions.find((a) => a.supportsEncoder);
+    save({ kind: "plugin", pluginId: plugin?.id ?? "", actionId: action?.id ?? "", params: defaultParams(action, true) });
+  }
 
   function save(next: HostAction) {
     if (!pageId || !keyId) return;
@@ -157,8 +168,8 @@
       <select
         id="enc-mode"
         class="select"
-        value={encoder.mode}
-        onchange={(e) => save({ ...encoder, mode: (e.currentTarget as HTMLSelectElement).value as EncoderMode })}
+        value={dialPlugin ? "plugin" : encoder.mode}
+        onchange={(e) => setEncoderMode(e.currentTarget.value as EncoderMode | "plugin")}
       >
         {#each encoderModes as m (m)}
           <option value={m}>{ed.t(`editor.encoder.mode.${m}` as MessageKey)}</option>
@@ -166,7 +177,9 @@
       </select>
     </div>
 
-    {#if encoder.mode === "shell"}
+    {#if dialPlugin}
+      <PluginBinding {ed} binding={dialPlugin} current={() => (ed.hostBinding(pageId, keyId) ?? dialPlugin) as PluginAction} onchange={save} dial />
+    {:else if encoder.mode === "shell"}
       {#each [["cwCommand", "editor.encoder.cw"], ["ccwCommand", "editor.encoder.ccw"], ["pressCommand", "editor.encoder.press"]] as const as [field, lbl]}
         {@const cmd = encoder[field] ?? ""}
         {@const approved = ed.isCommandApproved(cmd, encoder.workingDir ?? "")}

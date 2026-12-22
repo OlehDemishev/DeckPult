@@ -1,10 +1,12 @@
 <script lang="ts">
   // Configures what a TILE_KIND_HOST tile runs on this computer (D-030, D-034, D-050, D-060).
-  import type { HostAction, HostStep, PluginActionDef, PluginField } from "../lib/bridge/types";
+  import type { HostAction, HostStep } from "../lib/bridge/types";
+  import { defaultParams } from "../lib/host/plugins";
   import type { MessageKey } from "../lib/i18n";
   import type { Tile } from "../lib/model/types";
   import type { Editor } from "../lib/store/editor.svelte";
   import AppApproval from "./AppApproval.svelte";
+  import PluginBinding from "./PluginBinding.svelte";
 
   let { ed, tile }: { ed: Editor; tile: Tile } = $props();
 
@@ -29,24 +31,6 @@
   );
 
   const hostKinds: HostKind[] = ["openApp", "openUrl", "shell", "multi", "switchPage", "plugin"];
-
-  const selectedPlugin = $derived(
-    binding.kind === "plugin" ? (plugins.find((p) => p.id === binding.pluginId) ?? plugins[0]) : undefined,
-  );
-  const selectedPluginAction = $derived<PluginActionDef | undefined>(
-    binding.kind === "plugin" && selectedPlugin
-      ? (selectedPlugin.actions.find((a) => a.id === binding.actionId) ?? selectedPlugin.actions[0])
-      : undefined,
-  );
-
-  function defaultParamsFor(action: PluginActionDef | undefined): Record<string, unknown> {
-    const out: Record<string, unknown> = {};
-    if (!action) return out;
-    for (const f of action.params) {
-      if (f.defaultValue !== undefined) out[f.key] = f.defaultValue;
-    }
-    return out;
-  }
 
   function currentBinding(): SimpleHostAction {
     const latest = ed.hostBinding(pageId, keyId);
@@ -101,44 +85,11 @@
           kind: "plugin",
           pluginId: firstPlugin?.id ?? "",
           actionId: firstAction?.id ?? "",
-          params: defaultParamsFor(firstAction),
+          params: defaultParams(firstAction),
         });
         break;
       }
     }
-  }
-
-  function selectPlugin(pluginId: string) {
-    const p = plugins.find((x) => x.id === pluginId);
-    const firstAction = p?.actions[0];
-    setBinding({
-      kind: "plugin",
-      pluginId,
-      actionId: firstAction?.id ?? "",
-      params: defaultParamsFor(firstAction),
-    });
-  }
-
-  function selectPluginAction(actionId: string) {
-    const cur = currentBinding();
-    if (cur.kind !== "plugin") return;
-    const p = plugins.find((x) => x.id === cur.pluginId);
-    const act = p?.actions.find((a) => a.id === actionId);
-    setBinding({
-      kind: "plugin",
-      pluginId: cur.pluginId,
-      actionId,
-      params: defaultParamsFor(act),
-    });
-  }
-
-  function setPluginParam(field: PluginField, value: unknown) {
-    const cur = currentBinding();
-    if (cur.kind !== "plugin") return;
-    setBinding({
-      ...cur,
-      params: { ...cur.params, [field.key]: value },
-    });
   }
 
   function addStep(type: HostStep["type"]) {
@@ -456,116 +407,7 @@
     </div>
 
   {:else if binding.kind === "plugin"}
-    {#if plugins.length === 0}
-      <div class="plugin-empty">
-        <p class="hint">{ed.pluginHint}</p>
-        <button class="btn small" onclick={() => void ed.refreshPlugins()}>
-          {ed.t("editor.plugins.refresh")}
-        </button>
-      </div>
-    {:else}
-      <div class="field">
-        <label class="label" for="host-plugin-pick">{ed.t("editor.plugins.plugin_label")}</label>
-        <select
-          id="host-plugin-pick"
-          class="select"
-          value={binding.pluginId}
-          onchange={(e) => selectPlugin((e.currentTarget as HTMLSelectElement).value)}
-        >
-          {#each plugins as p (p.id)}
-            <option value={p.id}>{ed.pluginText(p.name)}</option>
-          {/each}
-        </select>
-      </div>
-
-      {#if selectedPlugin}
-        <div class="field">
-          <label class="label" for="host-plugin-action">{ed.t("editor.plugins.action_label")}</label>
-          <select
-            id="host-plugin-action"
-            class="select"
-            value={binding.actionId}
-            onchange={(e) => selectPluginAction((e.currentTarget as HTMLSelectElement).value)}
-          >
-            {#each selectedPlugin.actions as act (act.id)}
-              <option value={act.id}>{ed.pluginText(act.name)}</option>
-            {/each}
-          </select>
-          {#if selectedPluginAction?.description}
-            <p class="hint">{ed.pluginText(selectedPluginAction.description)}</p>
-          {/if}
-        </div>
-      {/if}
-
-      {#if selectedPluginAction && selectedPluginAction.params.length > 0}
-        {#each selectedPluginAction.params as field (field.key)}
-          {@const currentVal = binding.params[field.key] ?? field.defaultValue ?? (field.type === "boolean" ? false : "")}
-          <div class="field">
-            {#if field.type === "boolean"}
-              <label class="check-row">
-                <input
-                  id="plugin-param-{field.key}"
-                  type="checkbox"
-                  checked={Boolean(currentVal)}
-                  onchange={(e) => setPluginParam(field, (e.currentTarget as HTMLInputElement).checked)}
-                />
-                <span>{ed.pluginText(field.label)}</span>
-              </label>
-            {:else}
-              <label class="label" for="plugin-param-{field.key}">{ed.pluginText(field.label)}</label>
-              {#if field.type === "select"}
-                <select
-                  id="plugin-param-{field.key}"
-                  class="select"
-                  value={String(currentVal)}
-                  onchange={(e) => setPluginParam(field, (e.currentTarget as HTMLSelectElement).value)}
-                >
-                  {#each field.options ?? [] as opt (opt.value)}
-                    <option value={opt.value}>{ed.pluginText(opt.label)}</option>
-                  {/each}
-                </select>
-              {:else if field.type === "number"}
-                <input
-                  id="plugin-param-{field.key}"
-                  class="input"
-                  type="number"
-                  value={String(currentVal)}
-                  placeholder={ed.pluginText(field.placeholder)}
-                  oninput={(e) => setPluginParam(field, Number((e.currentTarget as HTMLInputElement).value))}
-                />
-              {:else if field.type === "textarea"}
-                <textarea
-                  id="plugin-param-{field.key}"
-                  class="input"
-                  rows="3"
-                  value={String(currentVal)}
-                  placeholder={ed.pluginText(field.placeholder)}
-                  oninput={(e) => setPluginParam(field, (e.currentTarget as HTMLTextAreaElement).value)}
-                ></textarea>
-              {:else if field.type === "password"}
-                <input
-                  id="plugin-param-{field.key}"
-                  class="input"
-                  type="password"
-                  value={String(currentVal)}
-                  placeholder={ed.pluginText(field.placeholder)}
-                  oninput={(e) => setPluginParam(field, (e.currentTarget as HTMLInputElement).value)}
-                />
-              {:else}
-                <input
-                  id="plugin-param-{field.key}"
-                  class="input"
-                  type="text"
-                  value={String(currentVal)}
-                  placeholder={ed.pluginText(field.placeholder)}
-                  oninput={(e) => setPluginParam(field, (e.currentTarget as HTMLInputElement).value)}
-                />
-              {/if}
-            {/if}
-          </div>
-        {/each}
-      {/if}
-    {/if}
+    <PluginBinding {ed} {binding} current={() => currentBinding() as Extract<HostAction, { kind: "plugin" }>} onchange={setBinding} />
   {/if}
 
   <div class="test-row">
@@ -667,18 +509,5 @@
     display: flex;
     justify-content: flex-start;
     padding-top: 4px;
-  }
-  .plugin-empty {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-  }
-  .check-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 12.5px;
-    cursor: pointer;
   }
 </style>

@@ -6,6 +6,7 @@
 **Updated:** 2026-12-22
 
 **Now:**
+- Tuya/LSC lamps from the deck (`feat/smart-lamps`): done against simulated lamps, waits for a real one before the merge
 - Mac first: Oleh wants the Mac side finished before Windows goes on (2026-12-22). The Windows work ends with pull/45–48;
   no further Windows stage without asking him
 
@@ -15,6 +16,7 @@
 - Hardware gates on the 7B and the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- 🔧 LSC lamps: which models, and in which app they are; then the lamp wizard with them (Matter, or keys from Tuya)
 - On GitHub, Settings > Security: turn on "Private vulnerability reporting" and Dependabot alerts (docs/SECURITY-AUDIT.md, 22 and 37)
 - Before Phase 3b starts: is the phone deck a store app or a web page, and should lamps work while the computer is off? (D-090)
 - First Mac release: Apple Developer Program, a "Developer ID Application" certificate, `xcrun notarytool store-credentials`; then
@@ -46,6 +48,17 @@ Done: D-090 and Phase 3b say what Oleh wants from it: everything the deck can do
 The order does not change: the Mac comes first.
 Checked: documents only.
 Left: Oleh's answers, before Phase 3b starts.
+
+## 2026-12-22 — Tuya and LSC lamps from the deck (branch `feat/smart-lamps`)
+
+Done: lamps on the local network with protocol 3.3, 3.4 and 3.5, version and address found by themselves. On/off, brightness, white tone, colour, all
+lamps off; keys and dials; tiles follow the lamp, also when the phone app changes it. A lamp wizard in the editor (Plugins →
+Smart Home) finds lamps and gets their keys from Tuya once (D-067), instead of JSON by hand. A tile picks its lamp from a list, and a dial
+can run a plugin action. New pack "Smart home" (packs can now carry actions). Details: docs/PLUGINS.md, "Tuya lamps".
+Checked: plugin host 82 tests (31 new) and its build; editor 210, check and build; `swift test` 222; 912
+i18n keys. tinytuya's own client talks to the simulated lamps in all three versions. Wizard and pack looked at in a browser.
+Left: no real lamp, no real request to Tuya yet: not to be merged before Oleh saw it work. The app bundle needs
+`NSLocalNetworkUsageDescription`. "All lamps off" covers Tuya lamps only, not Matter or Home Assistant.
 
 ## 2026-12-22 — Security audit before the first Mac release (branch `chore/security-audit`)
 
@@ -182,7 +195,6 @@ form), the review record on `feat/phase-5-plugins`, and `main`'s own merge commi
 (7B and ESP32-2424S012) are not passed: merged by Oleh's decision, the check stays in Needs Oleh.
 Checked: `check-boards.py`, `check-i18n.py`; the merge changes only board notes and STATUS against the tested top branch.
 Left: the two boards above.
-
 
 ## 2026-12-21 — Language and menu bar icon in the Mac app's settings (branch `feat/mac-language-icon`)
 
@@ -493,7 +505,6 @@ Checked: flash hash verified; the deck links over USB and Bluetooth; layouts wit
 Left: Oleh has not confirmed the turned picture and touch; a longer Bluetooth run. A redesign of the editor and the tile look, not by this
 session, is uncommitted in this worktree and is not in the flashed firmware.
 
-
 ## 2026-12-17 — Screen orientation (branch `feat/orientation`)
 
 Done: the layout says how the deck stands (0, 90, 180, 270 degrees, D-046): protocol, firmware (picture turned in software, touch by
@@ -501,7 +512,6 @@ LVGL), both apps, virtual deck, editor ("Whole deck" > "Orientation"; tiles are 
 Checked: all three firmware builds; 113 simulator, 169 editor, 129 virtual-deck, 178 macOS and 345 Windows tests; i18n, boards.
 Left: not flashed and not seen on any board; speed of the turned picture on the 7B unknown. Next task, not started: a tile that opens an app
 and switches the deck to a page (owner's example: open Claude, show the page with its commands).
-
 
 ## 2026-12-17 — Join Phase 3 and try it on the ES3C35P (branch `feat/phase-3-integration`)
 

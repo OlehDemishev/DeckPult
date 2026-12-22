@@ -12,6 +12,8 @@
   let fileInput = $state<HTMLInputElement | undefined>();
   let importMode = $state<"append" | "replace">("append");
 
+  let applying = false;
+
   const list = $derived(presetsByCategory(category));
   const selected = $derived<PresetPack | undefined>(list.find((p) => p.id === selectedId) ?? list[0]);
 
@@ -21,9 +23,11 @@
     if (first) selectedId = first.id;
   }
 
-  function apply(mode: "append" | "replace") {
-    if (!selected) return;
-    if (ed.applyPreset(selected, mode)) onclose();
+  async function apply(mode: "append" | "replace") {
+    if (!selected || applying) return;
+    applying = true;
+    if (await ed.applyPreset(selected, mode)) onclose();
+    applying = false;
   }
 
   function triggerImport(mode: "append" | "replace") {
@@ -51,6 +55,9 @@
     </button>
     <button role="tab" aria-selected={category === "professions"} onclick={() => pickCategory("professions")}>
       {ed.t("editor.presets.cat.professions")}
+    </button>
+    <button role="tab" aria-selected={category === "home"} onclick={() => pickCategory("home")}>
+      {ed.t("editor.presets.cat.home")}
     </button>
   </div>
 
