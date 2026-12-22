@@ -1,0 +1,21 @@
+[
+  {"host": {"tileUpdate": {"pageId": "p1", "keyId": "lamp", "progress": 0.73, "valueText": "73%", "bgColor": 16767392}}},
+  {"host": {"tileUpdate": {"pageId": "p1", "keyId": "tone", "progress": 0.2, "valueText": "Warm"}}},
+  {"drag": {"from": "lamp", "by": [6, 5]}},
+  {"expect": {"page": "p1", "encoderEvents": 1, "encoderTurn": 0}},
+  {"drag": {"from": "lamp", "by": [-60, 3]}},
+  {"screenshot": "finger"},
+  {"expect": {"page": "p1", "encoderTurn": -6}},
+  {"host": {"tileUpdate": {"pageId": "p1", "keyId": "lamp", "progress": 0.43, "valueText": "43%"}}},
+  {"wait": 1000},
+  {"drag": {"from": "lamp", "by": [220, 0]}},
+  {"expect": {"page": "p1", "encoderTurn": 6}},
+  {"host": {"tileUpdate": {"pageId": "p1", "keyId": "lamp", "progress": 1, "valueText": "100%"}}},
+  {"wait": 1000},
+  {"drag": {"from": "tone", "by": [0, -40]}},
+  {"expect": {"page": "p1", "encoderTurn": 10}},
+  {"drag": {"from": "plain", "by": [60, 0]}},
+  {"expect": {"page": "p1", "encoderTurn": 12, "encoderEvents": 20}},
+  {"drag": {"from": "plain", "by": [15, 0]}},
+  {"expect": {"page": "p1", "encoderTurn": 12, "encoderEvents": 20}}
+]

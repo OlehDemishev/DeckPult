@@ -22,10 +22,12 @@ import {
 } from "@matter/main";
 import { BasicInformationClient } from "@matter/main/behaviors/basic-information";
 import { BridgedDeviceBasicInformationClient } from "@matter/main/behaviors/bridged-device-basic-information";
+import { ColorControlClient } from "@matter/main/behaviors/color-control";
 import { LevelControlClient } from "@matter/main/behaviors/level-control";
 import { OnOffClient } from "@matter/main/behaviors/on-off";
 import { ControllerBehavior } from "@matter/main/node";
 import { ManualPairingCodeCodec, QrPairingCodeCodec, VendorId } from "@matter/main/types";
+import { hueToXy, xyToHue } from "./colour.js";
 import type { MatterController, MatterControllerOptions, MatterDevice, MatterState } from "./matter.js";
 
 type Store = Record<string, Record<string, SupportedStorageTypes>>;
@@ -72,6 +74,35 @@ function parsePairingCode(code: string) {
     ...("discriminator" in rest ? { longDiscriminator: rest.discriminator } : { shortDiscriminator: rest.shortDiscriminator! }),
     ...(vendorId === undefined ? {} : { vendorId: VendorId(vendorId) }),
     ...(productId === undefined ? {} : { productId }),
+  };
+}
+
+const AT_ONCE = { transitionTime: 0, optionsMask: {}, optionsOverride: {} };
+
+/** What says which light a lamp gives. A lamp has some of them; hue and saturation are optional even in colour lamps. */
+const COLOUR_ATTRIBUTES = ["colorMode", "colorTemperatureMireds", "currentHue", "currentSaturation", "currentX", "currentY"] as const;
+type ColourAttributes = Partial<Record<(typeof COLOUR_ATTRIBUTES)[number] | "colorTempPhysicalMinMireds" | "colorTempPhysicalMaxMireds", number | null>>;
+
+/** Coldest and warmest white in mireds, or undefined for a lamp with one white. */
+function whiteRange(c: ColourAttributes | undefined): [number, number] | undefined {
+  if (typeof c?.colorTemperatureMireds !== "number") return undefined;
+  const cold = c.colorTempPhysicalMinMireds || 153;
+  const warm = c.colorTempPhysicalMaxMireds || 0;
+  // Some lamps leave the limits at "anything": then the range that lamps commonly have.
+  return warm > cold && warm < 1000 ? [cold, warm] : [153, 454];
+}
+
+function colourFrom(c: ColourAttributes | undefined): Pick<MatterState, "white" | "colour" | "coloured"> {
+  if (!c) return {};
+  const range = whiteRange(c);
+  const byHue = typeof c.currentHue === "number";
+  const byXy = typeof c.currentX === "number" && typeof c.currentY === "number";
+  return {
+    ...(range ? { white: Math.max(0, Math.min(100, Math.round(((range[1] - c.colorTemperatureMireds!) / (range[1] - range[0])) * 100))) } : {}),
+    ...(byHue
+      ? { colour: { hue: Math.round((c.currentHue! / 254) * 360) % 360, saturation: Math.round(((c.currentSaturation ?? 254) / 254) * 100) } }
+      : byXy ? { colour: { hue: xyToHue(c.currentX! / 65536, c.currentY! / 65536), saturation: 100 } } : {}),
+    coloured: (byHue || byXy) && c.colorMode !== 2,
   };
 }
 
@@ -154,22 +185,29 @@ export async function createMatterController(options: MatterControllerOptions): 
     return [...node.endpoints].filter((e) => e.number !== 0 && e.behaviors.has(OnOffClient));
   }
 
-  function stateFrom(on: boolean, level: number | null | undefined): MatterState {
-    return { on, ...(typeof level === "number" ? { percent: Math.round((level / 254) * 100) } : {}) };
+  /** A level of null: the device can dim, and does not know how bright it is. */
+  function stateFrom(on: boolean, level: number | null | undefined, colour: ColourAttributes | undefined): MatterState {
+    return { on, ...(level === undefined ? {} : { percent: Math.round(((level ?? 254) / 254) * 100) }), ...colourFrom(colour) };
   }
 
+  const colourOf = (endpoint: Endpoint) => endpoint.maybeStateOf(ColorControlClient) as ColourAttributes | undefined;
+
   function known(endpoint: Endpoint): MatterState {
-    return stateFrom(endpoint.stateOf(OnOffClient).onOff, endpoint.maybeStateOf(LevelControlClient)?.currentLevel);
+    return stateFrom(endpoint.stateOf(OnOffClient).onOff, endpoint.maybeStateOf(LevelControlClient)?.currentLevel, colourOf(endpoint));
   }
 
   /** Asks the device: what it last reported may be older than the command before. */
   async function ask(endpoint: Endpoint): Promise<MatterState> {
     const dimmable = endpoint.behaviors.has(LevelControlClient);
-    const [onOff, level] = await Promise.all([
+    const cached = colourOf(endpoint);
+    // Only what this device has: asking for the rest is an error.
+    const has = COLOUR_ATTRIBUTES.filter((a) => cached?.[a] !== undefined);
+    const [onOff, level, colour] = await Promise.all([
       endpoint.getStateOf(OnOffClient, ["onOff"]),
       dimmable ? endpoint.getStateOf(LevelControlClient, ["currentLevel"]) : undefined,
+      has.length ? endpoint.getStateOf(ColorControlClient, has as never) : undefined,
     ]);
-    return stateFrom(onOff.onOff === true, level?.currentLevel);
+    return stateFrom(onOff.onOff === true, level?.currentLevel, cached && { ...cached, ...(colour as ColourAttributes | undefined) });
   }
 
   /** Devices report changes made elsewhere, at a wall switch for example. */
@@ -180,6 +218,10 @@ export async function createMatterController(options: MatterControllerOptions): 
       const report = () => options.onChange?.(String(node.peerAddress?.nodeId), endpoint.number, known(endpoint));
       endpoint.eventsOf(OnOffClient).onOff$Changed.on(report);
       if (endpoint.behaviors.has(LevelControlClient)) endpoint.eventsOf(LevelControlClient).currentLevel$Changed.on(report);
+      if (endpoint.behaviors.has(ColorControlClient)) {
+        const events = endpoint.eventsOf(ColorControlClient) as unknown as Record<string, { on(f: () => void): void } | undefined>;
+        for (const a of COLOUR_ATTRIBUTES) events[`${a}$Changed`]?.on(report);
+      }
     }
   }
 
@@ -260,6 +302,45 @@ export async function createMatterController(options: MatterControllerOptions): 
         }
         return ask(target);
       })(), commandTimeout, "dimming");
+    },
+
+    async setOn(nodeId, endpoint, on) {
+      const target = endpointFor(nodeId, endpoint);
+      return withTimeout((async () => {
+        await (on ? target.commandsOf(OnOffClient).on() : target.commandsOf(OnOffClient).off());
+        return ask(target);
+      })(), commandTimeout, "switching");
+    },
+
+    async setWhite(nodeId, endpoint, white) {
+      const target = endpointFor(nodeId, endpoint);
+      const range = whiteRange(colourOf(target));
+      if (!range) throw new Error("this Matter device has one white only");
+      const [cold, warm] = range;
+      return withTimeout((async () => {
+        await target.commandsOf(OnOffClient).on();
+        await target.commandsOf(ColorControlClient).moveToColorTemperature({
+          colorTemperatureMireds: Math.round(warm - ((warm - cold) * white) / 100), ...AT_ONCE,
+        });
+        return ask(target);
+      })(), commandTimeout, "setting the white");
+    },
+
+    async setColour(nodeId, endpoint, hue) {
+      const target = endpointFor(nodeId, endpoint);
+      const has = colourOf(target);
+      const commands = target.commandsOf(ColorControlClient);
+      if (has?.currentHue === undefined && has?.currentX === undefined) throw new Error("this Matter device has no colours");
+      return withTimeout((async () => {
+        await target.commandsOf(OnOffClient).on();
+        if (has.currentHue !== undefined) {
+          await commands.moveToHueAndSaturation({ hue: Math.min(254, Math.round((hue / 360) * 254)), saturation: 254, ...AT_ONCE });
+        } else {
+          const [x, y] = hueToXy(hue);
+          await commands.moveToColor({ colorX: Math.round(x * 65536), colorY: Math.round(y * 65536), ...AT_ONCE });
+        }
+        return ask(target);
+      })(), commandTimeout, "setting the colour");
     },
 
     async remove(nodeId) {

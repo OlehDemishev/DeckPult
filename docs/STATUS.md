@@ -6,7 +6,8 @@
 **Updated:** 2026-12-22
 
 **Now:**
-- Tuya/LSC lamps from the deck (`feat/smart-lamps`): done against simulated lamps, waits for a real one before the merge
+- Tuya/LSC lamps from the deck (`feat/smart-lamps`, pull/50): done against simulated lamps, waits for a real one before the merge
+- Smart home page for lamps of any brand (`feat/smart-home-page`, on top of it): waits for Oleh's look on the ES3C35P
 - Mac first: Oleh wants the Mac side finished before Windows goes on (2026-12-22). The Windows work ends with pull/45–48;
   no further Windows stage without asking him
 
@@ -16,7 +17,8 @@
 - Hardware gates on the 7B and the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- 🔧 LSC lamps: which models, and in which app they are; then the lamp wizard with them (Matter, or keys from Tuya)
+- 🔧 Smart home page on the ES3C35P: look at it, and say which key of the full main page gives way to its tile
+- 🔧 Real lamp (LSC Frameless Ceiling Light): works from the deck, by Oleh's word on 2026-12-22; not tried: long press, the timer to its end, the timer with the Mac asleep, a second lamp
 - On GitHub, Settings > Security: turn on "Private vulnerability reporting" and Dependabot alerts (docs/SECURITY-AUDIT.md, 22 and 37)
 - First Mac release: Apple Developer Program, a "Developer ID Application" certificate, `xcrun notarytool store-credentials`; then
   run the script and the `gh release create` command it prints (app-macos/README.md, "Release")
@@ -40,6 +42,38 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-22 — Smart home in two levels: devices, and a page for each (branch `feat/smart-home-page`)
+
+Done: "Smart home" is now a list of devices (name, on or off). A tap opens the device's page: brightness, on/off, timer, white tone, colours, back;
+only what the device can do. Holding the tile switches it. "The lamp used last" is no longer used by the page. A new name in the Mac window reaches
+the deck's tiles by itself; the page's own name goes with the next "Send to deck". "Add the page to the deck" pressed again adds devices connected
+since. Both apps now tell plugins when a key is held and let go. No firmware or protocol change.
+Checked: plugin host 94, editor 213, `swift test`, .NET 384; both pages in the simulator with Oleh's layout, landscape and portrait.
+After Oleh's first try (2026-12-22): ready keys for white, warm white, yellow, orange, pink and turquoise beside the four colours, white first, all
+in one view on a finer grid; the bar for the white tone looks and reads like the white it gives. The colour bar gave way.
+The ten colour keys carry no words, as Oleh wants it.
+Confirmed on the real lamp by Oleh (by voice, 2026-12-22): opening its page, brightness, colours, on/off, all off, and the timer's start, countdown and
+end by hand.
+Left: not tried are the long press, the timer running to its end, the timer with the Mac asleep, and a second lamp. The timer is the lamp's own countdown (data point 26); Oleh's lamp reports it, running it
+is not tried yet. No schedules by time of day. Swiping past the last or first page also reaches the device pages.
+
+## 2026-12-22 — Smart home page for lamps of any brand (branch `feat/smart-home-page`)
+
+Done: one kind of lamp tile, whatever the lamp is connected through; Tuya, Matter and Home Assistant are sources behind it. Matter lamps
+got white tone and colour. The editor has its own "Smart home" window: my devices, "What do you have?" with what each way needs, and "Add the
+page to the deck", which adds the lamps' page and, where there is room, a tile on the main page that opens it and shows how many lamps
+are on. "Smart home" is also in the menu bar panel and in Settings → Plugins. White and colour tiles on the page act on the lamp used last. Tiles made for Tuya lamps before keep working.
+From the security audit: only an entity id gets into a Home Assistant request (`ha_toggle`, `ha_scene`), and false Tuya announcements can no
+longer fill the list, cause Keychain writes or cut off a connected lamp.
+Checked: plugin host tests (simulated Tuya lamps, Matter devices and Home Assistant), editor tests, translations, and the page in the simulator
+for the ES3C35P in both orientations.
+Fixed: the menu bar panel closed the key window, which could be the editor instead of the panel.
+After the first real lamp (2026-12-22): a dial shows its level as a bar that follows the finger, 5 percent a step over the tile's width (before: 22 px a
+step and a 4 px line), and a short drag no longer counts as a tap. One lamp gets a tile two places wide. "Add the page to the deck" says what it
+did and that "Send to deck" comes next, and adds the page only once. Firmware changed for the bar; the protocol did not.
+Left: brightness, on/off and all off on the real lamp, and the new bar on the ES3C35P. No Matter device or Home Assistant tried. The deck cannot outline the chosen lamp as in the sketch; the white and
+colour tiles show its name instead. On a full main page the tile has to be placed by hand.
 
 ## 2026-12-22 — Tuya and LSC lamps from the deck (branch `feat/smart-lamps`)
 

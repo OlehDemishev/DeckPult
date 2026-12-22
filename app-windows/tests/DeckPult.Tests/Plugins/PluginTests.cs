@@ -141,8 +141,8 @@ public sealed class PluginTests : IAsyncLifetime
     private void Bind(params (string Key, HostAction Action)[] bindings) =>
         _engine.SaveConfig(Dev, new HostActionsConfig(bindings.ToDictionary(b => b.Key, b => b.Action)));
 
-    private void Press(string key, string page = "home") =>
-        _links.Emit(Dev, new Envelope { KeyEvent = new KeyEvent { PageId = page, KeyId = key, Press = PressType.Down } });
+    private void Press(string key, string page = "home", PressType press = PressType.Down) =>
+        _links.Emit(Dev, new Envelope { KeyEvent = new KeyEvent { PageId = page, KeyId = key, Press = press } });
 
     private List<Envelope> Sent()
     {
@@ -170,6 +170,11 @@ public sealed class PluginTests : IAsyncLifetime
         var key = mail.Events("keyDown")[0];
         Assert.Equal(("home", "m", "unread", """{"account":"a"}"""),
             ((string?)key["pageId"], (string?)key["keyId"], (string?)key["actionId"], key["params"]!.ToJsonString()));
+        Press("m", press: PressType.Long);
+        Press("m", press: PressType.Up);
+        await Until(() => mail.Events("keyUp").Count == 1);
+        Assert.Equal("m", (string?)mail.Events("keyLong").Single()["keyId"]);
+        Assert.Single(mail.Events("keyDown"));
         _links.Emit(Dev, new Envelope { EncoderEvent = new EncoderEvent { PageId = "home", EncoderId = "s", Delta = -3, Layer = 1 } });
         await Until(() => other.Events("encoder").Count == 1);
         Assert.Equal((-3, 1, false), ((int)other.Events("encoder")[0]["delta"]!, (int)other.Events("encoder")[0]["layer"]!, (bool)other.Events("encoder")[0]["pressed"]!));

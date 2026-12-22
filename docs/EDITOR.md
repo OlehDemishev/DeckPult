@@ -140,6 +140,7 @@ An error may carry `detail` (English, for logs only, never shown).
 |---|---|
 | `devices.changed` | `{devices}` |
 | `device.select` | `{deviceId}` — the user chose a deck in the app's menu |
+| `home.open` | `{}` — the user chose "Smart home" in the app (macOS) |
 | `layout.changed` | `{deviceId, layout}` — replaced by a pull |
 | `sync.changed` | `{deviceId, sync: Sync}` |
 

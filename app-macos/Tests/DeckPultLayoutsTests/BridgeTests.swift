@@ -62,6 +62,22 @@ final class BridgeRig {
         #expect(b.events("devices.changed").count == 1)
     }
 
+    @Test func smartHomeOpensOnceThePageIsThere() async throws {
+        let b = BridgeRig()
+        b.bridge.openSmartHome()
+        #expect(b.posted.isEmpty)
+        _ = await b.call("app.info")
+        #expect(b.events("home.open").isEmpty, "the editor drops events until it has this answer")
+        _ = await b.call("devices.list")
+        #expect(b.events("home.open").count == 1)
+        b.bridge.openSmartHome()
+        #expect(b.events("home.open").count == 2)
+        b.bridge.pageLoaded()
+        _ = await b.call("app.info")
+        _ = await b.call("devices.list")
+        #expect(b.events("home.open").count == 2, "asked for once, opened once")
+    }
+
     @Test func devicesListHasEveryKnownDeck() async throws {
         let b = BridgeRig(records: [
             DeckRecord(deviceId: "dp-a1b2c3d4e5f6", name: "Desk",

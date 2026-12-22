@@ -1,14 +1,12 @@
 <script lang="ts">
-  // Adds Tuya lamps (LSC and others) to the smart-home plugin step by step (D-067): find them on the network, get their
-  // keys, name them. A key typed here goes to the plugin once and never comes back.
-  import { LAMP_PLUGIN, lampOrder, lampsFrom, type Lamp, type LampOrder } from "../lib/host/lamps";
+  // Adds Tuya lamps (LSC and others) step by step (D-067): find them on the network, then get their keys. A key typed here
+  // goes to the plugin once and never comes back.
+  import { LAMP_PLUGIN, tuyaOrder, type Lamp, type TuyaOrder } from "../lib/host/lamps";
   import type { MessageKey } from "../lib/i18n";
   import type { Editor } from "../lib/store/editor.svelte";
 
-  let { ed }: { ed: Editor } = $props();
+  let { ed, lamps, status, onorder }: { ed: Editor; lamps: Lamp[]; status: string; onorder: () => void } = $props();
 
-  let lamps = $state<Lamp[]>([]);
-  let status = $state("");
   let region = $state("eu");
   let accessId = $state("");
   let accessSecret = $state("");
@@ -16,25 +14,13 @@
   let handKey = $state("");
   let handIp = $state("");
 
-  const keyless = $derived(lamps.filter((l) => !l.hasKey));
+  const keyless = $derived(lamps.filter((l) => l.state === "no_key"));
   const REGIONS = ["eu", "eu-west", "us", "us-east", "in", "cn"];
   const STEPS = ["app", "project", "link", "copy"];
 
-  async function refresh() {
-    const s = await ed.getPluginSettings(LAMP_PLUGIN);
-    lamps = lampsFrom(s);
-    status = typeof s.tuyaStatus === "string" ? s.tuyaStatus : "";
-  }
-
-  $effect(() => {
-    void refresh();
-    const timer = setInterval(() => void refresh(), 1000);
-    return () => clearInterval(timer);
-  });
-
-  async function give(order: LampOrder): Promise<boolean> {
-    const ok = await ed.savePluginSettings(LAMP_PLUGIN, lampOrder(order), true);
-    void refresh();
+  async function give(order: TuyaOrder): Promise<boolean> {
+    const ok = await ed.savePluginSettings(LAMP_PLUGIN, tuyaOrder(order), true);
+    onorder();
     return ok;
   }
 
@@ -48,33 +34,11 @@
 </script>
 
 <div class="wizard">
-  <span class="sec-title">{ed.t("editor.lamps.title")}</span>
-  <p class="hint">{ed.t("editor.lamps.matter")}</p>
 
   <div class="row">
     <button class="btn small" onclick={() => void give({ do: "search" })}>{ed.t("editor.lamps.search")}</button>
     <span class="hint" role="status">{status}</span>
   </div>
-
-  {#if lamps.length > 0}
-    <ul class="lamps">
-      {#each lamps as lamp (lamp.value)}
-        <li>
-          <input
-            class="input"
-            type="text"
-            maxlength="40"
-            aria-label={ed.t("editor.lamps.name")}
-            value={lamp.label}
-            onchange={(e) => void give({ do: "rename", id: lamp.value, name: e.currentTarget.value })}
-          />
-          <span class="state" class:ok={lamp.state === "online"}>{ed.t(`editor.lamps.state.${lamp.state}` as MessageKey)}</span>
-          <span class="meta">{[lamp.ip, lamp.version && `v${lamp.version}`].filter(Boolean).join(" · ")}</span>
-          <button class="btn tiny ghost" aria-label={ed.t("editor.lamps.remove", { name: lamp.label })} onclick={() => void give({ do: "remove", id: lamp.value })}>×</button>
-        </li>
-      {/each}
-    </ul>
-  {/if}
 
   <details>
     <summary>{ed.t("editor.lamps.fetch.title")}</summary>
@@ -127,15 +91,6 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding-top: 10px;
-    border-top: 1px solid var(--border);
-  }
-  .sec-title {
-    font-size: 11px;
-    font-weight: 650;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--muted);
   }
   .hint {
     margin: 0;
@@ -147,35 +102,6 @@
   }
   .row .btn {
     flex: none;
-  }
-  .lamps {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-  }
-  .lamps li {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto auto;
-    align-items: center;
-    gap: 10px;
-    padding: 6px 8px;
-  }
-  .lamps li + li {
-    border-top: 1px solid var(--border);
-  }
-  .state {
-    font-size: 11.5px;
-    color: var(--muted);
-  }
-  .state.ok {
-    color: var(--ok);
-  }
-  .meta {
-    font-family: var(--mono);
-    font-size: 10.5px;
-    color: var(--muted);
   }
   .mono {
     font-family: var(--mono);

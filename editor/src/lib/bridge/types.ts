@@ -159,6 +159,7 @@ export type Method = keyof Methods;
 export interface Events {
   "devices.changed": { devices: Device[] };
   "device.select": { deviceId: string };
+  "home.open": Record<string, never>;
   "layout.changed": { deviceId: string; layout: LayoutDoc };
   "sync.changed": { deviceId: string; sync: Sync };
 }

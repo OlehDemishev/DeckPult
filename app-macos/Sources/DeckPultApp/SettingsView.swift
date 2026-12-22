@@ -398,6 +398,7 @@ private struct PluginSettings: View {
                 SectionNote(text: strings["settings.plugins.explain"])
             }
             Section {
+                Button(strings["editor.home.open"]) { model.openSmartHome() }
                 Button(strings["settings.plugins.open"]) { model.openEditor() }
             }
         }

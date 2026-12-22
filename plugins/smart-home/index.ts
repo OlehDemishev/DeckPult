@@ -1,12 +1,15 @@
-// Smart Home plugin (D-066, D-067): Home Assistant REST, Tuya lamps on the local network (`tuya.ts`), and Matter (`matter.ts`).
+// Smart Home plugin (D-066, D-067). `home.ts` has the lamps of all sources and their tiles; `tuya.ts`, `matter.ts` and
+// `home-assistant.ts` are the sources. Home Assistant scenes and other entities (`ha_…`) are here.
 import type { DeckPultPlugin, EncoderActionEvent, KeyActionEvent, PluginContext, PluginManifest } from "../../plugin-host/src/sdk.js";
+import { Home, HOME_ACTIONS, HOME_SETTINGS, homeEvent } from "./home.js";
+import { HA_SETTINGS, HomeAssistantLamps, type HaFetch } from "./home-assistant.js";
 import { MATTER_ACTION, MATTER_SETTINGS, MatterDevices, openMatterController, type OpenMatter } from "./matter.js";
-import { isTuyaAction, localTuya, TUYA_ACTIONS, TUYA_SETTINGS, TuyaLamps, type TuyaDriver } from "./tuya.js";
+import { localTuya, TUYA_SETTINGS, TuyaLamps, type TuyaDriver } from "./tuya.js";
 
 // ---- Drivers & Adapters -------------------------------------------------------------------------------------------
 
 export interface SmartHomeDriver {
-  haFetch(baseUrl: string, token: string, path: string, method: "GET" | "POST", body?: unknown): Promise<unknown>;
+  haFetch: HaFetch;
   tuya: TuyaDriver;
   /** Called when Matter is first used: the library is large, and most people have no Matter devices. */
   openMatter: OpenMatter;
@@ -34,9 +37,10 @@ const defaultDriver: SmartHomeDriver = {
 export const SMART_HOME_MANIFEST: PluginManifest = {
   id: "smart-home",
   name: "plugin.smart-home.name",
-  version: "0.6.0",
+  version: "0.8.0",
   description: "plugin.smart-home.desc",
   actions: [
+    ...HOME_ACTIONS,
     {
       id: "ha_toggle",
       name: "plugin.smart-home.action.ha_toggle.name",
@@ -51,15 +55,21 @@ export const SMART_HOME_MANIFEST: PluginManifest = {
       description: "plugin.smart-home.action.ha_scene.desc",
       params: [{ key: "entityId", label: "plugin.smart-home.action.ha_scene.param.entityId.label", type: "text", required: true, placeholder: "plugin.smart-home.action.ha_scene.param.entityId.placeholder" }],
     },
-    ...TUYA_ACTIONS,
     MATTER_ACTION,
   ],
   settings: [
-    { key: "haUrl", label: "plugin.smart-home.setting.haUrl.label", type: "text", placeholder: "plugin.smart-home.setting.haUrl.placeholder" },
-    { key: "haToken", label: "plugin.smart-home.setting.haToken.label", type: "password" },
+    ...HOME_SETTINGS,
+    ...HA_SETTINGS,
     ...TUYA_SETTINGS,
     ...MATTER_SETTINGS,
   ],
+};
+
+/** The id's first part goes into the address of the request, so nothing but an id may pass. */
+const ENTITY_ID = /^[a-z0-9_]+\.[a-z0-9_]+$/;
+const entityOf = (ev: KeyActionEvent | EncoderActionEvent) => {
+  const id = String(ev.params.entityId ?? "").trim();
+  return ENTITY_ID.test(id) ? id : "";
 };
 
 const onOff = (ctx: PluginContext, on: boolean) => ctx.t(on ? "plugin.smart-home.tile.on" : "plugin.smart-home.tile.off");
@@ -68,8 +78,11 @@ export function createSmartHomePlugin(overrides: Partial<SmartHomeDriver> = {}):
   const driver: SmartHomeDriver = { ...defaultDriver, ...overrides };
   const watched = new Map<string, KeyActionEvent>();
   const haBrightness = new Map<string, number>();
-  const matter = new MatterDevices(driver.openMatter);
-  const tuya = new TuyaLamps(driver.tuya);
+  const changed = (id?: string) => home.changed(id);
+  const matter = new MatterDevices(driver.openMatter, changed);
+  const tuya = new TuyaLamps(driver.tuya, changed);
+  const ha = new HomeAssistantLamps((...a) => driver.haFetch(...a), changed);
+  const home = new Home([tuya, matter, ha]);
   let ctxRef: PluginContext | null = null;
   let timer: ReturnType<typeof setInterval> | undefined;
 
@@ -78,7 +91,7 @@ export function createSmartHomePlugin(overrides: Partial<SmartHomeDriver> = {}):
     const settings = ctxRef.getSettings();
     const haUrl = String(settings.haUrl ?? "").trim();
     const haToken = String(settings.haToken ?? "").trim();
-    const entityId = String(ev.params.entityId ?? "").trim();
+    const entityId = entityOf(ev);
     if (!haUrl || !haToken || !entityId) return;
     try {
       const data = (await driver.haFetch(haUrl, haToken, `/api/states/${encodeURIComponent(entityId)}`, "GET")) as {
@@ -112,55 +125,62 @@ export function createSmartHomePlugin(overrides: Partial<SmartHomeDriver> = {}):
       }, 15_000);
       matter.start(ctx);
       tuya.start(ctx);
+      ha.start(ctx);
+      home.start(ctx); // Last: from here on it shows what the sources tell.
     },
     async onStop() {
       clearInterval(timer);
+      home.stop();
       tuya.stop();
+      ha.stop();
       await matter.stop();
     },
     onSettingsChanged(ctx) {
       matter.settingsChanged(ctx);
       tuya.settingsChanged(ctx);
+      ha.settingsChanged();
+      home.settingsChanged(ctx);
     },
     async onWillAppear(_ctx, ev) {
+      const lamp = homeEvent(ev);
+      if (lamp) return home.appear(lamp);
       watched.set(`${ev.deviceId}/${ev.pageId}/${ev.keyId}`, ev);
       if (ev.actionId === "ha_toggle") await refreshHaTile(ev);
       else if (ev.actionId === MATTER_ACTION.id) await matter.appear(ev);
-      else if (isTuyaAction(ev.actionId)) tuya.appear(ev);
     },
     onWillDisappear(_ctx, ev) {
       matter.disappear(ev);
-      tuya.disappear(ev);
+      home.disappear(ev);
       watched.delete(`${ev.deviceId}/${ev.pageId}/${ev.keyId}`);
     },
     async onKeyDown(ctx, ev) {
+      const lamp = homeEvent(ev);
+      if (lamp) return home.press(lamp);
       const settings = ctx.getSettings();
       const haUrl = String(settings.haUrl ?? "").trim();
       const haToken = String(settings.haToken ?? "").trim();
 
       if (ev.actionId === "ha_toggle") {
-        const entityId = String(ev.params.entityId ?? "").trim();
+        const entityId = entityOf(ev);
         if (!haUrl || !haToken || !entityId) return;
-        const domain = entityId.split(".")[0] || "homeassistant";
+        const domain = entityId.split(".")[0];
         await driver.haFetch(haUrl, haToken, `/api/services/${domain}/toggle`, "POST", { entity_id: entityId });
         await refreshHaTile(ev);
       } else if (ev.actionId === "ha_scene") {
-        const entityId = String(ev.params.entityId ?? "").trim();
+        const entityId = entityOf(ev);
         if (!haUrl || !haToken || !entityId) return;
         const domain = entityId.startsWith("script.") ? "script" : "scene";
         await driver.haFetch(haUrl, haToken, `/api/services/${domain}/turn_on`, "POST", { entity_id: entityId });
-      } else if (isTuyaAction(ev.actionId)) {
-        await tuya.press(ev);
       } else if (ev.actionId === MATTER_ACTION.id) {
         await matter.toggle(ev);
       }
     },
+    onKeyLong: (_ctx, ev) => home.hold(homeEvent(ev) ?? ev),
+    onKeyUp: (_ctx, ev) => home.release(homeEvent(ev) ?? ev),
     async onEncoder(ctx, ev: EncoderActionEvent) {
-      if (isTuyaAction(ev.actionId)) {
-        // A tap on a dial switches; its own action is what turning does.
-        await (ev.pressed ? tuya.press({ ...ev, actionId: ev.actionId === "tuya_all_off" ? ev.actionId : "tuya_toggle" }) : tuya.turn(ev));
-        return;
-      }
+      const lamp = homeEvent(ev);
+      // A tap on a dial switches; its own action is what turning does. On the timer it starts or ends 30 minutes.
+      if (lamp) return lamp.pressed ? home.press(lamp.actionId === "lamp_timer" ? lamp : { ...lamp, actionId: "lamp_toggle" }) : home.turn(lamp);
       if (ev.pressed) {
         await this.onKeyDown!(ctx, ev);
         return;
@@ -169,10 +189,10 @@ export function createSmartHomePlugin(overrides: Partial<SmartHomeDriver> = {}):
         const settings = ctx.getSettings();
         const haUrl = String(settings.haUrl ?? "").trim();
         const haToken = String(settings.haToken ?? "").trim();
-        const entityId = String(ev.params.entityId ?? "").trim();
+        const entityId = entityOf(ev);
         if (!haUrl || !haToken || !entityId) return;
         const cur = haBrightness.get(entityId) ?? 50;
-        const next = Math.max(0, Math.min(100, cur + ev.delta * 10));
+        const next = Math.max(0, Math.min(100, cur + ev.delta * 5));
         haBrightness.set(entityId, next);
         await driver.haFetch(haUrl, haToken, `/api/services/light/turn_on`, "POST", {
           entity_id: entityId,

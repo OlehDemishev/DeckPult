@@ -745,6 +745,11 @@ public sealed partial class ActionEngine : IDisposable
                 if (ev.Press == PressType.Down) SideKey(ev.KeyId);
                 return;
             }
+            if (ev.Press is PressType.Long or PressType.Up)
+            {
+                ForwardToPlugin(ev.Press == PressType.Long ? "keyLong" : "keyUp", msg.DeviceId, ev.PageId, ev.KeyId);
+                return;
+            }
             if (ev.Press != PressType.Down) return;
             NotePage(msg.DeviceId, ev.PageId);
             _ = RunBindingAsync(msg.DeviceId, ev.PageId, ev.KeyId);
@@ -770,6 +775,20 @@ public sealed partial class ActionEngine : IDisposable
                 _ = SendSideStateAsync(msg.DeviceId);
             }
         }
+    }
+
+    /// <summary>Other actions run when a key goes down; a plugin also hears that it is held or let go.</summary>
+    private void ForwardToPlugin(string name, string deviceId, string pageId, string keyId)
+    {
+        HostAction? action;
+        lock (_gate)
+        {
+            action = _configs.TryGetValue(deviceId, out var cfg)
+                && cfg.Bindings.TryGetValue(HostActionsConfig.BindingKey(pageId, keyId), out var found)
+                ? found
+                : null;
+        }
+        if (action is { Kind: "plugin" }) _plugins?.DispatchKey(name, deviceId, pageId, keyId, action);
     }
 
     public async Task<ActionRunResult> HandleEncoderAsync(string deviceId, string pageId, string keyId, int delta, bool pressed,
