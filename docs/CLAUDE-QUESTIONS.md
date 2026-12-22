@@ -64,9 +64,9 @@ Claude's window was read through macOS accessibility after setting `AXManualAcce
 - **Privacy:** the page is read only for a press, held in memory for that moment, never logged. Watching reads only the address.
 
 ## Open
-- Accessibility mode in the running Claude app: Oleh has not decided. Do not switch it on.
+- Oleh allowed the mode for a trial only (done, off again). Whether DeckPult may switch it on by itself is not decided: keep the
+  setting off.
 - The first trial of the finished code with the real Claude app, and on a deck.
 - The Claude tile turns orange only where the plugin's Status tile is: Oleh's main page has none yet.
 - Hook `session_id` = `cliSessionId` in Claude's own session files, beside the `local_` id. That format is undocumented.
-- Whether `claude://claude.ai/epitaxy/local_<id>` selects the session is not tried.
 - Flashing both decks and installing the app: at the end, only on Oleh's yes.
