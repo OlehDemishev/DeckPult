@@ -10,7 +10,6 @@
   no further Windows stage without asking him
 
 **Next:**
-- Mac app: translate "Muted" on the volume tile (English in its code today)
 - Mac app: a release pipeline, so the updates in Settings have something to offer
 - Mac app: update the deck's firmware from the app
 - Hardware gates on the 7B and the ESP32-2424S012; then Phase 3b or Phase 6
@@ -35,6 +34,18 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-22 — "Muted" in the app's language, a reliable virtual deck test (branch `fix/muted-and-deck-test`)
+
+Done: the Mac app shows `shell.tile.muted` on the volume tile and the volume dial, like Windows; the text is built in one
+place. The unstable test ("activates a complete upload on commit") looked at what the host had received while the deck's
+last message was still on its way: the deck changes its state first and sends (encrypted, so later) afterwards. The test
+now asks the deck with a Ping and waits for the answer. Slowing the deck down also showed a real fault in the mock host: it
+dropped messages that had arrived before the connection closed but were not decrypted yet, so the last press of a script
+could get lost.
+Checked: with every message of the deck delayed by 40 ms the old test failed each time and "runs a script … --key-file" in 3
+of 8 runs; after the fix 10 full runs and 25 runs of the latter passed. Virtual deck 135, Mac 222 tests, i18n check.
+Left: nothing. Other red CI runs of 2026-12-21/22 were GitHub not providing a macOS machine, not tests.
 
 ## 2026-12-22 — Tuya keys without a developer account: research (branch `docs/tuya-key-research`)
 
