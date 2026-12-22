@@ -238,6 +238,7 @@ private final class PluginClient {
         #expect(await eventually { first.events("registered").first?["features"] == .array([]) })
 
         final class NoWindow: ClaudeWindow {
+            func setWatching(_ on: Bool) {}
             func sessionInView() async -> String? { "alpha" }
             func canOpen(_ sessionId: String) async -> Bool { false }
             func open(_ sessionId: String) async throws {}

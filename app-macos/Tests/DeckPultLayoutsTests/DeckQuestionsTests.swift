@@ -11,6 +11,8 @@ private final class StandInWindow: ClaudeWindow {
     var view: String?
     var known: Set<String> = ["alpha", "beta"]
     var pressed: [String] = []
+    var watched: [Bool] = []
+    func setWatching(_ on: Bool) { watched.append(on) }
     /// Another session comes into view between the last look and the press.
     var switchBeforePress: String?
 
@@ -37,7 +39,7 @@ private final class StandInWindow: ClaudeWindow {
             questions = DeckQuestions(
                 registry: registry, window: window,
                 texts: .init(title: "Claude", back: "Back", next: "Next", open: "Open", elsewhere: "elsewhere", notSent: "Not sent"),
-                interval: .milliseconds(20), patience: .milliseconds(300)
+                interval: .milliseconds(20), patience: .milliseconds(300), linger: .milliseconds(150)
             ) { _ in ["claude", "requests"] }
             deck.hello.capabilities.questions = capable
             questions.start()
@@ -63,8 +65,8 @@ private final class StandInWindow: ClaudeWindow {
         let rig = await Rig()
         rig.window.view = "alpha"
         rig.questions.set([merge])
-        #expect(await eventually { !rig.shown.isEmpty })
-        let q = try #require(rig.shown.first)
+        #expect(await eventually { rig.shown.last?.answers.isEmpty == false })
+        let q = try #require(rig.shown.last)
         #expect(q.id == "q1" && q.source == "Rufiro" && q.answers == ["Merge", "Not yet"] && q.open.isEmpty && q.next.isEmpty)
         #expect(q.pageIds == ["claude", "requests"] && !q.show)
 
@@ -102,7 +104,7 @@ private final class StandInWindow: ClaudeWindow {
         rig.window.view = "alpha"
         rig.window.switchBeforePress = "beta"
         rig.questions.set([merge])
-        #expect(await eventually { !rig.shown.isEmpty })
+        #expect(await eventually { rig.shown.last?.answers.isEmpty == false })
         rig.press("q1", .first)
         #expect(await eventually { rig.shown.last?.source == "Not sent" })
         #expect(rig.window.pressed.isEmpty && rig.shown.last?.answers.isEmpty == true)
@@ -112,7 +114,7 @@ private final class StandInWindow: ClaudeWindow {
         let rig = await Rig()
         rig.window.view = "alpha"
         rig.questions.set([merge])
-        #expect(await eventually { !rig.shown.isEmpty })
+        #expect(await eventually { rig.shown.last?.answers.isEmpty == false })
         rig.press("q1", .first)
         #expect(await eventually { rig.shown.last?.source == "Not sent" })
         #expect(rig.window.pressed == ["alpha/0"] && rig.shown.last?.answers.count == 2)
@@ -131,13 +133,34 @@ private final class StandInWindow: ClaudeWindow {
         #expect(await eventually { rig.shown.last?.show == true })
     }
 
+    @Test func theWindowIsWatchedOnlyWhileAQuestionWaits() async throws {
+        let rig = await Rig()
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(rig.window.watched.isEmpty)
+        rig.questions.set([merge])
+        #expect(rig.window.watched == [true])
+        // The next question follows at once: no off and on again.
+        rig.questions.set([])
+        rig.questions.set([goOn])
+        try await Task.sleep(for: .milliseconds(250))
+        #expect(rig.window.watched == [true])
+        rig.questions.set([])
+        #expect(await eventually { rig.window.watched == [true, false] })
+        // The app quits while a question waits.
+        rig.questions.set([merge])
+        rig.questions.stop()
+        #expect(rig.window.watched == [true, false, true, false])
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(rig.window.watched.count == 4)
+    }
+
     @Test func aDeckWithOlderFirmwareIsLeftAlone() async throws {
         let rig = await Rig(capable: false)
         rig.window.view = "alpha"
         rig.questions.set([merge])
         await rig.questions.open(on: rig.deck.deviceId)
         try await Task.sleep(for: .milliseconds(100))
-        #expect(rig.shown.isEmpty)
+        #expect(rig.shown.isEmpty && rig.window.watched.isEmpty)
     }
 
     @Test func textsFitTheDeck() {

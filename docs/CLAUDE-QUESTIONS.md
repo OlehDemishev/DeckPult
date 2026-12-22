@@ -1,10 +1,7 @@
 # Claude's questions on the deck (D-071)
 
-Built: protocol, firmware, virtual deck, plugin and the Mac app's side, tested against a stand-in for Claude's window. Not
-built: the real one ("Open"). Until then the app does not announce the feature, and nothing changes for the user.
-
-At the end of a turn the Claude desktop app can show one question with one or two answer buttons. The deck shows it too.
-Oleh approved the look on 2026-12-22, passed on by the orchestrator session. Pictures: `.claude/mockups/claude-question-2026-12-22/` on Oleh's Mac.
+Built: protocol, firmware, virtual deck, plugin and Mac app. Off until the user turns on "Show Claude's questions on the deck"
+(Settings > General) and restarts DeckPult: only then does the app announce the feature and look at Claude's window.
 
 ## What the user sees
 - The session with the question is in view in Claude: project, question and its answer keys (the first green, the second grey).
@@ -39,10 +36,37 @@ The deck's fonts have no letter "ё" and no symbols: the app replaces or drops t
 - `ClaudeWindow` is the only part that knows Claude's window: session in view, open a session, press a button. `press` checks the
   session and the box right before pressing. If it throws, or the session has not gone on 6 seconds later, the deck shows "Not sent".
 
+## Trial with the real Claude app (2026-12-22, allowed by Oleh)
+Claude's window was read through macOS accessibility after setting `AXManualAccessibility` on the app; nothing was stored.
+- Session in view: the web area's address ends in `local_<id>`. Also readable with Claude's window behind another app.
+- `claude://claude.ai/epitaxy/local_<id>` opens the session: in view after 267 ms.
+- Question box: a static text equal to `ask`; a near ancestor holds buttons named like the answers' labels. `AXPress` on the first
+  button of a test question answered it, and the box was gone at once.
+- Reading the whole window (about 800 elements) took 30-50 ms.
+- Load: CPU 9-14 % instead of 4-8 %, a short peak of 131 % after switching the session; memory the same (1.6-1.7 GB).
+- Setting the attribute to false switches the mode off (15 elements left, no address). The attribute itself always reads false.
+- The hook runs after every wrap-up call (65 of 65). A stand-in tool of the same name and
+  fields, run by Claude Code itself, showed that the hook's `tool_input` holds `recap`, `ask` and `actions` (`label` or `action`).
+- Not tried with Claude: a window on another desktop or minimised; a long chat. With a small web page in Claude's place the finished
+  code pressed the right button in a page of 1500 paragraphs and in a minimised window, and nothing for another question.
+
+## Claude's window (`ClaudeAppWindow`, `ClaudeBox`, `ClaudeSessions`)
+- **Mode on only while a question waits** and a deck can show it; off 5 seconds after the last one, and at once when DeckPult quits.
+- **After a crash:** `claude-accessibility.json` in the data folder names the Claude process (pid, start time) whose mode is on by
+  us, written before switching on. The next start of DeckPult switches it off. Until then, or until Claude restarts, it stays on.
+- **Others' use:** if Claude describes its page before we ask, somebody else has the mode on: it is left alone. With VoiceOver on we
+  do not switch it off. A tool that asks for the mode while ours is on cannot be noticed; it loses the mode when we finish.
+- **Press:** the front window shows exactly one session, that session's file names the question's Claude Code session, an element's
+  whole text is the question, and right after it come all its answers, each once. Session and button are read again right before
+  the press. Anything else: nothing is pressed and the deck says "Not sent".
+- **Claude's own buttons** (`merge`, `commit`, ...) come without a label. `ClaudeBox.ownButtons` has the names of Claude's English
+  and German texts (read from the app; it has no Russian or Ukrainian ones). In another language, or after a rename: "Not sent".
+- **Privacy:** the page is read only for a press, held in memory for that moment, never logged. Watching reads only the address.
+
 ## Open
-- Accessibility mode in the running Claude app: Oleh has not decided. Do not switch it on.
-- `ClaudeWindow` for the real app; `AppModel.claudeWindow()` returns none until then.
+- Oleh allowed the mode for a trial only (done, off again). Whether DeckPult may switch it on by itself is not decided: keep the
+  setting off.
+- The first trial of the finished code with the real Claude app, and on a deck.
 - The Claude tile turns orange only where the plugin's Status tile is: Oleh's main page has none yet.
 - Hook `session_id` = `cliSessionId` in Claude's own session files, beside the `local_` id. That format is undocumented.
-- Whether `claude://claude.ai/epitaxy/local_<id>` selects the session is not tried.
 - Flashing both decks and installing the app: at the end, only on Oleh's yes.

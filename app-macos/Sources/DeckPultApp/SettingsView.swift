@@ -144,6 +144,28 @@ private struct GeneralSettings: View {
                 SectionNote(text: strings["settings.general.menu_icon.\(preferences.value.menuBarIcon.rawValue).explain"])
             }
             Section {
+                Toggle(strings["settings.general.claude_questions"], isOn: Binding(
+                    get: { preferences.value.claudeQuestions },
+                    set: { value in preferences.change { $0.claudeQuestions = value } }))
+                SectionNote(text: strings["settings.general.claude_questions.explain"])
+                if preferences.value.claudeQuestions, !AXIsProcessTrusted() {
+                    HStack {
+                        Text(strings["settings.general.claude_questions.permission"]).font(.footnote).foregroundStyle(.orange)
+                        Spacer()
+                        Button(strings["settings.permissions.open"]) {
+                            open("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+                        }
+                    }
+                }
+                if preferences.value.claudeQuestions != preferences.launchClaudeQuestions {
+                    HStack {
+                        Text(strings["settings.general.claude_questions.restart_needed"]).font(.footnote).foregroundStyle(.secondary)
+                        Spacer()
+                        Button(strings["settings.general.restart"]) { Preferences.relaunch() }
+                    }
+                }
+            }
+            Section {
                 LabeledContent(strings["settings.general.version"], value: AppModel.appVersion)
                 ForEach(model.layouts.decks) { deck in
                     LabeledContent(strings["settings.general.firmware", ["name": deck.name]],
