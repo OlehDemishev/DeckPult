@@ -80,6 +80,9 @@ To change one, open a PR that adds a new entry superseding it; do not silently d
 
 ## Other devices as decks
 - **D-090 iPad (and any tablet/phone) as a DeckPult deck via a web deck (PWA).** Built right after Phase 3, in parallel with Phases 4–6. It is a virtual DeckPult with a UI: same protocol over WebSocket, same layouts, appears as one more device (D-023). iOS apps cannot act as a Bluetooth keyboard, so every action — hotkeys included — is executed by the host app; the host app must be running. A native SwiftUI app only if the PWA proves insufficient. (D-004 is unchanged: iPad as a *controlled host* stays deferred.)
+  - Goal (Oleh, 2026-12-22): a phone replaces the ESP32 board for people who do not want to bother with hardware, with everything the deck can do. That includes the smart home: the list of devices, opening a lamp, brightness, white, colours, timers.
+  - It uses the same smart home as the deck, on the computer: devices and keys are added once in the desktop app and never copied to the phone. As planned today the actions run on the computer, so it has to be on.
+  - *Open, not decided:* Oleh said "an application for the phone", this decision says PWA: a store app or a web page? And should lamps also work from the phone while the computer is off? That would need the lamp code and the keys on the phone.
 
 ## Process
 - **D-080 Built by the agent team:** Fable orchestrates/reviews; Opus — firmware, BLE, Swift, C#; Gemini — editor, plugins, presets, translations.
