@@ -2,11 +2,11 @@
 
 <!-- summary:start -->
 **Stage:** Phases 0–5 merged into `main`; the Mac app has Settings and a menu bar panel. ES3C35P checked on the device; the
-7B ran for the first time on 2026-12-22 (jerky and dark, fix in pull/60); the ESP32-2424S012 never ran yet
+7B runs at 36 frames a second since 2026-12-22 (pull/60); the ESP32-2424S012 never ran yet
 **Updated:** 2026-12-22
 
 **Now:**
-- Waveshare 7B (pull/60): 36 frames a second, self-tests without a fault; next: Oleh's pages on it (pull/61, merged), then their look
+- Waveshare 7B (pull/60): 36 frames a second, Oleh's pages are on it, confirmed by Oleh
 - Firmware updates from the Mac app (pull/59, merged): good update, crashing firmware and pulled cable passed on the ES3C35P, confirmed by Oleh
 - Smart home from the deck (pull/50, pull/52): works on Oleh's lamp, also with the app built from `main` (0.0.1, installed on their Mac)
 - Mac first: Oleh wants the Mac side finished before Windows goes on (2026-12-22). The Windows work ends with pull/45–48;
@@ -18,7 +18,7 @@
   curl can, so call that one), command output loses letters outside the console code page
   ("Grüße" becomes "Gru?e"), the plug-in host test "stops reconnecting once the app is gone" runs into its 30 s limit
 - Mac app: the first release (`scripts/release-mac.sh`), once Oleh has the Apple credentials
-- Hardware gates on the 7B and the ESP32-2424S012; then Phase 3b or Phase 6
+- Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
 - 🔧 Try the update button in the app's own window on the ES3C35P, once an installed app brings firmware
@@ -30,7 +30,7 @@
   run the script and the `gh release create` command it prints (app-macos/README.md, "Release")
 - Try the released app in place of the hand-made one in `~/Applications`: macOS asks for its permissions once more
 - Decide on Tuya keys without a developer account: ask Tuya for an own client id? (docs/TUYA-KEYS.md, with a draft)
-- 🔧 Connect the 7B and ESP32-2424S012 and check them (pull/3, pull/4, pull/5 were merged on 2026-12-21 by Oleh's decision
+- 🔧 Connect the ESP32-2424S012 and check it (pull/3, pull/4, pull/5 were merged on 2026-12-21 by Oleh's decision
   with only the ES3C35P checked)
 - Look at the Mac app's Settings and menu bar panel; approve a Claude Code request from the panel; try brightness on the board
 - Try "next" on the side strips, the "open an application and switch to a page" key, and Matter with a real device
@@ -69,7 +69,12 @@ Checked: simulator and C++ tests; all firmwares build; two independent reviews, 
 fixes, 2 minutes: 36 frames a second, no slips, no lost interrupts, no wrong picture rows, no DMA failures, no late strip while a page moves; presses are
 taken at most 0.34 s after a swipe. DMA given up on purpose: 90 s without a restart, about 18 frames a second, some interrupts lost. Five chip resets
 (before the last fixes): light and touch came up each time. Oleh saw the test screen: "Абсолютно все работает. Я вижу цвета."
-Left: 🔧 Oleh: the deck with their pages (pull/61): "на экране ок", the light after pulling the cable, the picture up to all four edges.
+Checked by Oleh: after moving the cable to the USB connector the screen came on by itself ("Да, переставил, работает"); with their pages on the deck,
+asked whether the screen is all right and the firmware can be merged: "Да, вливай". They did not mention the four edges separately.
+GitHub had no macOS runner for "Generated code + macOS app"; its steps ran on Oleh's Mac. All passed but one test, which has nothing to do with this
+branch (same app code as `main`): `aDeckWithAnotherProtocolVersionIsUpdatedToo` fails in about half of its runs. Suspected: in `DeviceRegistry` an older
+link that says Hello late replaces the newer one.
+Left: why the screen was dim at first; the fix for the test above, in a branch of its own.
 
 ## 2026-12-22 — "Copy from another deck" takes the key actions along (branch `feat/copy-with-actions`)
 
@@ -78,7 +83,8 @@ take pages and actions together. A page with a finer grid of its own keeps it wh
 Checked: editor tests, type check, build; a dry run on Oleh's ES3C35P pages for the 7B: 12 pages, all 37 actions and 7 rules, no problems.
 Merged at 73fe794 with GitHub's "Generated code + macOS app" still waiting for a runner; its steps passed on Oleh's Mac instead: `gen-proto.sh --check`,
 builds of editor, virtual deck and plugin host, `swift build`, `swift test` (237 tests).
-Left: the real copy to the 7B, after its firmware (pull/60).
+Copied to the 7B on 2026-12-22 with the editor's own functions while the app was closed (12 pages, 126 tiles, 37 actions, 7 rules); the deck confirmed it.
+Left: the way through the editor's window: Oleh's first try did not work, and no editor window appears in the log.
 
 ## 2026-12-22 — Firmware updates from the Mac app (branch `feat/firmware-update`)
 
