@@ -16,6 +16,7 @@
 - Hardware gates on the 7B and the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- Decide on Tuya keys without a developer account: ask Tuya for an own client id? (docs/TUYA-KEYS.md, with a draft)
 - 🔧 Connect the 7B and ESP32-2424S012 and check them (pull/3, pull/4, pull/5 were merged on 2026-12-21 by Oleh's decision
   with only the ES3C35P checked)
 - Look at the Mac app's Settings and menu bar panel; approve a Claude Code request from the panel; try brightness on the board
@@ -34,6 +35,13 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-22 — Tuya keys without a developer account: research (branch `docs/tuya-key-research`)
+
+Done: docs/TUYA-KEYS.md. A QR login with Smart Life gives the keys without a developer account, but the known programs use Home Assistant's client id.
+Recommendation: ask Tuya for an id of our own, build it only then.
+Checked: read source code, documentation, terms and user reports; no account used, nothing built.
+Left: Tuya's terms do not settle the use of another project's id. Whether the LSC app can scan the code was not tested by anyone found.
 
 ## 2026-12-22 — Screen off and wake from the Windows tray (branch `feat/windows-screen-power`)
 
