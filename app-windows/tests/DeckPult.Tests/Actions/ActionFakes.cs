@@ -24,6 +24,7 @@ internal sealed class FakeExecutor : IHostActionExecutor
     }
 
     public VolumeLevel? Volume { get; set; } = new VolumeLevel(40, false);
+    public bool Broken { get; set; }
     public double? Load { get; set; } = 0.256;
     public Func<string, Task<string>> Output { get; set; } = _ => Task.FromResult("");
 
@@ -35,12 +36,17 @@ internal sealed class FakeExecutor : IHostActionExecutor
 
     public VolumeLevel? ReadVolume() => Volume;
 
-    public VolumeLevel? ChangeVolume(int percentPoints) =>
+    public VolumeLevel? ChangeVolume(int percentPoints) => Broken ? throw new InvalidOperationException("broken") :
         Volume = Volume is { } v ? new VolumeLevel(Math.Clamp(v.Percent + percentPoints, 0, 100), false) : null;
 
     public VolumeLevel? ToggleMute() => Volume = Volume is { } v ? v with { Muted = !v.Muted } : null;
 
     public double? ReadLoad(string source) => Load;
+
+    public Dictionary<string, PlayerState> Players { get; set; } = [];
+    public int Locks { get; private set; }
+    public IReadOnlyDictionary<string, PlayerState> ReadPlayers() => Players;
+    public void LockScreen() => Locks++;
 }
 
 internal sealed class FakeActionLinks : IDeckLinks

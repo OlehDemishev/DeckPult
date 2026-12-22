@@ -6,12 +6,12 @@
 **Updated:** 2026-12-22
 
 **Now:**
-- The Windows app catches up with the Mac app, one small PR after the other: live widgets and the volume dial
-  (`feat/windows-live-widgets`), then the side strips, the plugin host and the screen off switch
+- The Windows app catches up with the Mac app, one small PR after the other: live widgets (done), side strips
+  (`feat/windows-side-strips`), then the plugin host and the screen off switch
 
 **Next:**
 - Try the Claude Code tiles and the menu bar card on the ES3C35P itself
-- Windows app: side strip state, plugin host, `ScreenPower` from the tray
+- Windows app: plugin host, `ScreenPower` from the tray; later the weather panel
 - Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
 **Needs Oleh:**
@@ -23,11 +23,21 @@
 - Decide when a key fires (on lift today, so holding works only as a long press)
 - Reconnect DeckPult in the Mac's Bluetooth settings and tell whether it stays connected
 - Run the Windows tray app on the RedmiBook and check: a deck links over USB; a key opens an application; clock, CPU,
-  memory and volume tiles show and follow; the volume dial turns and mutes; a command widget shows umlauts and Cyrillic right
+  memory and volume tiles show and follow; the volume dial turns and mutes; a command widget shows umlauts and Cyrillic right;
+  the side strips follow the volume, mute, lock the screen, and show play/pause for Spotify and a browser
 - Decide on .NET 8 (D-040), support ended in November 2026
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-22 — Side strips on Windows (branch `feat/windows-side-strips`)
+
+Done: the Windows app sends volume, mute and music state for the strips beside the grid (D-051), takes their volume, mute
+and lock keys, and corrects the deck when a turn had no effect. Players are the ones Windows itself lists. The music keys
+stay with the deck (HID): Windows gives media keys to browsers too, unlike macOS.
+Checked: `DeckPult.Tests` 371 (3 new) and `DeckPult.Windows.Tests` 4 on the Mac (the latter do nothing there).
+Left: never ran on the RedmiBook. A change made on the computer reaches the deck up to a second later. The weather panel
+(D-052) is not sent by the Windows app.
 
 ## 2026-12-22 — Live widgets and the volume dial on Windows (branch `feat/windows-live-widgets`)
 

@@ -12,15 +12,22 @@ public sealed class WindowsVolume(ILinkLog log)
 {
     private readonly object _gate = new();
     private bool _failureLogged;
+    /// <summary>
+    /// A turn that follows within a second goes on from the level last asked for: some outputs round to coarse steps,
+    /// and small turns would then get lost.
+    /// </summary>
+    private (int Percent, long At)? _turn;
 
     public VolumeLevel? Read() => With(Level);
 
     /// <summary>Changes the volume by percent points and ends mute.</summary>
     public VolumeLevel? Change(int percentPoints) => With(volume =>
     {
-        var next = Math.Clamp(Level(volume).Percent + percentPoints, 0, 100);
+        var from = _turn is { } turn && Environment.TickCount64 - turn.At < 1000 ? turn.Percent : Level(volume).Percent;
+        var next = Math.Clamp(from + percentPoints, 0, 100);
         volume.SetMasterVolumeLevelScalar(next / 100f, IntPtr.Zero);
         volume.SetMute(false, IntPtr.Zero);
+        _turn = (next, Environment.TickCount64);
         return new VolumeLevel(next, false);
     });
 
