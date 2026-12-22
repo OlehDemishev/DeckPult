@@ -197,6 +197,14 @@ static void test_compose(void) {
                         deck_pres_frame_t f;
                         deck_pres_layout(&f, &v, PW, PH, old_pic, new_pic, BG);
                         compose_all(&f, out);
+                        for (int y = 0; y < PH; y++) {  // the pieces for DMA give the same rows
+                            deck_pres_piece_t piece[DECK_PRES_PIECES];
+                            uint16_t row[PW];
+                            int n = deck_pres_pieces(&f, y, piece), x = 0;
+                            for (int i = 0; i < n; i++)
+                                for (int k = 0; k < piece[i].px && x < PW; k++) row[x++] = piece[i].src ? piece[i].src[k] : f.bg;
+                            CHECK(x == PW && !memcmp(row, out + y * PW, sizeof row));
+                        }
                         // Turn the expected logical frame the same way and compare.
                         uint16_t *logical = malloc((size_t)lw * lh * 2), *want = calloc((size_t)PW * PH, 2);
                         for (int y = 0; y < lh; y++)

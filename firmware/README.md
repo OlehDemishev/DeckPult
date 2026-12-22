@@ -132,7 +132,10 @@ half of `draw_buf[1]` while the other half is on its way to the panel, once per 
 fade, rubber band). The settle runs on the task's clock (`ui/deck_curve.c`: starts with the finger's speed, no overshoot).
 Ownership: from `start()` to `finish()` `flush_cb` only writes `panel_fb`; `finish()` sends `panel_fb` whole. The page
 switch itself (flash read, rebuild, redraw) happens after the animation, because a flash read stops the other core's cache.
-Without a presenter (simulator, 7B, C3) the LVGL overlay path is used. Details: comments in `ui/deck_presenter.h` and `ui/deck_ui.c` ("Page presenter glue").
+The 7B has its own presenter (`hw/display_rgb.cpp`): 3 pictures of 1.2 MB, put together by a DMA channel in the bounce buffers of the
+panel, one new position per frame; a fade is a change halfway. For the first 30 page moves it logs frames, the time per strip, the least time left, late strips and slips.
+Env `waveshare-7b-perf` swipes by itself, compares picture rows and tests the IO expander.
+Without a presenter (simulator, C3) the LVGL overlay path is used. Details: comments in `ui/deck_presenter.h` and `ui/deck_ui.c` ("Page presenter glue").
 
 Measuring: `pio run -e es3c35p-perf` (`src/perf/perf.h`): one `PERF g=...` line per gesture, synthetic touches, HID /
 KeyEvent / EncoderEvent sinks that only count. `-D DECKPULT_PERF_SCRIPT=0` = real fingers only.

@@ -16,9 +16,9 @@
       "data": [14, 38, 18, 17, 10, 39, 0, 45, 48, 47, 21, 1, 2, 42, 41, 40]
     },
     "timing": {
-      "pclk_hz": 24000000,
-      "hsync_pulse": 162, "hsync_back": 152, "hsync_front": 48,
-      "vsync_pulse": 45, "vsync_back": 13, "vsync_front": 3,
+      "pclk_hz": 26666666,
+      "hsync_pulse": 24, "hsync_back": 120, "hsync_front": 32,
+      "vsync_pulse": 4, "vsync_back": 10, "vsync_front": 6,
       "pclk_active_neg": true
     },
     "backlight": { "enable": "io_expander:2", "active_high": true, "pwm": "io_expander", "pwm_inverted": true }
@@ -43,7 +43,8 @@
   "notes": [
     "data is in esp_lcd order: B3-B7, G2-G7, R3-R7. The panel has no SPI init sequence.",
     "The expander is on the touch I2C bus (SDA 8, SCL 9). Expander bit 5 must stay 0: 1 routes the native USB lines to the CAN transceiver and USB HID disappears. The vendor code starts from 0xFF and does exactly that. initial_output = LCD reset released, SD deselected, panel power on; touch in reset, backlight off, USB selected.",
-    "The vendor uses a 30 MHz pixel clock in the plain LCD example and 24 MHz in the LVGL 9 demo; 24 MHz is the lower PSRAM load.",
+    "The vendor uses a 30 MHz pixel clock in the plain LCD example and 24 MHz in the LVGL 9 demo; both with 1386 x 661 clocks per frame (hsync 162/152/48, vsync 45/13/3), which is 26 frames a second at 24 MHz.",
+    "NOT from Waveshare: the shorter blanking here (1200 x 620 clocks, 36 frames a second). Waveshare publishes no datasheet of the panel. The values lie within the limits of another 7 inch 1024 x 600 panel (EK79001HN / EK73215BCGA: line at least 1200 clocks, frame at least 610 lines), which is linked in sources. The pixel clock is 160 MHz / 6, within the 24 to 30 MHz Waveshare uses.",
     "Native USB is the USB-C connector marked USB; the one marked UART1 is a CH343P serial bridge (flashing, log).",
     "Touch reset: rst low, 100 ms, irq driven low (selects address 0x5D), 100 ms, rst high, 200 ms."
   ],
@@ -51,6 +52,7 @@
     "https://www.waveshare.com/wiki/ESP32-S3-Touch-LCD-7B",
     "https://docs.waveshare.com/ESP32-S3-Touch-LCD-7B",
     "https://files.waveshare.com/wiki/ESP32-S3-Touch-LCD-7B/ESP32-S3-Touch-LCD-7B-Schematic.pdf",
-    "https://github.com/waveshareteam/ESP32-S3-Touch-LCD-7B"
+    "https://github.com/waveshareteam/ESP32-S3-Touch-LCD-7B",
+    "https://cdn.shopify.com/s/files/1/0264/7629/files/DM-TFT700-504_Datasheet.pdf"
   ]
 }

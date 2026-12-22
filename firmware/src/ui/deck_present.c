@@ -63,20 +63,35 @@ static inline uint16_t blend565(uint16_t pa, uint16_t pb, uint32_t a) {
     return (uint16_t)((out >> 8) | (out << 8));
 }
 
-void deck_pres_compose(const deck_pres_frame_t *f, uint16_t *dst, int32_t y0, int32_t rows) {
+// The RGB boards call this from the panel's interrupt, which must not wait for code to come from flash.
+#ifdef ESP_PLATFORM
+#include <esp_attr.h>
+#define COMPOSE_ATTR IRAM_ATTR
+#else
+#define COMPOSE_ATTR
+#endif
+
+COMPOSE_ATTR void deck_pres_compose(const deck_pres_frame_t *f, uint16_t *dst, int32_t y0, int32_t rows) {
     int32_t w = f->w, h = f->h;
     for (int32_t r = 0; r < rows; r++) {
         int32_t y = y0 + r;
         uint16_t *d = dst + (size_t)r * w;
-        bool full = false;
-        for (int l = 0; l < 2 && !full; l++) {
+        // Background only where no opaque picture comes: [ca, cb) is covered without a gap.
+        int32_t ca = 0, cb = 0;
+        for (int l = 0; l < 2; l++) {
             if (!f->src[l] || (l == 1 && f->alpha1 != 255)) continue;
             int32_t sy = y - f->ty[l];
-            if (sy >= 0 && sy < h && f->tx[l] == 0) full = true;
+            if (sy < 0 || sy >= h) continue;
+            int32_t a = clampi(f->tx[l], 0, w), b = clampi(w + f->tx[l], 0, w);
+            if (a >= b) continue;
+            if (ca == cb) {
+                ca = a, cb = b;
+            } else if (a <= cb && b >= ca) {
+                ca = a < ca ? a : ca, cb = b > cb ? b : cb;
+            }
         }
-        if (!full) {
-            for (int32_t x = 0; x < w; x++) d[x] = f->bg;
-        }
+        for (int32_t x = 0; x < ca; x++) d[x] = f->bg;
+        for (int32_t x = cb; x < w; x++) d[x] = f->bg;
         for (int l = 0; l < 2; l++) {
             if (!f->src[l]) continue;
             int32_t sy = y - f->ty[l];
@@ -94,4 +109,37 @@ void deck_pres_compose(const deck_pres_frame_t *f, uint16_t *dst, int32_t y0, in
             }
         }
     }
+}
+
+COMPOSE_ATTR int deck_pres_pieces(const deck_pres_frame_t *f, int32_t y, deck_pres_piece_t out[DECK_PRES_PIECES]) {
+    int32_t w = f->w, a[2] = {w, w}, b[2] = {w, w};  // [a, b) = where the picture shows in this row
+    const uint16_t *row[2] = {0, 0};
+    for (int l = 0; l < 2; l++) {
+        int32_t sy = y - f->ty[l], tx = f->tx[l];
+        if (!f->src[l] || sy < 0 || sy >= f->h || tx >= w || tx <= -w) continue;
+        a[l] = tx > 0 ? tx : 0;
+        b[l] = tx < 0 ? w + tx : w;
+        row[l] = f->src[l] + (size_t)sy * w - tx;
+    }
+    int n = 0;
+    for (int32_t x = 0; x < w && n < DECK_PRES_PIECES; n++) {
+        int32_t end;
+        int l = -1;
+        if (x >= a[1] && x < b[1]) {  // the new page lies on top
+            l = 1;
+            end = b[1];
+        } else {
+            end = x < a[1] ? a[1] : w;
+            if (x >= a[0] && x < b[0]) {
+                l = 0;
+                if (b[0] < end) end = b[0];
+            } else if (x < a[0] && a[0] < end) {
+                end = a[0];
+            }
+        }
+        out[n].src = l < 0 ? 0 : row[l] + x;
+        out[n].px = end - x;
+        x = end;
+    }
+    return n;
 }

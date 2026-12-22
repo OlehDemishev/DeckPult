@@ -13,6 +13,8 @@ namespace hw {
 
 // I2C bus and IO expander (if the board has one), backlight off. Call first.
 esp_err_t board_init();
+// From loop(): checks what is behind the IO expander now and then.
+void board_poll();
 
 // Panel + LVGL display. The backlight stays off; it is switched on once display_frame_shown() is true.
 esp_err_t display_init(lv_display_t **out);
@@ -26,7 +28,7 @@ const deck_presenter_ops_t *display_presenter();
 esp_err_t touch_init(lv_display_t *display);
 const char *touch_chip_name();
 
-// Backlight brightness 0..100 % (0 = off).
-void backlight_set(uint8_t percent);
+// Backlight brightness 0..100 % (0 = off). False = the hardware did not take it.
+bool backlight_set(uint8_t percent);
 
 }  // namespace hw

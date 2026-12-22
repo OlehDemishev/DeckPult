@@ -38,6 +38,15 @@ void deck_pres_layout(deck_pres_frame_t *f, const deck_pres_view_t *view, int32_
 void deck_pres_turn_vec(int turns, int32_t tx, int32_t ty, int32_t *px, int32_t *py);
 // Writes panel rows [y0, y0 + rows) of the composed frame into `dst` (rows * w pixels, packed).
 void deck_pres_compose(const deck_pres_frame_t *f, uint16_t *dst, int32_t y0, int32_t rows);
+
+// The same row as pieces to copy from left to right, for a copy without the CPU. `src` NULL = background. Pictures are
+// taken as opaque. Returns the number of pieces.
+typedef struct {
+    const uint16_t *src;
+    int32_t px;
+} deck_pres_piece_t;
+#define DECK_PRES_PIECES 5
+int deck_pres_pieces(const deck_pres_frame_t *f, int32_t y, deck_pres_piece_t out[DECK_PRES_PIECES]);
 // Offset of the rubber band for a drag of `off` over `dim` (resistance, at most dim / 5).
 int32_t deck_pres_rubber(int32_t off, int32_t dim);
 

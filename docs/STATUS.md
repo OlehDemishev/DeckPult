@@ -2,18 +2,23 @@
 
 <!-- summary:start -->
 **Stage:** Phases 0–5 merged into `main`; the Mac app has Settings and a menu bar panel. ES3C35P checked on the device; the
-7B and the ESP32-2424S012 never ran yet
+7B runs at 36 frames a second since 2026-12-22 (pull/60); the ESP32-2424S012 never ran yet
 **Updated:** 2026-12-22
 
 **Now:**
-- Firmware updates from the Mac app (pull/59): good update, crashing firmware and pulled cable passed on the ES3C35P, confirmed by Oleh
+- Waveshare 7B (pull/60): 36 frames a second, Oleh's pages are on it, confirmed by Oleh
+- Firmware updates from the Mac app (pull/59, merged): good update, crashing firmware and pulled cable passed on the ES3C35P, confirmed by Oleh
 - Smart home from the deck (pull/50, pull/52): works on Oleh's lamp, also with the app built from `main` (0.0.1, installed on their Mac)
 - Mac first: Oleh wants the Mac side finished before Windows goes on (2026-12-22). The Windows work ends with pull/45–48;
   no further Windows stage without asking him
 
 **Next:**
+- After the 7B, a branch of its own: three failures from the first run on a real Russian Windows 11 (`main` at c6dfb1a): the Claude hook through Git
+  Bash sends nothing when the user's folder has letters outside the system's code page (Git's curl 8.8.0 cannot open the `-H` file; Windows' own
+  curl can, so call that one), command output loses letters outside the console code page
+  ("Grüße" becomes "Gru?e"), the plug-in host test "stops reconnecting once the app is gone" runs into its 30 s limit
 - Mac app: the first release (`scripts/release-mac.sh`), once Oleh has the Apple credentials
-- Hardware gates on the 7B and the ESP32-2424S012; then Phase 3b or Phase 6
+- Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
 - 🔧 Try the update button in the app's own window on the ES3C35P, once an installed app brings firmware
@@ -25,7 +30,7 @@
   run the script and the `gh release create` command it prints (app-macos/README.md, "Release")
 - Try the released app in place of the hand-made one in `~/Applications`: macOS asks for its permissions once more
 - Decide on Tuya keys without a developer account: ask Tuya for an own client id? (docs/TUYA-KEYS.md, with a draft)
-- 🔧 Connect the 7B and ESP32-2424S012 and check them (pull/3, pull/4, pull/5 were merged on 2026-12-21 by Oleh's decision
+- 🔧 Connect the ESP32-2424S012 and check it (pull/3, pull/4, pull/5 were merged on 2026-12-21 by Oleh's decision
   with only the ES3C35P checked)
 - Look at the Mac app's Settings and menu bar panel; approve a Claude Code request from the panel; try brightness on the board
 - Try "next" on the side strips, the "open an application and switch to a page" key, and Matter with a real device
@@ -44,12 +49,42 @@
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
 
+## 2026-12-22 — First run of the 7B: jerky and dark (branch `fix/waveshare-7b-display`)
+
+On the board, with `main` at cddad2e: picture, touch controller (GT911) found, USB link to the app up. Oleh: the menu is very jerky; the
+brightness was normal on the UART1 connector and dropped a lot after the cable moved to USB. Touch accuracy is not confirmed.
+Done, jerky: page pictures move instead of redrawing 1024x600 for every step. A DMA channel copies each frame from PSRAM: by the CPU the slowest
+strip took 2082 us of the 1155 us there are, and 12 % came late in a self-test of 150 s. The interrupts run on core 0.
+Done, faster: 36 frames a second instead of 26 (1200 x 620 clocks at 26.67 MHz). The shorter blanking is not Waveshare's; it lies within the limits of
+another 1024x600 panel's datasheet (boards/, "notes"). Alone, the DMA channel takes 0.55 ms for a strip, beside a busy core 1 up to 2.3 ms, so a
+timer on core 1 now holds it when a strip would come late. 40 frames ran clean too, but a page then took no presses for up to 0.52 s after a swipe.
+60 is out of reach: it needs more than the 72 MB/s this PSRAM delivers.
+Done, black or without touch: writes to the IO expander without a pause get lost (0 to 15 of 20 rounds in nine self-tests; none with 10 ms between them).
+Writes now keep 10 ms apart, pin levels and PWM value are read back after switching on and every 5 s and written again if they differ, and the GT911
+starts again when it stops answering. The dim screen is not explained: the expander held full brightness each time it was read.
+Done: files are read in pieces of 512 bytes, a flash read holds back the panel's interrupt.
+Done, if DMA ever fails for good: the CPU copies the frames (0.89 ms for a strip on average, 2.1 at most) and the pixel clock is halved, or core 0 would get
+to nothing else.
+Checked: simulator and C++ tests; all firmwares build; two independent reviews, findings fixed. Self-tests on the 7B: 10 minutes and, with the last
+fixes, 2 minutes: 36 frames a second, no slips, no lost interrupts, no wrong picture rows, no DMA failures, no late strip while a page moves; presses are
+taken at most 0.34 s after a swipe. DMA given up on purpose: 90 s without a restart, about 18 frames a second, some interrupts lost. Five chip resets
+(before the last fixes): light and touch came up each time. Oleh saw the test screen: "Абсолютно все работает. Я вижу цвета."
+Checked by Oleh: after moving the cable to the USB connector the screen came on by itself ("Да, переставил, работает"); with their pages on the deck,
+asked whether the screen is all right and the firmware can be merged: "Да, вливай". They did not mention the four edges separately.
+GitHub had no macOS runner for "Generated code + macOS app"; its steps ran on Oleh's Mac. All passed but one test, which has nothing to do with this
+branch (same app code as `main`): `aDeckWithAnotherProtocolVersionIsUpdatedToo` fails in about half of its runs. Suspected: in `DeviceRegistry` an older
+link that says Hello late replaces the newer one.
+Left: why the screen was dim at first; the fix for the test above, in a branch of its own.
+
 ## 2026-12-22 — "Copy from another deck" takes the key actions along (branch `feat/copy-with-actions`)
 
 Done: the copy also brings what the keys do and which application opens which page; both move to the new page when a page is split. Undo and redo
 take pages and actions together. A page with a finer grid of its own keeps it where the keys stay at least 80 px; a page that is split takes swipes.
 Checked: editor tests, type check, build; a dry run on Oleh's ES3C35P pages for the 7B: 12 pages, all 37 actions and 7 rules, no problems.
-Left: the real copy to the 7B, after its firmware (pull/60).
+Merged at 73fe794 with GitHub's "Generated code + macOS app" still waiting for a runner; its steps passed on Oleh's Mac instead: `gen-proto.sh --check`,
+builds of editor, virtual deck and plugin host, `swift build`, `swift test` (237 tests).
+Copied to the 7B on 2026-12-22 with the editor's own functions while the app was closed (12 pages, 126 tiles, 37 actions, 7 rules); the deck confirmed it.
+Left: the way through the editor's window: Oleh's first try did not work, and no editor window appears in the log.
 
 ## 2026-12-22 — Firmware updates from the Mac app (branch `feat/firmware-update`)
 
