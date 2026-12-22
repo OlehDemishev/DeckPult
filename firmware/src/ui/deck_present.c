@@ -63,7 +63,15 @@ static inline uint16_t blend565(uint16_t pa, uint16_t pb, uint32_t a) {
     return (uint16_t)((out >> 8) | (out << 8));
 }
 
-void deck_pres_compose(const deck_pres_frame_t *f, uint16_t *dst, int32_t y0, int32_t rows) {
+// The RGB boards call this from the panel's interrupt, which must not wait for code to come from flash.
+#ifdef ESP_PLATFORM
+#include <esp_attr.h>
+#define COMPOSE_ATTR IRAM_ATTR
+#else
+#define COMPOSE_ATTR
+#endif
+
+COMPOSE_ATTR void deck_pres_compose(const deck_pres_frame_t *f, uint16_t *dst, int32_t y0, int32_t rows) {
     int32_t w = f->w, h = f->h;
     for (int32_t r = 0; r < rows; r++) {
         int32_t y = y0 + r;

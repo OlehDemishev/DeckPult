@@ -21,10 +21,12 @@
 #include <freertos/semphr.h>
 #include <freertos/task.h>
 #include <esp32s3/rom/cache.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "hw.h"
 #include "hw_private.h"
+#include "perf/perf.h"
 #include "ui/deck_curve.h"
 #include "ui/deck_present.h"
 #include "ui/deck_presenter.h"
@@ -69,17 +71,88 @@ portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
 Scene next_scene, shown_scene;  // shown_scene: only the interrupt writes it
 volatile bool shown_moving;
 
-// Measured by the interrupt, read for the log.
-volatile uint32_t fill_max_cycles;
+// Measured by the interrupt, read for the log. Index 0: still frames, 1: a moving page.
+struct FillStat {
+    volatile uint32_t strips, sum_us;  // only grow; the log takes differences
+    volatile uint32_t late;            // strips that were not full when the panel came to them (as far as we can tell)
+    volatile uint32_t max_us;          // set back by the log
+    volatile int32_t least_left_us;    // set back by the log: the least time left before the panel needed the strip
+} fill_stat[2] = {{0, 0, 0, 0, INT32_MAX}, {0, 0, 0, 0, INT32_MAX}};
 volatile uint32_t frames;
-volatile uint32_t slips;  // the panel started a frame before the last one was filled: the picture jumped
+volatile uint32_t slips;  // the driver restarted a frame: the picture jumped
+volatile uint32_t last_slip_ms;
 int expected_px;
+constexpr uint32_t kCyclesPerUs = CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ;
+constexpr uint32_t kStripCycles = kStripUs * kCyclesPerUs;
+uint32_t strip_due;  // cycle count at which the interrupt for this strip should have come
+
+// Perf builds compare: false = how the first build on the board did it (a preload of a whole strip, larger than the
+// 32 KB cache, and none while a page moves), true = small steps.
+volatile bool small_steps = true;
 
 TaskHandle_t pres_task;
 
+// Reads ahead into the cache while the CPU copies what is there already. One region at a time; if the last one is still
+// loading, this one is left to the copy itself.
+inline void IRAM_ATTR read_ahead(const uint16_t *from, uint32_t bytes) {
+    if (!Cache_DCache_Preload_Done()) return;
+    uint32_t a = reinterpret_cast<uint32_t>(from) & ~31u;
+    Cache_Start_DCache_Preload(a, (reinterpret_cast<uint32_t>(from) + bytes - a + 31u) & ~31u, 0);
+}
+
+constexpr int kStepPx = 2048;  // 4 KB
+
+void IRAM_ATTR copy_still(uint16_t *out, const uint16_t *fb, int pos_px, int len_px, int next_px) {
+    if (!small_steps) {
+        memcpy(out, fb + pos_px, len_px * 2);
+        Cache_Start_DCache_Preload(reinterpret_cast<uint32_t>(fb + next_px), len_px * 2, 0);
+        return;
+    }
+    for (int done = 0; done < len_px; done += kStepPx) {
+        int n = len_px - done < kStepPx ? len_px - done : kStepPx;
+        int left = len_px - done - n;
+        if (left > 0) read_ahead(fb + pos_px + done + n, (left < kStepPx ? left : kStepPx) * 2);
+        memcpy(out + done, fb + pos_px + done, n * 2);
+    }
+    read_ahead(fb + next_px, kStepPx * 2);
+}
+
+// The part of row `y` that comes from the picture with more to show in it.
+void IRAM_ATTR read_ahead_row(const deck_pres_frame_t *f, int32_t y) {
+    const uint16_t *from = nullptr;
+    int32_t most = 0;
+    for (int l = 0; l < 2; l++) {
+        int32_t sy = y - f->ty[l], tx = f->tx[l];
+        if (!f->src[l] || sy < 0 || sy >= kH) continue;
+        int32_t n = kW - (tx < 0 ? -tx : tx);
+        if (n <= most) continue;
+        most = n;
+        from = f->src[l] + sy * kW + (tx < 0 ? -tx : 0);
+    }
+    if (from) read_ahead(from, most * 2);
+}
+
+void IRAM_ATTR copy_moving(uint16_t *out, const deck_pres_frame_t *f, int32_t y, int32_t rows) {
+    if (!small_steps) {
+        deck_pres_compose(f, out, y, rows);
+        return;
+    }
+    for (int32_t r = 0; r < rows; r++) {
+        read_ahead_row(f, y + r + 1);
+        deck_pres_compose(f, out + r * kW, y + r, 1);
+    }
+}
+
 bool IRAM_ATTR fill_strip(esp_lcd_panel_handle_t, void *out, int pos_px, int len_bytes, void *) {
     uint32_t t0 = esp_cpu_get_cycle_count();
-    if (pos_px != expected_px) slips = slips + 1;
+    if (pos_px != expected_px) {
+        slips = slips + 1;
+        last_slip_ms = (uint32_t)(esp_timer_get_time() / 1000);
+    }
+    // The interrupts of a frame come at equal distances, except across the blanking between frames (third strip: two are
+    // always filled ahead). An early one corrects the clock; a late one has less time left.
+    strip_due += kStripCycles;
+    if (pos_px == 2 * (len_bytes / 2) || (int32_t)(t0 - strip_due) < 0) strip_due = t0;
     if (pos_px == 0) {
         portENTER_CRITICAL_ISR(&mux);
         shown_scene = next_scene;
@@ -90,14 +163,21 @@ bool IRAM_ATTR fill_strip(esp_lcd_panel_handle_t, void *out, int pos_px, int len
     if (next_px >= kW * kH) next_px = 0;
     expected_px = next_px;
     if (shown_scene.moving) {
-        deck_pres_compose(&shown_scene.f, static_cast<uint16_t *>(out), pos_px / kW, len_bytes / 2 / kW);
+        copy_moving(static_cast<uint16_t *>(out), &shown_scene.f, pos_px / kW, len_bytes / 2 / kW);
     } else {
-        memcpy(out, shown_scene.fb + pos_px, len_bytes);
-        // The next strip comes into the cache meanwhile, as the driver does it for its own frame buffers.
-        Cache_Start_DCache_Preload(reinterpret_cast<uint32_t>(shown_scene.fb + next_px), len_bytes, 0);
+        copy_still(static_cast<uint16_t *>(out), shown_scene.fb, pos_px, len_bytes / 2, next_px);
     }
-    uint32_t cycles = esp_cpu_get_cycle_count() - t0;
-    if (cycles > fill_max_cycles) fill_max_cycles = cycles;
+    uint32_t t1 = esp_cpu_get_cycle_count();
+    FillStat &st = fill_stat[shown_scene.moving];
+    uint32_t us = (t1 - t0) / kCyclesPerUs;
+    st.strips = st.strips + 1;
+    st.sum_us = st.sum_us + us;
+    if (us > st.max_us) st.max_us = us;
+    if (pos_px >= 2 * (len_bytes / 2)) {  // the first two have the blanking as well
+        int32_t left = (int32_t)(kStripCycles - (t1 - strip_due)) / (int32_t)kCyclesPerUs;
+        if (left < st.least_left_us) st.least_left_us = left;
+        if (left < 0) st.late = st.late + 1;
+    }
     return false;
 }
 
@@ -191,7 +271,7 @@ constexpr int kPicSlots = 3;  // 1.2 MB each: this page and the ones a swipe to 
 constexpr UBaseType_t kPresPriority = 22;  // below WiFi (23), as on the SPI boards
 constexpr uint32_t kPresStack = 2560;
 constexpr uint16_t kBackground = 0x0862;  // COLOR_BG of deck_ui.c, 0x0D0F12
-constexpr int kLoggedMoves = 30;
+constexpr uint32_t kLoggedMoves = DECKPULT_PERF ? UINT32_MAX : 30;
 
 uint16_t *pic[kPicSlots];
 
@@ -205,9 +285,11 @@ struct Pres {
     int32_t cur_vel;
 } ps;  // under `mux`
 
-uint32_t move_frame0, move_slips0;
+uint32_t move_frame0;
 int64_t move_t0_us;
-int moves_logged;
+uint32_t moves_logged;
+uint32_t moved_ms, moved_frames;  // since the last log lines
+lv_timer_t *log_timer;
 
 void pres_step() {
     portENTER_CRITICAL(&mux);
@@ -270,12 +352,45 @@ void pres_pic_from_screen(int slot, int piece, int pieces) {
     memcpy(pic[slot] + y0 * kW, frame[front] + y0 * kW, (size_t)(y1 - y0) * kW * 2);
 }
 
+// One line for what the interrupt has measured since the last line of this kind.
+void log_fill(int kind, const char *what) {
+    static uint32_t strips0[2], sum0[2], late0[2], slips0;
+    FillStat &st = fill_stat[kind];
+    uint32_t n = st.strips - strips0[kind], sum = st.sum_us - sum0[kind], late = st.late - late0[kind];
+    uint32_t max = st.max_us, slipped = slips - slips0;
+    int32_t left = st.least_left_us;
+    strips0[kind] += n;
+    sum0[kind] += sum;
+    late0[kind] += late;
+    slips0 += slipped;
+    st.max_us = 0;
+    st.least_left_us = INT32_MAX;
+    if (!n) return;
+    deck_log("display: %s, steps %s: strip %lu us on average, %lu at most, of %lu; least time left %ld us, %lu of %lu late; "
+             "%lu slips (last at %lu ms)",
+             what, small_steps ? "small" : "large", (unsigned long)(sum / n), (unsigned long)max, (unsigned long)kStripUs,
+             (long)left, (unsigned long)late, (unsigned long)n, (unsigned long)slipped, (unsigned long)last_slip_ms);
+}
+
+// Written a little after a move: a line takes the serial port up to 20 ms, which would show in a swipe.
+void log_later(lv_timer_t *) {
+    if (ps.active) return;  // the next swipe is already on: both come into the same lines
+    lv_timer_delete(log_timer);
+    log_timer = nullptr;
+    char what[48];
+    snprintf(what, sizeof what, "page moved %lu ms, %lu frames", (unsigned long)moved_ms, (unsigned long)moved_frames);
+    log_fill(1, what);
+    log_fill(0, "page still");
+    moved_ms = moved_frames = 0;
+#if DECKPULT_PERF
+    small_steps = !small_steps;  // the test script gives 5 pairs of lines per round, so each gesture gets both ways
+#endif
+}
+
 void pres_start(int old_slot, const deck_pres_view_t *view) {
     if (ps.active) return;
     move_frame0 = frames;
-    move_slips0 = slips;
     move_t0_us = esp_timer_get_time();
-    fill_max_cycles = 0;
     portENTER_CRITICAL(&mux);
     ps.view = *view;
     ps.old_slot = old_slot;
@@ -349,12 +464,11 @@ void pres_finish() {
     portEXIT_CRITICAL(&mux);
     // The pictures may be drawn into again once the panel shows the frame buffer: within two frames.
     for (int i = 0; shown_moving && i < 100; i++) vTaskDelay(1);
+    moved_ms += (uint32_t)((esp_timer_get_time() - move_t0_us) / 1000);
+    moved_frames += frames - move_frame0;
     if (moves_logged < kLoggedMoves) {
         moves_logged++;
-        deck_log("display: page moved for %lu ms in %lu frames; slowest strip %lu of %lu us, %lu slips (%lu since start)",
-                 (unsigned long)((esp_timer_get_time() - move_t0_us) / 1000), (unsigned long)(frames - move_frame0),
-                 (unsigned long)(fill_max_cycles / CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ), (unsigned long)kStripUs,
-                 (unsigned long)(slips - move_slips0), (unsigned long)slips);
+        if (!log_timer) log_timer = lv_timer_create(log_later, 400, nullptr);
     }
 }
 

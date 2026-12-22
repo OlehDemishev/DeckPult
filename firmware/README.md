@@ -124,7 +124,8 @@ fade, rubber band). The settle runs on the task's clock (`ui/deck_curve.c`: star
 Ownership: from `start()` to `finish()` `flush_cb` only writes `panel_fb`; `finish()` sends `panel_fb` whole. The page
 switch itself (flash read, rebuild, redraw) happens after the animation, because a flash read stops the other core's cache.
 The 7B has its own presenter (`hw/display_rgb.cpp`): 3 pictures of 1.2 MB, put together by the interrupt that feeds the panel, one new
-position per frame; a fade is a change halfway. It logs frames, the slowest strip and slips for the first 30 page moves.
+position per frame; a fade is a change halfway. For the first 30 page moves it logs frames, the time per strip, the least time left, late strips and slips.
+Env `waveshare-7b-perf` swipes by itself and compares two ways of reading ahead from PSRAM.
 Without a presenter (simulator, C3) the LVGL overlay path is used. Details: comments in `ui/deck_presenter.h` and `ui/deck_ui.c` ("Page presenter glue").
 
 Measuring: `pio run -e es3c35p-perf` (`src/perf/perf.h`): one `PERF g=...` line per gesture, synthetic touches, HID /
