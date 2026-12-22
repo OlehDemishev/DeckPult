@@ -16,6 +16,7 @@
 
 **Needs Oleh:**
 - On GitHub, Settings > Security: turn on "Private vulnerability reporting" and Dependabot alerts (docs/SECURITY-AUDIT.md, 22 and 37)
+- Before Phase 3b starts: is the phone deck a store app or a web page, and should lamps work while the computer is off? (D-090)
 - First Mac release: Apple Developer Program, a "Developer ID Application" certificate, `xcrun notarytool store-credentials`; then
   run the script and the `gh release create` command it prints (app-macos/README.md, "Release")
 - Try the released app in place of the hand-made one in `~/Applications`: macOS asks for its permissions once more
@@ -38,6 +39,13 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-22 — The phone as a deck without a board: goal written down (branch `docs/phone-as-deck`)
+
+Done: D-090 and Phase 3b say what Oleh wants from it: everything the deck can do, lamps included. Two open questions are noted.
+The order does not change: the Mac comes first.
+Checked: documents only.
+Left: Oleh's answers, before Phase 3b starts.
 
 ## 2026-12-22 — Security audit before the first Mac release (branch `chore/security-audit`)
 
