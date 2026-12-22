@@ -103,6 +103,25 @@ import os
 
     // MARK: - One copy of the app
 
+    @Test func anAppUsesOnlyTheNodeAndHostInItsOwnBundle() throws {
+        let app = FileManager.default.temporaryDirectory.appending(path: "deckpult-\(UUID().uuidString)/DeckPult.app")
+        defer { try? FileManager.default.removeItem(at: app.deletingLastPathComponent()) }
+        // Not the installed Node and not a host in some folder above, whatever this computer has.
+        #expect(PluginHostProcess.findNode(app: app) == nil)
+        #expect(PluginHostProcess.findScript(app: app) == nil)
+
+        let node = app.appending(path: "Contents/Helpers/node")
+        let script = app.appending(path: "Contents/Resources/plugin-host/dist/plugin-host/src/index.js")
+        for file in [node, script] {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data().write(to: file)
+        }
+        #expect(PluginHostProcess.findNode(app: app) == nil) // not executable
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: node.path)
+        #expect(PluginHostProcess.findNode(app: app)?.path == node.path)
+        #expect(PluginHostProcess.findScript(app: app)?.path == script.path)
+    }
+
     @Test func onlyOneCopyHoldsTheLock() async throws {
         let folder = scratchFolder()
         defer { try? FileManager.default.removeItem(at: folder) }

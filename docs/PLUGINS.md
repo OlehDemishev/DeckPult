@@ -10,6 +10,7 @@ computer with a deck. On Windows `system-media` cannot read or control anything 
 - The host app starts a local WebSocket server bound strictly to **`127.0.0.1`** on an ephemeral port, then
   `node plugin-host/dist/plugin-host/src/index.js` with `DECKPULT_PLUGIN_PORT`, `DECKPULT_PLUGIN_TOKEN` (random, 256 bit, new
   for each run of the app) and `DECKPULT_PLUGIN_LIFELINE=stdin`.
+- The released Mac app brings its own Node.js and uses no other (D-049). `swift run` and the Windows app use the installed one.
 - What the plugin host prints goes to the system log (subsystem `org.deckpult.app`, category `plugins`). Plugins must not print
   account names, passwords or what a server answered.
 - If the host ends by itself, the app says so in the log and starts it again after 1, 5 and 30 seconds, then leaves it off. The

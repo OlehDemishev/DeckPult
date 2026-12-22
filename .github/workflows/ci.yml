@@ -108,6 +108,21 @@ jobs:
         working-directory: plugin-host
       - run: swift build --package-path app-macos
       - run: swift test --package-path app-macos
+      # The finished app on a Mac that never saw the source: it starts, and starts the plugins with its own Node.
+      - name: Release build
+        run: scripts/release-mac.sh 0.0.1
+      - name: The released app starts
+        run: |
+          hdiutil attach -quiet -readonly -nobrowse -mountpoint "$RUNNER_TEMP/image" app-macos/dist/DeckPult-0.0.1-mac-arm64.dmg
+          cp -R "$RUNNER_TEMP/image/DeckPult.app" /Applications/
+          open /Applications/DeckPult.app
+          for _ in $(seq 30); do
+            if pgrep -fl '^/Applications/DeckPult.app/Contents/Helpers/node '; then exit 0; fi
+            sleep 1
+          done
+          pgrep -fl DeckPult || echo "DeckPult is not running"
+          log show --last 2m --style compact --predicate 'subsystem == "org.deckpult.app"' | tail -30
+          exit 1
 
   windows:
     name: Windows app

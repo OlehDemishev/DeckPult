@@ -26,7 +26,7 @@ approval), `InstanceLock` (one copy per data folder). With `DECKPULT_DATA_DIR` p
 | `Sources/DeckPultLayouts/` | Layouts and icons, no UI (see below). |
 | `Sources/DeckPultEditorHost/` | The editor window: WKWebView, the `deckpult://editor/` scheme handler, the bundled editor. |
 | `Sources/DeckPultApp/` | The menu-bar app (SwiftUI `MenuBarExtra`, accessory activation policy: no Dock icon), the Wi-Fi set-up window, the Edit menu. |
-| `Support/DeckPult-Info.plist` | Info.plist linked into the `swift run` executable (Bluetooth usage description). |
+| `Support/` | Info.plist linked into the `swift run` executable (Bluetooth usage description), Info.plist and entitlements of the `.app` (see "Release"). |
 | `Plugins/BundleI18n/` | Build-tool plugin: copies `<repo>/i18n/*.json` into `DeckPultCore`'s resource bundle at build time. |
 | `Plugins/BundleEditor/` | Build-tool plugin: copies `<repo>/editor/dist` (if built) into `DeckPultEditorHost`'s resources as `Editor/`. |
 | `Tests/DeckPultTests/` | Swift Testing: protocol fixtures (`tests/protocol-fixtures/`) and i18n. |
@@ -192,8 +192,37 @@ swift run   --package-path app-macos DeckPult         # start the menu-bar app (
 `scripts/gen-proto.sh` also builds `protoc-gen-swift` from this package (`--product protoc-gen-swift`), so the
 `swift-protobuf` version in `Package.swift` is pinned exactly and pins the generated code too.
 
-`swift run` starts a bare executable, not a signed `.app` bundle. The `.app` bundle (Info.plist with
-`LSUIElement`, `NSLocalNetworkUsageDescription` and `NSBonjourServices` = `_deckpult._tcp`, localised Bluetooth usage
-string, signing) is still to come; without `NSLocalNetworkUsageDescription` macOS shows its generic local-network prompt.
+## Release
 
-Build output goes to `app-macos/.build/` (gitignored).
+```sh
+scripts/release-mac.sh 1.0.0     # app-macos/dist/DeckPult-1.0.0-mac-arm64.dmg and its .sha256
+```
+
+One command builds the editor, the plugins and the app, puts them with Node.js into `DeckPult.app`, signs it and makes a disk
+image. Then it checks the image as it is: every part is inside (`DeckPult --check-bundle`), and the built plugin host passes its
+tests with the Node of the app. An image that fails is not kept. The script publishes nothing and makes no tag; it prints the
+`gh release create` command. Needs what "Commands" needs, plus Node 22.13 or newer to build. Macs with Apple silicon only.
+
+- **Node.js** (D-049). The official build from nodejs.org, version and SHA-256 pinned in the script and its signature checked (Node.js
+  Foundation). It is signed again with one right instead of six: `allow-jit`. Update it with every Node security release: change
+  the two lines at the top of the script. In a bundle the app uses this Node and its own plugin host only; `swift run` still
+  takes the installed Node.
+- **Signing.** Without credentials the result has only an ad-hoc signature and the script says UNSIGNED: another Mac opens it only
+  after System Settings > Privacy & Security > Open Anyway, and macOS asks for permissions and Keychain access again after each
+  update. With credentials, set once per shell:
+
+  ```sh
+  xcrun notarytool store-credentials deckpult      # once per Mac; asks for the Apple ID, team id and app password
+  export DECKPULT_SIGN_IDENTITY="Developer ID Application: NAME (TEAMID)"   # as `security find-identity -v` shows it
+  export DECKPULT_NOTARY_PROFILE=deckpult
+  ```
+
+  The script then signs with a timestamp, has Apple notarize the image, staples the ticket and asks Gatekeeper. An "Apple
+  Development" certificate works as an identity too, for this Mac only.
+- **Hardened runtime** is on in every case, so an unsigned build behaves like a signed one. Rights: `Support/*.entitlements`. Permission
+  texts: `macos.*` in `i18n/`, for macOS in the user's system language.
+- **Update check.** Settings asks GitHub for the latest release, compares its tag (`v1.2.3`) with the app's version and offers it only if it
+  has a file ending in `-mac-arm64.dmg`. Drafts and pre-releases are not offered.
+- **Licences** of what is inside are in `Contents/Resources/Licenses`, those of fonts, symbols and matter.js next to their files.
+
+Build output goes to `app-macos/.build/` and `app-macos/dist/` (both gitignored).

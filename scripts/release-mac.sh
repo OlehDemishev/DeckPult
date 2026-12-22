@@ -1,0 +1,159 @@
+#!/bin/bash
+# Builds DeckPult for Macs with Apple silicon, ready to publish: app-macos/dist/DeckPult-<version>-mac-arm64.dmg
+#
+#   scripts/release-mac.sh 1.0.0
+#
+# Signing is optional; without it the command works and says that the result is unsigned:
+#   DECKPULT_SIGN_IDENTITY   name of a "Developer ID Application: …" certificate in the keychain
+#   DECKPULT_NOTARY_PROFILE  name of a profile saved with `xcrun notarytool store-credentials`
+# Nothing is published and no tag is made. Details: app-macos/README.md, "Release".
+set -euo pipefail
+
+# The Node.js in the app (D-061). To update: change the version, take the hash of node-v…-darwin-arm64.tar.xz from
+# https://nodejs.org/dist/v<version>/SHASUMS256.txt, and run this script, which also tests the plugins with it.
+NODE_VERSION=24.24.0
+NODE_SHA256=b44dda7ea8b483f634fc68905757ce3f75f20a52467d748a12dfc364eb605960
+NODE_TEAM=HX7739G8FX # Node.js Foundation
+
+fail() { echo "error: $*" >&2; exit 1; }
+step() { printf '\n== %s\n' "$*"; }
+
+VERSION=${1:-}
+[[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "usage: $0 <version>, three numbers such as 1.0.0"
+[[ $(uname -s) == Darwin && $(uname -m) == arm64 ]] || fail "needs a Mac with Apple silicon"
+IDENTITY=${DECKPULT_SIGN_IDENTITY:-}
+NOTARY=${DECKPULT_NOTARY_PROFILE:-}
+[[ -z $NOTARY || $IDENTITY == "Developer ID Application:"* ]] ||
+  fail "DECKPULT_NOTARY_PROFILE needs DECKPULT_SIGN_IDENTITY=\"Developer ID Application: …\""
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+MAC=$ROOT/app-macos
+OUT=$MAC/dist
+CACHE=$OUT/cache
+WORK=$(mktemp -d)
+NAME=DeckPult-$VERSION-mac-arm64.dmg # UpdateCheck.swift looks for this ending
+DMG=$WORK/$NAME                      # moved to $OUT once every check has passed
+MOUNT=$WORK/mount
+cleanup() {
+  [[ -d $MOUNT ]] && hdiutil detach -quiet "$MOUNT" 2>/dev/null
+  rm -rf "$WORK"
+}
+trap cleanup EXIT
+APP=$WORK/image/DeckPult.app
+CONTENTS=$APP/Contents
+cd "$ROOT"
+DIRTY=$(git status --porcelain)
+
+step "Editor and plugins"
+(cd editor && npm ci --silent && npm run --silent build)
+(cd plugin-host && npm ci --silent && npm run --silent build)
+
+step "App"
+swift build --package-path "$MAC" -c release --arch arm64 --product DeckPult
+BUILT=$(swift build --package-path "$MAC" -c release --arch arm64 --show-bin-path)
+
+step "Node.js $NODE_VERSION"
+NODE_NAME=node-v$NODE_VERSION-darwin-arm64
+NODE_ARCHIVE=$CACHE/$NODE_NAME.tar.xz
+mkdir -p "$CACHE"
+if [[ ! -f $NODE_ARCHIVE ]]; then
+  curl -fsSL --proto '=https' -o "$NODE_ARCHIVE.part" "https://nodejs.org/dist/v$NODE_VERSION/$NODE_NAME.tar.xz"
+  mv "$NODE_ARCHIVE.part" "$NODE_ARCHIVE"
+fi
+echo "$NODE_SHA256  $NODE_ARCHIVE" | shasum -a 256 -c - >/dev/null || fail "$NODE_ARCHIVE is not the expected file; delete it and try again"
+tar -xf "$NODE_ARCHIVE" -C "$WORK" "$NODE_NAME/bin/node" "$NODE_NAME/LICENSE"
+codesign --verify --strict -R "=anchor apple generic and certificate leaf[subject.OU] = \"$NODE_TEAM\"" "$WORK/$NODE_NAME/bin/node" ||
+  fail "node is not signed by the Node.js Foundation"
+
+step "Bundle"
+mkdir -p "$CONTENTS/MacOS" "$CONTENTS/Helpers" "$CONTENTS/Resources/plugin-host" "$CONTENTS/Resources/Licenses"
+cp "$BUILT/DeckPult" "$CONTENTS/MacOS/DeckPult"
+strip -S -x "$CONTENTS/MacOS/DeckPult" 2>/dev/null # no debug symbols, which name this computer's folders
+cp "$WORK/$NODE_NAME/bin/node" "$CONTENTS/Helpers/node"
+cp -R "$BUILT"/*.bundle "$CONTENTS/Resources/"
+cp -R plugin-host/dist "$CONTENTS/Resources/plugin-host/dist"
+cp "$MAC/Support/DeckPult-App-Info.plist" "$CONTENTS/Info.plist"
+plutil -replace CFBundleShortVersionString -string "$VERSION" "$CONTENTS/Info.plist"
+plutil -replace CFBundleVersion -string "$(git rev-list --count HEAD)" "$CONTENTS/Info.plist"
+python3 - i18n "$CONTENTS" <<'PY'
+import json, pathlib, plistlib, sys
+source, contents = map(pathlib.Path, sys.argv[1:])
+KEYS = {
+    "NSBluetoothAlwaysUsageDescription": "macos.bluetooth",
+    "NSLocalNetworkUsageDescription": "macos.local_network",
+    "NSAppleEventsUsageDescription": "macos.automation",
+}
+for catalog in source.glob("*.json"):
+    strings = json.loads(catalog.read_text("utf-8"))
+    texts = {key: strings[name] for key, name in KEYS.items()}
+    folder = contents / "Resources" / f"{catalog.stem}.lproj"
+    folder.mkdir()
+    (folder / "InfoPlist.strings").write_bytes(plistlib.dumps(texts))
+    if catalog.stem == "en":
+        info = plistlib.loads((contents / "Info.plist").read_bytes())
+        (contents / "Info.plist").write_bytes(plistlib.dumps(info | texts))
+PY
+# The licences of what is inside. Matter's are next to its file, those of fonts and symbols in the editor.
+LICENSES=$CONTENTS/Resources/Licenses
+cp LICENSE "$LICENSES/DeckPult-GPL-3.0.txt"
+cp "$WORK/$NODE_NAME/LICENSE" "$LICENSES/Node.js.txt"
+cp "$MAC/.build/checkouts/swift-protobuf/LICENSE.txt" "$LICENSES/SwiftProtobuf.txt"
+cp editor/node_modules/svelte/LICENSE.md "$LICENSES/Svelte.txt"
+
+if grep -rlF "$HOME/" "$APP"; then fail "these files name this computer's home folder"; fi
+
+step "Signature"
+if [[ $IDENTITY == "Developer ID Application:"* ]]; then TIMESTAMP=--timestamp; else TIMESTAMP=--timestamp=none; fi
+sign() { codesign --force --sign "${IDENTITY:--}" "$TIMESTAMP" "$@"; } # "-" = no identity
+chmod -R u+w "$APP"
+xattr -cr "$APP"
+sign --options runtime --identifier org.deckpult.node --entitlements "$MAC/Support/Node.entitlements" "$CONTENTS/Helpers/node"
+sign --options runtime --entitlements "$MAC/Support/DeckPult.entitlements" "$APP"
+codesign --verify --strict --deep "$APP"
+
+step "Disk image"
+ln -s /Applications "$WORK/image/Applications"
+rm -f "$OUT/$NAME" "$OUT/$NAME.sha256"
+hdiutil create -quiet -volname DeckPult -srcfolder "$WORK/image" -fs HFS+ -format ULMO "$DMG"
+[[ -z $IDENTITY ]] || sign "$DMG"
+
+if [[ -n $NOTARY ]]; then
+  step "Notarization (Apple's servers, some minutes)"
+  xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY" --wait --output-format json >"$WORK/notary.json" || true
+  read -r STATUS ID < <(python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print(r.get("status","?").replace(" ","-"), r.get("id","-"))' "$WORK/notary.json") ||
+    fail "no answer from notarytool"
+  [[ $STATUS == Accepted ]] ||
+    fail "Apple answered \"$STATUS\"; reasons: xcrun notarytool log $ID --keychain-profile \"$NOTARY\""
+  xcrun stapler staple -q "$DMG"
+  spctl --assess --type open --context context:primary-signature "$DMG"
+fi
+
+step "Check of the finished image"
+hdiutil attach -quiet -readonly -nobrowse -mountpoint "$MOUNT" "$DMG"
+SHIPPED=$MOUNT/DeckPult.app
+"$SHIPPED/Contents/MacOS/DeckPult" --check-bundle
+(cd plugin-host && DECKPULT_TEST_NODE="$SHIPPED/Contents/Helpers/node" \
+  DECKPULT_TEST_DIST="$SHIPPED/Contents/Resources/plugin-host/dist" npx vitest run test/built-host.test.ts)
+[[ -z $NOTARY ]] || spctl --assess --type execute "$SHIPPED"
+APP_SIZE=$(du -sh "$SHIPPED" | cut -f1 | tr -d ' ')
+mv "$DMG" "$OUT/"
+(cd "$OUT" && shasum -a 256 "$NAME" >"$NAME.sha256")
+
+step "Done"
+echo "$OUT/$NAME ($(du -h "$OUT/$NAME" | cut -f1 | tr -d ' '); app $APP_SIZE)"
+if [[ -n $NOTARY ]]; then
+  echo "Signed and notarized: it opens on other Macs without a warning."
+elif [[ $IDENTITY == "Developer ID Application:"* ]]; then
+  echo "SIGNED, NOT NOTARIZED: other Macs refuse to open it at first. Set DECKPULT_NOTARY_PROFILE."
+elif [[ -n $IDENTITY ]]; then
+  echo "SIGNED FOR THIS MAC ONLY (no Developer ID certificate): other Macs refuse to open it at first."
+else
+  echo "UNSIGNED: other Macs refuse to open it until the user allows it in System Settings > Privacy & Security,"
+  echo "and macOS asks for permissions again after every update."
+fi
+if [[ -n $DIRTY ]]; then
+  echo "WARNING: built with uncommitted changes; do not publish this one."
+else
+  echo "To publish it (this also makes the tag v$VERSION):"
+  echo "  gh release create v$VERSION '$OUT/$NAME' '$OUT/$NAME.sha256' --target $(git rev-parse HEAD) --title 'DeckPult $VERSION' --generate-notes"
+fi
