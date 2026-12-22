@@ -7,17 +7,24 @@ import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import { WebSocketServer, type WebSocket } from "ws";
 import { PluginBridgeClient } from "../src/client.js";
 import { PluginRuntime } from "../src/host.js";
 import { secretFileName } from "../../plugins/claude-code/hook-server.js";
 
+// Each wait below has a limit of its own, about 5 s, and says what is missing. A test is several of them, and starts a program.
+vi.setConfig({ testTimeout: 30_000 });
+
+// scripts/release-mac.sh runs these tests with the Node and the build inside the finished app.
+const node = process.env.DECKPULT_TEST_NODE ?? process.execPath;
+const built = process.env.DECKPULT_TEST_DIST ?? fileURLToPath(new URL("../dist", import.meta.url));
+
 // A copy far from any `node_modules`, as it will be in the app: the build must not need them.
 let dist = "";
 beforeAll(async () => {
   dist = await mkdtemp(join(tmpdir(), "deckpult-host-"));
-  await cp(fileURLToPath(new URL("../dist", import.meta.url)), dist, { recursive: true });
+  await cp(built, dist, { recursive: true });
 });
 afterAll(() => rm(dist, { recursive: true, force: true }));
 
@@ -43,7 +50,7 @@ async function launch() {
   await once(hub, "listening");
   cleanup.push(() => new Promise<void>((r) => { for (const c of hub.clients) c.terminate(); hub.close(() => r()); }));
   const connected = once(hub, "connection") as Promise<[WebSocket]>;
-  const child: ChildProcess = spawn(process.execPath, [join(dist, "plugin-host/src/index.js")], {
+  const child: ChildProcess = spawn(node, [join(dist, "plugin-host/src/index.js")], {
     // HOME: the hook secret must not land in the real home folder.
     env: { ...process.env, HOME: home, USERPROFILE: home, DECKPULT_PLUGIN_PORT: String((hub.address() as AddressInfo).port),
            DECKPULT_PLUGIN_TOKEN: "test-token", DECKPULT_PLUGIN_LIFELINE: "stdin" },
