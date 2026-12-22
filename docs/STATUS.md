@@ -6,12 +6,12 @@
 **Updated:** 2026-12-22
 
 **Now:**
-- The Windows app catches up with the Mac app, one small PR after the other: live widgets (done), side strips
-  (`feat/windows-side-strips`), then the plugin host and the screen off switch
+- The Windows app catches up with the Mac app, one small PR after the other: live widgets (pull/45), side strips (pull/46),
+  the plugin host (`feat/windows-plugin-host`), then the screen off switch
 
 **Next:**
 - Try the Claude Code tiles and the menu bar card on the ES3C35P itself
-- Windows app: plugin host, `ScreenPower` from the tray; later the weather panel
+- Windows app: `ScreenPower` from the tray; later the weather panel and `system-media` on Windows
 - Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
 
 **Needs Oleh:**
@@ -25,10 +25,24 @@
 - Run the Windows tray app on the RedmiBook and check: a deck links over USB; a key opens an application; clock, CPU,
   memory and volume tiles show and follow; the volume dial turns and mutes; a command widget shows umlauts and Cyrillic right;
   the side strips follow the volume, mute, lock the screen, and show play/pause for Spotify and a browser
+- On the same laptop with Node.js 22 installed: Plugins in the editor lists the plugins; put its Claude Code snippet into
+  `~/.claude/settings.json`, then answer one request from the deck and one from the tray menu; quit DeckPult and check that
+  no `node.exe` of it is left
 - Decide on .NET 8 (D-040), support ended in November 2026
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-22 — Plugins on Windows (branch `feat/windows-plugin-host`)
+
+Done: the Windows app starts the plugin host and serves it as docs/PLUGINS.md says: token, tiles, keys, dials, settings,
+`request` (Approve and Deny in the tray menu) and `holdPage`. Settings are one file encrypted with DPAPI; fields starting with
+`_` never reach the editor. The editor's Claude Code snippet has a Windows form that works in Git Bash and in PowerShell. The
+host is bundled like the editor. No protocol change.
+Checked: `DeckPult.Tests` 382 (11 new, one with the built plugin host and a Claude Code hook) on the Mac; editor 204 and plugin
+host 52 tests; the Windows snippet runs only in CI's Windows job.
+Left: never ran on the RedmiBook. `system-media` does nothing useful on Windows (its volume tile would show a wrong value). A
+long request detail is wrapped in the tray menu, not scrolled. Node.js is not bundled.
 
 ## 2026-12-22 — Side strips on Windows (branch `feat/windows-side-strips`)
 

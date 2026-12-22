@@ -13,6 +13,7 @@ using DeckPult.Core.Bluetooth;
 using DeckPult.Core.Editor;
 using DeckPult.Core.Layouts;
 using DeckPult.Core.Link;
+using DeckPult.Core.Plugins;
 using DeckPult.Core.Usb;
 using DeckPult.Core.Wifi;
 using DeckPult.Windows;
@@ -43,6 +44,10 @@ public partial class App : System.Windows.Application
     private ActionEngine? _actions;
     private WindowsActions? _windowsActions;
     private ForegroundAppWatcher? _foreground;
+    private PluginHub? _plugins;
+    private PluginHostProcess? _pluginHost;
+    /// <summary>When a waiting request came into the menu while it was open; 0 if it was there when it opened.</summary>
+    private readonly Dictionary<string, long> _requestShownAt = new(StringComparer.Ordinal);
     private string _dataDirectory = "";
     private string _version = "0.0.0";
     private readonly Dictionary<string, WifiSetupWindow> _setupWindows = new(StringComparer.Ordinal);
@@ -125,11 +130,15 @@ public partial class App : System.Windows.Application
         try
         {
             _windowsActions = new WindowsActions(_log!);
-            _actions = new ActionEngine(new HostActionStore(dataDirectory), _registry!, _windowsActions)
+            _plugins = new PluginHub(_registry!, new PluginSettings(Path.Combine(dataDirectory, "plugin-settings.json"),
+                new DpapiProtector("DeckPult plugin settings v1"), _log!), _strings.Language, _log!);
+            _plugins.RequestsChanged += () => Dispatcher.InvokeAsync(RebuildMenu);
+            _actions = new ActionEngine(new HostActionStore(dataDirectory), _registry!, _windowsActions, plugins: _plugins)
             {
                 MutedText = _strings["shell.tile.muted"],
             };
             _actions.Start();
+            StartPlugins(_plugins);
             var actions = _actions;
             // The watcher calls on this (UI) thread; the engine only looks up a rule and queues a message.
             _foreground = new ForegroundAppWatcher(_log!, (program, name) => actions.HandleActiveAppChanged(program, name));
@@ -139,6 +148,24 @@ public partial class App : System.Windows.Application
             _log!.Write(LogLevel.Error, $"host actions disabled: data folder not usable ({ex.GetType().Name})");
             _actions = null;
         }
+    }
+
+    /// <summary>Plugins are optional: without them the decks still work, and the editor says what is missing.</summary>
+    private void StartPlugins(PluginHub hub)
+    {
+        try
+        {
+            hub.Start();
+        }
+        catch (System.Net.Sockets.SocketException ex)
+        {
+            _log!.Write(LogLevel.Error, $"plugin server cannot start ({ex.SocketErrorCode})");
+            return;
+        }
+        var host = new PluginHostProcess(new PluginHostProcess.Options(PluginHostProcess.FindNode(), PluginHostProcess.FindScript()), _log!);
+        hub.HostProblem = () => host.Problem;
+        host.Start(hub.Port, hub.Token);
+        _pluginHost = host;
     }
 
     /// <summary>Bluetooth is optional: missing, off or failing, USB and Wi-Fi carry on without it.</summary>
@@ -198,6 +225,8 @@ public partial class App : System.Windows.Application
         _menu.Items.Clear();
         _menu.Items.Add(new ToolStripLabel(_strings["app.name"]) { Font = new Font(_menu.Font, System.Drawing.FontStyle.Bold) });
 
+        AddRequests(_menu);
+
         if (_layouts is not null) _menu.Items.Add(_strings["shell.editor.open"], null, (_, _) => OpenEditor(null));
 
         var decks = _registry?.Decks ?? Array.Empty<DeckSnapshot>();
@@ -229,6 +258,51 @@ public partial class App : System.Windows.Application
         _menu.Items.Add(_strings["menu.quit"], null, (_, _) => Shutdown());
     }
 
+    /// <summary>What plugins wait on the user for (a Claude Code tool call), with Approve and Deny.</summary>
+    private void AddRequests(ContextMenuStrip menu)
+    {
+        var requests = _plugins?.Requests ?? Array.Empty<PluginRequest>();
+        foreach (var gone in _requestShownAt.Keys.Except(requests.Select(RequestKey)).ToList()) _requestShownAt.Remove(gone);
+        foreach (var request in requests)
+        {
+            _requestShownAt.TryAdd(RequestKey(request), menu.Visible ? Environment.TickCount64 : 0);
+            var title = request.Source.Length > 0 ? $"{request.Title} · {request.Source}" : request.Title;
+            if (request.Count > 1)
+            {
+                title += " · " + _strings.Get("menu.request.position", new Dictionary<string, string>
+                {
+                    ["position"] = request.Position.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    ["count"] = request.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                });
+            }
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(new ToolStripLabel(Verbatim(title)) { Font = new Font(menu.Font, System.Drawing.FontStyle.Bold) });
+            foreach (var line in MenuLines(request.Detail)) menu.Items.Add(new ToolStripLabel(Verbatim(line)));
+            menu.Items.Add(_strings["menu.request.approve"], null, (_, _) => Answer(request, allow: true));
+            menu.Items.Add(_strings["menu.request.deny"], null, (_, _) => Answer(request, allow: false));
+        }
+        if (requests.Count > 0) menu.Items.Add(new ToolStripSeparator());
+    }
+
+    /// <summary>A menu takes "&amp;" as the mark of a shortcut letter and would show "a &amp;&amp; b" as "a &amp; b".</summary>
+    private static string Verbatim(string text) => text.Replace("&", "&&");
+
+    private static string RequestKey(PluginRequest request) => $"{request.PluginId}/{request.RequestId}";
+
+    private void Answer(PluginRequest request, bool allow)
+    {
+        // It took another one's place under the pointer: nobody has read it yet. It stays in the menu.
+        if (_requestShownAt.TryGetValue(RequestKey(request), out var at) && at != 0 && Environment.TickCount64 - at < 1000) return;
+        _plugins?.Answer(request, allow);
+    }
+
+    /// <summary>All of the text, as a command must be readable to the end before it is approved: lines of up to 80 characters.</summary>
+    private static IEnumerable<string> MenuLines(string text)
+    {
+        foreach (var line in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            for (var i = 0; i < line.Length; i += 80) yield return line.Substring(i, Math.Min(80, line.Length - i));
+    }
+
     /// <summary>One editor window; the menu opens it, with the chosen deck selected.</summary>
     private void OpenEditor(string? deviceId)
     {
@@ -237,7 +311,7 @@ public partial class App : System.Windows.Application
         {
             var info = new AppInfo("windows", _version, _strings.Language);
             _editor = new EditorWindow(_strings, _layouts, info, Path.Combine(_dataDirectory, "WebView2"), _log, _actions,
-                _windowsActions is { } windowsActions ? windowsActions.ListApps : null);
+                _windowsActions is { } windowsActions ? windowsActions.ListApps : null, _plugins);
             _editor.Closed += (_, _) => _editor = null;
         }
         _editor.ShowFor(deviceId);
@@ -267,10 +341,13 @@ public partial class App : System.Windows.Application
         // Close links cleanly, but never hang the exit on a stuck driver.
         var shutdown = Task.Run(async () =>
         {
+            var pluginHost = _pluginHost?.DisposeAsync().AsTask() ?? Task.CompletedTask;
             if (_usb is not null) await _usb.DisposeAsync();
             if (_bluetooth is not null) await _bluetooth.DisposeAsync(); // unsubscribes and releases every GATT object
             if (_wifi is not null) await _wifi.DisposeAsync();
             if (_layouts is not null) await _layouts.DisposeAsync();
+            await pluginHost; // its plugins may still save settings, so the hub goes last
+            if (_plugins is not null) await _plugins.DisposeAsync();
         });
         try
         {

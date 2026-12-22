@@ -25,8 +25,16 @@ pages can follow the application in front. The deck sends only ids; what they do
 | `WindowsMedia.cs` (Windows) | Whether a player Windows knows plays (`GlobalSystemMediaTransportControlsSessionManager`), never what. Locking is `LockWorkStation`. |
 | `WindowsVolume.cs`, `WindowsLoad.cs` (Windows) | Volume and mute of the default output through Core Audio (COM), `GetSystemTimes` for the CPU (busy share between two readings), `GlobalMemoryStatusEx` for memory. |
 | `WindowsActions.cs`, `ShortcutTarget.cs`, `ForegroundAppWatcher.cs` (Windows) | ShellExecute for applications and links, the shell's ShellLink object for shortcut targets, `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)` for the application in front (windows of elevated programs are not seen). |
+| `Plugins/PluginHub.cs`, `Actions/ActionEngine.Plugins.cs` (Core) | The loopback WebSocket server of [docs/PLUGINS.md](../docs/PLUGINS.md): token, one owner per plugin id, tiles, keys, dials, settings, `request` and `holdPage`. |
+| `Plugins/PluginHostProcess.cs` (Core) | Starts `node.exe` (from the PATH or `Program Files\nodejs`) with the bundled host, restarts it after 1, 5 and 30 s, ends it by closing its stdin. |
+| `Plugins/PluginSettings.cs` (Core) | `%LOCALAPPDATA%\DeckPult\plugin-settings.json`, encrypted with DPAPI. Fields starting with `_` never reach the editor. |
 
-Not there on Windows yet: the plugin host and the weather panel. The app has not run on a real Windows computer; the
+What a plugin waits for (a Claude Code tool call) is in the tray menu with Approve and Deny.
+
+Plugins need Node.js 22.13 or later on the computer. The build copies `plugin-host/dist` (from `npm ci && npm run build` in
+`plugin-host/`) to `plugin-host\dist\` in the output when it exists; the editor's Plugins dialog says what is missing.
+
+Not there on Windows yet: the weather panel. The app has not run on a real Windows computer; the
 logic in Core is tested on macOS, and CI runs parts of `DeckPult.Windows` on a Windows server (`tests/DeckPult.Windows.Tests`).
 
 ## Layouts, icons, editor (DeckPult.Core, tested on macOS/Linux)

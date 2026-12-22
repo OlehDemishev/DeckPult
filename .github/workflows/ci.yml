@@ -120,20 +120,32 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: editor/package-lock.json
+          cache-dependency-path: |
+            editor/package-lock.json
+            plugin-host/package-lock.json
       - run: npm ci
         working-directory: editor
       - run: npm run build
         working-directory: editor
+      # Bundled like the editor; the plugin end-to-end test starts it.
+      - run: npm ci
+        working-directory: plugin-host
+      - run: npm run build
+        working-directory: plugin-host
+      - name: Claude Code hook command in Git Bash and PowerShell
+        run: npx vitest run test/windows-hook.test.ts test/built-host.test.ts
+        working-directory: plugin-host
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: app-windows/global.json
       - run: dotnet build app-windows/DeckPult.sln -c Release
-      - name: Editor is bundled
+      - name: Editor and plugin host are bundled
         shell: pwsh
         run: |
           $index = Get-ChildItem app-windows/src/DeckPult.App/bin/Release -Recurse -Filter index.html | Where-Object { $_.Directory.Name -eq 'editor' }
           if (-not $index) { throw 'editor/index.html is not in the app output' }
+          $plugins = Get-ChildItem app-windows/src/DeckPult.App/bin/Release -Recurse -Filter index.js | Where-Object { $_.FullName -like '*\plugin-host\dist\plugin-host\src\index.js' }
+          if (-not $plugins) { throw 'the plugin host is not in the app output' }
       - run: dotnet test app-windows/DeckPult.sln -c Release --no-build
 
   simulator:

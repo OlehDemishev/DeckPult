@@ -30,4 +30,12 @@
   <ItemGroup Condition="Exists('$(EditorDist)index.html')">
     <Content Include="$(EditorDist)**\*" Link="editor\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- The plugin host (plugin-host/dist, built with `npm run build` in plugin-host/) likewise goes to plugin-host\dist\. It
+       needs Node.js on the computer. Without either the app runs, and the editor's Plugins dialog says what is missing. -->
+  <PropertyGroup>
+    <PluginHostDist>$(MSBuildThisFileDirectory)..\..\..\plugin-host\dist\</PluginHostDist>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(PluginHostDist)plugin-host\src\index.js')">
+    <Content Include="$(PluginHostDist)**\*" Link="plugin-host\dist\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
