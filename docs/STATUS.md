@@ -6,16 +6,18 @@
 **Updated:** 2026-12-22
 
 **Now:**
+- Firmware updates from the Mac app (pull/59): good update, crashing firmware and pulled cable passed on the ES3C35P, confirmed by Oleh
 - Smart home from the deck (pull/50, pull/52): works on Oleh's lamp, also with the app built from `main` (0.0.1, installed on their Mac)
 - Mac first: Oleh wants the Mac side finished before Windows goes on (2026-12-22). The Windows work ends with pull/45–48;
   no further Windows stage without asking him
 
 **Next:**
 - Mac app: the first release (`scripts/release-mac.sh`), once Oleh has the Apple credentials
-- Mac app: update the deck's firmware from the app
 - Hardware gates on the 7B and the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- 🔧 Try the update button in the app's own window on the ES3C35P, once an installed app brings firmware
+- Before the first release: make the release key for firmware and keep it (docs/FIRMWARE-UPDATE.md, "Signature")
 - Say which key of the full main page gives way to the "Smart home" tile
 - Smart home, not tried yet: long press, the timer to its end, the timer with the Mac asleep, a second lamp
 - On GitHub, Settings > Security: turn on "Private vulnerability reporting" and Dependabot alerts (docs/SECURITY-AUDIT.md, 22 and 37)
@@ -41,6 +43,33 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-22 — Firmware updates from the Mac app (branch `feat/firmware-update`)
+
+Done: steps 1 to 5 of [FIRMWARE-UPDATE.md](FIRMWARE-UPDATE.md). The deck takes a signed update over USB into its second slot, starts it on trial and goes back by
+itself if display, touch, storage or links fail or the firmware hangs in its first 20 seconds. Settings > Decks and the menu bar panel
+offer the update and say how it went. Scripts build and sign the files. New protocol messages, `PROTOCOL_VERSION` stays 1.
+Checked: here, not on a deck: update logic with every reason to refuse and every failing step; the update screen in the simulator for all
+boards; `swift test` with the virtual deck checking a real signature (good, goes back, wrong key); the signing script against the deck's own
+code; all three firmwares build.
+An independent review by a second agent approved the protocol change and found mistakes in the code, now fixed. The worst: with about every
+second update the 20-second trial ended at once, so a bad firmware would have stayed. Also: a firmware on trial could delete a layout it
+cannot read, the update screen could stay for good, and the app could report success after a cable pulled during the trial.
+On the ES3C35P (2026-12-22, D-053 accepted by Oleh that day): its flash was copied, and the old firmware came back from the copy over USB.
+An update to 0.0.2 took 42 s and was kept after its trial; 0.0.3, built to crash after 12 s, gave way to 0.0.2 by itself, and the app
+code said so. The layout stayed. Oleh pulled the cable 19 s into an update to 0.0.4: the deck came back with 0.0.2 and its layout, and the same update then went through
+(53 s). This ran the app's USB and update code without its window. The deck now runs the test build 0.0.4-dev, which takes updates
+signed with this Mac's test key.
+Oleh confirmed the screen ("на экране ок").
+Left: 🔧 the button in the app's window on the deck; power lost during the 20-second trial; the other two boards. No release key exists, so normal builds take no updates.
+Windows does not offer updates.
+
+## 2026-12-22 — Plan for firmware updates from the app (branch `feat/firmware-update`)
+
+Done: proposal D-053 with [FIRMWARE-UPDATE.md](FIRMWARE-UPDATE.md): source of the firmware, signature checked by the deck, what happens when cable or power go,
+the way back.
+Checked: against the repository and the ESP32 core in use: all boards have two slots, the core is built with rollback in the bootloader.
+Left: approval, then the code. No code yet, nothing tried on a deck.
 
 ## 2026-12-22 — The app built from `main` runs with the deck and the lamp (branch `docs/main-build-confirmed`)
 

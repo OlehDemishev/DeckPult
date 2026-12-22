@@ -165,6 +165,7 @@ Design notes:
 - `DECKPULT_OPEN_EDITOR=1` opens the editor window at launch.
 - `DECKPULT_OPEN_SETTINGS=1` opens the Settings window at launch; a section name (`decks`, `pagesByApp`, `plugins`, `weather`,
   `commands`, `permissions`) opens that section.
+- `DECKPULT_FIRMWARE_DIR=<folder>` offers decks the update files in it (docs/FIRMWARE-UPDATE.md, "Trying it in development").
 - `DECKPULT_SHOW_MENU_PANEL=1` shows the menu bar panel in an ordinary window, so it can be captured.
 
 ## Developer setting: extra serial path
@@ -224,6 +225,8 @@ plus Node 22.13 or newer. Macs with Apple silicon only.
   texts: `macos.*` in `i18n/`, for macOS in the user's system language.
 - **Update check.** Settings asks GitHub for the latest release, compares its tag (`v1.2.3`) with the app's version and offers it only if it
   has a file ending in `-mac-arm64.dmg`. Drafts and pre-releases are not offered.
+- **Firmware for decks** (docs/FIRMWARE-UPDATE.md) goes into the app when `DECKPULT_FIRMWARE_KEY` names the keychain item with the
+  release key. This needs PlatformIO. Without the key the script says WITHOUT FIRMWARE, and that app cannot update decks.
 - **Licences** of what is inside are in `Contents/Resources/Licenses`, those of fonts, symbols and matter.js next to their files.
 
 Build output goes to `app-macos/.build/` and `app-macos/dist/` (both gitignored).

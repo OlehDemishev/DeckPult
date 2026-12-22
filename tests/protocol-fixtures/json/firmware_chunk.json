@@ -1,0 +1,8 @@
+{
+  "seq": 5,
+  "ack": 4,
+  "firmwareChunk": {
+    "offset": 4096,
+    "data": "AAECA/7/gH8="
+  }
+}

@@ -7,6 +7,9 @@ import {
   EnvelopeSchema,
   ErrorCode,
   ErrorSchema,
+  FirmwareProblem,
+  FirmwareState,
+  FirmwareStatusSchema,
   type HelloAck,
   type HidAction,
   IconChunkSchema,
@@ -26,7 +29,8 @@ import {
   WifiState,
   WifiStatusSchema,
 } from "./gen/deckpult_pb.js";
-import { type BoardProfile, type HelloOptions, helloFromBoard } from "./board.js";
+import { type BoardProfile, FIRMWARE_VERSION, type HelloOptions, helloFromBoard } from "./board.js";
+import { FirmwareReceiver } from "./firmware.js";
 import { encodeUsbFrame, UsbFrameReader } from "./link/usb.js";
 import { type LinkTiming, linkTiming } from "./link/timing.js";
 import { WifiClient } from "./link/wifi-client.js";
@@ -97,7 +101,7 @@ export class DeckLink {
   /** Last `ack` the host sent on this link, i.e. the last of our seqs it has seen. */
   hostAck = 0;
   helloAck: HelloAck | undefined;
-  /** HelloAck carried another protocol version: only Hello, HelloAck, Ping, Pong and Error are exchanged (rule 4). */
+  /** HelloAck carried another protocol version: only rule 2 and Firmware messages are exchanged (rule 4). */
   mismatch = false;
   /** USB: false until the host opens a session with an Envelope of seq 1. Wi-Fi: true from the start. */
   started: boolean;
@@ -131,6 +135,10 @@ export interface UsbAttachment {
 
 export interface DeckOptions extends HelloOptions {
   board: BoardProfile;
+  /** The deck takes updates signed with this key (public, 65 bytes) over USB. Without it, it takes none. */
+  firmwareKey?: Uint8Array;
+  /** A new firmware does not work: the deck restarts into the one before. */
+  firmwareGoesBack?: boolean;
   /** Wi-Fi: the deck's 32-byte link key. Never logged. */
   linkKey?: Uint8Array;
   /** Wi-Fi: plain envelopes without encryption, a test mode refused for anything but loopback URLs. */
@@ -150,6 +158,7 @@ export interface DeckOptions extends HelloOptions {
 }
 
 const RULE_2 = new Set<Body["case"]>(["hello", "helloAck", "ping", "pong", "error"]);
+const FIRMWARE = new Set<Body["case"]>(["firmwareBegin", "firmwareChunk", "firmwareFinish"]);
 
 /** Reserved page id of the side strips' messages (docs/ARCHITECTURE.md, "Side strips"). */
 export const SIDE_PAGE = "@side";
@@ -163,6 +172,8 @@ export class VirtualDeck {
   /** The weather report last received, by field. */
   readonly weather = new Map<string, { label: string; value: string; icon: string }>();
   layout: Layout | undefined;
+  /** Of the running firmware; an update changes it. */
+  firmwareVersion: string;
   currentPageId = "";
   settings: Settings = {};
   /** False after the host's ScreenPower { on: false }, until ScreenPower { on: true }. */
@@ -175,6 +186,7 @@ export class VirtualDeck {
   /** The Wi-Fi set-up last received by WifiConfig (kept in memory only). Contains the password and link key. */
   wifiConfig: WifiConfig | undefined;
 
+  private readonly firmware: FirmwareReceiver | undefined;
   private live = new Map<string, TileLive>();
   private openedFrom: string[] = []; // pages to go back to, newest last
   private readonly timing: LinkTiming;
@@ -189,6 +201,8 @@ export class VirtualDeck {
 
   constructor(private readonly options: DeckOptions) {
     this.timing = linkTiming(options.timing);
+    this.firmwareVersion = options.firmwareVersion ?? FIRMWARE_VERSION;
+    this.firmware = options.firmwareKey && new FirmwareReceiver(options.firmwareKey);
     // Fail early on a bad board, slot or device id.
     helloFromBoard(options.board, options);
   }
@@ -421,7 +435,12 @@ export class VirtualDeck {
     link.started = true;
     this.touch(link);
     this.log(`link ${transportName(link.transport)}: session started`);
-    this.sendOn(link, { case: "hello", value: helloFromBoard(this.options.board, { ...this.options, transport: link.transport }) });
+    this.sendOn(link, { case: "hello", value: helloFromBoard(this.options.board, {
+      ...this.options,
+      transport: link.transport,
+      firmwareVersion: this.firmwareVersion,
+      firmwareUpdate: this.firmware !== undefined,
+    }) });
   }
 
   /** Forgets everything of the link's session; a half-sent layout is discarded. */
@@ -435,7 +454,10 @@ export class VirtualDeck {
     link.mismatch = false;
     link.staged = undefined;
     link.pendingIcons.clear();
-    if (link.transport === Transport.USB) link.started = false;
+    if (link.transport === Transport.USB) {
+      link.started = false;
+      this.firmware?.stop();
+    }
   }
 
   /** Something valid arrived: restart the idle timer (rule 3). */
@@ -468,7 +490,7 @@ export class VirtualDeck {
   }
 
   private handle(link: DeckLink, { seq, body }: Envelope): void {
-    if ((!link.helloAck || link.mismatch) && !RULE_2.has(body.case)) {
+    if ((!link.helloAck || link.mismatch) && !RULE_2.has(body.case) && !(link.mismatch && FIRMWARE.has(body.case))) {
       const why = link.mismatch ? "protocol version mismatch" : "expected helloAck";
       return this.fail(link, ErrorCode.UNEXPECTED_MESSAGE, `${why}, got ${body.case ?? "empty body"}`, seq);
     }
@@ -578,6 +600,11 @@ export class VirtualDeck {
         this.sendOn(link, { case: "iconChunk", value: create(IconChunkSchema, { iconId, offset, totalSize: icon.length, data }) });
         return;
       }
+      case "firmwareBegin":
+      case "firmwareChunk":
+      case "firmwareFinish":
+        void this.firmwareMessage(link, body, seq);
+        return;
       case "screenPower":
         this.screenOn = body.value.on;
         return;
@@ -620,6 +647,36 @@ export class VirtualDeck {
     for (const id of this.icons.keys()) if (!used.has(id)) this.icons.delete(id);
     this.log(`layout ${layoutId} revision ${revision} active (${pages.length} pages)`);
     this.sendLayoutState(link);
+  }
+
+  private async firmwareMessage(link: DeckLink, body: Body, seq: number): Promise<void> {
+    const firmware = this.firmware;
+    if (!firmware) return this.fail(link, ErrorCode.UNEXPECTED_MESSAGE, "this firmware takes no updates", seq);
+    let problem = FirmwareProblem.UNEXPECTED;
+    if (link.transport === Transport.USB) {
+      if (body.case === "firmwareBegin") problem = await firmware.begin(body.value.header, this.options.board.id, this.firmwareVersion);
+      if (body.case === "firmwareChunk") problem = firmware.chunk(body.value.offset, body.value.data);
+      if (body.case === "firmwareFinish") problem = await firmware.finish();
+    }
+    if (link.closed || !link.started) return; // the link went away meanwhile
+    const good = problem === FirmwareProblem.UNSPECIFIED;
+    const restart = good && body.case === "firmwareFinish";
+    const state = restart ? FirmwareState.RESTARTING : good ? FirmwareState.RECEIVING : FirmwareState.REFUSED;
+    this.sendOn(link, { case: "firmwareStatus", value: create(FirmwareStatusSchema, { state, written: firmware.written, problem }) });
+    if (restart) {
+      if (!this.options.firmwareGoesBack) this.firmwareVersion = firmware.version;
+      this.log(`update: restarting, firmware ${this.firmwareVersion}`);
+      for (const l of [...this.links]) {
+        if (l.transport === Transport.USB) {
+          this.resetSession(l); // silent until the host opens a session again
+        } else {
+          l.port.close();
+          this.linkLost(l);
+        }
+      }
+    } else if (!good && link.transport === Transport.USB) {
+      firmware.stop();
+    }
   }
 
   /** Uploaded icons the layout uses, in the order of their first use. */

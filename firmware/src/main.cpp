@@ -31,6 +31,8 @@
 #include "proto/deckpult.pb.h"
 #include "ui/deck_ui.h"
 #include "ui/link_ui.h"
+#include "update/fw_keys.h"
+#include "update/fw_slot.h"
 #include "version.h"
 #include <esp_mac.h>
 #ifndef DECKPULT_TEST_SCREEN
@@ -52,6 +54,7 @@ constexpr const char *kDeckDir = "/littlefs/deck";
 
 bool display_ok;
 bool backlight_on;      // stays off until the first frame is on the panel
+fw_health_t health;     // what started without an error; decides whether an updated firmware is kept
 uint8_t backlight_want; // last brightness the UI asked for (0 = asleep)
 
 deck_fs_t deck_fs;
@@ -137,6 +140,21 @@ bool io_wifi_config(void *, const deckpult_v0_WifiConfig *config, deckpult_v0_Er
 #endif
 }
 
+fw_update_t fw_update;
+
+void io_firmware(void *, const deckpult_v0_Envelope *msg, bool allowed, deckpult_v0_FirmwareStatus *answer) {
+    fw_update_message(&fw_update, msg, allowed, answer);
+    if (fw_update.restart) link_ui_update_show(100);
+    else if (fw_update.active) link_ui_update_show((int)((uint64_t)fw_update.written * 99 / fw_update.size));
+    else link_ui_update_hide();
+}
+
+void io_firmware_link_lost(void *) {
+    if (fw_update.restart) return;
+    fw_update_stop(&fw_update);
+    link_ui_update_hide();
+}
+
 void io_changed(void *) { link_ui_set_usb_data(link_manager_ready(&link_mgr, LINK_USB)); }
 
 void links_start() {
@@ -156,7 +174,10 @@ void links_start() {
     info.capabilities.psram = DECKPULT_PSRAM != 0;
     const link_manager_io_t io = {nullptr,         io_send,          io_drop,       io_deck_message,
                                   io_deck_link_lost, io_wifi_config, io_changed,    io_send_owned,
-                                  io_deck_state,   io_deck_read_page, io_deck_read_icon};
+                                  io_deck_state,   io_deck_read_page, io_deck_read_icon, io_firmware,   io_firmware_link_lost};
+    const fw_update_io_t slot = fw_slot_io();
+    fw_update_init(&fw_update, &slot, DECKPULT_BOARD_ID, DECKPULT_FIRMWARE_VERSION, k_fw_keys, FW_KEY_COUNT);
+    info.capabilities.firmware_update = fw_update_possible(&fw_update);
     link_manager_init(&link_mgr, &info, &io);
     link_manager_up(&link_mgr, LINK_USB, millis());  // listening: the app opens the session (Ping seq 1)
     deck_log("links: device id %s, firmware %s", info.device_id, DECKPULT_FIRMWARE_VERSION);
@@ -213,6 +234,11 @@ void links_loop() {
     }
 #endif
     link_manager_poll(&link_mgr, now);
+    if (fw_update_poll(&fw_update, now)) link_ui_update_hide();
+    if (fw_update.restart) {
+        lv_refr_now(nullptr);  // "Restarting"
+        fw_restart();
+    }
 }
 
 // ---- Sinks: HID tiles go to hid_link_run (the HID engine copies the actions at once) ----------------------------------
@@ -255,26 +281,41 @@ void ui_backlight(uint8_t percent) {
 
 // Mounts LittleFS (formats it if it has never been formatted or cannot be mounted) and opens the deck store. Without a
 // file system the deck still runs on the default layout; uploads then fail with an error to the host.
+// A firmware on trial changes nothing here before the deck runs: what it cannot read, the firmware before it still can.
 void storage_init() {
-    if (!LittleFS.begin(true, kFsBase, 10, "spiffs")) {
+    if (!LittleFS.begin(!fw_trial_running(), kFsBase, 10, "spiffs")) {
         deck_log("ERROR: LittleFS mount failed (partition \"spiffs\"); layouts and settings will not be kept");
     } else {
         mkdir(kDeckDir, 0775);  // fails harmlessly if it exists
+        health.storage = true;
         deck_log("LittleFS: %u of %u bytes used", (unsigned)LittleFS.usedBytes(), (unsigned)LittleFS.totalBytes());
     }
+    fw_trial_feed();
     deck_fs_posix_init(&deck_fs, &deck_fs_state, kDeckDir);
+    if (fw_trial_running()) deck_fs_read_only(&deck_fs);
     deck_store_open(&deck_store, &deck_fs);
+    if (fw_trial_running() && deck_store_unusable(&deck_store)) {
+        deck_log("ERROR: this new firmware cannot use the stored layout");
+        health.storage = false;
+    }
+}
+
+// After the deck was created: from here on also a firmware on trial may store what the user changes.
+void storage_writable() {
+    if (health.storage) deck_fs_posix_init(&deck_fs, &deck_fs_state, kDeckDir);
 }
 #endif
 
 }  // namespace
 
 void setup() {
+    fw_trial_start();
     links_init();
 #if DECKPULT_USB_HID
     bool usb_ok = usb_hid_start();  // first: the data (and on the ES3C35P log) port is part of this USB device
 #endif
-    usb_link_start(!DECKPULT_TEST_SCREEN);  // the data port; before the first log line where the log shares it
+    // The data port; before the first log line where the log shares it.
+    const bool usb_data_ok = usb_link_start(!DECKPULT_TEST_SCREEN);
     deck_log_init();
     deck_log("DeckPult firmware, board %s (%s)", DECKPULT_BOARD_ID, DECKPULT_BOARD_NAME);
     deck_log("screen %dx%d %s, usb_hid %d, LVGL %d.%d.%d%s", DECKPULT_SCREEN_WIDTH, DECKPULT_SCREEN_HEIGHT,
@@ -301,8 +342,9 @@ void setup() {
         deck_log("ERROR: display init failed (see above); nothing will be shown");
         return;
     }
-    display_ok = true;
-    bool touch_ok = hw::touch_init(display) == ESP_OK;
+    display_ok = health.display = true;
+    fw_trial_feed();
+    bool touch_ok = health.touch = hw::touch_init(display) == ESP_OK;
     if (!touch_ok) deck_log("ERROR: touch (%s) init failed (see above); the display works without touch",
                             hw::touch_chip_name());
 
@@ -320,6 +362,7 @@ void setup() {
     backlight_want = 100;
 #else
     storage_init();
+    fw_trial_feed();
     const deck_screen_t screen = {config.width, config.height, config.round, config.screen_class};
 #if DECKPULT_PERF
     // PERF: the only place the deck gets its sinks. HID, KeyEvent and EncoderEvent are counters, so a synthetic touch
@@ -333,14 +376,28 @@ void setup() {
         deck_log("ERROR: out of memory for the deck; nothing will be shown");
         return;
     }
+    storage_writable();
     deck_ui_set_presenter(hw::display_presenter());
     deck_ui_build(lv_display_get_screen_active(display), &config, the_deck, ui_backlight);
     backlight_want = (uint8_t)deck_settings(the_deck)->brightness;
     links_start();
 #endif
     lv_refr_now(display);
+    fw_trial_feed();
+    // Without USB and a second slot this firmware could never be updated again.
+    health.links = usb_data_ok;
+#if !DECKPULT_TEST_SCREEN
+    if (!fw_update_possible(&fw_update)) health.links = false;
+#endif
+    if (!usb_data_ok) deck_log("ERROR: the USB data port did not start");
 #if DECKPULT_BLE
-    if (ble_hid_start(DECKPULT_APP_NAME) != ESP_OK) deck_log("ERROR: Bluetooth did not start (see above)");
+    if (ble_hid_start(DECKPULT_APP_NAME) != ESP_OK) {
+        deck_log("ERROR: Bluetooth did not start (see above)");
+        health.links = false;
+    }
+#endif
+#if DECKPULT_USB_HID
+    if (!usb_ok) health.links = false;
 #endif
     deck_log("UI ready, touch %s, free memory %u bytes (largest block %u), PSRAM %u of %u",
              touch_ok ? hw::touch_chip_name() : "none", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
@@ -350,6 +407,7 @@ void setup() {
 
 void loop() {
     deck_log_poll();
+    fw_trial_poll(health);
     if (!display_ok) {
         delay(100);
         return;

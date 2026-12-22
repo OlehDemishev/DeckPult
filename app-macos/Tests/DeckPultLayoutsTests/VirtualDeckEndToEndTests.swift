@@ -1,9 +1,10 @@
-import DeckPultLayouts
+import CryptoKit
 import DeckPultProtocol
 import Foundation
 import Testing
 import os
 
+@testable import DeckPultLayouts
 @testable import DeckPultLink
 
 /// The real virtual deck (tools/virtual-deck) behind a pseudo terminal, opened like a USB port: a layout with icons goes
@@ -36,7 +37,7 @@ import os
 
         /// Builds the virtual deck and starts it. The build takes seconds on a slow machine, and every test that runs on the
         /// main actor at the same time would miss its deadlines if this one waited for it there.
-        static func start(node: URL) async throws -> DeckProcess {
+        static func start(node: URL, arguments: [String] = []) async throws -> DeckProcess {
             let tsc = VirtualDeckEndToEndTests.deckFolder.appending(path: "node_modules/.bin/tsc")
             let build = Process()
             build.executableURL = node
@@ -50,13 +51,13 @@ import os
                 }
             }
             guard status == 0 else { throw POSIXError(.ENOEXEC) }
-            return try DeckProcess(node: node)
+            return try DeckProcess(node: node, arguments: arguments)
         }
 
-        private init(node: URL) throws {
+        private init(node: URL, arguments: [String]) throws {
             process.executableURL = node
             process.arguments = ["dist/bin/deck.js", "--pty", "--board", "lcdwiki-es3c35p",
-                                 "--device-id", VirtualDeckEndToEndTests.deviceId]
+                                 "--device-id", VirtualDeckEndToEndTests.deviceId] + arguments
             process.currentDirectoryURL = VirtualDeckEndToEndTests.deckFolder
             let pipe = Pipe()
             process.standardOutput = pipe
@@ -148,5 +149,40 @@ import os
         #expect(pulled.startPageId == "home")
         #expect(pulled.pages == pages)
         #expect(second.store.icon(bigIcon.key) == bigIcon.value)
+    }
+
+    /// A signed update goes to a deck that checks it: accepted, gone back from, and signed by somebody else.
+    @Test(.enabled(if: available, "needs Node and npm ci in tools/virtual-deck"))
+    func firmwareUpdateOverAPseudoTerminal() async throws {
+        let node = try #require(Self.node)
+        let key = P256.Signing.PrivateKey()
+        let folder = scratchFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try updateFile(version: "0.1.0", image: Data((0..<300_000).map { UInt8(truncatingIfNeeded: $0 / 7) }), key: key)
+            .write(to: folder.appending(path: "deck.dpfw"))
+        let cases: [(P256.Signing.PrivateKey, [String], FirmwareUpdater.State, String)] = [
+            (key, [], .done(version: "0.1.0"), "0.1.0"),
+            (key, ["--firmware-goes-back"], .failed(.wentBack), "0.0.0-virtual"),
+            (.init(), [], .failed(.refused), "0.0.0-virtual"),
+        ]
+        for (accepted, arguments, result, version) in cases {
+            let hex = accepted.publicKey.x963Representation.map { String(format: "%02x", $0) }.joined()
+            let deck = try await DeckProcess.start(node: node, arguments: ["--firmware-key", hex] + arguments)
+            defer { deck.stop() }
+            let path = try #require(await deck.ptyPath())
+            // Short, because the restarted deck is silent on the same port instead of unplugging itself.
+            let registry = DeviceRegistry(identity: testIdentity, timings: .init(
+                openingPingInterval: .milliseconds(100), helloTimeout: .seconds(2), pingInterval: .milliseconds(300), idleTimeout: .seconds(2)))
+            let manager = USBManager(registry: registry, policy: .init(retry: .milliseconds(200), reopenDelay: .milliseconds(100)))
+            let updater = FirmwareUpdater(registry: registry, library: FirmwareLibrary(folder: folder), timing: .init(trial: .milliseconds(500)))
+            updater.start()
+            manager.portAppeared(id: 1, path: path)
+            #expect(await eventually { updater.offer(for: Self.deviceId)?.version == "0.1.0" }, "deck output:\n\(deck.text.suffix(2000))")
+            updater.update(Self.deviceId)
+            #expect(await eventually { updater.states[Self.deviceId] == result }, "\(String(describing: updater.states)), deck output:\n\(deck.text.suffix(2000))")
+            #expect(registry.devices.first?.hello.firmwareVersion == version)
+            updater.stop()
+            manager.stop()
+        }
     }
 }

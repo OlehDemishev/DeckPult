@@ -6,6 +6,8 @@
 # Signing is optional; without it the command works and says that the result is unsigned:
 #   DECKPULT_SIGN_IDENTITY   name of a "Developer ID Application: …" certificate in the keychain
 #   DECKPULT_NOTARY_PROFILE  name of a profile saved with `xcrun notarytool store-credentials`
+# So are the firmware updates in the app (docs/FIRMWARE-UPDATE.md); without the key the app has none, and the command says so:
+#   DECKPULT_FIRMWARE_KEY    name of the keychain item that holds the release key for firmware
 # Nothing is published and no tag is made. Details: app-macos/README.md, "Release".
 set -euo pipefail
 
@@ -106,6 +108,10 @@ cp "$WORK/$NODE_NAME/LICENSE" "$LICENSES/Node.js.txt"
 cp "$MAC/.build/checkouts/swift-protobuf/LICENSE.txt" "$LICENSES/SwiftProtobuf.txt"
 cp editor/node_modules/svelte/LICENSE.md "$LICENSES/Svelte.txt"
 
+if [[ -n ${DECKPULT_FIRMWARE_KEY:-} ]]; then
+  step "Firmware"
+  scripts/build-firmware.sh "$VERSION" "$CONTENTS/Resources/Firmware"
+fi
 if grep -rlF "$HOME/" "$APP"; then fail "these files name this computer's home folder"; fi
 
 step "Signature"
@@ -161,6 +167,8 @@ else
   echo "UNSIGNED: other Macs refuse to open it until the user allows it in System Settings > Privacy & Security,"
   echo "and macOS asks for permissions again after every update."
 fi
+[[ -n ${DECKPULT_FIRMWARE_KEY:-} ]] ||
+  echo "WITHOUT FIRMWARE: this app cannot update decks. Set DECKPULT_FIRMWARE_KEY for a release."
 if [[ -n $DIRTY ]]; then
   echo "WARNING: built with uncommitted changes; do not publish this one."
 else

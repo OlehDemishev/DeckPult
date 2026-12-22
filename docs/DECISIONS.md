@@ -57,6 +57,7 @@ To change one, open a PR that adds a new entry superseding it; do not silently d
 - **D-042 Windows build unsigned in v1** (winget + GitHub Releases); Azure Trusted Signing before a public release.
 - **D-043 First run:** install → app flashes the board (bundled esptool) → BLE pairing → starter preset → OS permissions with explanations. Web flasher (ESP Web Tools) also offered.
 - **D-044 Firmware updates: web flasher + OTA.**
+- **D-053 The app updates the deck over its USB link, with signed firmware**: the app brings the firmware; the deck checks the signature itself, writes to its second slot and returns to the old firmware by itself if the new one does not start. Adds messages to the protocol. Details: [FIRMWARE-UPDATE.md](FIRMWARE-UPDATE.md).
 
 ## Actions
 - **D-050 All 9 action types in v1** (hotkey, text, media, open app/URL, shell/script, multi-action, pages/folders, toggle, widget) + per-app profile switching + macro recorder.

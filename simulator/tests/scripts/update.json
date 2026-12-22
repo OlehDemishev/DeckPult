@@ -1,0 +1,21 @@
+[
+  {"host": {"settingsUpdate": {"sleepAfterS": 1, "brightness": 60}}},
+  {"wait": 1500},
+  {"expect": {"sleeping": true, "update": false}},
+  {"update": 0},
+  {"expect": {"update": true, "sleeping": false, "backlight": 60}},
+  {"wait": 300},
+  {"screenshot": "start"},
+  {"update": 42},
+  {"tap": "search"},
+  {"expect": {"hid": 0, "update": true}},
+  {"screenshot": "running"},
+  {"update": 100},
+  {"wait": 300},
+  {"screenshot": "restarting"},
+  {"host": {"settingsUpdate": {"sleepAfterS": 0}}},
+  {"update": -1},
+  {"expect": {"update": false}},
+  {"tap": "search"},
+  {"expect": {"hid": 1}}
+]

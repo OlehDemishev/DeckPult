@@ -48,6 +48,7 @@ static void follow_best(link_manager_t *m) {
 
 // The link that carried the upload in progress is gone or restarted: the deck discards the staged pages.
 static void upload_lost_on(link_manager_t *m, link_id_t link) {
+    if (link == LINK_USB && m->io.firmware_link_lost) m->io.firmware_link_lost(m->io.ctx);
     if (m->upload_link != (int)link) return;
     m->upload_link = -1;
     deck_log("link %s: layout upload interrupted; staged pages discarded", link_name(link));
@@ -212,6 +213,19 @@ static void deliver(link_manager_t *m, link_session_t *s, const deckpult_v0_Enve
         } else if (!m->io.wifi_config(m->io.ctx, &msg->body.wifi_config, &error)) {
             reply_error(s, &error, msg->seq);
         }
+        return;
+    }
+    if (msg->which_body == deckpult_v0_Envelope_firmware_begin_tag ||
+        msg->which_body == deckpult_v0_Envelope_firmware_chunk_tag ||
+        msg->which_body == deckpult_v0_Envelope_firmware_finish_tag) {
+        if (!m->io.firmware) {
+            refuse(s, "this firmware takes no updates", msg->seq);
+            return;
+        }
+        deckpult_v0_Envelope e = deckpult_v0_Envelope_init_zero;
+        e.which_body = deckpult_v0_Envelope_firmware_status_tag;
+        m->io.firmware(m->io.ctx, msg, s->id == LINK_USB, &e.body.firmware_status);
+        link_session_send(s, &e);
         return;
     }
     if (msg->which_body == deckpult_v0_Envelope_layout_page_request_tag) {

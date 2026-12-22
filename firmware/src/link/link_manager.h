@@ -8,6 +8,7 @@
 //   another host gets Error. Errors from the deck core answer on the link the message came from, with in_reply_to.
 // - A layout upload belongs to the link its last layout message came from. When that link dies (or restarts its
 //   session), the staged pages are discarded; a link dying elsewhere does not touch the upload.
+// - A firmware update is accepted over USB only and ends with that session; each of its messages gets one FirmwareStatus.
 // - WifiConfig is accepted over USB and Bluetooth only; WifiStatus goes to the best link after its HelloAck
 //   and on every change.
 // - LayoutState (docs/EDITOR.md) goes to the best link after its HelloAck (after WifiStatus), to the next best link when
@@ -51,6 +52,11 @@ typedef struct {
                            size_t *len, deckpult_v0_Error *error);
     bool (*deck_read_icon)(void *ctx, const deckpult_v0_IconRequest *req, uint8_t *out, size_t max, size_t *n,
                            uint32_t *total, deckpult_v0_Error *error);
+    // FirmwareBegin, FirmwareChunk, FirmwareFinish (update/fw_update.h). Fills the answer; `allowed` = it came over USB.
+    // NULL: this build takes no updates.
+    void (*firmware)(void *ctx, const deckpult_v0_Envelope *msg, bool allowed, deckpult_v0_FirmwareStatus *answer);
+    // The USB session ended: an update in progress is over. May be NULL.
+    void (*firmware_link_lost)(void *ctx);
 } link_manager_io_t;
 
 typedef struct {

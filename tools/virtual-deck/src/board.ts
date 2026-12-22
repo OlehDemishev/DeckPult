@@ -33,6 +33,10 @@ export interface HelloOptions {
   /** "dp-" + 12 lowercase hex digits (docs/LINK.md); default: virtualDeviceId(board, slot). */
   deviceId?: string;
   transport?: Transport;
+  /** Default: FIRMWARE_VERSION. */
+  firmwareVersion?: string;
+  /** The deck takes firmware updates. */
+  firmwareUpdate?: boolean;
 }
 
 /**
@@ -60,7 +64,7 @@ export function helloFromBoard(board: BoardProfile, options: HelloOptions = {}):
   const psram = board.memory?.psram_mb;
   return create(HelloSchema, {
     protocolVersion: ProtocolVersion.CURRENT,
-    firmwareVersion: FIRMWARE_VERSION,
+    firmwareVersion: options.firmwareVersion ?? FIRMWARE_VERSION,
     deviceId,
     boardId: board.id,
     width: board.display.width,
@@ -77,6 +81,7 @@ export function helloFromBoard(board: BoardProfile, options: HelloOptions = {}):
       wifi: caps.wifi === true,
       touchPoints: typeof points === "number" ? points : 0,
       psram: typeof psram === "number" && psram > 0,
+      firmwareUpdate: options.firmwareUpdate === true,
     },
     transport: options.transport ?? Transport.WIFI,
     hostSlot: slot,

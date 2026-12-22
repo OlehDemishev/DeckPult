@@ -106,6 +106,9 @@ import Testing
         let key = session.receive(encoded(envelope(seq: 2, .keyEvent(.with { $0.keyID = "k1" }))), now: .seconds(1))
         #expect(sent(key).first?.error.code == .unexpectedMessage)
         #expect(throws: LinkError.firmwareMismatch) { try session.outgoing(.activePage(.with { $0.pageID = "p" })) }
+        // The update that ends the mismatch passes, both ways.
+        _ = try session.outgoing(.firmwareFinish(.init()))
+        #expect(SessionMachine.allowedOnMismatch(.firmwareStatus(.init())) && !SessionMachine.allowedBeforeHelloAck(.firmwareStatus(.init())))
         #expect(throws: Never.self) { try session.outgoing(.ping(DPPing())) }
         // Pings keep the link alive.
         #expect(sent(session.receive(encoded(envelope(seq: 3, .ping(DPPing()))), now: .seconds(14))).count == 1)

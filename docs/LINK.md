@@ -9,14 +9,16 @@ The Bluetooth part is provisional until risk test R1 has been passed on a board.
 2. Before `HelloAck` only `Hello`, `HelloAck`, `Ping`, `Pong` and `Error` are valid.
 3. The host sends `Ping` every 5 s, the deck answers `Pong`. Either side drops a link on which it received no decodable
    `Envelope` for 15 s. The deck then discards a half-sent layout.
-4. `Hello.protocol_version` differs: the link stays up for the messages of rule 2 only.
+4. `Hello.protocol_version` differs: the link stays up for the messages of rule 2 and, over USB, for a firmware
+   update only (docs/FIRMWARE-UPDATE.md).
 5. An encoded `Envelope` is at most 33 024 bytes. A longer one is dropped; the receiver must not allocate for it first.
 6. `Hello` with a malformed `device_id` gets `Error` and no `HelloAck`. `WifiStatus` goes out on the best link, after its
    `HelloAck` and on every change, `LayoutState` after it and whenever `proto/deckpult.proto` says.
 7. One large message at a time: after an `Envelope` of more than 1 KB (a `LayoutPage`, an `IconChunk`) the host sends `Ping` and waits until
    an `Envelope` with `ack` >= the large one's `seq` arrives before it sends another large one. The deck handles messages in
    order, so the `Pong` says that the page is stored (or follows its `Error`). Without this rule the deck's receive
-   buffers overflow while it writes flash. After `LayoutCommit` the same `Ping` confirms the new layout. No answer within
+   buffers overflow while it writes flash. After `LayoutCommit` the same `Ping` confirms the new layout. `FirmwareChunk` needs
+   no `Ping`: its `FirmwareStatus` is the answer to wait for. No answer within
    15 s is rule 3.
 
 A deck is identified by `Hello.device_id` (`dp-` + the chip's MAC in 12 lowercase hex digits), a host by
