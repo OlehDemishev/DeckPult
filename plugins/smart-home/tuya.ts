@@ -53,6 +53,8 @@ interface Link {
   connection?: TuyaConnection;
   opening?: Promise<TuyaConnection>;
   problem?: "offline" | "wrong_key";
+  /** Its data points are in the log. */
+  asked?: boolean;
   retry?: ReturnType<typeof setTimeout>;
   failures: number;
 }
@@ -138,7 +140,7 @@ export class TuyaLamps implements LightSource {
 
   apply(id: string, change: LightChange): Promise<boolean> {
     return this.command(id, (lamp) =>
-      "on" in change ? lamp.power(change.on) : "percent" in change ? lamp.brightness(change.percent) : "white" in change ? lamp.white(change.white) : lamp.colour(change.hue),
+      "on" in change ? lamp.power(change.on) : "percent" in change ? lamp.brightness(change.percent) : "white" in change ? lamp.white(change.white) : "timer" in change ? lamp.timer(change.timer) : lamp.colour(change.hue),
     );
   }
 
@@ -246,7 +248,11 @@ export class TuyaLamps implements LightSource {
             this.lost(id);
           },
         });
-        link.lamp.report(await connection.query());
+        const told = await connection.query();
+        link.lamp.report(told);
+        // Which ones a lamp has says what it can do. Only the numbers, no values.
+        if (!link.asked) this.ctx.log("info", `Tuya: a lamp reports data points ${Object.keys(told).join(", ")}`);
+        link.asked = true;
         if (this.stopped || this.known.get(id) !== k) throw new TuyaError("unreachable", "no longer wanted");
         k.version = version;
         this.save(); // The lamp proved with its key that this is its address.

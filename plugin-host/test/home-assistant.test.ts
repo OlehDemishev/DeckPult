@@ -48,9 +48,9 @@ test("lists the lamps and what each can do, and commands them", async () => {
   const p = await plugin((path, body) => (path === "/api/states" ? STATES : (calls.push([path, body]), [])));
   await until(() => p.list().length === 3);
   expect(p.list()).toEqual([
-    { value: "ha:light.sofa", label: "Sofa", source: "ha", state: "online", can: { dim: true, white: true, colour: true } },
-    { value: "ha:light.hall", label: "Hall", source: "ha", state: "online", can: { dim: true, white: false, colour: false } },
-    { value: "ha:light.attic", label: "Attic", source: "ha", state: "offline", can: { dim: false, white: false, colour: false } },
+    { value: "ha:light.sofa", label: "Sofa", source: "ha", state: "online", can: { dim: true, white: true, colour: true, timer: false } },
+    { value: "ha:light.hall", label: "Hall", source: "ha", state: "online", can: { dim: true, white: false, colour: false, timer: false } },
+    { value: "ha:light.attic", label: "Attic", source: "ha", state: "offline", can: { dim: false, white: false, colour: false, timer: false } },
   ]);
   expect(p.settings.haStatus).toBe("Connected. Lamps: 3");
 

@@ -67,6 +67,7 @@ export class HomeAssistantLamps implements LightSource {
   }
 
   async apply(id: string, change: LightChange): Promise<boolean> {
+    if ("timer" in change) return false;
     const { url, token } = this.access();
     const light = this.found.get(id);
     if (!light?.now || !url || !token) return false;

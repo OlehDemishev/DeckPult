@@ -40,6 +40,16 @@
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
 
+## 2026-12-22 — Smart home in two levels: devices, and a page for each (branch `feat/smart-home-page`)
+
+Done: "Smart home" is now a list of devices (name, on or off). A tap opens the device's page: brightness, on/off, timer, white tone, colours, back;
+only what the device can do. Holding the tile switches it. "The lamp used last" is no longer used by the page. A new name in the Mac window reaches
+the deck's tiles by itself; the page's own name goes with the next "Send to deck". "Add the page to the deck" pressed again adds devices connected
+since. Both apps now tell plugins when a key is held and let go. No firmware or protocol change.
+Checked: plugin host 94, editor 213, `swift test`, .NET 384; both pages in the simulator with Oleh's layout, landscape and portrait.
+Left: not yet confirmed on the real lamp. The timer is the lamp's own countdown and shows only if the lamp has data point 26. No schedules by
+time of day. Swiping past the last or first page also reaches the device pages.
+
 ## 2026-12-22 — Smart home page for lamps of any brand (branch `feat/smart-home-page`)
 
 Done: one kind of lamp tile, whatever the lamp is connected through; Tuya, Matter and Home Assistant are sources behind it. Matter lamps

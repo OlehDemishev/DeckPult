@@ -21,8 +21,8 @@ export interface Light {
   version?: string;
 }
 
-/** Exactly one of them. Everything but `on: false` also switches the lamp on. */
-export type LightChange = { on: boolean } | { percent: number } | { white: number } | { hue: number };
+/** Exactly one of them. Everything but `on: false` and `timer: 0` also switches the lamp on. `timer`: seconds until off. */
+export type LightChange = { on: boolean } | { percent: number } | { white: number } | { hue: number } | { timer: number };
 
 export interface LightSource {
   readonly source: "tuya" | "matter" | "ha";
@@ -43,7 +43,7 @@ export interface ListedLight {
   label: string;
   source: LightSource["source"];
   state: LightStatus;
-  can: { dim: boolean; white: boolean; colour: boolean };
+  can: { dim: boolean; white: boolean; colour: boolean; timer: boolean };
   ip?: string;
   version?: string;
 }
@@ -71,6 +71,7 @@ const action = (id: string, name: TextKey, description: TextKey, params: SchemaF
 });
 
 export const HOME_ACTIONS: PluginActionDef[] = [
+  action("lamp_open", "plugin.smart-home.action.lamp_open.name", "plugin.smart-home.action.lamp_open.desc", [{ ...LAMP_PARAM, options: [] }], false),
   action("lamp_toggle", "plugin.smart-home.action.lamp_toggle.name", "plugin.smart-home.action.lamp_toggle.desc", [LAMP_PARAM]),
   action("lamp_brightness", "plugin.smart-home.action.lamp_brightness.name", "plugin.smart-home.action.lamp_brightness.desc", [LAMP_PARAM, { key: "percent", label: "plugin.smart-home.param.brightness", type: "number", defaultValue: 50, keyOnly: true }]),
   action("lamp_white", "plugin.smart-home.action.lamp_white.name", "plugin.smart-home.action.lamp_white.desc", [LAMP_PARAM, { key: "white", label: "plugin.smart-home.param.white", type: "number", defaultValue: 0, keyOnly: true }]),
@@ -81,6 +82,7 @@ export const HOME_ACTIONS: PluginActionDef[] = [
       options: Object.entries(COLOURS).map(([value, { label }]) => ({ value, label })),
     },
   ]),
+  action("lamp_timer", "plugin.smart-home.action.lamp_timer.name", "plugin.smart-home.action.lamp_timer.desc", [LAMP_PARAM]),
   action("lamps_off", "plugin.smart-home.action.lamps_off.name", "plugin.smart-home.action.lamps_off.desc", [], false),
   action("lamps_page", "plugin.smart-home.action.lamps_page.name", "plugin.smart-home.action.lamps_page.desc", [], false),
 ];
@@ -112,6 +114,9 @@ export class Home {
   private readonly last = new Map<string, string>();
   /** Where dials are on their way to, by lamp and what they turn. A quick turn sends only where it ended up. */
   private readonly aims = new Map<string, number>();
+  /** Tiles held down long: letting go does nothing more. */
+  private readonly held = new Set<string>();
+  private clock?: ReturnType<typeof setInterval>;
   private names: Record<string, string> = {};
   private listed = "";
   private lastOrder = "";
@@ -127,11 +132,14 @@ export class Home {
       this.names = {};
     }
     this.changed();
+    this.clock = setInterval(() => this.countDown(), 15_000);
+    this.clock.unref?.();
     this.settingsChanged(ctx);
   }
 
   stop(): void {
     this.stopped = true;
+    clearInterval(this.clock);
   }
 
   settingsChanged(ctx: PluginContext): void {
@@ -186,6 +194,7 @@ export class Home {
 
   async press(ev: KeyActionEvent): Promise<void> {
     if (ev.actionId === "lamps_page") return; // The tile is a folder: the deck opens the page.
+    if (ev.actionId === "lamp_open") return void this.held.delete(keyOf(ev)); // Letting go opens, holding switches.
     if (ev.actionId === "lamps_off") {
       await Promise.all(this.all().filter((l) => l.status !== "no_key").map(async ({ id }) => {
         const source = this.sourceOf(id)!;
@@ -204,10 +213,37 @@ export class Home {
         ev.actionId === "lamp_brightness" ? { percent: number("percent", 50) }
         : ev.actionId === "lamp_white" ? { white: number("white", 0) }
         : ev.actionId === "lamp_colour" ? { hue: COLOURS[text(ev.params.colour)]?.hue ?? 0 }
+        : ev.actionId === "lamp_timer" ? { timer: now.timer ? 0 : 30 * 60 }
         : { on: !now.on };
       await source.apply(id, change);
     }
     this.changed(id);
+  }
+
+  /** Held down: a device's tile switches it without opening it. */
+  async hold(ev: KeyActionEvent): Promise<void> {
+    if (ev.actionId !== "lamp_open") return;
+    this.held.add(keyOf(ev));
+    await this.press({ ...ev, actionId: "lamp_toggle" });
+  }
+
+  /** Let go: a device's tile opens the device's own page. A deck without one gets a switch. */
+  async release(ev: KeyActionEvent): Promise<void> {
+    if (ev.actionId !== "lamp_open" || this.held.delete(keyOf(ev))) return;
+    const id = text(ev.params.deviceId);
+    const page = id ? this.pageOf(ev, id) : undefined;
+    if (page) this.ctx.switchPage(ev.deviceId, page);
+    else await this.press({ ...ev, actionId: "lamp_toggle" });
+  }
+
+  /** Found by its tiles, so it may be renamed, moved or changed freely: the other page with most tiles for this device. */
+  private pageOf(ev: KeyActionEvent, id: string): string | undefined {
+    const count = new Map<string, number>();
+    for (const t of this.tiles.values()) {
+      if (t.deviceId !== ev.deviceId || t.pageId === ev.pageId || t.actionId === "lamp_open" || text(t.params.deviceId) !== id) continue;
+      count.set(t.pageId, (count.get(t.pageId) ?? 0) + 1);
+    }
+    return [...count].reduce<[string, number] | undefined>((best, c) => (best && best[1] >= c[1] ? best : c), undefined)?.[0];
   }
 
   async turn(ev: EncoderActionEvent): Promise<void> {
@@ -224,13 +260,14 @@ export class Home {
     const now = await source.ready(id);
     if (!now) return this.changed(id);
     if (pending() !== undefined) return void aim(pending()!);
-    if (now.percent === undefined || (what === "lamp_white" && now.white === undefined) || (what === "lamp_colour" && !now.colour)) return;
+    if (what === "lamp_timer" ? now.timer === undefined : now.percent === undefined) return;
+    if ((what === "lamp_white" && now.white === undefined) || (what === "lamp_colour" && !now.colour)) return;
     // From where the tile's bar is, so that the bar the finger moves is right.
     aim(Math.round(progressOf(what, now) * (what === "lamp_colour" ? 360 : 100)));
     try {
       for (let sent: number | undefined; sent !== pending(); ) {
         sent = pending()!;
-        const done = await source.apply(id, what === "lamp_colour" ? { hue: sent } : what === "lamp_white" ? { white: sent } : sent === 0 ? { on: false } : { percent: sent });
+        const done = await source.apply(id, what === "lamp_colour" ? { hue: sent } : what === "lamp_white" ? { white: sent } : what === "lamp_timer" ? { timer: sent * 60 } : sent === 0 ? { on: false } : { percent: sent });
         this.changed(id);
         if (!done) break;
       }
@@ -273,12 +310,19 @@ export class Home {
       label: l.name,
       source: this.sourceOf(l.id)!.source,
       state: l.status,
-      can: { dim: l.now?.percent !== undefined, white: l.now?.white !== undefined, colour: l.now?.colour !== undefined },
+      can: { dim: l.now?.percent !== undefined, white: l.now?.white !== undefined, colour: l.now?.colour !== undefined, timer: l.now?.timer !== undefined },
       ...(l.ip === undefined ? {} : { ip: l.ip, version: l.version }),
     })));
     if (next === this.listed) return;
     this.listed = next;
     this.ctx.saveSettings({ lights: next });
+  }
+
+  /** What is left of timers. */
+  private countDown(): void {
+    const all = this.all();
+    if (!all.some((l) => l.now?.timer)) return;
+    for (const ev of this.tiles.values()) if (ev.actionId === "lamp_timer") this.show(ev, all);
   }
 
   private show(ev: KeyActionEvent, all: Light[]): void {
@@ -292,15 +336,22 @@ export class Home {
     const id = follows ? this.lastOn(ev.deviceId, all) : text(ev.params.deviceId);
     const light = all.find((l) => l.id === id);
     if (!light) return;
-    const own = OWN_LOOK.some((key) => ev.params[key] !== undefined);
-    // A tile for the lamp used last says which one that is.
-    const label = follows && !own ? { label: light.name } : {};
+    const own = hasOwnLook(ev);
+    // A device's tile has its name, also after a rename; one for the lamp used last says which one that is.
+    const label = ev.actionId === "lamp_open" || ev.params.showName === true || (follows && !own) ? { label: light.name } : {};
     if (light.status !== "online" || !light.now) {
       if (light.asking) return;
       return this.ctx.setTile({ ...target, ...label, valueText: own ? "" : t("plugin.smart-home.tile.no_answer"), toggleState: false, ...(own ? {} : { bgColor: 0, progress: 0 }) });
     }
     const state = light.now;
     if (own) return this.ctx.setTile({ ...target, toggleState: isSet(ev, state), valueText: "" });
+    if (ev.actionId === "lamp_timer") {
+      const minutes = Math.ceil((state.timer ?? 0) / 60);
+      return this.ctx.setTile({ ...target, ...label, toggleState: minutes > 0, valueText: t("plugin.smart-home.tile.minutes", { n: minutes }), progress: progressOf(ev.actionId, state) });
+    }
+    if (ev.actionId === "lamp_open" || ev.params.showName === true) {
+      return this.ctx.setTile({ ...target, ...label, toggleState: state.on, valueText: t(state.on ? "plugin.smart-home.tile.on" : "plugin.smart-home.tile.off"), bgColor: tileColour(state) });
+    }
     this.ctx.setTile({
       ...target,
       ...label,
@@ -314,6 +365,7 @@ export class Home {
 
 /** Parameters that make a tile a key for one setting ("Warm"). It keeps its own look; without them the tile shows the lamp. */
 const OWN_LOOK = ["percent", "white", "colour"];
+const hasOwnLook = (ev: KeyActionEvent) => OWN_LOOK.some((key) => ev.params[key] !== undefined);
 
 /** Whether the lamp is at what this key sets. Lamps round what they are told, so nearly counts. */
 function isSet(ev: KeyActionEvent, state: LampState): boolean {
@@ -348,6 +400,7 @@ function valueOf(action: string, state: LampState, t: PluginContext["t"]): strin
 
 function progressOf(action: string, state: LampState): number {
   if (!state.on) return 0;
+  if (action === "lamp_timer") return Math.min(1, Math.ceil((state.timer ?? 0) / 60) / 100); // The whole bar: 100 minutes.
   if (action === "lamp_white") return state.coloured ? 0 : (state.white ?? 0) / 100;
   if (action === "lamp_colour") return state.coloured ? (state.colour?.hue ?? 0) / 360 : 0;
   return (state.percent ?? 100) / 100;

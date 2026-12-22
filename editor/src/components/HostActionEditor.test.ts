@@ -468,9 +468,11 @@ test("the smart home gets its page, and the main page a tile that opens it and s
   const result = await ed.addSmartHome();
   const added = ed.doc!.pages[pages]!;
   // The mock has two lamps to use; a third was only seen on the network.
-  expect(added.tiles!.map((t) => t.label)).toEqual(expect.arrayContaining(["Desk", "Shelf", "All off", "White tone"]));
-  expect(added.tiles!.some((t) => t.label!.startsWith("Lamp "))).toBe(false);
-  expect(ed.hostBinding(added.pageId!, "hue")).toMatchObject({ actionId: "lamp_colour", params: { deviceId: "last" } });
+  expect(added.tiles!.map((t) => t.label)).toEqual(["Desk", "Shelf", "All off"]);
+  const own = ed.doc!.pages[pages + 1]!;
+  expect(ed.doc!.pages.slice(pages).map((p) => p.name)).toEqual(["Smart home", "Desk", "Shelf"]);
+  expect(ed.hostBinding(own.pageId!, "hue-1")).toMatchObject({ actionId: "lamp_colour", params: { deviceId: "bf01" } });
+  expect(own.tiles!.find((t) => t.keyId === "back-1")).toMatchObject({ targetPageId: added.pageId });
   if (result === "added") {
     const tile = page().tiles!.at(-1)!;
     expect(tile).toMatchObject({ kind: "TILE_KIND_FOLDER", targetPageId: added.pageId });
@@ -480,6 +482,21 @@ test("the smart home gets its page, and the main page a tile that opens it and s
   const once = JSON.stringify(ed.doc);
   expect(await ed.addSmartHome()).toBe("exists");
   expect(JSON.stringify(ed.doc)).toBe(once);
+  // A new name reaches the device's page.
+  ed.renameDevicePage("bf01", "Desk", "Kitchen");
+  expect(ed.doc!.pages[pages + 1]!.name).toBe("Kitchen");
+  // A device connected later gets its tile and its page, the others stay.
+  const settings = ed.mock!.pluginSettings.get("smart-home")!;
+  const lamps = JSON.parse(String(settings.lights));
+  settings.lights = JSON.stringify([...lamps, { value: "bf03", label: "Hall", source: "tuya", state: "online", can: { dim: true, white: false, colour: false } }]);
+  expect(await ed.addSmartHome()).toBe("extended");
+  const list = ed.doc!.pages[pages]!;
+  expect(list.tiles!.map((t) => t.label)).toEqual(["Desk", "Shelf", "All off", "Hall"]);
+  expect(ed.hostBinding(list.pageId!, list.tiles!.at(-1)!.keyId!)).toMatchObject({ actionId: "lamp_open", params: { deviceId: "bf03" } });
+  const hall = ed.doc!.pages.at(-1)!;
+  expect([hall.name, hall.tiles!.map((t) => t.keyId)]).toEqual(["Hall", ["brightness-1", "power-1", "back-1"]]);
+  expect(hall.tiles!.at(-1)).toMatchObject({ targetPageId: list.pageId });
+  expect(await ed.addSmartHome()).toBe("exists");
   // Without the page, and with the main page full, there is no room for the tile, and nothing on it moves.
   ed.deletePage(ed.doc!.pages.findIndex((p) => p.pageId === added.pageId));
   ed.selectPage(ed.doc!.pages.indexOf(page()));

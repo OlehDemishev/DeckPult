@@ -17,39 +17,150 @@
         "pageId": "lamps",
         "name": "Smart home",
         "cols": 4,
-        "rows": 6,
+        "rows": 4,
         "tiles": [
           {
             "keyId": "lamp1",
             "col": 0,
             "row": 0,
-            "kind": "TILE_KIND_ENCODER",
-            "label": "Lamp 1",
-            "iconId": "sym:power"
+            "kind": "TILE_KIND_HOST",
+            "label": "Lamp 1"
           },
           {
             "keyId": "lamp2",
             "col": 1,
             "row": 0,
-            "kind": "TILE_KIND_ENCODER",
-            "label": "Lamp 2",
-            "iconId": "sym:power"
+            "kind": "TILE_KIND_HOST",
+            "label": "Lamp 2"
           },
           {
             "keyId": "lamp3",
             "col": 2,
             "row": 0,
-            "kind": "TILE_KIND_ENCODER",
-            "label": "Lamp 3",
-            "iconId": "sym:power"
+            "kind": "TILE_KIND_HOST",
+            "label": "Lamp 3"
+          },
+          {
+            "keyId": "lamp4",
+            "col": 3,
+            "row": 0,
+            "kind": "TILE_KIND_HOST",
+            "label": "Lamp 4"
+          },
+          {
+            "keyId": "lamp5",
+            "col": 0,
+            "row": 1,
+            "kind": "TILE_KIND_HOST",
+            "label": "Lamp 5"
+          },
+          {
+            "keyId": "lamp6",
+            "col": 1,
+            "row": 1,
+            "kind": "TILE_KIND_HOST",
+            "label": "Lamp 6"
+          },
+          {
+            "keyId": "lamp7",
+            "col": 2,
+            "row": 1,
+            "kind": "TILE_KIND_HOST",
+            "label": "Lamp 7"
+          },
+          {
+            "keyId": "lamp8",
+            "col": 3,
+            "row": 1,
+            "kind": "TILE_KIND_HOST",
+            "label": "Lamp 8"
+          },
+          {
+            "keyId": "lamp9",
+            "col": 0,
+            "row": 2,
+            "kind": "TILE_KIND_HOST",
+            "label": "Lamp 9"
+          },
+          {
+            "keyId": "lamp10",
+            "col": 1,
+            "row": 2,
+            "kind": "TILE_KIND_HOST",
+            "label": "Lamp 10"
+          },
+          {
+            "keyId": "lamp11",
+            "col": 2,
+            "row": 2,
+            "kind": "TILE_KIND_HOST",
+            "label": "Lamp 11"
+          },
+          {
+            "keyId": "lamp12",
+            "col": 3,
+            "row": 2,
+            "kind": "TILE_KIND_HOST",
+            "label": "Lamp 12"
+          },
+          {
+            "keyId": "lamp13",
+            "col": 0,
+            "row": 3,
+            "kind": "TILE_KIND_HOST",
+            "label": "Lamp 13"
+          },
+          {
+            "keyId": "lamp14",
+            "col": 1,
+            "row": 3,
+            "kind": "TILE_KIND_HOST",
+            "label": "Lamp 14"
+          },
+          {
+            "keyId": "lamp15",
+            "col": 2,
+            "row": 3,
+            "kind": "TILE_KIND_HOST",
+            "label": "Lamp 15"
           },
           {
             "keyId": "all_off",
             "col": 3,
-            "row": 0,
+            "row": 3,
             "kind": "TILE_KIND_HOST",
             "label": "All off",
             "iconId": "sym:close"
+          }
+        ]
+      },
+      {
+        "pageId": "lamp",
+        "name": "Lamp",
+        "cols": 4,
+        "rows": 3,
+        "tiles": [
+          {
+            "keyId": "brightness",
+            "col": 0,
+            "row": 0,
+            "kind": "TILE_KIND_ENCODER",
+            "label": "Brightness"
+          },
+          {
+            "keyId": "power",
+            "col": 1,
+            "row": 0,
+            "kind": "TILE_KIND_HOST",
+            "label": "Lamp",
+            "iconId": "sym:power"
+          },
+          {
+            "keyId": "timer",
+            "col": 2,
+            "row": 0,
+            "kind": "TILE_KIND_ENCODER",
+            "label": "Timer"
           },
           {
             "keyId": "tone",
@@ -66,20 +177,13 @@
             "label": "Colour"
           },
           {
-            "keyId": "warm",
+            "keyId": "back",
             "col": 2,
             "row": 1,
-            "kind": "TILE_KIND_HOST",
-            "label": "Warm",
-            "bgColor": 11823634
-          },
-          {
-            "keyId": "cold",
-            "col": 3,
-            "row": 1,
-            "kind": "TILE_KIND_HOST",
-            "label": "Cold",
-            "bgColor": 4881832
+            "kind": "TILE_KIND_FOLDER",
+            "label": "Back",
+            "iconId": "sym:left",
+            "targetPageId": "lamps"
           },
           {
             "keyId": "red",
@@ -112,102 +216,16 @@
             "kind": "TILE_KIND_HOST",
             "label": "Purple",
             "bgColor": 6029470
+          }
+        ],
+        "swipes": [
+          {
+            "direction": "SWIPE_DIRECTION_LEFT",
+            "action": "SWIPE_ACTION_NONE"
           },
           {
-            "keyId": "lamp4",
-            "col": 0,
-            "row": 3,
-            "kind": "TILE_KIND_ENCODER",
-            "label": "Lamp 4",
-            "iconId": "sym:power"
-          },
-          {
-            "keyId": "lamp5",
-            "col": 1,
-            "row": 3,
-            "kind": "TILE_KIND_ENCODER",
-            "label": "Lamp 5",
-            "iconId": "sym:power"
-          },
-          {
-            "keyId": "lamp6",
-            "col": 2,
-            "row": 3,
-            "kind": "TILE_KIND_ENCODER",
-            "label": "Lamp 6",
-            "iconId": "sym:power"
-          },
-          {
-            "keyId": "lamp7",
-            "col": 3,
-            "row": 3,
-            "kind": "TILE_KIND_ENCODER",
-            "label": "Lamp 7",
-            "iconId": "sym:power"
-          },
-          {
-            "keyId": "lamp8",
-            "col": 0,
-            "row": 4,
-            "kind": "TILE_KIND_ENCODER",
-            "label": "Lamp 8",
-            "iconId": "sym:power"
-          },
-          {
-            "keyId": "lamp9",
-            "col": 1,
-            "row": 4,
-            "kind": "TILE_KIND_ENCODER",
-            "label": "Lamp 9",
-            "iconId": "sym:power"
-          },
-          {
-            "keyId": "lamp10",
-            "col": 2,
-            "row": 4,
-            "kind": "TILE_KIND_ENCODER",
-            "label": "Lamp 10",
-            "iconId": "sym:power"
-          },
-          {
-            "keyId": "lamp11",
-            "col": 3,
-            "row": 4,
-            "kind": "TILE_KIND_ENCODER",
-            "label": "Lamp 11",
-            "iconId": "sym:power"
-          },
-          {
-            "keyId": "lamp12",
-            "col": 0,
-            "row": 5,
-            "kind": "TILE_KIND_ENCODER",
-            "label": "Lamp 12",
-            "iconId": "sym:power"
-          },
-          {
-            "keyId": "lamp13",
-            "col": 1,
-            "row": 5,
-            "kind": "TILE_KIND_ENCODER",
-            "label": "Lamp 13",
-            "iconId": "sym:power"
-          },
-          {
-            "keyId": "lamp14",
-            "col": 2,
-            "row": 5,
-            "kind": "TILE_KIND_ENCODER",
-            "label": "Lamp 14",
-            "iconId": "sym:power"
-          },
-          {
-            "keyId": "lamp15",
-            "col": 3,
-            "row": 5,
-            "kind": "TILE_KIND_ENCODER",
-            "label": "Lamp 15",
-            "iconId": "sym:power"
+            "direction": "SWIPE_DIRECTION_RIGHT",
+            "action": "SWIPE_ACTION_NONE"
           }
         ]
       }
@@ -217,7 +235,7 @@
     "lamp1": {
       "kind": "plugin",
       "pluginId": "smart-home",
-      "actionId": "lamp_toggle",
+      "actionId": "lamp_open",
       "params": {
         "deviceId": "$lamp1"
       }
@@ -225,7 +243,7 @@
     "lamp2": {
       "kind": "plugin",
       "pluginId": "smart-home",
-      "actionId": "lamp_toggle",
+      "actionId": "lamp_open",
       "params": {
         "deviceId": "$lamp2"
       }
@@ -233,9 +251,105 @@
     "lamp3": {
       "kind": "plugin",
       "pluginId": "smart-home",
-      "actionId": "lamp_toggle",
+      "actionId": "lamp_open",
       "params": {
         "deviceId": "$lamp3"
+      }
+    },
+    "lamp4": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_open",
+      "params": {
+        "deviceId": "$lamp4"
+      }
+    },
+    "lamp5": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_open",
+      "params": {
+        "deviceId": "$lamp5"
+      }
+    },
+    "lamp6": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_open",
+      "params": {
+        "deviceId": "$lamp6"
+      }
+    },
+    "lamp7": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_open",
+      "params": {
+        "deviceId": "$lamp7"
+      }
+    },
+    "lamp8": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_open",
+      "params": {
+        "deviceId": "$lamp8"
+      }
+    },
+    "lamp9": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_open",
+      "params": {
+        "deviceId": "$lamp9"
+      }
+    },
+    "lamp10": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_open",
+      "params": {
+        "deviceId": "$lamp10"
+      }
+    },
+    "lamp11": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_open",
+      "params": {
+        "deviceId": "$lamp11"
+      }
+    },
+    "lamp12": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_open",
+      "params": {
+        "deviceId": "$lamp12"
+      }
+    },
+    "lamp13": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_open",
+      "params": {
+        "deviceId": "$lamp13"
+      }
+    },
+    "lamp14": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_open",
+      "params": {
+        "deviceId": "$lamp14"
+      }
+    },
+    "lamp15": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_open",
+      "params": {
+        "deviceId": "$lamp15"
       }
     },
     "all_off": {
@@ -244,12 +358,37 @@
       "actionId": "lamps_off",
       "params": {}
     },
+    "brightness": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_brightness",
+      "params": {
+        "deviceId": "$lamp"
+      }
+    },
+    "power": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_toggle",
+      "params": {
+        "deviceId": "$lamp",
+        "showName": true
+      }
+    },
+    "timer": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_timer",
+      "params": {
+        "deviceId": "$lamp"
+      }
+    },
     "tone": {
       "kind": "plugin",
       "pluginId": "smart-home",
       "actionId": "lamp_white",
       "params": {
-        "deviceId": "last"
+        "deviceId": "$lamp"
       }
     },
     "hue": {
@@ -257,25 +396,7 @@
       "pluginId": "smart-home",
       "actionId": "lamp_colour",
       "params": {
-        "deviceId": "last"
-      }
-    },
-    "warm": {
-      "kind": "plugin",
-      "pluginId": "smart-home",
-      "actionId": "lamp_white",
-      "params": {
-        "deviceId": "last",
-        "white": 0
-      }
-    },
-    "cold": {
-      "kind": "plugin",
-      "pluginId": "smart-home",
-      "actionId": "lamp_white",
-      "params": {
-        "deviceId": "last",
-        "white": 100
+        "deviceId": "$lamp"
       }
     },
     "red": {
@@ -283,7 +404,7 @@
       "pluginId": "smart-home",
       "actionId": "lamp_colour",
       "params": {
-        "deviceId": "last",
+        "deviceId": "$lamp",
         "colour": "red"
       }
     },
@@ -292,7 +413,7 @@
       "pluginId": "smart-home",
       "actionId": "lamp_colour",
       "params": {
-        "deviceId": "last",
+        "deviceId": "$lamp",
         "colour": "green"
       }
     },
@@ -301,7 +422,7 @@
       "pluginId": "smart-home",
       "actionId": "lamp_colour",
       "params": {
-        "deviceId": "last",
+        "deviceId": "$lamp",
         "colour": "blue"
       }
     },
@@ -310,104 +431,8 @@
       "pluginId": "smart-home",
       "actionId": "lamp_colour",
       "params": {
-        "deviceId": "last",
+        "deviceId": "$lamp",
         "colour": "purple"
-      }
-    },
-    "lamp4": {
-      "kind": "plugin",
-      "pluginId": "smart-home",
-      "actionId": "lamp_toggle",
-      "params": {
-        "deviceId": "$lamp4"
-      }
-    },
-    "lamp5": {
-      "kind": "plugin",
-      "pluginId": "smart-home",
-      "actionId": "lamp_toggle",
-      "params": {
-        "deviceId": "$lamp5"
-      }
-    },
-    "lamp6": {
-      "kind": "plugin",
-      "pluginId": "smart-home",
-      "actionId": "lamp_toggle",
-      "params": {
-        "deviceId": "$lamp6"
-      }
-    },
-    "lamp7": {
-      "kind": "plugin",
-      "pluginId": "smart-home",
-      "actionId": "lamp_toggle",
-      "params": {
-        "deviceId": "$lamp7"
-      }
-    },
-    "lamp8": {
-      "kind": "plugin",
-      "pluginId": "smart-home",
-      "actionId": "lamp_toggle",
-      "params": {
-        "deviceId": "$lamp8"
-      }
-    },
-    "lamp9": {
-      "kind": "plugin",
-      "pluginId": "smart-home",
-      "actionId": "lamp_toggle",
-      "params": {
-        "deviceId": "$lamp9"
-      }
-    },
-    "lamp10": {
-      "kind": "plugin",
-      "pluginId": "smart-home",
-      "actionId": "lamp_toggle",
-      "params": {
-        "deviceId": "$lamp10"
-      }
-    },
-    "lamp11": {
-      "kind": "plugin",
-      "pluginId": "smart-home",
-      "actionId": "lamp_toggle",
-      "params": {
-        "deviceId": "$lamp11"
-      }
-    },
-    "lamp12": {
-      "kind": "plugin",
-      "pluginId": "smart-home",
-      "actionId": "lamp_toggle",
-      "params": {
-        "deviceId": "$lamp12"
-      }
-    },
-    "lamp13": {
-      "kind": "plugin",
-      "pluginId": "smart-home",
-      "actionId": "lamp_toggle",
-      "params": {
-        "deviceId": "$lamp13"
-      }
-    },
-    "lamp14": {
-      "kind": "plugin",
-      "pluginId": "smart-home",
-      "actionId": "lamp_toggle",
-      "params": {
-        "deviceId": "$lamp14"
-      }
-    },
-    "lamp15": {
-      "kind": "plugin",
-      "pluginId": "smart-home",
-      "actionId": "lamp_toggle",
-      "params": {
-        "deviceId": "$lamp15"
       }
     }
   }

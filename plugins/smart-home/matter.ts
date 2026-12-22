@@ -134,6 +134,7 @@ export class MatterDevices implements LightSource {
   }
 
   async apply(id: string, change: LightChange): Promise<boolean> {
+    if ("timer" in change) return false;
     const { nodeId, endpoint } = lightOf(id);
     try {
       const c = await this.open();

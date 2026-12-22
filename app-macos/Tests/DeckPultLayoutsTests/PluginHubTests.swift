@@ -77,9 +77,9 @@ private final class PluginClient {
             _ = try engine.saveConfig(HostActionsConfig(bindings: bindings), for: deck.deviceId)
         }
 
-        func press(_ key: String) {
+        func press(_ key: String, _ press: DPPressType = .down) {
             channel.deliver(.with {
-                $0.keyEvent = .with { $0.pageID = "home"; $0.keyID = key; $0.press = .down }
+                $0.keyEvent = .with { $0.pageID = "home"; $0.keyID = key; $0.press = press }
             })
         }
 
@@ -120,6 +120,10 @@ private final class PluginClient {
         rig.press("k")
         #expect(await eventually { mail.events("keyDown").count == 1 })
         #expect(mail.events("keyDown")[0]["params"] == ["accountId": "work"])
+        rig.press("k", .long)
+        rig.press("k", .up)
+        #expect(await eventually { mail.events("keyUp").count == 1 })
+        #expect(mail.events("keyLong").count == 1 && mail.events("keyDown").count == 1)
         #expect(other.events("keyDown").isEmpty && other.events("willAppear").isEmpty)
         #expect(other.events("settingsChanged").count == 1)
 

@@ -112,9 +112,18 @@ Tiles, dials, names and the editor's list are written once, in `home.ts`; anothe
   the value and a tap switches; `lamp_toggle` on a dial dims. Tiles made with the earlier names (`tuya_toggle` and so on) keep working.
 - **The lamp used last.** `deviceId: "last"` stands for the lamp last used on that deck, so one set of colour keys serves all lamps. Such a dial
   shows the lamp's name; the deck cannot outline a chosen lamp.
-- **The page.** `lamps_page` belongs on a folder tile: the deck opens the page by itself, the plugin shows how many lamps are on. The editor's
-  "Add the page to the deck" adds the pack `home-smart` and puts this tile on the main page if a place is free there. It moves nothing,
-  and adds the page only once. Lamp tiles are two places wide if the page needs no second page for that.
+- **Two levels.** The page "Smart home" lists the devices, one `lamp_open` tile each: name, on or off. A tap opens the device's own page, holding
+  the tile switches the device. The plugin acts when the key is let go (`keyUp`), unless `keyLong` came first; both apps pass these on to plugins.
+  The device's page is not stored anywhere: it is the other page of that deck with most tiles for the device, so pages may be renamed and
+  moved. Without one, a tap switches.
+- **A device's page** has only what the device can do: brightness, on/off, timer, white tone, colour, "Back". It ignores swipes to the sides, so
+  a finger beside a bar does not leave it. `showName: true` makes a tile show the device's name, also after a rename.
+- **Timer.** `lamp_timer` uses the lamp's own countdown (Tuya data point 26), so it runs without the computer. A tap starts or ends 30 minutes,
+  the bar sets 0 to 100. The countdown flips the switch, so the lamp is switched on with it. Matter and Home Assistant lamps have none here;
+  there are no schedules by time of day.
+- **The pack.** `lamps_page` belongs on a folder tile: the deck opens the page by itself, the plugin shows how many lamps are on. The editor's
+  "Add the page to the deck" adds the pack `home-smart` and puts this tile on the main page if a place is free there. It moves nothing.
+  Pressed again, it adds only devices that have no tile yet. Bars are two places wide if that needs no further page.
 - **Dials with a level.** The deck draws `progress` of a dial as a bar that follows the finger before the plugin has answered. One step
   (`delta` 1) is therefore 5 % of the bar in every action that sends `progress`: 5 percent of brightness or white tone, 18° of hue.
 - **Settings.** `lights` is the list for the editor, without keys; `homeOrder` renames or removes a device; names are in `_names`. A lamp of
@@ -144,7 +153,7 @@ used). `tuya-protocol.ts` has the messages, `tuya-connection.ts` one connection,
   5 seconds, then less often, at most a minute apart.
 - **Fields for the editor.** `managed`: a setting with a place of its own, not in the form. `optionsFrom`: a parameter's options come from a
   setting. `keyOnly`: a parameter that a dial does not have, because it turns it.
-- **Pack.** `presets/home-smart.json` puts the user's lamps into its tiles (`$lamp1`…); see `presets/README.md`.
+- **Pack.** `presets/home-smart.json` puts the user's lamps into its tiles (`$lamp1`…, and `$lamp` on the page made once per lamp); see `presets/README.md`.
 
 ### Matter
 

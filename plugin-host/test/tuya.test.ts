@@ -255,7 +255,7 @@ describe("tiles", () => {
     await p.appear("lamp_toggle", { deviceId: "bf1" });
     await until(() => p.shown("lamp_toggle")?.valueText === "51%");
     expect(p.shown("lamp_toggle")).toMatchObject({ toggleState: true });
-    expect(p.lamps()).toEqual([{ value: "bf1", label: "Desk", source: "tuya", state: "online", can: { dim: true, white: true, colour: true } }]);
+    expect(p.lamps()).toEqual([{ value: "bf1", label: "Desk", source: "tuya", state: "online", can: { dim: true, white: true, colour: true, timer: false } }]);
     await until(() => JSON.parse(String(p.settings._tuya))[0].version === version);
 
     await p.press("lamp_toggle", { deviceId: "bf1" }); // It was on, which a remembered state would not know.
@@ -333,6 +333,53 @@ describe("tiles", () => {
     expect(p.shown("lamp_white")).toMatchObject({ label: "Shelf", valueText: "White", progress: 0 });
     await p.turn("lamp_white", 0, last, true);
     expect(b.lamp.dps["20"]).toBe(false);
+  });
+
+  test("a device's tile opens its page, switches when held, and has the device's name", async () => {
+    const { lamp, port } = await lampOn("3.4", { ...COLOUR_LAMP, "20": true });
+    const p = await plugin({ bf1: port }, [KNOWN("bf1", "3.4")]);
+    const send = (event: "willAppear" | "keyDown" | "keyLong" | "keyUp", pageId = "home", actionId = "lamp_open") =>
+      p.runtime.handleMessage({ event, ...p.tile(actionId, { deviceId: "bf1" }), pageId });
+    const opened = () => p.sent.filter((m) => m.event === "switchPage");
+    await send("willAppear");
+    await until(() => p.shown("lamp_open")?.valueText === "On");
+    expect(p.shown("lamp_open")).toMatchObject({ label: "Desk", toggleState: true });
+    // One tile elsewhere is not its page; the page with most of its tiles is.
+    await send("willAppear", "main", "lamp_toggle");
+    await send("willAppear", "desk", "lamp_brightness");
+    await send("willAppear", "desk", "lamp_toggle");
+    await send("keyDown");
+    expect(opened()).toEqual([]);
+    await send("keyUp");
+    expect(opened()).toEqual([{ event: "switchPage", deviceId: "dp-1", pageId: "desk" }]);
+    expect(lamp.sets).toEqual([]);
+    await send("keyDown");
+    await send("keyLong");
+    await send("keyUp");
+    expect(lamp.sets).toEqual([{ "20": false }]);
+    expect(opened()).toHaveLength(1);
+    expect(p.shown("lamp_open")).toMatchObject({ valueText: "Off" });
+    await p.homeOrder({ do: "rename", id: "bf1", name: "Kitchen", n: 1 });
+    await until(() => p.shown("lamp_open")?.label === "Kitchen");
+  });
+
+  test("the lamp's own timer", async () => {
+    const { lamp, port } = await lampOn("3.4", { ...COLOUR_LAMP, "20": true, "26": 0 });
+    const plain = await lampOn("3.4", COLOUR_LAMP);
+    const p = await plugin({ bf1: port, bf2: plain.port }, [KNOWN("bf1", "3.4"), KNOWN("bf2", "3.4")]);
+    await p.appear("lamp_timer", { deviceId: "bf1" });
+    await until(() => p.lamps().every((l) => l.state === "online"));
+    expect(p.lamps().map((l) => l.can.timer)).toEqual([true, false]);
+    expect(p.shown("lamp_timer")).toMatchObject({ valueText: "0 min", progress: 0, toggleState: false });
+    await p.turn("lamp_timer", 0, { deviceId: "bf1" }, true);
+    expect(lamp.sets.at(-1)).toEqual({ "20": true, "26": 1800 });
+    expect(p.shown("lamp_timer")).toMatchObject({ valueText: "30 min", progress: 0.3, toggleState: true });
+    await p.turn("lamp_timer", 3, { deviceId: "bf1" });
+    expect(lamp.dps["26"]).toBe(45 * 60);
+    await p.turn("lamp_timer", 0, { deviceId: "bf1" }, true);
+    expect(lamp.sets.at(-1)).toEqual({ "26": 0 }); // Ending it leaves the switch alone.
+    await p.turn("lamp_timer", 3, { deviceId: "bf2" });
+    expect(plain.lamp.sets).toEqual([]);
   });
 
   test("a tile made for Tuya lamps before works on", async () => {

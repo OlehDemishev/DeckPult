@@ -5,7 +5,7 @@ export interface Lamp {
   label: string;
   source: "tuya" | "matter" | "ha";
   state: "online" | "offline" | "wrong_key" | "no_key";
-  can: { dim: boolean; white: boolean; colour: boolean };
+  can: { dim: boolean; white: boolean; colour: boolean; timer?: boolean };
   /** Tuya lamps only. */
   ip?: string;
   version?: string;

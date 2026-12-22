@@ -8,6 +8,7 @@ interface Family {
   brightness?: string;
   white?: string;
   colour?: string;
+  timer?: string;
   min: number;
   max: number;
   /** Lowest value of the white scale is 0; colours as hhhhssssvvvv (else rrggbbhhhhssvv). */
@@ -24,6 +25,8 @@ export interface LampState {
   colour?: { hue: number; saturation: number };
   /** Shows a colour now, not white. */
   coloured: boolean;
+  /** Seconds until the lamp switches itself off, 0 without a timer. Missing: it has no timer. */
+  timer?: number;
 }
 
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, Math.round(n)));
@@ -31,7 +34,7 @@ const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(ma
 function familyOf(dps: Dps): Family | null {
   const has = (k: string) => (dps[k] === undefined || dps[k] === null ? undefined : k);
   if (typeof dps["20"] === "boolean") {
-    return { power: "20", mode: has("21"), brightness: has("22"), white: has("23"), colour: has("24"), min: 10, max: 1000, wide: true };
+    return { power: "20", mode: has("21"), brightness: has("22"), white: has("23"), colour: has("24"), timer: typeof dps["26"] === "number" ? "26" : undefined, min: 10, max: 1000, wide: true };
   }
   if (typeof dps["1"] !== "boolean") return null;
   if (typeof dps["2"] === "number") return { power: "1", brightness: "2", min: 25, max: 255, wide: false }; // A plain dimmer.
@@ -43,10 +46,13 @@ function familyOf(dps: Dps): Family | null {
 
 export class Lamp {
   private readonly dps: Dps = {};
+  /** When the lamp last told what is left of its timer. */
+  private timerAt = 0;
 
   /** Takes a full or partial report. */
   report(dps: Dps): void {
     Object.assign(this.dps, dps);
+    if ("26" in dps) this.timerAt = Date.now();
   }
 
   get state(): LampState | null {
@@ -61,6 +67,7 @@ export class Lamp {
       ...(f.white ? { white: clamp((Number(this.dps[f.white]) / f.max) * 100, 0, 100) } : {}),
       ...(colour ? { colour: { hue: colour.hue, saturation: colour.saturation } } : {}),
       coloured,
+      ...(f.timer ? { timer: this.timerLeft(f.timer) } : {}),
     };
   }
 
@@ -97,6 +104,23 @@ export class Lamp {
       ...(f.mode ? { [f.mode]: "colour" } : {}),
       [f.colour]: writeColour(f, hue, saturation, clamp(percent ?? this.state?.percent ?? 100, 1, 100)),
     };
+  }
+
+  /**
+   * Seconds until off; 0 ends the timer. The lamp counts by itself, so it needs no computer. Its countdown flips the
+   * switch: for a lamp that is off it would mean on, so the lamp goes on with it.
+   */
+  timer(seconds: number): Dps | null {
+    const f = familyOf(this.dps);
+    if (!f?.timer) return null;
+    return { ...(seconds > 0 ? { [f.power]: true } : {}), [f.timer]: clamp(seconds, 0, 86_400) };
+  }
+
+  private timerLeft(id: string): number {
+    const familyPower = familyOf(this.dps)!.power;
+    const told = Number(this.dps[id]);
+    if (told <= 0 || this.dps[familyPower] !== true) return 0;
+    return Math.max(0, Math.round(told - (Date.now() - this.timerAt) / 1000));
   }
 
   private readColour(f: Family): { hue: number; saturation: number; value: number } {

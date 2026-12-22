@@ -4,7 +4,7 @@ import { screenOf } from "../geometry/screen";
 import { SYMBOLS } from "../icons/symbols";
 import { MODIFIER } from "../model/types";
 import { validate } from "../model/validate";
-import { PRESETS, appendPresetPages, fillLamps, preparePreset, presetsByCategory, widenLamps } from "./presets";
+import { PRESETS, appendPresetPages, fillLamps, preparePreset, presetsByCategory, widenBars } from "./presets";
 
 const split = (name: string, n: number) => `${name} (${n})`;
 
@@ -70,28 +70,39 @@ describe("bundled preset packs", () => {
 
 describe("Smart home pack", () => {
   const pack = PRESETS.find((p) => p.id === "home-smart")!;
-  const tilesOf = (p: typeof pack) => p.layout.pages[0]!.tiles!;
+  const tilesOf = (p: typeof pack, page = 0) => p.layout.pages[page]!.tiles!;
+  const all = { dim: true, white: true, colour: true, timer: true };
 
   test("every tile that needs the computer has an action, and every action a tile", () => {
-    expect(tilesOf(pack).map((t) => t.keyId).sort()).toEqual(Object.keys(pack.bindings!).sort());
+    const tiles = pack.layout.pages.flatMap((p) => p.tiles!).filter((t) => t.kind !== "TILE_KIND_FOLDER");
+    expect(tiles.map((t) => t.keyId).sort()).toEqual(Object.keys(pack.bindings!).sort());
   });
 
-  test("takes the user's lamps and leaves out tiles for lamps they do not have", () => {
-    const two = fillLamps(pack, [{ value: "bf1", label: "Desk" }, { value: "bf2", label: "Shelf" }]);
-    expect(tilesOf(two).map((t) => t.label)).toEqual(expect.arrayContaining(["Desk", "Shelf", "All off"]));
-    expect(tilesOf(two).some((t) => t.keyId === "lamp3")).toBe(false);
-    expect(two.bindings!.lamp2).toMatchObject({ actionId: "lamp_toggle", params: { deviceId: "bf2" } });
+  test("lists the user's devices and gives each a page of its own", () => {
+    const two = fillLamps(pack, [{ value: "bf1", label: "Desk", state: "online", can: all }, { value: "bf2", label: "Shelf", state: "online", can: all }]);
+    expect(tilesOf(two).map((t) => t.label)).toEqual(["Desk", "Shelf", "All off"]);
+    expect(two.layout.pages.map((p) => p.name)).toEqual(["Smart home", "Desk", "Shelf"]);
+    expect(two.bindings!.lamp2).toMatchObject({ actionId: "lamp_open", params: { deviceId: "bf2" } });
+    expect(two.bindings!["red-2"]).toMatchObject({ actionId: "lamp_colour", params: { deviceId: "bf2", colour: "red" } });
     expect(JSON.stringify(two)).not.toContain("$lamp");
   });
 
-  test("one lamp gets a wide tile where the page has room", () => {
-    const one = widenLamps(fillLamps(pack, [{ value: "bf1", label: "Desk" }]));
-    expect(tilesOf(one).filter((t) => t.colSpan === 2).map((t) => t.keyId)).toEqual(["lamp1"]);
+  test("shows only what a device can do; one that never answered gets everything", () => {
+    const keys = (lamp: Parameters<typeof fillLamps>[1][number]) => tilesOf(fillLamps(pack, [lamp]), 1).map((t) => t.keyId);
+    expect(keys({ value: "s", label: "Socket", state: "online", can: { dim: false, white: false, colour: false, timer: false } })).toEqual(["power-1", "back-1"]);
+    expect(keys({ value: "w", label: "White", state: "offline", can: { ...all, colour: false, timer: false } })).toEqual(["brightness-1", "power-1", "tone-1", "back-1"]);
+    expect(keys({ value: "n", label: "New", state: "offline", can: { dim: false, white: false, colour: false, timer: false } })).toHaveLength(10);
+  });
+
+  test("the bars get two places", () => {
+    const one = widenBars(fillLamps(pack, [{ value: "bf1", label: "Desk" }]));
+    expect(tilesOf(one, 1).filter((t) => t.colSpan === 2).map((t) => t.keyId)).toEqual(["brightness-1", "tone-1"]);
   });
 
   test("without lamps the first one's tiles wait for a choice", () => {
     const none = fillLamps(pack, []);
     expect(none.bindings!.lamp1).toMatchObject({ params: { deviceId: "" } });
+    expect(none.bindings!["brightness-1"]).toMatchObject({ params: { deviceId: "" } });
     expect(none.bindings!.lamp2).toBeUndefined();
     expect(none.bindings!.all_off).toBeDefined();
   });

@@ -37,7 +37,7 @@ const defaultDriver: SmartHomeDriver = {
 export const SMART_HOME_MANIFEST: PluginManifest = {
   id: "smart-home",
   name: "plugin.smart-home.name",
-  version: "0.7.0",
+  version: "0.8.0",
   description: "plugin.smart-home.desc",
   actions: [
     ...HOME_ACTIONS,
@@ -175,10 +175,12 @@ export function createSmartHomePlugin(overrides: Partial<SmartHomeDriver> = {}):
         await matter.toggle(ev);
       }
     },
+    onKeyLong: (_ctx, ev) => home.hold(homeEvent(ev) ?? ev),
+    onKeyUp: (_ctx, ev) => home.release(homeEvent(ev) ?? ev),
     async onEncoder(ctx, ev: EncoderActionEvent) {
       const lamp = homeEvent(ev);
-      // A tap on a dial switches; its own action is what turning does.
-      if (lamp) return lamp.pressed ? home.press({ ...lamp, actionId: "lamp_toggle" }) : home.turn(lamp);
+      // A tap on a dial switches; its own action is what turning does. On the timer it starts or ends 30 minutes.
+      if (lamp) return lamp.pressed ? home.press(lamp.actionId === "lamp_timer" ? lamp : { ...lamp, actionId: "lamp_toggle" }) : home.turn(lamp);
       if (ev.pressed) {
         await this.onKeyDown!(ctx, ev);
         return;

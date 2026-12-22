@@ -20,7 +20,7 @@
   let haUrl = $state("");
   let haToken = $state("");
   let placing = $state(false);
-  let placed = $state<"added" | "full" | "exists" | null>(null);
+  let placed = $state<"added" | "extended" | "full" | "no_room" | "exists" | null>(null);
 
   const lamps = $derived<Lamp[]>(lampsFrom(settings));
   const choosing = $derived(adding || (loaded && lamps.length === 0));
@@ -95,7 +95,11 @@
               maxlength="40"
               aria-label={ed.t("editor.lamps.name")}
               value={lamp.label}
-              onchange={(e) => give({ do: "rename", id: lamp.value, name: e.currentTarget.value })}
+              onchange={(e) => {
+                const name = e.currentTarget.value;
+                give({ do: "rename", id: lamp.value, name });
+                ed.renameDevicePage(lamp.value, lamp.label, name);
+              }}
             />
             <span class="state" class:ok={lamp.state === "online"}>{ed.t(`editor.lamps.state.${lamp.state}` as MessageKey)}</span>
             {#if lamp.source !== "ha"}
@@ -159,11 +163,11 @@
     </section>
   {/if}
 
-  {#if placed}<p class="placed" role="status">{ed.t(`editor.home.page_${placed}`)}</p>{/if}
+  {#if placed}<p class="placed" role="status">{ed.t(`editor.home.page_${placed}`, { page: ed.t("preset.home-smart.title"), max: 32 })}</p>{/if}
 
   {#snippet actions()}
     <button class="btn" onclick={onclose}>{ed.t("common.close")}</button>
-    {#if placed}
+    {#if placed && placed !== "no_room"}
       <button class="btn primary" onclick={send}>{ed.t(ed.device?.connected ? "editor.send.button" : "editor.send.when_connected")}</button>
     {:else}
       <button class="btn primary" disabled={!ed.editable || placing || usable(lamps).length === 0} onclick={() => void place()}>{ed.t("editor.home.page")}</button>
