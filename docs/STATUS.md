@@ -15,6 +15,7 @@
 - Hardware gates on the 7B and the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- On GitHub, Settings > Security: turn on "Private vulnerability reporting" and Dependabot alerts (docs/SECURITY-AUDIT.md, 22 and 37)
 - First Mac release: Apple Developer Program, a "Developer ID Application" certificate, `xcrun notarytool store-credentials`; then
   run the script and the `gh release create` command it prints (app-macos/README.md, "Release")
 - Try the released app in place of the hand-made one in `~/Applications`: macOS asks for its permissions once more
@@ -36,6 +37,17 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-22 — Security audit before the first Mac release (branch `chore/security-audit`)
+
+Done: all 40 items of the checklist, in [SECURITY-AUDIT.md](SECURITY-AUDIT.md). The local plugin server now refuses web pages and
+limits connections that have not registered (8, for 5 s, 256 KB). The mail plugin refuses line breaks in account data, stops
+reading after 1 MB, and opens only installed applications by name. Test values gitleaks finds are in `.gitleaksignore`. README
+says what leaves the computer.
+Checked: Mac 227 tests (the web page test fails without the fix), plugin host 57 tests with a real TLS mail server, gitleaks over
+the whole history, `npm audit` and trivy: 0.
+Left: two low findings in the smart-home plugin, reported to `feat/smart-lamps`. Windows needs its own pass. The deck's flash is not
+encrypted. Firmware updates must check a signature from the first one on.
 
 ## 2026-12-22 — One command for the Mac release (branch `feat/mac-release-build`)
 
