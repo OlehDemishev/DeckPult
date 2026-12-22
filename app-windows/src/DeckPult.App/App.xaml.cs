@@ -249,6 +249,10 @@ public partial class App : System.Windows.Application
             }
             setup.Click += (_, _) => OpenWifiSetup(deviceId, name);
             item.DropDownItems.Add(setup);
+            var screen = new ToolStripMenuItem(_strings["menu.screen"]) { Enabled = DeckScreen.CanSet(deck) };
+            screen.DropDownItems.Add(_strings["menu.screen.off"], null, (_, _) => _ = DeckScreen.SetAsync(_registry!, deviceId, on: false));
+            screen.DropDownItems.Add(_strings["menu.screen.wake"], null, (_, _) => _ = DeckScreen.SetAsync(_registry!, deviceId, on: true));
+            item.DropDownItems.Add(screen);
             _menu.Items.Add(item);
             if (deck.VersionMismatch)
                 _menu.Items.Add(new ToolStripLabel(_strings.Get("device.update_needed", new Dictionary<string, string> { ["name"] = name })));

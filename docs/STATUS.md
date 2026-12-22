@@ -6,13 +6,14 @@
 **Updated:** 2026-12-22
 
 **Now:**
-- The Windows app catches up with the Mac app, one small PR after the other: live widgets (pull/45), side strips (pull/46),
-  the plugin host (`feat/windows-plugin-host`), then the screen off switch
+- Mac first: Oleh wants the Mac side finished before Windows goes on (2026-12-22). The Windows work ends with pull/45–48;
+  no further Windows stage without asking him
 
 **Next:**
-- Try the Claude Code tiles and the menu bar card on the ES3C35P itself
-- Windows app: `ScreenPower` from the tray; later the weather panel and `system-media` on Windows
-- Hardware gates on the 7B and the ESP32-2424S012, risk test R1 on Windows; then Phase 3b or Phase 6
+- Mac app: translate "Muted" on the volume tile (English in its code today)
+- Mac app: a release pipeline, so the updates in Settings have something to offer
+- Mac app: update the deck's firmware from the app
+- Hardware gates on the 7B and the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
 - 🔧 Connect the 7B and ESP32-2424S012 and check them (pull/3, pull/4, pull/5 were merged on 2026-12-21 by Oleh's decision
@@ -28,10 +29,18 @@
 - On the same laptop with Node.js 22 installed: Plugins in the editor lists the plugins; put its Claude Code snippet into
   `~/.claude/settings.json`, then answer one request from the deck and one from the tray menu; quit DeckPult and check that
   no `node.exe` of it is left
+- There too: tray menu, the deck, Screen → Off and Wake
 - Decide on .NET 8 (D-040), support ended in November 2026
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-22 — Screen off and wake from the Windows tray (branch `feat/windows-screen-power`)
+
+Done: each deck in the tray menu has Screen → Off and Wake (`ScreenPower`, D-029). No new texts, no protocol change.
+Checked: `DeckPult.Tests` 384 (2 new) on the Mac. The menu itself is built by CI only.
+Left: never ran on the RedmiBook. Later, only when Oleh asks for more on Windows: the weather panel, `system-media`, risk
+test R1.
 
 ## 2026-12-22 — Plugins on Windows (branch `feat/windows-plugin-host`)
 

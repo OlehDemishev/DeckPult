@@ -29,6 +29,8 @@ pages can follow the application in front. The deck sends only ids; what they do
 | `Plugins/PluginHostProcess.cs` (Core) | Starts `node.exe` (from the PATH or `Program Files\nodejs`) with the bundled host, restarts it after 1, 5 and 30 s, ends it by closing its stdin. |
 | `Plugins/PluginSettings.cs` (Core) | `%LOCALAPPDATA%\DeckPult\plugin-settings.json`, encrypted with DPAPI. Fields starting with `_` never reach the editor. |
 
+Per deck the tray menu also has Screen → Off / Wake (`Link/DeckScreen.cs`, D-029).
+
 What a plugin waits for (a Claude Code tool call) is in the tray menu with Approve and Deny.
 
 Plugins need Node.js 22.13 or later on the computer. The build copies `plugin-host/dist` (from `npm ci && npm run build` in
