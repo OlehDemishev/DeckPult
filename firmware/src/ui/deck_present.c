@@ -110,3 +110,36 @@ COMPOSE_ATTR void deck_pres_compose(const deck_pres_frame_t *f, uint16_t *dst, i
         }
     }
 }
+
+COMPOSE_ATTR int deck_pres_pieces(const deck_pres_frame_t *f, int32_t y, deck_pres_piece_t out[DECK_PRES_PIECES]) {
+    int32_t w = f->w, a[2] = {w, w}, b[2] = {w, w};  // [a, b) = where the picture shows in this row
+    const uint16_t *row[2] = {0, 0};
+    for (int l = 0; l < 2; l++) {
+        int32_t sy = y - f->ty[l], tx = f->tx[l];
+        if (!f->src[l] || sy < 0 || sy >= f->h || tx >= w || tx <= -w) continue;
+        a[l] = tx > 0 ? tx : 0;
+        b[l] = tx < 0 ? w + tx : w;
+        row[l] = f->src[l] + (size_t)sy * w - tx;
+    }
+    int n = 0;
+    for (int32_t x = 0; x < w && n < DECK_PRES_PIECES; n++) {
+        int32_t end;
+        int l = -1;
+        if (x >= a[1] && x < b[1]) {  // the new page lies on top
+            l = 1;
+            end = b[1];
+        } else {
+            end = x < a[1] ? a[1] : w;
+            if (x >= a[0] && x < b[0]) {
+                l = 0;
+                if (b[0] < end) end = b[0];
+            } else if (x < a[0] && a[0] < end) {
+                end = a[0];
+            }
+        }
+        out[n].src = l < 0 ? 0 : row[l] + x;
+        out[n].px = end - x;
+        x = end;
+    }
+    return n;
+}

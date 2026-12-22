@@ -58,4 +58,14 @@ esp_err_t expander_set(int bit, bool level) {
 
 esp_err_t expander_set_pwm(uint8_t value) { return write_reg(kRegPwm, value); }
 
+// What the expander says about its registers. The vendor documents reading for the inputs and the ADC only, so a value
+// that differs from the written one may also mean that this register cannot be read.
+void expander_log_state(const char *when, uint8_t pwm_written) {
+    uint8_t out = 0, pwm = 0;
+    esp_err_t e1 = i2c_master_transmit_receive(dev, &kRegOutput, 1, &out, 1, kI2cTimeoutMs);
+    esp_err_t e2 = i2c_master_transmit_receive(dev, &kRegPwm, 1, &pwm, 1, kI2cTimeoutMs);
+    deck_log("expander: %s; outputs written 0x%02X, read 0x%02X (%s); PWM written %u, read %u (%s)", when, output, out,
+             esp_err_to_name(e1), pwm_written, pwm, esp_err_to_name(e2));
+}
+
 }  // namespace hw
