@@ -4,4 +4,10 @@
 // other parts' current "0.0.0" (editor/package.json, tools/virtual-deck/package.json).
 #pragma once
 
-#define DECKPULT_FIRMWARE_VERSION "0.0.0"
+#define DECKPULT_FIRMWARE_NUMBER "0.0.0"
+
+#if defined(DECKPULT_FW_DEV_KEY) && DECKPULT_FW_DEV_KEY
+#define DECKPULT_FIRMWARE_VERSION DECKPULT_FIRMWARE_NUMBER "-dev"  // takes updates signed with a throwaway key (update/fw_keys.h)
+#else
+#define DECKPULT_FIRMWARE_VERSION DECKPULT_FIRMWARE_NUMBER
+#endif

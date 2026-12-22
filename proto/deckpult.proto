@@ -41,6 +41,10 @@ message Envelope {
     LayoutPageRequest layout_page_request = 38;
     IconRequest icon_request = 39;
     ScreenPower screen_power = 40;
+    FirmwareBegin firmware_begin = 41;
+    FirmwareChunk firmware_chunk = 42;
+    FirmwareFinish firmware_finish = 43;
+    FirmwareStatus firmware_status = 44;
     Error error = 90;
   }
 }
@@ -64,6 +68,7 @@ message Capabilities {
   bool wifi = 3;
   uint32 touch_points = 4;
   bool psram = 5;
+  bool firmware_update = 6;       // takes FirmwareBegin over USB
 }
 
 // device -> host, first message on a new link
@@ -81,8 +86,8 @@ message Hello {
 }
 
 // host -> device
-// On a protocol_version mismatch both sides keep the link but exchange only Hello, HelloAck, Ping, Pong and Error
-// until the firmware is updated.
+// On a protocol_version mismatch both sides keep the link but exchange only Hello, HelloAck, Ping, Pong, Error and the
+// Firmware messages until the firmware is updated.
 message HelloAck {
   uint32 protocol_version = 1;
   string host_name = 2;
@@ -353,6 +358,48 @@ message ActivePage { string page_id = 1; }
 // wakes it); on wakes it. Not stored: the next touch or sleep_after_s still applies. Older firmware answers
 // ERROR_CODE_UNEXPECTED_MESSAGE. (D-029)
 message ScreenPower { bool on = 1; }
+
+// ---- firmware update (docs/FIRMWARE-UPDATE.md), USB only, also on a protocol_version mismatch ----
+// FirmwareBegin, then FirmwareChunks in order from offset 0, then FirmwareFinish. The device answers each of them with one
+// FirmwareStatus, and the host waits for it before it sends the next. A new FirmwareBegin starts over; a lost link ends it.
+
+// host -> device: the first 192 bytes of the update file, the signed header (docs/FIRMWARE-UPDATE.md, "Update file")
+message FirmwareBegin { bytes header = 1; }
+
+// host -> device
+message FirmwareChunk {
+  uint32 offset = 1;              // = FirmwareStatus.written
+  bytes data = 2;                 // 1..4096 bytes of the image
+}
+
+// host -> device: the image is complete; check it and restart into it
+message FirmwareFinish {}
+
+enum FirmwareState {
+  FIRMWARE_STATE_UNSPECIFIED = 0;
+  FIRMWARE_STATE_RECEIVING = 1;   // go on at `written`
+  FIRMWARE_STATE_RESTARTING = 2;  // the image is good; the device restarts into it now
+  FIRMWARE_STATE_REFUSED = 3;     // see problem; the update is over, the running firmware stays
+}
+
+enum FirmwareProblem {
+  FIRMWARE_PROBLEM_UNSPECIFIED = 0;
+  FIRMWARE_PROBLEM_UNEXPECTED = 1;    // not over USB, no FirmwareBegin before it, or a wrong offset or size
+  FIRMWARE_PROBLEM_BAD_HEADER = 2;    // not an update file, or one this firmware does not understand
+  FIRMWARE_PROBLEM_BAD_SIGNATURE = 3;
+  FIRMWARE_PROBLEM_WRONG_BOARD = 4;
+  FIRMWARE_PROBLEM_OLDER = 5;         // older than the running firmware
+  FIRMWARE_PROBLEM_TOO_LARGE = 6;
+  FIRMWARE_PROBLEM_BAD_IMAGE = 7;     // what is in flash is not what was signed
+  FIRMWARE_PROBLEM_FLASH = 8;         // erasing, writing or reading failed
+}
+
+// device -> host
+message FirmwareStatus {
+  FirmwareState state = 1;
+  uint32 written = 2;             // bytes of the image in flash
+  FirmwareProblem problem = 3;
+}
 
 enum ErrorCode {
   ERROR_CODE_UNSPECIFIED = 0;

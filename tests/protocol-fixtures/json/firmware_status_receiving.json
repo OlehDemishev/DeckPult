@@ -1,0 +1,8 @@
+{
+  "seq": 4,
+  "ack": 5,
+  "firmwareStatus": {
+    "state": "FIRMWARE_STATE_RECEIVING",
+    "written": 8192
+  }
+}

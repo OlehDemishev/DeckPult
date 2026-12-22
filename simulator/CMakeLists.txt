@@ -116,6 +116,12 @@ set(LINK_SOURCES
     "${FIRMWARE_SRC}/link/link_manager.c"
     "${FIRMWARE_SRC}/link/wifi_logic.c")
 
+# --- Firmware update (firmware/src/update): the signed header, the order of the messages, the check of the image ------
+set(UPDATE_SOURCES
+    "${FIRMWARE_SRC}/update/fw_signature_mbedtls.c"
+    "${FIRMWARE_SRC}/update/fw_trial.c"
+    "${FIRMWARE_SRC}/update/fw_update.c")
+
 # --- Simulator ----------------------------------------------------------------------------------------------------
 
 file(GLOB DECK_FONTS CONFIGURE_DEPENDS "${FIRMWARE_SRC}/ui/fonts/*.c")
@@ -180,8 +186,8 @@ add_test(NAME presenter_logic COMMAND presenter_logic_test)
 
 # Deck core and layout store (firmware/src/deck): the virtual deck's session cases, power loss at every flash step,
 # corrupt files, settings merge. ASan + UBSan.
-foreach(test deck_core_test deck_store_test deck_icons_test)
-    add_executable(${test} tests/${test}.c ${DECK_SOURCES})
+foreach(test deck_core_test deck_store_test deck_icons_test fw_update_test)
+    add_executable(${test} tests/${test}.c ${DECK_SOURCES} ${UPDATE_SOURCES})
     target_include_directories(${test} PRIVATE ${DECK_INCLUDES})
     target_compile_definitions(${test} PRIVATE PB_ENABLE_MALLOC)
     target_link_libraries(${test} PRIVATE mbedcrypto)
@@ -194,6 +200,8 @@ foreach(test deck_core_test deck_store_test deck_icons_test)
         target_link_options(${test} PRIVATE -fsanitize=address,undefined)
     endif()
 endforeach()
+# Every way an update can fail; the slot is started only after its content was checked.
+add_test(NAME fw_update COMMAND fw_update_test)
 add_test(NAME deck_core COMMAND deck_core_test "${REPO_DIR}/tests/protocol-fixtures/pb")
 
 # HID engine: report sequences and timing, stuck-key safety, invalid layout data, US text mapping, link choice.
@@ -274,6 +282,10 @@ endforeach()
 # Bluetooth pairing code over the current page, on every board (round included); it wakes a sleeping screen.
 foreach(profile ${BOARD_PROFILES})
     get_filename_component(board "${profile}" NAME_WE)
+    # A firmware update over the current page: wakes the screen, keeps it awake, takes the touches.
+    add_test(NAME script_update_${board}
+        COMMAND deckpult-sim --board ${board} --script "${SCRIPTS}/update.json"
+                --screenshot "${SHOTS}/update-${board}.png")
     add_test(NAME script_pairing_${board}
         COMMAND deckpult-sim --board ${board} --script "${SCRIPTS}/pairing.json"
                 --screenshot "${SHOTS}/pairing-${board}.png")

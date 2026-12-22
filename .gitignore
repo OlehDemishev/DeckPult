@@ -29,3 +29,6 @@ Thumbs.db
 signing/
 # Agent worktrees
 .claude/worktrees/
+
+# Throwaway signing key of this computer (scripts/firmware-dev-key.sh)
+firmware/.dev-key/

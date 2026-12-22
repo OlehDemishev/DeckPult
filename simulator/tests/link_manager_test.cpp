@@ -50,6 +50,8 @@ struct World {
     std::vector<deckpult_v0_WifiConfig> configs;
     uint32_t host_seq[LINK_COUNT] = {};
     int owned_sends = 0;
+    std::vector<bool> firmware;              // each Firmware message: did it come over a link that may update?
+    int firmware_ends = 0;
 };
 
 void clear_out(World &w) {
@@ -146,6 +148,13 @@ bool io_wifi_config(void *ctx, const deckpult_v0_WifiConfig *c, deckpult_v0_Erro
     return true;
 }
 
+void io_firmware(void *ctx, const Env *, bool allowed, deckpult_v0_FirmwareStatus *answer) {
+    static_cast<World *>(ctx)->firmware.push_back(allowed);
+    answer->state = allowed ? deckpult_v0_FirmwareState_FIRMWARE_STATE_RECEIVING
+                            : deckpult_v0_FirmwareState_FIRMWARE_STATE_REFUSED;
+}
+void io_firmware_link_lost(void *ctx) { static_cast<World *>(ctx)->firmware_ends++; }
+
 void key_sink(void *, const deckpult_v0_KeyEvent *e) { link_manager_send_key_event(&g_world->m, e); }
 
 void world_init(World &w) {
@@ -172,7 +181,8 @@ void world_init(World &w) {
     info.capabilities.touch_points = 1;
     info.capabilities.psram = true;
     link_manager_io_t io = {&w,           io_send,       io_drop,           io_deck_message,  io_deck_link_lost, io_wifi_config,
-                            nullptr,      io_send_owned, io_deck_state,     io_deck_read_page, io_deck_read_icon};
+                            nullptr,      io_send_owned, io_deck_state,     io_deck_read_page, io_deck_read_icon,
+                            io_firmware,  io_firmware_link_lost};
     link_manager_init(&w.m, &info, &io);
     link_frame_decoder_init(&w.host_rx, nullptr, LINK_MAX_ENVELOPE);
     link_frame_decoder_init(&w.deck_rx, nullptr, LINK_MAX_ENVELOPE);
@@ -904,6 +914,46 @@ void editor_answers() {
     world_free(w);
 }
 
+// docs/FIRMWARE-UPDATE.md: over USB only, one FirmwareStatus per message, also on a protocol mismatch, over with the session.
+void firmware_messages() {
+    std::printf("firmware messages\n");
+    World w;
+    world_init(w);
+    Env finish = deckpult_v0_Envelope_init_zero;
+    finish.which_body = deckpult_v0_Envelope_firmware_finish_tag;
+    link_manager_up(&w.m, LINK_USB, w.now);
+    host_send(w, LINK_USB, ping(1));
+    clear_out(w);
+    host_send(w, LINK_USB, finish);  // no HelloAck yet
+    CHECK_EQ(bodies(w, LINK_USB), std::string("error"));
+    CHECK(w.firmware.empty());
+
+    host_send(w, LINK_USB, hello_ack("host-a", 99));  // the protocol differs: only an update helps
+    clear_out(w);
+    host_send(w, LINK_USB, finish);
+    host_send(w, LINK_USB, active_page("p"));
+    CHECK_EQ(count(w, LINK_USB, deckpult_v0_Envelope_firmware_status_tag), 1);
+    CHECK_EQ(count(w, LINK_USB, deckpult_v0_Envelope_error_tag), 1);
+    CHECK(w.firmware == std::vector<bool>({true}));
+
+    open_usb(w);
+    open_wifi(w);
+    clear_out(w);
+    host_send(w, LINK_USB, finish);
+    host_send(w, LINK_WIFI, finish);
+    CHECK(w.firmware == std::vector<bool>({true, true, false}));
+    const Out *answer = last(w, deckpult_v0_Envelope_firmware_status_tag);
+    CHECK(answer && answer->link == LINK_WIFI &&
+          answer->env.body.firmware_status.state == deckpult_v0_FirmwareState_FIRMWARE_STATE_REFUSED);
+
+    int ends = w.firmware_ends;
+    link_manager_down(&w.m, LINK_WIFI);
+    CHECK_EQ(w.firmware_ends, ends);
+    link_manager_down(&w.m, LINK_USB);
+    CHECK_EQ(w.firmware_ends, ends + 1);
+    world_free(w);
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -919,5 +969,6 @@ int main(int argc, char **argv) {
     interrupted_upload();
     wifi_config_rules();
     editor_answers();
+    firmware_messages();
     return test_summary("link_manager");
 }

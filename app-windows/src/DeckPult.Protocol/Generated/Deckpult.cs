@@ -24,7 +24,7 @@ namespace DeckPult.Protocol {
     static DeckpultReflection() {
       byte[] descriptorData = global::System.Convert.FromBase64String(
           string.Concat(
-            "Cg5kZWNrcHVsdC5wcm90bxILZGVja3B1bHQudjAi2QcKCEVudmVsb3BlEgsK",
+            "Cg5kZWNrcHVsdC5wcm90bxILZGVja3B1bHQudjAitQkKCEVudmVsb3BlEgsK",
             "A3NlcRgBIAEoDRILCgNhY2sYAiABKA0SIwoFaGVsbG8YCiABKAsyEi5kZWNr",
             "cHVsdC52MC5IZWxsb0gAEioKCWhlbGxvX2FjaxgLIAEoCzIVLmRlY2twdWx0",
             "LnYwLkhlbGxvQWNrSAASIQoEcGluZxgMIAEoCzIRLmRlY2twdWx0LnYwLlBp",
@@ -45,127 +45,147 @@ namespace DeckPult.Protocol {
             "PQoTbGF5b3V0X3BhZ2VfcmVxdWVzdBgmIAEoCzIeLmRlY2twdWx0LnYwLkxh",
             "eW91dFBhZ2VSZXF1ZXN0SAASMAoMaWNvbl9yZXF1ZXN0GCcgASgLMhguZGVj",
             "a3B1bHQudjAuSWNvblJlcXVlc3RIABIwCgxzY3JlZW5fcG93ZXIYKCABKAsy",
-            "GC5kZWNrcHVsdC52MC5TY3JlZW5Qb3dlckgAEiMKBWVycm9yGFogASgLMhIu",
-            "ZGVja3B1bHQudjAuRXJyb3JIAEIGCgRib2R5Il8KDENhcGFiaWxpdGllcxIP",
-            "Cgd1c2JfaGlkGAEgASgIEgsKA2JsZRgCIAEoCBIMCgR3aWZpGAMgASgIEhQK",
-            "DHRvdWNoX3BvaW50cxgEIAEoDRINCgVwc3JhbRgFIAEoCCKXAgoFSGVsbG8S",
-            "GAoQcHJvdG9jb2xfdmVyc2lvbhgBIAEoDRIYChBmaXJtd2FyZV92ZXJzaW9u",
-            "GAIgASgJEhEKCWRldmljZV9pZBgDIAEoCRIQCghib2FyZF9pZBgEIAEoCRIN",
-            "CgV3aWR0aBgFIAEoDRIOCgZoZWlnaHQYBiABKA0SJwoFc2hhcGUYByABKA4y",
-            "GC5kZWNrcHVsdC52MC5TY3JlZW5TaGFwZRIvCgxjYXBhYmlsaXRpZXMYCCAB",
-            "KAsyGS5kZWNrcHVsdC52MC5DYXBhYmlsaXRpZXMSKQoJdHJhbnNwb3J0GAkg",
-            "ASgOMhYuZGVja3B1bHQudjAuVHJhbnNwb3J0EhEKCWhvc3Rfc2xvdBgKIAEo",
-            "DSKAAQoISGVsbG9BY2sSGAoQcHJvdG9jb2xfdmVyc2lvbhgBIAEoDRIRCglo",
-            "b3N0X25hbWUYAiABKAkSEwoLYXBwX3ZlcnNpb24YAyABKAkSIQoZZmlybXdh",
-            "cmVfdXBkYXRlX2F2YWlsYWJsZRgEIAEoCBIPCgdob3N0X2lkGAUgASgJInMK",
-            "CldpZmlDb25maWcSDAoEc3NpZBgBIAEoCRIQCghwYXNzd29yZBgCIAEoCRIP",
-            "Cgdob3N0X2lkGAMgASgJEhAKCGxpbmtfa2V5GAQgASgMEhQKDGhvc3RfYWRk",
-            "cmVzcxgFIAEoCRIMCgRwb3J0GAYgASgNIk0KCldpZmlTdGF0dXMSJQoFc3Rh",
-            "dGUYASABKA4yFi5kZWNrcHVsdC52MC5XaWZpU3RhdGUSDAoEc3NpZBgCIAEo",
-            "CRIKCgJpcBgDIAEoCSIcCgRQaW5nEhQKDHRpbWVzdGFtcF9tcxgBIAEoBCIc",
-            "CgRQb25nEhQKDHRpbWVzdGFtcF9tcxgBIAEoBCJSCghLZXlFdmVudBIPCgdw",
-            "YWdlX2lkGAEgASgJEg4KBmtleV9pZBgCIAEoCRIlCgVwcmVzcxgDIAEoDjIW",
-            "LmRlY2twdWx0LnYwLlByZXNzVHlwZSJiCgxFbmNvZGVyRXZlbnQSDwoHcGFn",
-            "ZV9pZBgBIAEoCRISCgplbmNvZGVyX2lkGAIgASgJEg0KBWRlbHRhGAMgASgR",
-            "Eg0KBWxheWVyGAQgASgNEg8KB3ByZXNzZWQYBSABKAgicgoJSGlkQWN0aW9u",
-            "EiUKBmhvdGtleRgBIAEoCzITLmRlY2twdWx0LnYwLkhvdGtleUgAEg4KBHRl",
-            "eHQYAiABKAlIABImCgVtZWRpYRgDIAEoDjIVLmRlY2twdWx0LnYwLk1lZGlh",
-            "S2V5SABCBgoEa2luZCItCgZIb3RrZXkSEQoJbW9kaWZpZXJzGAEgASgNEhAK",
-            "CGtleWNvZGVzGAIgAygNIq0CCgRUaWxlEg4KBmtleV9pZBgBIAEoCRILCgNj",
-            "b2wYAiABKA0SCwoDcm93GAMgASgNEhAKCGNvbF9zcGFuGAQgASgNEhAKCHJv",
-            "d19zcGFuGAUgASgNEiMKBGtpbmQYBiABKA4yFS5kZWNrcHVsdC52MC5UaWxl",
-            "S2luZBINCgVsYWJlbBgHIAEoCRIPCgdpY29uX2lkGAggASgJEhAKCGJnX2Nv",
-            "bG9yGAkgASgNEisKC2hpZF9hY3Rpb25zGAogAygLMhYuZGVja3B1bHQudjAu",
-            "SGlkQWN0aW9uEhEKCWRlbGF5c19tcxgLIAMoDRIWCg50YXJnZXRfcGFnZV9p",
-            "ZBgMIAEoCRIoCgl0b2dnbGVfb24YDSABKAsyFS5kZWNrcHVsdC52MC5Ub2dn",
-            "bGVPbiJ8CghUb2dnbGVPbhINCgVsYWJlbBgBIAEoCRIPCgdpY29uX2lkGAIg",
-            "ASgJEhAKCGJnX2NvbG9yGAMgASgNEisKC2hpZF9hY3Rpb25zGAQgAygLMhYu",
-            "ZGVja3B1bHQudjAuSGlkQWN0aW9uEhEKCWRlbGF5c19tcxgFIAMoDSLAAQoM",
-            "U3dpcGVCaW5kaW5nEi4KCWRpcmVjdGlvbhgBIAEoDjIbLmRlY2twdWx0LnYw",
-            "LlN3aXBlRGlyZWN0aW9uEigKBmFjdGlvbhgCIAEoDjIYLmRlY2twdWx0LnYw",
-            "LlN3aXBlQWN0aW9uEhYKDnRhcmdldF9wYWdlX2lkGAMgASgJEisKC2hpZF9h",
-            "Y3Rpb25zGAQgAygLMhYuZGVja3B1bHQudjAuSGlkQWN0aW9uEhEKCWRlbGF5",
-            "c19tcxgFIAMoDSKzAQoEUGFnZRIPCgdwYWdlX2lkGAEgASgJEgwKBG5hbWUY",
-            "AiABKAkSIwoEbW9kZRgDIAEoDjIVLmRlY2twdWx0LnYwLlBhZ2VNb2RlEgwK",
-            "BGNvbHMYBCABKA0SDAoEcm93cxgFIAEoDRIgCgV0aWxlcxgGIAMoCzIRLmRl",
-            "Y2twdWx0LnYwLlRpbGUSKQoGc3dpcGVzGAcgAygLMhkuZGVja3B1bHQudjAu",
-            "U3dpcGVCaW5kaW5nIrMBCgtMYXlvdXRCZWdpbhIRCglsYXlvdXRfaWQYASAB",
-            "KAkSEAoIcmV2aXNpb24YAiABKA0SEgoKcGFnZV9jb3VudBgDIAEoDRIVCg1z",
-            "dGFydF9wYWdlX2lkGAQgASgJEhAKCHJvdGF0aW9uGAUgASgNEhEKCXdhbGxw",
-            "YXBlchgGIAEoCRIvCgp0cmFuc2l0aW9uGAcgASgOMhsuZGVja3B1bHQudjAu",
-            "UGFnZVRyYW5zaXRpb24iTgoKTGF5b3V0UGFnZRIQCghyZXZpc2lvbhgBIAEo",
-            "DRINCgVpbmRleBgCIAEoDRIfCgRwYWdlGAMgASgLMhEuZGVja3B1bHQudjAu",
-            "UGFnZSIgCgxMYXlvdXRDb21taXQSEAoIcmV2aXNpb24YASABKA0iygEKC0xh",
-            "eW91dFN0YXRlEhEKCWxheW91dF9pZBgBIAEoCRIQCghyZXZpc2lvbhgCIAEo",
-            "DRISCgpwYWdlX2NvdW50GAMgASgNEhUKDXN0YXJ0X3BhZ2VfaWQYBCABKAkS",
-            "FQoNbWlzc2luZ19pY29ucxgFIAMoCRIQCghyb3RhdGlvbhgGIAEoDRIRCgl3",
-            "YWxscGFwZXIYByABKAkSLwoKdHJhbnNpdGlvbhgIIAEoDjIbLmRlY2twdWx0",
-            "LnYwLlBhZ2VUcmFuc2l0aW9uIjQKEUxheW91dFBhZ2VSZXF1ZXN0EhAKCHJl",
-            "dmlzaW9uGAEgASgNEg0KBWluZGV4GAIgASgNIi4KC0ljb25SZXF1ZXN0Eg8K",
-            "B2ljb25faWQYASABKAkSDgoGb2Zmc2V0GAIgASgNIokCCgpUaWxlVXBkYXRl",
-            "Eg8KB3BhZ2VfaWQYASABKAkSDgoGa2V5X2lkGAIgASgJEhIKBWxhYmVsGAMg",
-            "ASgJSACIAQESFwoKdmFsdWVfdGV4dBgEIAEoCUgBiAEBEhUKCHByb2dyZXNz",
-            "GAUgASgCSAKIAQESFQoIYmdfY29sb3IYBiABKA1IA4gBARIUCgdpY29uX2lk",
-            "GAcgASgJSASIAQESGQoMdG9nZ2xlX3N0YXRlGAggASgISAWIAQFCCAoGX2xh",
-            "YmVsQg0KC192YWx1ZV90ZXh0QgsKCV9wcm9ncmVzc0ILCglfYmdfY29sb3JC",
-            "CgoIX2ljb25faWRCDwoNX3RvZ2dsZV9zdGF0ZSJOCglJY29uQ2h1bmsSDwoH",
-            "aWNvbl9pZBgBIAEoCRIOCgZvZmZzZXQYAiABKA0SEgoKdG90YWxfc2l6ZRgD",
-            "IAEoDRIMCgRkYXRhGAQgASgMIugBCg5TZXR0aW5nc1VwZGF0ZRIXCgpicmln",
-            "aHRuZXNzGAEgASgNSACIAQESGgoNc2xlZXBfYWZ0ZXJfcxgCIAEoDUgBiAEB",
-            "EhgKC3NjcmVlbnNhdmVyGAMgASgJSAKIAQESHQoQaG9zdF9zd2l0Y2hfbW9k",
-            "ZRgEIAEoCUgDiAEBEhUKCGxhbmd1YWdlGAUgASgJSASIAQFCDQoLX2JyaWdo",
-            "dG5lc3NCEAoOX3NsZWVwX2FmdGVyX3NCDgoMX3NjcmVlbnNhdmVyQhMKEV9o",
-            "b3N0X3N3aXRjaF9tb2RlQgsKCV9sYW5ndWFnZSIdCgpBY3RpdmVQYWdlEg8K",
-            "B3BhZ2VfaWQYASABKAkiGQoLU2NyZWVuUG93ZXISCgoCb24YASABKAgiUwoF",
-            "RXJyb3ISJAoEY29kZRgBIAEoDjIWLmRlY2twdWx0LnYwLkVycm9yQ29kZRIP",
-            "CgdtZXNzYWdlGAIgASgJEhMKC2luX3JlcGx5X3RvGAMgASgNKlEKD1Byb3Rv",
-            "Y29sVmVyc2lvbhIgChxQUk9UT0NPTF9WRVJTSU9OX1VOU1BFQ0lGSUVEEAAS",
-            "HAoYUFJPVE9DT0xfVkVSU0lPTl9DVVJSRU5UEAEqYAoJVHJhbnNwb3J0EhkK",
-            "FVRSQU5TUE9SVF9VTlNQRUNJRklFRBAAEhEKDVRSQU5TUE9SVF9VU0IQARIR",
-            "Cg1UUkFOU1BPUlRfQkxFEAISEgoOVFJBTlNQT1JUX1dJRkkQAypaCgtTY3Jl",
-            "ZW5TaGFwZRIcChhTQ1JFRU5fU0hBUEVfVU5TUEVDSUZJRUQQABIVChFTQ1JF",
-            "RU5fU0hBUEVfUkVDVBABEhYKElNDUkVFTl9TSEFQRV9ST1VORBACKtABCglX",
-            "aWZpU3RhdGUSGgoWV0lGSV9TVEFURV9VTlNQRUNJRklFRBAAEhIKDldJRklf",
-            "U1RBVEVfT0ZGEAESGQoVV0lGSV9TVEFURV9DT05ORUNUSU5HEAISHQoZV0lG",
-            "SV9TVEFURV9XUk9OR19QQVNTV09SRBADEiAKHFdJRklfU1RBVEVfTkVUV09S",
-            "S19OT1RfRk9VTkQQBBIdChlXSUZJX1NUQVRFX1NFQVJDSElOR19IT1NUEAUS",
-            "GAoUV0lGSV9TVEFURV9DT05ORUNURUQQBipkCglQcmVzc1R5cGUSGgoWUFJF",
-            "U1NfVFlQRV9VTlNQRUNJRklFRBAAEhMKD1BSRVNTX1RZUEVfRE9XThABEhEK",
-            "DVBSRVNTX1RZUEVfVVAQAhITCg9QUkVTU19UWVBFX0xPTkcQAyqvAQoITWVk",
-            "aWFLZXkSGQoVTUVESUFfS0VZX1VOU1BFQ0lGSUVEEAASGAoUTUVESUFfS0VZ",
-            "X1BMQVlfUEFVU0UQARISCg5NRURJQV9LRVlfTkVYVBACEhIKDk1FRElBX0tF",
-            "WV9QUkVWEAMSFwoTTUVESUFfS0VZX1ZPTFVNRV9VUBAEEhkKFU1FRElBX0tF",
-            "WV9WT0xVTUVfRE9XThAFEhIKDk1FRElBX0tFWV9NVVRFEAYqpQEKCFRpbGVL",
-            "aW5kEhkKFVRJTEVfS0lORF9VTlNQRUNJRklFRBAAEhEKDVRJTEVfS0lORF9I",
-            "SUQQARISCg5USUxFX0tJTkRfSE9TVBACEhQKEFRJTEVfS0lORF9GT0xERVIQ",
-            "AxIUChBUSUxFX0tJTkRfVE9HR0xFEAQSFAoQVElMRV9LSU5EX1dJREdFVBAF",
-            "EhUKEVRJTEVfS0lORF9FTkNPREVSEAYqggEKCFBhZ2VNb2RlEhkKFVBBR0Vf",
-            "TU9ERV9VTlNQRUNJRklFRBAAEhIKDlBBR0VfTU9ERV9HUklEEAESEgoOUEFH",
-            "RV9NT0RFX1JJTkcQAhIWChJQQUdFX01PREVfQ0FST1VTRUwQAxIbChdQQUdF",
-            "X01PREVfU0lOR0xFX1dJREdFVBAEKpgBCg5Td2lwZURpcmVjdGlvbhIfChtT",
-            "V0lQRV9ESVJFQ1RJT05fVU5TUEVDSUZJRUQQABIYChRTV0lQRV9ESVJFQ1RJ",
-            "T05fTEVGVBABEhkKFVNXSVBFX0RJUkVDVElPTl9SSUdIVBACEhYKElNXSVBF",
-            "X0RJUkVDVElPTl9VUBADEhgKFFNXSVBFX0RJUkVDVElPTl9ET1dOEAQqwwEK",
-            "C1N3aXBlQWN0aW9uEhwKGFNXSVBFX0FDVElPTl9VTlNQRUNJRklFRBAAEhUK",
-            "EVNXSVBFX0FDVElPTl9OT05FEAESGgoWU1dJUEVfQUNUSU9OX05FWFRfUEFH",
-            "RRACEhoKFlNXSVBFX0FDVElPTl9QUkVWX1BBR0UQAxIVChFTV0lQRV9BQ1RJ",
-            "T05fQkFDSxAEEhoKFlNXSVBFX0FDVElPTl9PUEVOX1BBR0UQBRIUChBTV0lQ",
-            "RV9BQ1RJT05fSElEEAYqmgEKDlBhZ2VUcmFuc2l0aW9uEh8KG1BBR0VfVFJB",
-            "TlNJVElPTl9VTlNQRUNJRklFRBAAEhkKFVBBR0VfVFJBTlNJVElPTl9TTElE",
-            "RRABEhgKFFBBR0VfVFJBTlNJVElPTl9GQURFEAISGAoUUEFHRV9UUkFOU0lU",
-            "SU9OX1pPT00QAxIYChRQQUdFX1RSQU5TSVRJT05fTk9ORRAEKvgBCglFcnJv",
-            "ckNvZGUSGgoWRVJST1JfQ09ERV9VTlNQRUNJRklFRBAAEiEKHUVSUk9SX0NP",
-            "REVfVU5FWFBFQ1RFRF9NRVNTQUdFEAESGwoXRVJST1JfQ09ERV9VTktOT1dO",
-            "X1BBR0UQAhIbChdFUlJPUl9DT0RFX1VOS05PV05fVElMRRADEh0KGUVSUk9S",
-            "X0NPREVfQkFEX0lDT05fQ0hVTksQBBIZChVFUlJPUl9DT0RFX0JBRF9MQVlP",
-            "VVQQBRIbChdFUlJPUl9DT0RFX1NUT1JBR0VfRlVMTBAGEhsKF0VSUk9SX0NP",
-            "REVfVU5LTk9XTl9JQ09OEAdCGaoCEURlY2tQdWx0LlByb3RvY29sugICRFBi",
-            "BnByb3RvMw=="));
+            "GC5kZWNrcHVsdC52MC5TY3JlZW5Qb3dlckgAEjQKDmZpcm13YXJlX2JlZ2lu",
+            "GCkgASgLMhouZGVja3B1bHQudjAuRmlybXdhcmVCZWdpbkgAEjQKDmZpcm13",
+            "YXJlX2NodW5rGCogASgLMhouZGVja3B1bHQudjAuRmlybXdhcmVDaHVua0gA",
+            "EjYKD2Zpcm13YXJlX2ZpbmlzaBgrIAEoCzIbLmRlY2twdWx0LnYwLkZpcm13",
+            "YXJlRmluaXNoSAASNgoPZmlybXdhcmVfc3RhdHVzGCwgASgLMhsuZGVja3B1",
+            "bHQudjAuRmlybXdhcmVTdGF0dXNIABIjCgVlcnJvchhaIAEoCzISLmRlY2tw",
+            "dWx0LnYwLkVycm9ySABCBgoEYm9keSJ4CgxDYXBhYmlsaXRpZXMSDwoHdXNi",
+            "X2hpZBgBIAEoCBILCgNibGUYAiABKAgSDAoEd2lmaRgDIAEoCBIUCgx0b3Vj",
+            "aF9wb2ludHMYBCABKA0SDQoFcHNyYW0YBSABKAgSFwoPZmlybXdhcmVfdXBk",
+            "YXRlGAYgASgIIpcCCgVIZWxsbxIYChBwcm90b2NvbF92ZXJzaW9uGAEgASgN",
+            "EhgKEGZpcm13YXJlX3ZlcnNpb24YAiABKAkSEQoJZGV2aWNlX2lkGAMgASgJ",
+            "EhAKCGJvYXJkX2lkGAQgASgJEg0KBXdpZHRoGAUgASgNEg4KBmhlaWdodBgG",
+            "IAEoDRInCgVzaGFwZRgHIAEoDjIYLmRlY2twdWx0LnYwLlNjcmVlblNoYXBl",
+            "Ei8KDGNhcGFiaWxpdGllcxgIIAEoCzIZLmRlY2twdWx0LnYwLkNhcGFiaWxp",
+            "dGllcxIpCgl0cmFuc3BvcnQYCSABKA4yFi5kZWNrcHVsdC52MC5UcmFuc3Bv",
+            "cnQSEQoJaG9zdF9zbG90GAogASgNIoABCghIZWxsb0FjaxIYChBwcm90b2Nv",
+            "bF92ZXJzaW9uGAEgASgNEhEKCWhvc3RfbmFtZRgCIAEoCRITCgthcHBfdmVy",
+            "c2lvbhgDIAEoCRIhChlmaXJtd2FyZV91cGRhdGVfYXZhaWxhYmxlGAQgASgI",
+            "Eg8KB2hvc3RfaWQYBSABKAkicwoKV2lmaUNvbmZpZxIMCgRzc2lkGAEgASgJ",
+            "EhAKCHBhc3N3b3JkGAIgASgJEg8KB2hvc3RfaWQYAyABKAkSEAoIbGlua19r",
+            "ZXkYBCABKAwSFAoMaG9zdF9hZGRyZXNzGAUgASgJEgwKBHBvcnQYBiABKA0i",
+            "TQoKV2lmaVN0YXR1cxIlCgVzdGF0ZRgBIAEoDjIWLmRlY2twdWx0LnYwLldp",
+            "ZmlTdGF0ZRIMCgRzc2lkGAIgASgJEgoKAmlwGAMgASgJIhwKBFBpbmcSFAoM",
+            "dGltZXN0YW1wX21zGAEgASgEIhwKBFBvbmcSFAoMdGltZXN0YW1wX21zGAEg",
+            "ASgEIlIKCEtleUV2ZW50Eg8KB3BhZ2VfaWQYASABKAkSDgoGa2V5X2lkGAIg",
+            "ASgJEiUKBXByZXNzGAMgASgOMhYuZGVja3B1bHQudjAuUHJlc3NUeXBlImIK",
+            "DEVuY29kZXJFdmVudBIPCgdwYWdlX2lkGAEgASgJEhIKCmVuY29kZXJfaWQY",
+            "AiABKAkSDQoFZGVsdGEYAyABKBESDQoFbGF5ZXIYBCABKA0SDwoHcHJlc3Nl",
+            "ZBgFIAEoCCJyCglIaWRBY3Rpb24SJQoGaG90a2V5GAEgASgLMhMuZGVja3B1",
+            "bHQudjAuSG90a2V5SAASDgoEdGV4dBgCIAEoCUgAEiYKBW1lZGlhGAMgASgO",
+            "MhUuZGVja3B1bHQudjAuTWVkaWFLZXlIAEIGCgRraW5kIi0KBkhvdGtleRIR",
+            "Cgltb2RpZmllcnMYASABKA0SEAoIa2V5Y29kZXMYAiADKA0irQIKBFRpbGUS",
+            "DgoGa2V5X2lkGAEgASgJEgsKA2NvbBgCIAEoDRILCgNyb3cYAyABKA0SEAoI",
+            "Y29sX3NwYW4YBCABKA0SEAoIcm93X3NwYW4YBSABKA0SIwoEa2luZBgGIAEo",
+            "DjIVLmRlY2twdWx0LnYwLlRpbGVLaW5kEg0KBWxhYmVsGAcgASgJEg8KB2lj",
+            "b25faWQYCCABKAkSEAoIYmdfY29sb3IYCSABKA0SKwoLaGlkX2FjdGlvbnMY",
+            "CiADKAsyFi5kZWNrcHVsdC52MC5IaWRBY3Rpb24SEQoJZGVsYXlzX21zGAsg",
+            "AygNEhYKDnRhcmdldF9wYWdlX2lkGAwgASgJEigKCXRvZ2dsZV9vbhgNIAEo",
+            "CzIVLmRlY2twdWx0LnYwLlRvZ2dsZU9uInwKCFRvZ2dsZU9uEg0KBWxhYmVs",
+            "GAEgASgJEg8KB2ljb25faWQYAiABKAkSEAoIYmdfY29sb3IYAyABKA0SKwoL",
+            "aGlkX2FjdGlvbnMYBCADKAsyFi5kZWNrcHVsdC52MC5IaWRBY3Rpb24SEQoJ",
+            "ZGVsYXlzX21zGAUgAygNIsABCgxTd2lwZUJpbmRpbmcSLgoJZGlyZWN0aW9u",
+            "GAEgASgOMhsuZGVja3B1bHQudjAuU3dpcGVEaXJlY3Rpb24SKAoGYWN0aW9u",
+            "GAIgASgOMhguZGVja3B1bHQudjAuU3dpcGVBY3Rpb24SFgoOdGFyZ2V0X3Bh",
+            "Z2VfaWQYAyABKAkSKwoLaGlkX2FjdGlvbnMYBCADKAsyFi5kZWNrcHVsdC52",
+            "MC5IaWRBY3Rpb24SEQoJZGVsYXlzX21zGAUgAygNIrMBCgRQYWdlEg8KB3Bh",
+            "Z2VfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIjCgRtb2RlGAMgASgOMhUuZGVj",
+            "a3B1bHQudjAuUGFnZU1vZGUSDAoEY29scxgEIAEoDRIMCgRyb3dzGAUgASgN",
+            "EiAKBXRpbGVzGAYgAygLMhEuZGVja3B1bHQudjAuVGlsZRIpCgZzd2lwZXMY",
+            "ByADKAsyGS5kZWNrcHVsdC52MC5Td2lwZUJpbmRpbmciswEKC0xheW91dEJl",
+            "Z2luEhEKCWxheW91dF9pZBgBIAEoCRIQCghyZXZpc2lvbhgCIAEoDRISCgpw",
+            "YWdlX2NvdW50GAMgASgNEhUKDXN0YXJ0X3BhZ2VfaWQYBCABKAkSEAoIcm90",
+            "YXRpb24YBSABKA0SEQoJd2FsbHBhcGVyGAYgASgJEi8KCnRyYW5zaXRpb24Y",
+            "ByABKA4yGy5kZWNrcHVsdC52MC5QYWdlVHJhbnNpdGlvbiJOCgpMYXlvdXRQ",
+            "YWdlEhAKCHJldmlzaW9uGAEgASgNEg0KBWluZGV4GAIgASgNEh8KBHBhZ2UY",
+            "AyABKAsyES5kZWNrcHVsdC52MC5QYWdlIiAKDExheW91dENvbW1pdBIQCghy",
+            "ZXZpc2lvbhgBIAEoDSLKAQoLTGF5b3V0U3RhdGUSEQoJbGF5b3V0X2lkGAEg",
+            "ASgJEhAKCHJldmlzaW9uGAIgASgNEhIKCnBhZ2VfY291bnQYAyABKA0SFQoN",
+            "c3RhcnRfcGFnZV9pZBgEIAEoCRIVCg1taXNzaW5nX2ljb25zGAUgAygJEhAK",
+            "CHJvdGF0aW9uGAYgASgNEhEKCXdhbGxwYXBlchgHIAEoCRIvCgp0cmFuc2l0",
+            "aW9uGAggASgOMhsuZGVja3B1bHQudjAuUGFnZVRyYW5zaXRpb24iNAoRTGF5",
+            "b3V0UGFnZVJlcXVlc3QSEAoIcmV2aXNpb24YASABKA0SDQoFaW5kZXgYAiAB",
+            "KA0iLgoLSWNvblJlcXVlc3QSDwoHaWNvbl9pZBgBIAEoCRIOCgZvZmZzZXQY",
+            "AiABKA0iiQIKClRpbGVVcGRhdGUSDwoHcGFnZV9pZBgBIAEoCRIOCgZrZXlf",
+            "aWQYAiABKAkSEgoFbGFiZWwYAyABKAlIAIgBARIXCgp2YWx1ZV90ZXh0GAQg",
+            "ASgJSAGIAQESFQoIcHJvZ3Jlc3MYBSABKAJIAogBARIVCghiZ19jb2xvchgG",
+            "IAEoDUgDiAEBEhQKB2ljb25faWQYByABKAlIBIgBARIZCgx0b2dnbGVfc3Rh",
+            "dGUYCCABKAhIBYgBAUIICgZfbGFiZWxCDQoLX3ZhbHVlX3RleHRCCwoJX3By",
+            "b2dyZXNzQgsKCV9iZ19jb2xvckIKCghfaWNvbl9pZEIPCg1fdG9nZ2xlX3N0",
+            "YXRlIk4KCUljb25DaHVuaxIPCgdpY29uX2lkGAEgASgJEg4KBm9mZnNldBgC",
+            "IAEoDRISCgp0b3RhbF9zaXplGAMgASgNEgwKBGRhdGEYBCABKAwi6AEKDlNl",
+            "dHRpbmdzVXBkYXRlEhcKCmJyaWdodG5lc3MYASABKA1IAIgBARIaCg1zbGVl",
+            "cF9hZnRlcl9zGAIgASgNSAGIAQESGAoLc2NyZWVuc2F2ZXIYAyABKAlIAogB",
+            "ARIdChBob3N0X3N3aXRjaF9tb2RlGAQgASgJSAOIAQESFQoIbGFuZ3VhZ2UY",
+            "BSABKAlIBIgBAUINCgtfYnJpZ2h0bmVzc0IQCg5fc2xlZXBfYWZ0ZXJfc0IO",
+            "Cgxfc2NyZWVuc2F2ZXJCEwoRX2hvc3Rfc3dpdGNoX21vZGVCCwoJX2xhbmd1",
+            "YWdlIh0KCkFjdGl2ZVBhZ2USDwoHcGFnZV9pZBgBIAEoCSIZCgtTY3JlZW5Q",
+            "b3dlchIKCgJvbhgBIAEoCCIfCg1GaXJtd2FyZUJlZ2luEg4KBmhlYWRlchgB",
+            "IAEoDCItCg1GaXJtd2FyZUNodW5rEg4KBm9mZnNldBgBIAEoDRIMCgRkYXRh",
+            "GAIgASgMIhAKDkZpcm13YXJlRmluaXNoInsKDkZpcm13YXJlU3RhdHVzEikK",
+            "BXN0YXRlGAEgASgOMhouZGVja3B1bHQudjAuRmlybXdhcmVTdGF0ZRIPCgd3",
+            "cml0dGVuGAIgASgNEi0KB3Byb2JsZW0YAyABKA4yHC5kZWNrcHVsdC52MC5G",
+            "aXJtd2FyZVByb2JsZW0iUwoFRXJyb3ISJAoEY29kZRgBIAEoDjIWLmRlY2tw",
+            "dWx0LnYwLkVycm9yQ29kZRIPCgdtZXNzYWdlGAIgASgJEhMKC2luX3JlcGx5",
+            "X3RvGAMgASgNKlEKD1Byb3RvY29sVmVyc2lvbhIgChxQUk9UT0NPTF9WRVJT",
+            "SU9OX1VOU1BFQ0lGSUVEEAASHAoYUFJPVE9DT0xfVkVSU0lPTl9DVVJSRU5U",
+            "EAEqYAoJVHJhbnNwb3J0EhkKFVRSQU5TUE9SVF9VTlNQRUNJRklFRBAAEhEK",
+            "DVRSQU5TUE9SVF9VU0IQARIRCg1UUkFOU1BPUlRfQkxFEAISEgoOVFJBTlNQ",
+            "T1JUX1dJRkkQAypaCgtTY3JlZW5TaGFwZRIcChhTQ1JFRU5fU0hBUEVfVU5T",
+            "UEVDSUZJRUQQABIVChFTQ1JFRU5fU0hBUEVfUkVDVBABEhYKElNDUkVFTl9T",
+            "SEFQRV9ST1VORBACKtABCglXaWZpU3RhdGUSGgoWV0lGSV9TVEFURV9VTlNQ",
+            "RUNJRklFRBAAEhIKDldJRklfU1RBVEVfT0ZGEAESGQoVV0lGSV9TVEFURV9D",
+            "T05ORUNUSU5HEAISHQoZV0lGSV9TVEFURV9XUk9OR19QQVNTV09SRBADEiAK",
+            "HFdJRklfU1RBVEVfTkVUV09SS19OT1RfRk9VTkQQBBIdChlXSUZJX1NUQVRF",
+            "X1NFQVJDSElOR19IT1NUEAUSGAoUV0lGSV9TVEFURV9DT05ORUNURUQQBipk",
+            "CglQcmVzc1R5cGUSGgoWUFJFU1NfVFlQRV9VTlNQRUNJRklFRBAAEhMKD1BS",
+            "RVNTX1RZUEVfRE9XThABEhEKDVBSRVNTX1RZUEVfVVAQAhITCg9QUkVTU19U",
+            "WVBFX0xPTkcQAyqvAQoITWVkaWFLZXkSGQoVTUVESUFfS0VZX1VOU1BFQ0lG",
+            "SUVEEAASGAoUTUVESUFfS0VZX1BMQVlfUEFVU0UQARISCg5NRURJQV9LRVlf",
+            "TkVYVBACEhIKDk1FRElBX0tFWV9QUkVWEAMSFwoTTUVESUFfS0VZX1ZPTFVN",
+            "RV9VUBAEEhkKFU1FRElBX0tFWV9WT0xVTUVfRE9XThAFEhIKDk1FRElBX0tF",
+            "WV9NVVRFEAYqpQEKCFRpbGVLaW5kEhkKFVRJTEVfS0lORF9VTlNQRUNJRklF",
+            "RBAAEhEKDVRJTEVfS0lORF9ISUQQARISCg5USUxFX0tJTkRfSE9TVBACEhQK",
+            "EFRJTEVfS0lORF9GT0xERVIQAxIUChBUSUxFX0tJTkRfVE9HR0xFEAQSFAoQ",
+            "VElMRV9LSU5EX1dJREdFVBAFEhUKEVRJTEVfS0lORF9FTkNPREVSEAYqggEK",
+            "CFBhZ2VNb2RlEhkKFVBBR0VfTU9ERV9VTlNQRUNJRklFRBAAEhIKDlBBR0Vf",
+            "TU9ERV9HUklEEAESEgoOUEFHRV9NT0RFX1JJTkcQAhIWChJQQUdFX01PREVf",
+            "Q0FST1VTRUwQAxIbChdQQUdFX01PREVfU0lOR0xFX1dJREdFVBAEKpgBCg5T",
+            "d2lwZURpcmVjdGlvbhIfChtTV0lQRV9ESVJFQ1RJT05fVU5TUEVDSUZJRUQQ",
+            "ABIYChRTV0lQRV9ESVJFQ1RJT05fTEVGVBABEhkKFVNXSVBFX0RJUkVDVElP",
+            "Tl9SSUdIVBACEhYKElNXSVBFX0RJUkVDVElPTl9VUBADEhgKFFNXSVBFX0RJ",
+            "UkVDVElPTl9ET1dOEAQqwwEKC1N3aXBlQWN0aW9uEhwKGFNXSVBFX0FDVElP",
+            "Tl9VTlNQRUNJRklFRBAAEhUKEVNXSVBFX0FDVElPTl9OT05FEAESGgoWU1dJ",
+            "UEVfQUNUSU9OX05FWFRfUEFHRRACEhoKFlNXSVBFX0FDVElPTl9QUkVWX1BB",
+            "R0UQAxIVChFTV0lQRV9BQ1RJT05fQkFDSxAEEhoKFlNXSVBFX0FDVElPTl9P",
+            "UEVOX1BBR0UQBRIUChBTV0lQRV9BQ1RJT05fSElEEAYqmgEKDlBhZ2VUcmFu",
+            "c2l0aW9uEh8KG1BBR0VfVFJBTlNJVElPTl9VTlNQRUNJRklFRBAAEhkKFVBB",
+            "R0VfVFJBTlNJVElPTl9TTElERRABEhgKFFBBR0VfVFJBTlNJVElPTl9GQURF",
+            "EAISGAoUUEFHRV9UUkFOU0lUSU9OX1pPT00QAxIYChRQQUdFX1RSQU5TSVRJ",
+            "T05fTk9ORRAEKogBCg1GaXJtd2FyZVN0YXRlEh4KGkZJUk1XQVJFX1NUQVRF",
+            "X1VOU1BFQ0lGSUVEEAASHAoYRklSTVdBUkVfU1RBVEVfUkVDRUlWSU5HEAES",
+            "HQoZRklSTVdBUkVfU1RBVEVfUkVTVEFSVElORxACEhoKFkZJUk1XQVJFX1NU",
+            "QVRFX1JFRlVTRUQQAyqzAgoPRmlybXdhcmVQcm9ibGVtEiAKHEZJUk1XQVJF",
+            "X1BST0JMRU1fVU5TUEVDSUZJRUQQABIfChtGSVJNV0FSRV9QUk9CTEVNX1VO",
+            "RVhQRUNURUQQARIfChtGSVJNV0FSRV9QUk9CTEVNX0JBRF9IRUFERVIQAhIi",
+            "Ch5GSVJNV0FSRV9QUk9CTEVNX0JBRF9TSUdOQVRVUkUQAxIgChxGSVJNV0FS",
+            "RV9QUk9CTEVNX1dST05HX0JPQVJEEAQSGgoWRklSTVdBUkVfUFJPQkxFTV9P",
+            "TERFUhAFEh4KGkZJUk1XQVJFX1BST0JMRU1fVE9PX0xBUkdFEAYSHgoaRklS",
+            "TVdBUkVfUFJPQkxFTV9CQURfSU1BR0UQBxIaChZGSVJNV0FSRV9QUk9CTEVN",
+            "X0ZMQVNIEAgq+AEKCUVycm9yQ29kZRIaChZFUlJPUl9DT0RFX1VOU1BFQ0lG",
+            "SUVEEAASIQodRVJST1JfQ09ERV9VTkVYUEVDVEVEX01FU1NBR0UQARIbChdF",
+            "UlJPUl9DT0RFX1VOS05PV05fUEFHRRACEhsKF0VSUk9SX0NPREVfVU5LTk9X",
+            "Tl9USUxFEAMSHQoZRVJST1JfQ09ERV9CQURfSUNPTl9DSFVOSxAEEhkKFUVS",
+            "Uk9SX0NPREVfQkFEX0xBWU9VVBAFEhsKF0VSUk9SX0NPREVfU1RPUkFHRV9G",
+            "VUxMEAYSGwoXRVJST1JfQ09ERV9VTktOT1dOX0lDT04QB0IZqgIRRGVja1B1",
+            "bHQuUHJvdG9jb2y6AgJEUGIGcHJvdG8z"));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { },
-          new pbr::GeneratedClrTypeInfo(new[] {typeof(global::DeckPult.Protocol.ProtocolVersion), typeof(global::DeckPult.Protocol.Transport), typeof(global::DeckPult.Protocol.ScreenShape), typeof(global::DeckPult.Protocol.WifiState), typeof(global::DeckPult.Protocol.PressType), typeof(global::DeckPult.Protocol.MediaKey), typeof(global::DeckPult.Protocol.TileKind), typeof(global::DeckPult.Protocol.PageMode), typeof(global::DeckPult.Protocol.SwipeDirection), typeof(global::DeckPult.Protocol.SwipeAction), typeof(global::DeckPult.Protocol.PageTransition), typeof(global::DeckPult.Protocol.ErrorCode), }, null, new pbr::GeneratedClrTypeInfo[] {
-            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Envelope), global::DeckPult.Protocol.Envelope.Parser, new[]{ "Seq", "Ack", "Hello", "HelloAck", "Ping", "Pong", "KeyEvent", "EncoderEvent", "WifiStatus", "LayoutState", "LayoutBegin", "TileUpdate", "IconChunk", "SettingsUpdate", "ActivePage", "LayoutPage", "LayoutCommit", "WifiConfig", "LayoutPageRequest", "IconRequest", "ScreenPower", "Error" }, new[]{ "Body" }, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Capabilities), global::DeckPult.Protocol.Capabilities.Parser, new[]{ "UsbHid", "Ble", "Wifi", "TouchPoints", "Psram" }, null, null, null, null),
+          new pbr::GeneratedClrTypeInfo(new[] {typeof(global::DeckPult.Protocol.ProtocolVersion), typeof(global::DeckPult.Protocol.Transport), typeof(global::DeckPult.Protocol.ScreenShape), typeof(global::DeckPult.Protocol.WifiState), typeof(global::DeckPult.Protocol.PressType), typeof(global::DeckPult.Protocol.MediaKey), typeof(global::DeckPult.Protocol.TileKind), typeof(global::DeckPult.Protocol.PageMode), typeof(global::DeckPult.Protocol.SwipeDirection), typeof(global::DeckPult.Protocol.SwipeAction), typeof(global::DeckPult.Protocol.PageTransition), typeof(global::DeckPult.Protocol.FirmwareState), typeof(global::DeckPult.Protocol.FirmwareProblem), typeof(global::DeckPult.Protocol.ErrorCode), }, null, new pbr::GeneratedClrTypeInfo[] {
+            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Envelope), global::DeckPult.Protocol.Envelope.Parser, new[]{ "Seq", "Ack", "Hello", "HelloAck", "Ping", "Pong", "KeyEvent", "EncoderEvent", "WifiStatus", "LayoutState", "LayoutBegin", "TileUpdate", "IconChunk", "SettingsUpdate", "ActivePage", "LayoutPage", "LayoutCommit", "WifiConfig", "LayoutPageRequest", "IconRequest", "ScreenPower", "FirmwareBegin", "FirmwareChunk", "FirmwareFinish", "FirmwareStatus", "Error" }, new[]{ "Body" }, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Capabilities), global::DeckPult.Protocol.Capabilities.Parser, new[]{ "UsbHid", "Ble", "Wifi", "TouchPoints", "Psram", "FirmwareUpdate" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Hello), global::DeckPult.Protocol.Hello.Parser, new[]{ "ProtocolVersion", "FirmwareVersion", "DeviceId", "BoardId", "Width", "Height", "Shape", "Capabilities", "Transport", "HostSlot" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.HelloAck), global::DeckPult.Protocol.HelloAck.Parser, new[]{ "ProtocolVersion", "HostName", "AppVersion", "FirmwareUpdateAvailable", "HostId" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.WifiConfig), global::DeckPult.Protocol.WifiConfig.Parser, new[]{ "Ssid", "Password", "HostId", "LinkKey", "HostAddress", "Port" }, null, null, null, null),
@@ -191,6 +211,10 @@ namespace DeckPult.Protocol {
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.SettingsUpdate), global::DeckPult.Protocol.SettingsUpdate.Parser, new[]{ "Brightness", "SleepAfterS", "Screensaver", "HostSwitchMode", "Language" }, new[]{ "Brightness", "SleepAfterS", "Screensaver", "HostSwitchMode", "Language" }, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.ActivePage), global::DeckPult.Protocol.ActivePage.Parser, new[]{ "PageId" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.ScreenPower), global::DeckPult.Protocol.ScreenPower.Parser, new[]{ "On" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.FirmwareBegin), global::DeckPult.Protocol.FirmwareBegin.Parser, new[]{ "Header" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.FirmwareChunk), global::DeckPult.Protocol.FirmwareChunk.Parser, new[]{ "Offset", "Data" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.FirmwareFinish), global::DeckPult.Protocol.FirmwareFinish.Parser, null, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.FirmwareStatus), global::DeckPult.Protocol.FirmwareStatus.Parser, new[]{ "State", "Written", "Problem" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Error), global::DeckPult.Protocol.Error.Parser, new[]{ "Code", "Message", "InReplyTo" }, null, null, null, null)
           }));
     }
@@ -392,6 +416,65 @@ namespace DeckPult.Protocol {
     [pbr::OriginalName("PAGE_TRANSITION_NONE")] None = 4,
   }
 
+  public enum FirmwareState {
+    [pbr::OriginalName("FIRMWARE_STATE_UNSPECIFIED")] Unspecified = 0,
+    /**
+     * <summary>
+     *  go on at `written`
+     * </summary>
+     */
+    [pbr::OriginalName("FIRMWARE_STATE_RECEIVING")] Receiving = 1,
+    /**
+     * <summary>
+     *  the image is good; the device restarts into it now
+     * </summary>
+     */
+    [pbr::OriginalName("FIRMWARE_STATE_RESTARTING")] Restarting = 2,
+    /**
+     * <summary>
+     *  see problem; the update is over, the running firmware stays
+     * </summary>
+     */
+    [pbr::OriginalName("FIRMWARE_STATE_REFUSED")] Refused = 3,
+  }
+
+  public enum FirmwareProblem {
+    [pbr::OriginalName("FIRMWARE_PROBLEM_UNSPECIFIED")] Unspecified = 0,
+    /**
+     * <summary>
+     *  not over USB, no FirmwareBegin before it, or a wrong offset or size
+     * </summary>
+     */
+    [pbr::OriginalName("FIRMWARE_PROBLEM_UNEXPECTED")] Unexpected = 1,
+    /**
+     * <summary>
+     *  not an update file, or one this firmware does not understand
+     * </summary>
+     */
+    [pbr::OriginalName("FIRMWARE_PROBLEM_BAD_HEADER")] BadHeader = 2,
+    [pbr::OriginalName("FIRMWARE_PROBLEM_BAD_SIGNATURE")] BadSignature = 3,
+    [pbr::OriginalName("FIRMWARE_PROBLEM_WRONG_BOARD")] WrongBoard = 4,
+    /**
+     * <summary>
+     *  older than the running firmware
+     * </summary>
+     */
+    [pbr::OriginalName("FIRMWARE_PROBLEM_OLDER")] Older = 5,
+    [pbr::OriginalName("FIRMWARE_PROBLEM_TOO_LARGE")] TooLarge = 6,
+    /**
+     * <summary>
+     *  what is in flash is not what was signed
+     * </summary>
+     */
+    [pbr::OriginalName("FIRMWARE_PROBLEM_BAD_IMAGE")] BadImage = 7,
+    /**
+     * <summary>
+     *  erasing, writing or reading failed
+     * </summary>
+     */
+    [pbr::OriginalName("FIRMWARE_PROBLEM_FLASH")] Flash = 8,
+  }
+
   public enum ErrorCode {
     [pbr::OriginalName("ERROR_CODE_UNSPECIFIED")] Unspecified = 0,
     /**
@@ -510,6 +593,18 @@ namespace DeckPult.Protocol {
           break;
         case BodyOneofCase.ScreenPower:
           ScreenPower = other.ScreenPower.Clone();
+          break;
+        case BodyOneofCase.FirmwareBegin:
+          FirmwareBegin = other.FirmwareBegin.Clone();
+          break;
+        case BodyOneofCase.FirmwareChunk:
+          FirmwareChunk = other.FirmwareChunk.Clone();
+          break;
+        case BodyOneofCase.FirmwareFinish:
+          FirmwareFinish = other.FirmwareFinish.Clone();
+          break;
+        case BodyOneofCase.FirmwareStatus:
+          FirmwareStatus = other.FirmwareStatus.Clone();
           break;
         case BodyOneofCase.Error:
           Error = other.Error.Clone();
@@ -787,6 +882,54 @@ namespace DeckPult.Protocol {
       }
     }
 
+    /// <summary>Field number for the "firmware_begin" field.</summary>
+    public const int FirmwareBeginFieldNumber = 41;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::DeckPult.Protocol.FirmwareBegin FirmwareBegin {
+      get { return bodyCase_ == BodyOneofCase.FirmwareBegin ? (global::DeckPult.Protocol.FirmwareBegin) body_ : null; }
+      set {
+        body_ = value;
+        bodyCase_ = value == null ? BodyOneofCase.None : BodyOneofCase.FirmwareBegin;
+      }
+    }
+
+    /// <summary>Field number for the "firmware_chunk" field.</summary>
+    public const int FirmwareChunkFieldNumber = 42;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::DeckPult.Protocol.FirmwareChunk FirmwareChunk {
+      get { return bodyCase_ == BodyOneofCase.FirmwareChunk ? (global::DeckPult.Protocol.FirmwareChunk) body_ : null; }
+      set {
+        body_ = value;
+        bodyCase_ = value == null ? BodyOneofCase.None : BodyOneofCase.FirmwareChunk;
+      }
+    }
+
+    /// <summary>Field number for the "firmware_finish" field.</summary>
+    public const int FirmwareFinishFieldNumber = 43;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::DeckPult.Protocol.FirmwareFinish FirmwareFinish {
+      get { return bodyCase_ == BodyOneofCase.FirmwareFinish ? (global::DeckPult.Protocol.FirmwareFinish) body_ : null; }
+      set {
+        body_ = value;
+        bodyCase_ = value == null ? BodyOneofCase.None : BodyOneofCase.FirmwareFinish;
+      }
+    }
+
+    /// <summary>Field number for the "firmware_status" field.</summary>
+    public const int FirmwareStatusFieldNumber = 44;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::DeckPult.Protocol.FirmwareStatus FirmwareStatus {
+      get { return bodyCase_ == BodyOneofCase.FirmwareStatus ? (global::DeckPult.Protocol.FirmwareStatus) body_ : null; }
+      set {
+        body_ = value;
+        bodyCase_ = value == null ? BodyOneofCase.None : BodyOneofCase.FirmwareStatus;
+      }
+    }
+
     /// <summary>Field number for the "error" field.</summary>
     public const int ErrorFieldNumber = 90;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -822,6 +965,10 @@ namespace DeckPult.Protocol {
       LayoutPageRequest = 38,
       IconRequest = 39,
       ScreenPower = 40,
+      FirmwareBegin = 41,
+      FirmwareChunk = 42,
+      FirmwareFinish = 43,
+      FirmwareStatus = 44,
       Error = 90,
     }
     private BodyOneofCase bodyCase_ = BodyOneofCase.None;
@@ -874,6 +1021,10 @@ namespace DeckPult.Protocol {
       if (!object.Equals(LayoutPageRequest, other.LayoutPageRequest)) return false;
       if (!object.Equals(IconRequest, other.IconRequest)) return false;
       if (!object.Equals(ScreenPower, other.ScreenPower)) return false;
+      if (!object.Equals(FirmwareBegin, other.FirmwareBegin)) return false;
+      if (!object.Equals(FirmwareChunk, other.FirmwareChunk)) return false;
+      if (!object.Equals(FirmwareFinish, other.FirmwareFinish)) return false;
+      if (!object.Equals(FirmwareStatus, other.FirmwareStatus)) return false;
       if (!object.Equals(Error, other.Error)) return false;
       if (BodyCase != other.BodyCase) return false;
       return Equals(_unknownFields, other._unknownFields);
@@ -904,6 +1055,10 @@ namespace DeckPult.Protocol {
       if (bodyCase_ == BodyOneofCase.LayoutPageRequest) hash ^= LayoutPageRequest.GetHashCode();
       if (bodyCase_ == BodyOneofCase.IconRequest) hash ^= IconRequest.GetHashCode();
       if (bodyCase_ == BodyOneofCase.ScreenPower) hash ^= ScreenPower.GetHashCode();
+      if (bodyCase_ == BodyOneofCase.FirmwareBegin) hash ^= FirmwareBegin.GetHashCode();
+      if (bodyCase_ == BodyOneofCase.FirmwareChunk) hash ^= FirmwareChunk.GetHashCode();
+      if (bodyCase_ == BodyOneofCase.FirmwareFinish) hash ^= FirmwareFinish.GetHashCode();
+      if (bodyCase_ == BodyOneofCase.FirmwareStatus) hash ^= FirmwareStatus.GetHashCode();
       if (bodyCase_ == BodyOneofCase.Error) hash ^= Error.GetHashCode();
       hash ^= (int) bodyCase_;
       if (_unknownFields != null) {
@@ -1008,6 +1163,22 @@ namespace DeckPult.Protocol {
         output.WriteRawTag(194, 2);
         output.WriteMessage(ScreenPower);
       }
+      if (bodyCase_ == BodyOneofCase.FirmwareBegin) {
+        output.WriteRawTag(202, 2);
+        output.WriteMessage(FirmwareBegin);
+      }
+      if (bodyCase_ == BodyOneofCase.FirmwareChunk) {
+        output.WriteRawTag(210, 2);
+        output.WriteMessage(FirmwareChunk);
+      }
+      if (bodyCase_ == BodyOneofCase.FirmwareFinish) {
+        output.WriteRawTag(218, 2);
+        output.WriteMessage(FirmwareFinish);
+      }
+      if (bodyCase_ == BodyOneofCase.FirmwareStatus) {
+        output.WriteRawTag(226, 2);
+        output.WriteMessage(FirmwareStatus);
+      }
       if (bodyCase_ == BodyOneofCase.Error) {
         output.WriteRawTag(210, 5);
         output.WriteMessage(Error);
@@ -1106,6 +1277,22 @@ namespace DeckPult.Protocol {
         output.WriteRawTag(194, 2);
         output.WriteMessage(ScreenPower);
       }
+      if (bodyCase_ == BodyOneofCase.FirmwareBegin) {
+        output.WriteRawTag(202, 2);
+        output.WriteMessage(FirmwareBegin);
+      }
+      if (bodyCase_ == BodyOneofCase.FirmwareChunk) {
+        output.WriteRawTag(210, 2);
+        output.WriteMessage(FirmwareChunk);
+      }
+      if (bodyCase_ == BodyOneofCase.FirmwareFinish) {
+        output.WriteRawTag(218, 2);
+        output.WriteMessage(FirmwareFinish);
+      }
+      if (bodyCase_ == BodyOneofCase.FirmwareStatus) {
+        output.WriteRawTag(226, 2);
+        output.WriteMessage(FirmwareStatus);
+      }
       if (bodyCase_ == BodyOneofCase.Error) {
         output.WriteRawTag(210, 5);
         output.WriteMessage(Error);
@@ -1182,6 +1369,18 @@ namespace DeckPult.Protocol {
       }
       if (bodyCase_ == BodyOneofCase.ScreenPower) {
         size += 2 + pb::CodedOutputStream.ComputeMessageSize(ScreenPower);
+      }
+      if (bodyCase_ == BodyOneofCase.FirmwareBegin) {
+        size += 2 + pb::CodedOutputStream.ComputeMessageSize(FirmwareBegin);
+      }
+      if (bodyCase_ == BodyOneofCase.FirmwareChunk) {
+        size += 2 + pb::CodedOutputStream.ComputeMessageSize(FirmwareChunk);
+      }
+      if (bodyCase_ == BodyOneofCase.FirmwareFinish) {
+        size += 2 + pb::CodedOutputStream.ComputeMessageSize(FirmwareFinish);
+      }
+      if (bodyCase_ == BodyOneofCase.FirmwareStatus) {
+        size += 2 + pb::CodedOutputStream.ComputeMessageSize(FirmwareStatus);
       }
       if (bodyCase_ == BodyOneofCase.Error) {
         size += 2 + pb::CodedOutputStream.ComputeMessageSize(Error);
@@ -1318,6 +1517,30 @@ namespace DeckPult.Protocol {
             ScreenPower = new global::DeckPult.Protocol.ScreenPower();
           }
           ScreenPower.MergeFrom(other.ScreenPower);
+          break;
+        case BodyOneofCase.FirmwareBegin:
+          if (FirmwareBegin == null) {
+            FirmwareBegin = new global::DeckPult.Protocol.FirmwareBegin();
+          }
+          FirmwareBegin.MergeFrom(other.FirmwareBegin);
+          break;
+        case BodyOneofCase.FirmwareChunk:
+          if (FirmwareChunk == null) {
+            FirmwareChunk = new global::DeckPult.Protocol.FirmwareChunk();
+          }
+          FirmwareChunk.MergeFrom(other.FirmwareChunk);
+          break;
+        case BodyOneofCase.FirmwareFinish:
+          if (FirmwareFinish == null) {
+            FirmwareFinish = new global::DeckPult.Protocol.FirmwareFinish();
+          }
+          FirmwareFinish.MergeFrom(other.FirmwareFinish);
+          break;
+        case BodyOneofCase.FirmwareStatus:
+          if (FirmwareStatus == null) {
+            FirmwareStatus = new global::DeckPult.Protocol.FirmwareStatus();
+          }
+          FirmwareStatus.MergeFrom(other.FirmwareStatus);
           break;
         case BodyOneofCase.Error:
           if (Error == null) {
@@ -1525,6 +1748,42 @@ namespace DeckPult.Protocol {
             ScreenPower = subBuilder;
             break;
           }
+          case 330: {
+            global::DeckPult.Protocol.FirmwareBegin subBuilder = new global::DeckPult.Protocol.FirmwareBegin();
+            if (bodyCase_ == BodyOneofCase.FirmwareBegin) {
+              subBuilder.MergeFrom(FirmwareBegin);
+            }
+            input.ReadMessage(subBuilder);
+            FirmwareBegin = subBuilder;
+            break;
+          }
+          case 338: {
+            global::DeckPult.Protocol.FirmwareChunk subBuilder = new global::DeckPult.Protocol.FirmwareChunk();
+            if (bodyCase_ == BodyOneofCase.FirmwareChunk) {
+              subBuilder.MergeFrom(FirmwareChunk);
+            }
+            input.ReadMessage(subBuilder);
+            FirmwareChunk = subBuilder;
+            break;
+          }
+          case 346: {
+            global::DeckPult.Protocol.FirmwareFinish subBuilder = new global::DeckPult.Protocol.FirmwareFinish();
+            if (bodyCase_ == BodyOneofCase.FirmwareFinish) {
+              subBuilder.MergeFrom(FirmwareFinish);
+            }
+            input.ReadMessage(subBuilder);
+            FirmwareFinish = subBuilder;
+            break;
+          }
+          case 354: {
+            global::DeckPult.Protocol.FirmwareStatus subBuilder = new global::DeckPult.Protocol.FirmwareStatus();
+            if (bodyCase_ == BodyOneofCase.FirmwareStatus) {
+              subBuilder.MergeFrom(FirmwareStatus);
+            }
+            input.ReadMessage(subBuilder);
+            FirmwareStatus = subBuilder;
+            break;
+          }
           case 722: {
             global::DeckPult.Protocol.Error subBuilder = new global::DeckPult.Protocol.Error();
             if (bodyCase_ == BodyOneofCase.Error) {
@@ -1732,6 +1991,42 @@ namespace DeckPult.Protocol {
             ScreenPower = subBuilder;
             break;
           }
+          case 330: {
+            global::DeckPult.Protocol.FirmwareBegin subBuilder = new global::DeckPult.Protocol.FirmwareBegin();
+            if (bodyCase_ == BodyOneofCase.FirmwareBegin) {
+              subBuilder.MergeFrom(FirmwareBegin);
+            }
+            input.ReadMessage(subBuilder);
+            FirmwareBegin = subBuilder;
+            break;
+          }
+          case 338: {
+            global::DeckPult.Protocol.FirmwareChunk subBuilder = new global::DeckPult.Protocol.FirmwareChunk();
+            if (bodyCase_ == BodyOneofCase.FirmwareChunk) {
+              subBuilder.MergeFrom(FirmwareChunk);
+            }
+            input.ReadMessage(subBuilder);
+            FirmwareChunk = subBuilder;
+            break;
+          }
+          case 346: {
+            global::DeckPult.Protocol.FirmwareFinish subBuilder = new global::DeckPult.Protocol.FirmwareFinish();
+            if (bodyCase_ == BodyOneofCase.FirmwareFinish) {
+              subBuilder.MergeFrom(FirmwareFinish);
+            }
+            input.ReadMessage(subBuilder);
+            FirmwareFinish = subBuilder;
+            break;
+          }
+          case 354: {
+            global::DeckPult.Protocol.FirmwareStatus subBuilder = new global::DeckPult.Protocol.FirmwareStatus();
+            if (bodyCase_ == BodyOneofCase.FirmwareStatus) {
+              subBuilder.MergeFrom(FirmwareStatus);
+            }
+            input.ReadMessage(subBuilder);
+            FirmwareStatus = subBuilder;
+            break;
+          }
           case 722: {
             global::DeckPult.Protocol.Error subBuilder = new global::DeckPult.Protocol.Error();
             if (bodyCase_ == BodyOneofCase.Error) {
@@ -1788,6 +2083,7 @@ namespace DeckPult.Protocol {
       wifi_ = other.wifi_;
       touchPoints_ = other.touchPoints_;
       psram_ = other.psram_;
+      firmwareUpdate_ = other.firmwareUpdate_;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -1857,6 +2153,23 @@ namespace DeckPult.Protocol {
       }
     }
 
+    /// <summary>Field number for the "firmware_update" field.</summary>
+    public const int FirmwareUpdateFieldNumber = 6;
+    private bool firmwareUpdate_;
+    /**
+     * <summary>
+     *  takes FirmwareBegin over USB
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool FirmwareUpdate {
+      get { return firmwareUpdate_; }
+      set {
+        firmwareUpdate_ = value;
+      }
+    }
+
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override bool Equals(object other) {
@@ -1877,6 +2190,7 @@ namespace DeckPult.Protocol {
       if (Wifi != other.Wifi) return false;
       if (TouchPoints != other.TouchPoints) return false;
       if (Psram != other.Psram) return false;
+      if (FirmwareUpdate != other.FirmwareUpdate) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -1889,6 +2203,7 @@ namespace DeckPult.Protocol {
       if (Wifi != false) hash ^= Wifi.GetHashCode();
       if (TouchPoints != 0) hash ^= TouchPoints.GetHashCode();
       if (Psram != false) hash ^= Psram.GetHashCode();
+      if (FirmwareUpdate != false) hash ^= FirmwareUpdate.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -1927,6 +2242,10 @@ namespace DeckPult.Protocol {
         output.WriteRawTag(40);
         output.WriteBool(Psram);
       }
+      if (FirmwareUpdate != false) {
+        output.WriteRawTag(48);
+        output.WriteBool(FirmwareUpdate);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -1957,6 +2276,10 @@ namespace DeckPult.Protocol {
         output.WriteRawTag(40);
         output.WriteBool(Psram);
       }
+      if (FirmwareUpdate != false) {
+        output.WriteRawTag(48);
+        output.WriteBool(FirmwareUpdate);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -1980,6 +2303,9 @@ namespace DeckPult.Protocol {
         size += 1 + pb::CodedOutputStream.ComputeUInt32Size(TouchPoints);
       }
       if (Psram != false) {
+        size += 1 + 1;
+      }
+      if (FirmwareUpdate != false) {
         size += 1 + 1;
       }
       if (_unknownFields != null) {
@@ -2008,6 +2334,9 @@ namespace DeckPult.Protocol {
       }
       if (other.Psram != false) {
         Psram = other.Psram;
+      }
+      if (other.FirmwareUpdate != false) {
+        FirmwareUpdate = other.FirmwareUpdate;
       }
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
@@ -2048,6 +2377,10 @@ namespace DeckPult.Protocol {
             Psram = input.ReadBool();
             break;
           }
+          case 48: {
+            FirmwareUpdate = input.ReadBool();
+            break;
+          }
         }
       }
     #endif
@@ -2085,6 +2418,10 @@ namespace DeckPult.Protocol {
           }
           case 40: {
             Psram = input.ReadBool();
+            break;
+          }
+          case 48: {
+            FirmwareUpdate = input.ReadBool();
             break;
           }
         }
@@ -2657,8 +2994,8 @@ namespace DeckPult.Protocol {
   /**
    * <summary>
    *  host -> device
-   *  On a protocol_version mismatch both sides keep the link but exchange only Hello, HelloAck, Ping, Pong and Error
-   *  until the firmware is updated.
+   *  On a protocol_version mismatch both sides keep the link but exchange only Hello, HelloAck, Ping, Pong, Error and the
+   *  Firmware messages until the firmware is updated.
    * </summary>
    */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
@@ -10699,6 +11036,907 @@ namespace DeckPult.Protocol {
 
   }
 
+  /**
+   * <summary>
+   *  host -> device: the first 192 bytes of the update file, the signed header (docs/FIRMWARE-UPDATE.md, "Update file")
+   * </summary>
+   */
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class FirmwareBegin : pb::IMessage<FirmwareBegin>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<FirmwareBegin> _parser = new pb::MessageParser<FirmwareBegin>(() => new FirmwareBegin());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<FirmwareBegin> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[27]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public FirmwareBegin() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public FirmwareBegin(FirmwareBegin other) : this() {
+      header_ = other.header_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public FirmwareBegin Clone() {
+      return new FirmwareBegin(this);
+    }
+
+    /// <summary>Field number for the "header" field.</summary>
+    public const int HeaderFieldNumber = 1;
+    private pb::ByteString header_ = pb::ByteString.Empty;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public pb::ByteString Header {
+      get { return header_; }
+      set {
+        header_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as FirmwareBegin);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(FirmwareBegin other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (Header != other.Header) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (Header.Length != 0) hash ^= Header.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (Header.Length != 0) {
+        output.WriteRawTag(10);
+        output.WriteBytes(Header);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (Header.Length != 0) {
+        output.WriteRawTag(10);
+        output.WriteBytes(Header);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (Header.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeBytesSize(Header);
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(FirmwareBegin other) {
+      if (other == null) {
+        return;
+      }
+      if (other.Header.Length != 0) {
+        Header = other.Header;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 10: {
+            Header = input.ReadBytes();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 10: {
+            Header = input.ReadBytes();
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /**
+   * <summary>
+   *  host -> device
+   * </summary>
+   */
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class FirmwareChunk : pb::IMessage<FirmwareChunk>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<FirmwareChunk> _parser = new pb::MessageParser<FirmwareChunk>(() => new FirmwareChunk());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<FirmwareChunk> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[28]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public FirmwareChunk() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public FirmwareChunk(FirmwareChunk other) : this() {
+      offset_ = other.offset_;
+      data_ = other.data_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public FirmwareChunk Clone() {
+      return new FirmwareChunk(this);
+    }
+
+    /// <summary>Field number for the "offset" field.</summary>
+    public const int OffsetFieldNumber = 1;
+    private uint offset_;
+    /**
+     * <summary>
+     *  = FirmwareStatus.written
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint Offset {
+      get { return offset_; }
+      set {
+        offset_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "data" field.</summary>
+    public const int DataFieldNumber = 2;
+    private pb::ByteString data_ = pb::ByteString.Empty;
+    /**
+     * <summary>
+     *  1..4096 bytes of the image
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public pb::ByteString Data {
+      get { return data_; }
+      set {
+        data_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as FirmwareChunk);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(FirmwareChunk other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (Offset != other.Offset) return false;
+      if (Data != other.Data) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (Offset != 0) hash ^= Offset.GetHashCode();
+      if (Data.Length != 0) hash ^= Data.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (Offset != 0) {
+        output.WriteRawTag(8);
+        output.WriteUInt32(Offset);
+      }
+      if (Data.Length != 0) {
+        output.WriteRawTag(18);
+        output.WriteBytes(Data);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (Offset != 0) {
+        output.WriteRawTag(8);
+        output.WriteUInt32(Offset);
+      }
+      if (Data.Length != 0) {
+        output.WriteRawTag(18);
+        output.WriteBytes(Data);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (Offset != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(Offset);
+      }
+      if (Data.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeBytesSize(Data);
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(FirmwareChunk other) {
+      if (other == null) {
+        return;
+      }
+      if (other.Offset != 0) {
+        Offset = other.Offset;
+      }
+      if (other.Data.Length != 0) {
+        Data = other.Data;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 8: {
+            Offset = input.ReadUInt32();
+            break;
+          }
+          case 18: {
+            Data = input.ReadBytes();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 8: {
+            Offset = input.ReadUInt32();
+            break;
+          }
+          case 18: {
+            Data = input.ReadBytes();
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /**
+   * <summary>
+   *  host -> device: the image is complete; check it and restart into it
+   * </summary>
+   */
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class FirmwareFinish : pb::IMessage<FirmwareFinish>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<FirmwareFinish> _parser = new pb::MessageParser<FirmwareFinish>(() => new FirmwareFinish());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<FirmwareFinish> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[29]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public FirmwareFinish() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public FirmwareFinish(FirmwareFinish other) : this() {
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public FirmwareFinish Clone() {
+      return new FirmwareFinish(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as FirmwareFinish);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(FirmwareFinish other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(FirmwareFinish other) {
+      if (other == null) {
+        return;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /**
+   * <summary>
+   *  device -> host
+   * </summary>
+   */
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class FirmwareStatus : pb::IMessage<FirmwareStatus>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<FirmwareStatus> _parser = new pb::MessageParser<FirmwareStatus>(() => new FirmwareStatus());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<FirmwareStatus> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[30]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public FirmwareStatus() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public FirmwareStatus(FirmwareStatus other) : this() {
+      state_ = other.state_;
+      written_ = other.written_;
+      problem_ = other.problem_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public FirmwareStatus Clone() {
+      return new FirmwareStatus(this);
+    }
+
+    /// <summary>Field number for the "state" field.</summary>
+    public const int StateFieldNumber = 1;
+    private global::DeckPult.Protocol.FirmwareState state_ = global::DeckPult.Protocol.FirmwareState.Unspecified;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::DeckPult.Protocol.FirmwareState State {
+      get { return state_; }
+      set {
+        state_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "written" field.</summary>
+    public const int WrittenFieldNumber = 2;
+    private uint written_;
+    /**
+     * <summary>
+     *  bytes of the image in flash
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint Written {
+      get { return written_; }
+      set {
+        written_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "problem" field.</summary>
+    public const int ProblemFieldNumber = 3;
+    private global::DeckPult.Protocol.FirmwareProblem problem_ = global::DeckPult.Protocol.FirmwareProblem.Unspecified;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::DeckPult.Protocol.FirmwareProblem Problem {
+      get { return problem_; }
+      set {
+        problem_ = value;
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as FirmwareStatus);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(FirmwareStatus other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (State != other.State) return false;
+      if (Written != other.Written) return false;
+      if (Problem != other.Problem) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (State != global::DeckPult.Protocol.FirmwareState.Unspecified) hash ^= State.GetHashCode();
+      if (Written != 0) hash ^= Written.GetHashCode();
+      if (Problem != global::DeckPult.Protocol.FirmwareProblem.Unspecified) hash ^= Problem.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (State != global::DeckPult.Protocol.FirmwareState.Unspecified) {
+        output.WriteRawTag(8);
+        output.WriteEnum((int) State);
+      }
+      if (Written != 0) {
+        output.WriteRawTag(16);
+        output.WriteUInt32(Written);
+      }
+      if (Problem != global::DeckPult.Protocol.FirmwareProblem.Unspecified) {
+        output.WriteRawTag(24);
+        output.WriteEnum((int) Problem);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (State != global::DeckPult.Protocol.FirmwareState.Unspecified) {
+        output.WriteRawTag(8);
+        output.WriteEnum((int) State);
+      }
+      if (Written != 0) {
+        output.WriteRawTag(16);
+        output.WriteUInt32(Written);
+      }
+      if (Problem != global::DeckPult.Protocol.FirmwareProblem.Unspecified) {
+        output.WriteRawTag(24);
+        output.WriteEnum((int) Problem);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (State != global::DeckPult.Protocol.FirmwareState.Unspecified) {
+        size += 1 + pb::CodedOutputStream.ComputeEnumSize((int) State);
+      }
+      if (Written != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(Written);
+      }
+      if (Problem != global::DeckPult.Protocol.FirmwareProblem.Unspecified) {
+        size += 1 + pb::CodedOutputStream.ComputeEnumSize((int) Problem);
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(FirmwareStatus other) {
+      if (other == null) {
+        return;
+      }
+      if (other.State != global::DeckPult.Protocol.FirmwareState.Unspecified) {
+        State = other.State;
+      }
+      if (other.Written != 0) {
+        Written = other.Written;
+      }
+      if (other.Problem != global::DeckPult.Protocol.FirmwareProblem.Unspecified) {
+        Problem = other.Problem;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 8: {
+            State = (global::DeckPult.Protocol.FirmwareState) input.ReadEnum();
+            break;
+          }
+          case 16: {
+            Written = input.ReadUInt32();
+            break;
+          }
+          case 24: {
+            Problem = (global::DeckPult.Protocol.FirmwareProblem) input.ReadEnum();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 8: {
+            State = (global::DeckPult.Protocol.FirmwareState) input.ReadEnum();
+            break;
+          }
+          case 16: {
+            Written = input.ReadUInt32();
+            break;
+          }
+          case 24: {
+            Problem = (global::DeckPult.Protocol.FirmwareProblem) input.ReadEnum();
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class Error : pb::IMessage<Error>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -10714,7 +11952,7 @@ namespace DeckPult.Protocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[27]; }
+      get { return global::DeckPult.Protocol.DeckpultReflection.Descriptor.MessageTypes[31]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]

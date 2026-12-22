@@ -33,6 +33,9 @@ TEXTS = {
     "DECK_STR_HINT_NO_COMPUTER": "deck.hint.no_computer",
     "DECK_STR_TEST_SEND_HOTKEY": "deck.test.send_hotkey",
     "DECK_STR_WEATHER_NONE": "deck.weather.none",
+    "DECK_STR_UPDATE_TITLE": "deck.update.title",
+    "DECK_STR_UPDATE_KEEP": "deck.update.keep_connected",
+    "DECK_STR_UPDATE_RESTARTING": "deck.update.restarting",
 }
 TEXT_MAX_BYTES = 160
 STRINGS = {**LABELS, **TEXTS}

@@ -55,4 +55,6 @@ deckpult.v0.SettingsUpdate.screensaver       max_size:16
 deckpult.v0.SettingsUpdate.host_switch_mode  max_size:8
 deckpult.v0.SettingsUpdate.language          max_size:8
 deckpult.v0.ActivePage.page_id           max_size:24
+deckpult.v0.FirmwareBegin.header         max_size:192
+deckpult.v0.FirmwareChunk.data           type:FT_POINTER
 deckpult.v0.Error.message                max_size:96
