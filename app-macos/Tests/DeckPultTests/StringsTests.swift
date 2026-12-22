@@ -57,9 +57,9 @@ struct AppPreferencesTests {
         let root = folder()
         defer { try? FileManager.default.removeItem(at: root) }
         #expect(AppPreferences.load(from: root) == AppPreferences())
-        try AppPreferences(language: "uk", menuBarIcon: .hidden).save(to: root)
+        try AppPreferences(language: "uk", menuBarIcon: .hidden, claudeQuestions: true).save(to: root)
         let loaded = AppPreferences.load(from: root)
-        #expect(loaded == AppPreferences(language: "uk", menuBarIcon: .hidden))
+        #expect(loaded == AppPreferences(language: "uk", menuBarIcon: .hidden, claudeQuestions: true))
         let strings = Strings(catalogs: ["en": ["k": "Yes"], "uk": ["k": "Так"], "de": ["k": "Ja"]],
                               preferredLanguages: loaded.preferredLanguages(system: ["de-DE"]))
         #expect(strings.language == "uk")

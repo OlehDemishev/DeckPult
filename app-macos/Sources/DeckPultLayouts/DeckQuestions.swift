@@ -56,6 +56,8 @@ public struct ClaudeQuestion: Sendable, Equatable {
 /// that Claude Code's hooks name.
 @MainActor
 public protocol ClaudeWindow: AnyObject {
+    /// Whether questions wait: only then may the window be watched. `false` returns once nothing of it is left.
+    func setWatching(_ on: Bool)
     /// The session whose conversation is proven to be in view; nil if none is, or it cannot be told.
     func sessionInView() async -> String?
     func canOpen(_ sessionId: String) async -> Bool
@@ -92,6 +94,8 @@ public final class DeckQuestions {
     private let interval: Duration
     /// How long an answered question may stay in Claude before the deck says that the answer did not arrive.
     private let patience: Duration
+    /// How long the window stays watched after the last question: the next one often follows at once.
+    private let linger: Duration
 
     private var questions: [ClaudeQuestion] = []
     private var inView: String?
@@ -105,17 +109,21 @@ public final class DeckQuestions {
     private var busy = false
     private var sent: [String: DPQuestion] = [:]
     private var watch: Task<Void, Never>?
+    private var rest: Task<Void, Never>?
+    private var watching = false
     private var messages: Task<Void, Never>?
 
     private static let log = Logger(subsystem: "org.deckpult.app", category: "questions")
 
     public init(registry: DeviceRegistry, window: any ClaudeWindow, texts: Texts, interval: Duration = .seconds(1),
-                patience: Duration = .seconds(6), pages: @escaping @MainActor (_ deviceId: String) -> [String]) {
+                patience: Duration = .seconds(6), linger: Duration = .seconds(5),
+                pages: @escaping @MainActor (_ deviceId: String) -> [String]) {
         self.registry = registry
         self.window = window
         self.texts = texts
         self.interval = interval
         self.patience = patience
+        self.linger = linger
         self.pages = pages
     }
 
@@ -148,6 +156,15 @@ public final class DeckQuestions {
         messages = nil
         watch?.cancel()
         watch = nil
+        rest?.cancel()
+        rest = nil
+        setWatching(false)
+    }
+
+    private func setWatching(_ on: Bool) {
+        guard on != watching else { return }
+        watching = on
+        window.setWatching(on)
     }
 
     /// Everything that waits now, oldest first.
@@ -162,8 +179,19 @@ public final class DeckQuestions {
             watch = nil
             inView = nil
             sendAll()
+            guard watching, rest == nil else { return }
+            rest = Task { [weak self, linger] in
+                try? await Task.sleep(for: linger)
+                guard !Task.isCancelled, let self else { return }
+                rest = nil
+                setWatching(false)
+            }
             return
         }
+        rest?.cancel()
+        rest = nil
+        // Without a deck that can show them, nobody needs Claude's window.
+        updateWatching()
         guard watch == nil else {
             Task { await refresh() }
             return
@@ -183,7 +211,13 @@ public final class DeckQuestions {
         send(to: deviceId, show: true)
     }
 
+    private func updateWatching() {
+        let shown = registry.devices.contains { !$0.firmwareMismatch && $0.hello.capabilities.questions }
+        if !questions.isEmpty { setWatching(shown && messages != nil) }
+    }
+
     private func refresh() async {
+        updateWatching()
         let view = await window.sessionInView()
         var can: Set<String> = []
         for question in questions where await window.canOpen(question.sessionId) { can.insert(question.sessionId) }

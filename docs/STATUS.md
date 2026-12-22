@@ -6,7 +6,7 @@
 **Updated:** 2026-12-22
 
 **Now:**
-- Claude's questions on the deck (branch `feat/claude-questions`): built up to Claude's window, off until that part exists
+- Claude's questions on the deck (pull/65, `feat/claude-window`): built, behind a setting that is off; not installed
 - Waveshare 7B (pull/60, merged): 36 frames a second, Oleh's pages are on it, confirmed by Oleh
 - Firmware updates from the Mac app (pull/59, merged): good update, crashing firmware and pulled cable passed on the ES3C35P, confirmed by Oleh
 - Smart home from the deck (pull/50, pull/52): works on Oleh's lamp, also with the app built from `main` (0.0.1, installed on their Mac)
@@ -18,7 +18,7 @@
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- Decide whether Claude's accessibility mode may be switched on to test answering its questions from the deck (docs/CLAUDE-QUESTIONS.md)
+- Decide whether DeckPult may switch on Claude's accessibility mode by itself while a question waits; then install and flash (docs/CLAUDE-QUESTIONS.md)
 - 🔧 Try the update button in the app's own window on the ES3C35P, once an installed app brings firmware
 - Before the first release: make the release key for firmware and keep it (docs/FIRMWARE-UPDATE.md, "Signature")
 - Say which key of the full main page gives way to the "Smart home" tile
@@ -46,6 +46,14 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-22 — Answer Claude's questions through its window (branch `feat/claude-window`)
+
+Done: the part of D-071 that was missing: `ClaudeAppWindow` finds the session in Claude's window, opens it by link and presses the
+button. A setting "Show Claude's questions on the deck", off by default. Claude's accessibility mode is on only while a question waits.
+Checked: a trial with the real Claude app by a small program (allowed by Oleh); the finished code against a web page in Claude's
+place, also with a long page and a minimised window; Mac app tests; the hook's fields.
+Left: the finished code has not run with the real Claude app or on a deck. Nothing installed or flashed.
 
 ## 2026-12-22 — Claude's questions on the deck (branch `feat/claude-questions`)
 
