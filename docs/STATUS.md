@@ -19,7 +19,7 @@
 
 **Needs Oleh:**
 - 🔧 Smart home page on the ES3C35P: look at it, and say which key of the full main page gives way to its tile
-- 🔧 Real lamp (LSC Frameless Ceiling Light, in Smart Life): white and colours work from the deck (2026-12-22); still to confirm on its new page: opening it, brightness, on/off, timer, all off
+- 🔧 Real lamp (LSC Frameless Ceiling Light, in Smart Life): white and colours work from the deck (2026-12-22); opening its page and brightness too; still to confirm: on/off, long press, timer, all off, and the new white and colour keys
 - Decide on Tuya keys without a developer account: ask Tuya for an own client id? (docs/TUYA-KEYS.md, with a draft)
 - 🔧 Connect the 7B and ESP32-2424S012 and check them (pull/3, pull/4, pull/5 were merged on 2026-12-21 by Oleh's decision
   with only the ES3C35P checked)
@@ -47,7 +47,10 @@ only what the device can do. Holding the tile switches it. "The lamp used last" 
 the deck's tiles by itself; the page's own name goes with the next "Send to deck". "Add the page to the deck" pressed again adds devices connected
 since. Both apps now tell plugins when a key is held and let go. No firmware or protocol change.
 Checked: plugin host 94, editor 213, `swift test`, .NET 384; both pages in the simulator with Oleh's layout, landscape and portrait.
-Left: not yet confirmed on the real lamp. The timer is the lamp's own countdown (data point 26); Oleh's lamp reports it, running it
+After Oleh's first try (2026-12-22): ready keys for white, warm white, yellow, orange, pink and turquoise beside the four colours, white first, all
+in one view on a finer grid; the bar for the white tone looks and reads like the white it gives. The colour bar gave way.
+Confirmed on the real lamp: opening its page, brightness, colours.
+Left: on/off, long press, timer and all off on the real lamp. The timer is the lamp's own countdown (data point 26); Oleh's lamp reports it, running it
 is not tried yet. No schedules by time of day. Swiping past the last or first page also reaches the device pages.
 
 ## 2026-12-22 — Smart home page for lamps of any brand (branch `feat/smart-home-page`)

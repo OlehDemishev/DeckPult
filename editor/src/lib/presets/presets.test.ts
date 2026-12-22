@@ -4,7 +4,7 @@ import { screenOf } from "../geometry/screen";
 import { SYMBOLS } from "../icons/symbols";
 import { MODIFIER } from "../model/types";
 import { validate } from "../model/validate";
-import { PRESETS, appendPresetPages, fillLamps, preparePreset, presetsByCategory, widenBars } from "./presets";
+import { PRESETS, appendPresetPages, fillLamps, preparePreset, presetsByCategory, fitDevicePages } from "./presets";
 
 const split = (name: string, n: number) => `${name} (${n})`;
 
@@ -90,13 +90,26 @@ describe("Smart home pack", () => {
   test("shows only what a device can do; one that never answered gets everything", () => {
     const keys = (lamp: Parameters<typeof fillLamps>[1][number]) => tilesOf(fillLamps(pack, [lamp]), 1).map((t) => t.keyId);
     expect(keys({ value: "s", label: "Socket", state: "online", can: { dim: false, white: false, colour: false, timer: false } })).toEqual(["power-1", "back-1"]);
-    expect(keys({ value: "w", label: "White", state: "offline", can: { ...all, colour: false, timer: false } })).toEqual(["brightness-1", "power-1", "tone-1", "back-1"]);
-    expect(keys({ value: "n", label: "New", state: "offline", can: { dim: false, white: false, colour: false, timer: false } })).toHaveLength(10);
+    expect(keys({ value: "w", label: "White", state: "offline", can: { ...all, colour: false, timer: false } })).toEqual(["brightness-1", "power-1", "back-1", "tone-1", "white-1", "warm-1"]);
+    expect(keys({ value: "n", label: "New", state: "offline", can: { dim: false, white: false, colour: false, timer: false } })).toHaveLength(15);
   });
 
-  test("the bars get two places", () => {
-    const one = widenBars(fillLamps(pack, [{ value: "bf1", label: "Desk" }]));
-    expect(tilesOf(one, 1).filter((t) => t.colSpan === 2).map((t) => t.keyId)).toEqual(["brightness-1", "tone-1"]);
+  test("a lamp's page is one view: the deck's grid if all fits, else a finer one with a large brightness", () => {
+    const wide = { width: 480, height: 320, round: false, screenClass: "medium" as const };
+    const lay = (screen: typeof wide, can: Record<string, boolean>) => {
+      const fit = fitDevicePages(fillLamps(pack, [{ value: "a", label: "Desk", state: "online", can }]), screen);
+      return preparePreset(fit.preset, "macos", screen, {}, (n) => n, fit.grids);
+    };
+    for (const [screen, cols, rows] of [[wide, 5, 4], [{ ...wide, width: 320, height: 480 }, 4, 5]] as const) {
+      const { doc, extraPages } = lay(screen, all);
+      expect([extraPages, doc.pages[0]!.cols, doc.pages[1]!.cols, doc.pages[1]!.rows]).toEqual([0, undefined, cols, rows]);
+      expect(doc.pages[1]!.tiles).toHaveLength(15);
+      expect(doc.pages[1]!.tiles![0]).toMatchObject({ keyId: "brightness-1", colSpan: 2, rowSpan: 2 });
+    }
+    const white = lay(wide, { ...all, colour: false });
+    expect([white.extraPages, white.doc.pages[1]!.cols, white.doc.pages[1]!.tiles!.length]).toEqual([0, undefined, 7]);
+    // Too small for one view: more pages, one place a tile.
+    expect(lay({ width: 240, height: 320, round: false, screenClass: "medium" as const }, all).extraPages).toBeGreaterThan(0);
   });
 
   test("without lamps the first one's tiles wait for a choice", () => {

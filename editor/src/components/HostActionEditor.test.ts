@@ -471,7 +471,7 @@ test("the smart home gets its page, and the main page a tile that opens it and s
   expect(added.tiles!.map((t) => t.label)).toEqual(["Desk", "Shelf", "All off"]);
   const own = ed.doc!.pages[pages + 1]!;
   expect(ed.doc!.pages.slice(pages).map((p) => p.name)).toEqual(["Smart home", "Desk", "Shelf"]);
-  expect(ed.hostBinding(own.pageId!, "hue-1")).toMatchObject({ actionId: "lamp_colour", params: { deviceId: "bf01" } });
+  expect(ed.hostBinding(own.pageId!, "yellow-1")).toMatchObject({ actionId: "lamp_colour", params: { deviceId: "bf01", colour: "yellow" } });
   expect(own.tiles!.find((t) => t.keyId === "back-1")).toMatchObject({ targetPageId: added.pageId });
   if (result === "added") {
     const tile = page().tiles!.at(-1)!;

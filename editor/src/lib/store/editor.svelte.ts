@@ -2,7 +2,7 @@
 // its methods; everything that changes the document goes through apply(), so undo and autosave never miss an edit.
 import { exportLayoutJson, parseImportedPreset, presetFileName } from "../presets/io";
 import { HOME_PACK, HOME_TILE, LAMP_PLUGIN, lampsFrom, usable } from "../host/lamps";
-import { PRESETS, type PresetPack, appendPresetPages, fillLamps, preparePreset, widenBars } from "../presets/presets";
+import { PRESETS, type PresetPack, appendPresetPages, fillLamps, fitDevicePages, preparePreset } from "../presets/presets";
 import { type ReflowResult, reflowLayout, turnLayout } from "../model/reflow";
 import { Bridge, nativeTransport } from "../bridge/client";
 import { MockApp } from "../bridge/mock";
@@ -442,19 +442,15 @@ export class Editor {
     this.navSeq += 1;
   }
 
-  /** A pack laid out for this deck. Bars get two places if that needs no further page. */
-  private preparePack(preset: PresetPack): ReflowResult {
-    const prepare = (p: PresetPack) =>
-      preparePreset(p, this.platform, this.screen!, { layoutId: this.doc?.layoutId, revision: this.doc?.revision }, (name, n) =>
-        this.t("editor.copy.page_name", { name, n }),
-      );
-    const result = prepare(preset);
-    if (!preset.bindings) return result;
-    const wide = prepare(widenBars(preset));
-    const best = wide.doc.pages.length === result.doc.pages.length ? wide : result;
+  /** A pack laid out for this deck. */
+  private preparePack(pack: PresetPack): ReflowResult {
+    const { preset, grids } = pack.bindings ? fitDevicePages(pack, this.screen!) : { preset: pack, grids: undefined };
+    const result = preparePreset(preset, this.platform, this.screen!, { layoutId: this.doc?.layoutId, revision: this.doc?.revision }, (name, n) =>
+      this.t("editor.copy.page_name", { name, n }),
+    grids);
     // A lamp's page takes no swipes, so that a finger beside a bar does not leave it. In parts, it needs them.
-    if (best.extraPages) best.doc.pages = best.doc.pages.map((page) => setField(page, "swipes", undefined));
-    return best;
+    if (pack.bindings && result.extraPages) result.doc.pages = result.doc.pages.map((page) => setField(page, "swipes", undefined));
+    return result;
   }
 
   /** Applies a bundled starter pack by replacing the layout or appending its pages (one undo step). */

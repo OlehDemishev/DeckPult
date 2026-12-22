@@ -1,6 +1,7 @@
 // Bundled starter packs from ../presets/*.json, reflowed for any deck and adapted for macOS or Windows.
 import type { HostAction } from "../bridge/types";
-import type { Screen } from "../geometry/screen";
+import { type Screen, autoGrid, autoMode } from "../geometry/screen";
+import type { Grid } from "../model/commands";
 import type { Platform } from "../hid/keys";
 import { MAX_PAGES, MAX_TEXT_BYTES, cloneJson, cutToBytes, setField, uniqueId } from "../model/doc";
 import { type ReflowResult, reflowLayout } from "../model/reflow";
@@ -110,11 +111,24 @@ export function fillLamps(preset: PresetPack, lamps: readonly PackLamp[]): Prese
   return { ...preset, layout: { ...preset.layout, pages }, bindings };
 }
 
-/** The pack with the bars for brightness and white tone two places wide, so that a finger can set them more finely. */
-export function widenBars(preset: PresetPack): PresetPack {
-  const wide = (tile: Tile) => /^(brightness|tone)-\d+$/.test(tile.keyId ?? "");
-  const pages = preset.layout.pages.map((page) => ({ ...page, tiles: (page.tiles ?? []).map((t) => (wide(t) ? { ...t, colSpan: 2 } : t)) }));
-  return { ...preset, layout: { ...preset.layout, pages } };
+/**
+ * Lays the devices' pages out so that everything is in one view: with the deck's own grid if the tiles fit, bars two places
+ * wide; else with a finer one, where brightness is a large square. Small decks keep one tile per place and get more pages.
+ */
+export function fitDevicePages(preset: PresetPack, screen: Screen): { preset: PresetPack; grids: Map<string, Grid> } {
+  const grids = new Map<string, Grid>();
+  if (autoMode(screen) !== "grid" || Math.min(screen.width, screen.height) < 320) return { preset, grids };
+  const auto = autoGrid(screen);
+  const is = (tile: Tile, ...keys: string[]) => keys.includes((tile.keyId ?? "").replace(/-\d+$/, ""));
+  const pages = preset.layout.pages.map((page) => {
+    const tiles = page.tiles ?? [];
+    if (!tiles.some((t) => /^power-\d+$/.test(t.keyId ?? ""))) return page;
+    const wide = tiles.map((t) => (is(t, "brightness", "tone") ? { ...t, colSpan: 2 } : t));
+    if (wide.reduce((sum, t) => sum + (t.colSpan ?? 1), 0) <= auto.cols * auto.rows) return { ...page, tiles: wide };
+    grids.set(page.pageId ?? "", screen.width >= screen.height ? { cols: 5, rows: 4 } : { cols: 4, rows: 5 });
+    return { ...page, tiles: tiles.map((t) => (is(t, "brightness") ? { ...t, colSpan: 2, rowSpan: 2 } : is(t, "power", "tone") ? { ...t, colSpan: 2 } : t)) };
+  });
+  return { preset: { ...preset, layout: { ...preset.layout, pages } }, grids };
 }
 
 function adaptAction(action: HidAction): HidAction {
@@ -142,12 +156,13 @@ export function preparePreset(
   screen: Screen,
   meta: { layoutId?: string; revision?: number },
   splitName: (name: string, n: number) => string,
+  grids?: ReadonlyMap<string, Grid>,
 ): ReflowResult {
   const doc = cloneJson(preset.layout);
   if (preset.adaptPrimaryModifier && platform === "windows") {
     doc.pages = doc.pages.map((p) => ({ ...p, tiles: (p.tiles ?? []).map(adaptTile) }));
   }
-  return reflowLayout(doc, screen, meta, splitName);
+  return reflowLayout(doc, screen, meta, splitName, grids);
 }
 
 /** Appends a preset's pages into an existing layout, keeping every pageId unique and rewriting folder links. */

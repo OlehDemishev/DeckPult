@@ -148,6 +148,12 @@ export function rgb(hue: number, saturation: number, value: number): number {
   return channel(5) * 65536 + channel(3) * 256 + channel(1);
 }
 
+/** A white tone as it looks, for the tile that sets it: 0 warm, 100 cold. Light, so its text is dark. */
+export function whiteColour(white: number): number {
+  const mix = (warm: number, cool: number) => Math.round(warm + ((cool - warm) * white) / 100);
+  return mix(0xff, 0xdc) * 65536 + mix(0xd0, 0xe9) * 256 + mix(0x8a, 0xff);
+}
+
 /** The tile's background: the lamp's light, dark enough for white text. 0 (the deck's own colour) when it is off. */
 export function tileColour(state: LampState): number {
   if (!state.on) return 0;

@@ -137,8 +137,8 @@
       {
         "pageId": "lamp",
         "name": "Lamp",
-        "cols": 4,
-        "rows": 3,
+        "cols": 5,
+        "rows": 4,
         "tiles": [
           {
             "keyId": "brightness",
@@ -156,66 +156,99 @@
             "iconId": "sym:power"
           },
           {
-            "keyId": "timer",
-            "col": 2,
-            "row": 0,
-            "kind": "TILE_KIND_ENCODER",
-            "label": "Timer"
-          },
-          {
-            "keyId": "tone",
-            "col": 0,
-            "row": 1,
-            "kind": "TILE_KIND_ENCODER",
-            "label": "White tone"
-          },
-          {
-            "keyId": "hue",
-            "col": 1,
-            "row": 1,
-            "kind": "TILE_KIND_ENCODER",
-            "label": "Colour"
-          },
-          {
             "keyId": "back",
             "col": 2,
-            "row": 1,
+            "row": 0,
             "kind": "TILE_KIND_FOLDER",
             "label": "Back",
             "iconId": "sym:left",
             "targetPageId": "lamps"
           },
           {
-            "keyId": "red",
+            "keyId": "tone",
+            "col": 0,
+            "row": 1,
+            "kind": "TILE_KIND_ENCODER",
+            "label": "White"
+          },
+          {
+            "keyId": "timer",
+            "col": 1,
+            "row": 1,
+            "kind": "TILE_KIND_ENCODER",
+            "label": "Timer"
+          },
+          {
+            "keyId": "white",
             "col": 0,
             "row": 2,
             "kind": "TILE_KIND_HOST",
-            "label": "Red",
-            "bgColor": 10493984
+            "label": "White",
+            "bgColor": 16185074
           },
           {
-            "keyId": "green",
+            "keyId": "warm",
             "col": 1,
             "row": 2,
             "kind": "TILE_KIND_HOST",
-            "label": "Green",
-            "bgColor": 40448
+            "label": "Warm white",
+            "bgColor": 16765066
+          },
+          {
+            "keyId": "yellow",
+            "col": 2,
+            "row": 2,
+            "kind": "TILE_KIND_HOST",
+            "bgColor": 16769024
+          },
+          {
+            "keyId": "orange",
+            "col": 3,
+            "row": 2,
+            "kind": "TILE_KIND_HOST",
+            "bgColor": 14708736
+          },
+          {
+            "keyId": "red",
+            "col": 4,
+            "row": 2,
+            "kind": "TILE_KIND_HOST",
+            "bgColor": 10493984
+          },
+          {
+            "keyId": "pink",
+            "col": 0,
+            "row": 3,
+            "kind": "TILE_KIND_HOST",
+            "bgColor": 12726398
+          },
+          {
+            "keyId": "purple",
+            "col": 1,
+            "row": 3,
+            "kind": "TILE_KIND_HOST",
+            "bgColor": 6029478
           },
           {
             "keyId": "blue",
             "col": 2,
-            "row": 2,
+            "row": 3,
             "kind": "TILE_KIND_HOST",
-            "label": "Blue",
             "bgColor": 10398
           },
           {
-            "keyId": "purple",
+            "keyId": "cyan",
             "col": 3,
-            "row": 2,
+            "row": 3,
             "kind": "TILE_KIND_HOST",
-            "label": "Purple",
-            "bgColor": 6029470
+            "bgColor": 34175
+          },
+          {
+            "keyId": "green",
+            "col": 4,
+            "row": 3,
+            "kind": "TILE_KIND_HOST",
+            "bgColor": 35328
           }
         ],
         "swipes": [
@@ -380,7 +413,8 @@
       "pluginId": "smart-home",
       "actionId": "lamp_timer",
       "params": {
-        "deviceId": "$lamp"
+        "deviceId": "$lamp",
+        "compact": true
       }
     },
     "tone": {
@@ -388,15 +422,44 @@
       "pluginId": "smart-home",
       "actionId": "lamp_white",
       "params": {
-        "deviceId": "$lamp"
+        "deviceId": "$lamp",
+        "compact": true
       }
     },
-    "hue": {
+    "white": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_white",
+      "params": {
+        "deviceId": "$lamp",
+        "white": 50
+      }
+    },
+    "warm": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_white",
+      "params": {
+        "deviceId": "$lamp",
+        "white": 0
+      }
+    },
+    "yellow": {
       "kind": "plugin",
       "pluginId": "smart-home",
       "actionId": "lamp_colour",
       "params": {
-        "deviceId": "$lamp"
+        "deviceId": "$lamp",
+        "colour": "yellow"
+      }
+    },
+    "orange": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_colour",
+      "params": {
+        "deviceId": "$lamp",
+        "colour": "orange"
       }
     },
     "red": {
@@ -408,13 +471,22 @@
         "colour": "red"
       }
     },
-    "green": {
+    "pink": {
       "kind": "plugin",
       "pluginId": "smart-home",
       "actionId": "lamp_colour",
       "params": {
         "deviceId": "$lamp",
-        "colour": "green"
+        "colour": "pink"
+      }
+    },
+    "purple": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_colour",
+      "params": {
+        "deviceId": "$lamp",
+        "colour": "purple"
       }
     },
     "blue": {
@@ -426,13 +498,22 @@
         "colour": "blue"
       }
     },
-    "purple": {
+    "cyan": {
       "kind": "plugin",
       "pluginId": "smart-home",
       "actionId": "lamp_colour",
       "params": {
         "deviceId": "$lamp",
-        "colour": "purple"
+        "colour": "cyan"
+      }
+    },
+    "green": {
+      "kind": "plugin",
+      "pluginId": "smart-home",
+      "actionId": "lamp_colour",
+      "params": {
+        "deviceId": "$lamp",
+        "colour": "green"
       }
     }
   }

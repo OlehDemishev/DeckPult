@@ -2,7 +2,7 @@
 // `home-assistant.ts`) know how to reach a lamp; tiles, dials, "the lamp used last" and the list for the editor are here.
 import type { EncoderActionEvent, KeyActionEvent, PluginActionDef, PluginContext, SchemaField } from "../../plugin-host/src/sdk.js";
 import type { TextKey } from "../../plugin-host/src/text.js";
-import { tileColour, type LampState } from "./lamp.js";
+import { tileColour, whiteColour, type LampState } from "./lamp.js";
 
 export type LightStatus = "online" | "offline" | "wrong_key" | "no_key";
 
@@ -347,6 +347,10 @@ export class Home {
     if (own) return this.ctx.setTile({ ...target, toggleState: isSet(ev, state), valueText: "" });
     if (ev.actionId === "lamp_timer") {
       const minutes = Math.ceil((state.timer ?? 0) / 60);
+      if (ev.params.compact === true) {
+        const left = `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
+        return this.ctx.setTile({ ...target, valueText: minutes ? left : t("plugin.smart-home.tile.timer"), toggleState: minutes > 0, progress: progressOf(ev.actionId, state) });
+      }
       return this.ctx.setTile({ ...target, ...label, toggleState: minutes > 0, valueText: t("plugin.smart-home.tile.minutes", { n: minutes }), progress: progressOf(ev.actionId, state) });
     }
     if (ev.actionId === "lamp_open" || ev.params.showName === true) {
@@ -356,11 +360,18 @@ export class Home {
       ...target,
       ...label,
       toggleState: state.on,
-      valueText: valueOf(ev.actionId, state, t),
-      bgColor: tileColour(state),
+      valueText: ev.params.compact === true && ev.actionId === "lamp_white" ? whiteName(state, t) : valueOf(ev.actionId, state, t),
+      // The tile for white looks like the white it gives, also while the lamp shows a colour.
+      bgColor: ev.actionId === "lamp_white" && state.on && state.white !== undefined ? whiteColour(state.white) : tileColour(state),
       ...(state.percent === undefined ? {} : { progress: progressOf(ev.actionId, state) }),
     });
   }
+}
+
+/** `compact: true` is for a bar on a low tile, where the deck has room for the value but not for the label: it says what it is. */
+function whiteName(state: LampState, t: PluginContext["t"]): string {
+  const white = state.on && !state.coloured ? (state.white ?? 50) : 50;
+  return t(white < 34 ? "plugin.smart-home.tile.warm_white" : white < 67 ? "plugin.smart-home.tile.white" : "plugin.smart-home.tile.cold_white");
 }
 
 /** Parameters that make a tile a key for one setting ("Warm"). It keeps its own look; without them the tile shows the lamp. */

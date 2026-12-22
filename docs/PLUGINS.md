@@ -116,14 +116,16 @@ Tiles, dials, names and the editor's list are written once, in `home.ts`; anothe
   the tile switches the device. The plugin acts when the key is let go (`keyUp`), unless `keyLong` came first; both apps pass these on to plugins.
   The device's page is not stored anywhere: it is the other page of that deck with most tiles for the device, so pages may be renamed and
   moved. Without one, a tap switches.
-- **A device's page** has only what the device can do: brightness, on/off, timer, white tone, colour, "Back". It ignores swipes to the sides, so
+- **A device's page** has only what the device can do: brightness, on/off, timer, white tone, ready keys for white, warm white and eight colours, "Back". It ignores swipes to the sides, so
   a finger beside a bar does not leave it. `showName: true` makes a tile show the device's name, also after a rename.
 - **Timer.** `lamp_timer` uses the lamp's own countdown (Tuya data point 26), so it runs without the computer. A tap starts or ends 30 minutes,
   the bar sets 0 to 100. The countdown flips the switch, so the lamp is switched on with it. Matter and Home Assistant lamps have none here;
   there are no schedules by time of day.
 - **The pack.** `lamps_page` belongs on a folder tile: the deck opens the page by itself, the plugin shows how many lamps are on. The editor's
   "Add the page to the deck" adds the pack `home-smart` and puts this tile on the main page if a place is free there. It moves nothing.
-  Pressed again, it adds only devices that have no tile yet. Bars are two places wide if that needs no further page.
+  Pressed again, it adds only devices that have no tile yet. A device's page is one view: if the deck's own
+  grid has no room, it gets 5 × 4 places (upright 4 × 5) with brightness as a large square. `compact: true` is for a bar on such a low tile, which
+  shows a value but no label: the value then says what it is ("Warm white", "Timer", "0:30").
 - **Dials with a level.** The deck draws `progress` of a dial as a bar that follows the finger before the plugin has answered. One step
   (`delta` 1) is therefore 5 % of the bar in every action that sends `progress`: 5 percent of brightness or white tone, 18° of hue.
 - **Settings.** `lights` is the list for the editor, without keys; `homeOrder` renames or removes a device; names are in `_names`. A lamp of
