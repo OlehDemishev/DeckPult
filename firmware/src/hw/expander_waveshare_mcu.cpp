@@ -6,8 +6,8 @@
 // output latch is written before the pins are switched to outputs so they never drive the chip's power-on value.
 //
 // The expander is a small processor, and what it was told last survives a reset of the ESP32. On 2026-12-22 the light of
-// the 7B stayed dim or off and the touch reset dropped. The cause is not known: 20 rounds of writes at once all arrived
-// in a test. So writes keep the vendor's distance here, pin levels and PWM value are read back, and what does not match is
+// the 7B stayed dim or off and the touch reset dropped. The cause is not proven. Writes at once do get lost now and
+// then: 0 of 20 rounds in one self-test, 2 of 20 in the next, none with 10 ms between them. So writes keep the vendor's distance here, pin levels and PWM value are read back, and what does not match is
 // written again.
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
