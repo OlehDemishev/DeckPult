@@ -6,7 +6,7 @@
 **Updated:** 2026-12-22
 
 **Now:**
-- Waveshare 7B (pull/60): 36 frames a second, self-tests without a fault; next: Oleh's pages on it (needs pull/61), then their look
+- Waveshare 7B (pull/60): 36 frames a second, self-tests without a fault; next: Oleh's pages on it (pull/61, merged), then their look
 - Firmware updates from the Mac app (pull/59, merged): good update, crashing firmware and pulled cable passed on the ES3C35P, confirmed by Oleh
 - Smart home from the deck (pull/50, pull/52): works on Oleh's lamp, also with the app built from `main` (0.0.1, installed on their Mac)
 - Mac first: Oleh wants the Mac side finished before Windows goes on (2026-12-22). The Windows work ends with pull/45–48;
@@ -70,6 +70,15 @@ fixes, 2 minutes: 36 frames a second, no slips, no lost interrupts, no wrong pic
 taken at most 0.34 s after a swipe. DMA given up on purpose: 90 s without a restart, about 18 frames a second, some interrupts lost. Five chip resets
 (before the last fixes): light and touch came up each time. Oleh saw the test screen: "Абсолютно все работает. Я вижу цвета."
 Left: 🔧 Oleh: the deck with their pages (pull/61): "на экране ок", the light after pulling the cable, the picture up to all four edges.
+
+## 2026-12-22 — "Copy from another deck" takes the key actions along (branch `feat/copy-with-actions`)
+
+Done: the copy also brings what the keys do and which application opens which page; both move to the new page when a page is split. Undo and redo
+take pages and actions together. A page with a finer grid of its own keeps it where the keys stay at least 80 px; a page that is split takes swipes.
+Checked: editor tests, type check, build; a dry run on Oleh's ES3C35P pages for the 7B: 12 pages, all 37 actions and 7 rules, no problems.
+Merged at 73fe794 with GitHub's "Generated code + macOS app" still waiting for a runner; its steps passed on Oleh's Mac instead: `gen-proto.sh --check`,
+builds of editor, virtual deck and plugin host, `swift build`, `swift test` (237 tests).
+Left: the real copy to the 7B, after its firmware (pull/60).
 
 ## 2026-12-22 — Firmware updates from the Mac app (branch `feat/firmware-update`)
 
