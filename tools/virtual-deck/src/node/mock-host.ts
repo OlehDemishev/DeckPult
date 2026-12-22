@@ -400,7 +400,8 @@ export class MockHost {
       void queue.run(() => handle(data, isBinary)).catch((error: unknown) => end((error as Error).message));
     });
     ws.on("error", (error) => end(error.message));
-    ws.on("close", () => end("connection closed"));
+    // In the queue: messages that arrived before the close may still wait for decryption and count.
+    ws.on("close", () => void queue.run(async () => end("connection closed")));
   }
 
   private wifiSend(ws: WebSocket, cipher: WifiCipher | undefined, envelope: Uint8Array, end: (reason: string) => void): void {

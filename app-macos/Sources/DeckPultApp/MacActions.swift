@@ -100,14 +100,14 @@ struct MacOSActionExecutor: HostActionExecutor {
     }
 
     func adjustVolume(deltaSteps: Int) async throws -> (percent: Int, muted: Bool) {
-        let cur = await readMacVolume() ?? (50, false)
+        let cur = await readVolume() ?? (50, false)
         let next = max(0, min(100, cur.percent + deltaSteps * 5))
         _ = try await runAppleScript("set volume output volume \(next) output muted false")
         return (next, false)
     }
 
     func toggleMute() async throws -> (percent: Int, muted: Bool) {
-        let cur = await readMacVolume() ?? (50, false)
+        let cur = await readVolume() ?? (50, false)
         let nextMuted = !cur.muted
         _ = try await runAppleScript("set volume output muted \(nextMuted ? "true" : "false")")
         return (cur.percent, nextMuted)
@@ -145,16 +145,12 @@ struct MacOSActionExecutor: HostActionExecutor {
             let pct = Int((ratio * 100.0).rounded())
             return ("\(pct)%", Float(ratio))
 
-        case "volume":
-            guard let v = await readMacVolume() else { return nil }
-            return (v.muted ? "Muted" : "\(v.percent)%", v.muted ? 0.0 : Float(v.percent) / 100.0)
-
         default:
             return nil
         }
     }
 
-    private func readMacVolume() async -> (percent: Int, muted: Bool)? {
+    func readVolume() async -> (percent: Int, muted: Bool)? {
         guard let out = try? await runAppleScript("get volume settings") else { return nil }
         // Format: "output volume:56, input volume:50, alert volume:100, output muted:false"
         var pct = 50

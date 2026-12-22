@@ -9,10 +9,21 @@ import os
 /// to connected DeckPult devices (D-060, D-061).
 ///
 /// Security: binds strictly to `127.0.0.1` and requires a per-session random 256-bit `token` in the first `register`
-/// message. Plugin settings stay on this computer, in the Keychain (D-030). A connection gets the settings and events of
+/// message. Until then a connection may send little, does not stay long and is one of few; one from a web page is refused
+/// at once. Plugin settings stay on this computer, in the Keychain (D-030). A connection gets the settings and events of
 /// the plugins it registered and no others, and can change only theirs.
 @MainActor
 public final class PluginHub {
+    /// What a connection may do before it has registered.
+    public struct Limits: Sendable {
+        public var maxUnregistered = 8
+        public var registerTimeout = Duration.seconds(5)
+        /// Far more than the manifests of all our plugins take.
+        public var maxRegisterBytes = 256 * 1024
+
+        public init() {}
+    }
+
     public let token: String
     public private(set) var port: UInt16 = 0
     /// Plugins of all connections, as they announced themselves.
@@ -25,6 +36,7 @@ public final class PluginHub {
 
     private let registry: DeviceRegistry
     private let language: String
+    private let limits: Limits
     private let vault: PluginSettingsVault
     private let oldSettingsFolder: URL
     private var listener: NWListener?
@@ -42,11 +54,12 @@ public final class PluginHub {
     ///   - storeRoot: the data folder; settings files from before the Keychain are in its `plugins` folder.
     ///   - language: what the app shows its own texts in ("en", "de", "uk"); plugins use it for the texts on tiles.
     public init(storeRoot: URL, registry: DeviceRegistry, settingsStore: any PluginSettingsStore, language: String,
-                onRegistered: (@MainActor () -> Void)? = nil) {
+                limits: Limits = Limits(), onRegistered: (@MainActor () -> Void)? = nil) {
         oldSettingsFolder = storeRoot.appending(path: "plugins", directoryHint: .isDirectory)
         vault = PluginSettingsVault(store: settingsStore)
         self.registry = registry
         self.language = language
+        self.limits = limits
         self.onRegistered = onRegistered
         var bytes = [UInt8](repeating: 0, count: 32)
         precondition(SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess, "no random numbers")
@@ -203,8 +216,13 @@ public final class PluginHub {
 
     // MARK: - Incoming plugin messages
 
+    /// Digests compare in constant time, strings do not.
+    private func isToken(_ given: String) -> Bool {
+        SHA256.hash(data: Data(given.utf8)) == SHA256.hash(data: Data(token.utf8))
+    }
+
     private func register(_ session: PluginSocket, _ message: [String: JSONValue]) {
-        guard !session.authenticated, message["token"]?.stringValue == token else {
+        guard !session.authenticated, let given = message["token"]?.stringValue, isToken(given) else {
             Self.log.warning("plugin connection refused: wrong token or second register")
             session.close()
             return
@@ -222,6 +240,7 @@ public final class PluginHub {
             }
         }
         session.authenticated = true
+        session.liftMessageLimit()
         Task {
             await settingsLoaded()
             guard sessions[session.id] === session else { return }
@@ -297,9 +316,14 @@ public final class PluginHub {
     }
 
     private func accept(_ conn: NWConnection) {
+        let waiting = sessions.values.filter { !$0.authenticated }.count
+        guard waiting < limits.maxUnregistered else {
+            Self.log.warning("plugin connection refused: \(waiting) others have not registered yet")
+            return conn.cancel()
+        }
         let id = UUID()
         connections += 1
-        let socket = PluginSocket(id: id, order: connections, connection: conn, onText: { [weak self] text in
+        let socket = PluginSocket(id: id, order: connections, connection: conn, maxMessageBytes: limits.maxRegisterBytes, onText: { [weak self] text in
             Task { @MainActor [weak self] in
                 self?.handle(text, from: id)
             }
@@ -313,6 +337,12 @@ public final class PluginHub {
         })
         sessions[id] = socket
         socket.start()
+        Task { [weak socket, timeout = limits.registerTimeout] in
+            try? await Task.sleep(for: timeout)
+            guard let socket, !socket.authenticated else { return }
+            Self.log.warning("plugin connection closed: not registered in time")
+            socket.close()
+        }
     }
 }
 
@@ -340,6 +370,7 @@ private final class PluginSocket: @unchecked Sendable {
     private var buffer = Data()
     private var upgraded = false
     private var closed = false
+    private var maxMessageBytes: Int
     // Main actor only, written by the hub.
     var authenticated = false
     /// `registered` was sent; events before it would reach plugins that have not started.
@@ -347,11 +378,12 @@ private final class PluginSocket: @unchecked Sendable {
     var pluginIds: Set<String> = []
     var manifests: [JSONValue] = []
 
-    init(id: UUID, order: Int, connection: NWConnection, onText: @escaping @Sendable (String) -> Void,
+    init(id: UUID, order: Int, connection: NWConnection, maxMessageBytes: Int, onText: @escaping @Sendable (String) -> Void,
          onClosed: @escaping @Sendable () -> Void) {
         self.id = id
         self.order = order
         self.conn = connection
+        self.maxMessageBytes = maxMessageBytes
         self.onText = onText
         self.onClosed = onClosed
     }
@@ -363,6 +395,10 @@ private final class PluginSocket: @unchecked Sendable {
         }
         conn.start(queue: queue)
         receiveLoop()
+    }
+
+    func liftMessageLimit() {
+        queue.async { self.maxMessageBytes = 4 * 1024 * 1024 }
     }
 
     func close() {
@@ -424,6 +460,8 @@ private final class PluginSocket: @unchecked Sendable {
             let headerStr = String(decoding: headerData, as: UTF8.self)
             var key: String?
             for line in headerStr.split(separator: "\r\n") {
+                // Browsers always name the page's origin; plugins are no web pages.
+                if line.lowercased().hasPrefix("origin:") { return close() }
                 if line.lowercased().hasPrefix("sec-websocket-key:") {
                     key = line.dropFirst("sec-websocket-key:".count).trimmingCharacters(in: .whitespaces)
                 }
@@ -456,10 +494,10 @@ private final class PluginSocket: @unchecked Sendable {
                 guard buffer.count >= 10 else { return }
                 var n: UInt64 = 0
                 for i in 0..<8 { n = (n << 8) | UInt64(buffer[buffer.startIndex + 2 + i]) }
-                guard n <= 4 * 1024 * 1024 else { close(); return }
-                payloadLen = Int(n)
+                payloadLen = Int(clamping: n)
                 offset = 10
             }
+            guard payloadLen <= maxMessageBytes else { return close() }
             let maskLen = masked ? 4 : 0
             guard buffer.count >= offset + maskLen + payloadLen else { return }
             var payload = Data(buffer.subdata(in: (offset + maskLen)..<(offset + maskLen + payloadLen)))

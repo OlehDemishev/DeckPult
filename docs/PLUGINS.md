@@ -10,6 +10,7 @@ computer with a deck. On Windows `system-media` cannot read or control anything 
 - The host app starts a local WebSocket server bound strictly to **`127.0.0.1`** on an ephemeral port, then
   `node plugin-host/dist/plugin-host/src/index.js` with `DECKPULT_PLUGIN_PORT`, `DECKPULT_PLUGIN_TOKEN` (random, 256 bit, new
   for each run of the app) and `DECKPULT_PLUGIN_LIFELINE=stdin`.
+- The released Mac app brings its own Node.js and uses no other (D-049). `swift run` and the Windows app use the installed one.
 - What the plugin host prints goes to the system log (subsystem `org.deckpult.app`, category `plugins`). Plugins must not print
   account names, passwords or what a server answered.
 - If the host ends by itself, the app says so in the log and starts it again after 1, 5 and 30 seconds, then leaves it off. The
@@ -24,6 +25,8 @@ computer with a deck. On Windows `system-media` cannot read or control anything 
 ## Security
 
 - The first message of a connection must be `register` with the right `token`; otherwise the connection is closed.
+  Until then it may stay 5 s, send 256 KB and be one of 8 such connections. A request with an `Origin` header, which means a web
+  page, is refused.
 - A connection gets the settings and events of the plugins it registered and no others, and can save only their settings. A plugin
   id belongs to the connection that registered it first. All first-party plugins share one connection and one process (D-061):
   between them the separation is made by the plugin host, not by the system.

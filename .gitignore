@@ -19,8 +19,13 @@ obj/
 Thumbs.db
 # Secrets
 .env
+.env.*
+!.env.example
 *.pem
 *.key
+*.p8
+*.p12
+*.cer
 signing/
 # Agent worktrees
 .claude/worktrees/

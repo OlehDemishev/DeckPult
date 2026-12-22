@@ -1,5 +1,7 @@
 // Mail plugin (D-064): read-only IMAP over TLS (zero external dependencies, node:tls), multi-account, unread count + last sender/subject.
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
 import { connect as tlsConnect, type ConnectionOptions } from "node:tls";
 import { promisify } from "node:util";
 import type { DeckPultPlugin, KeyActionEvent, PluginContext, PluginManifest } from "../../plugin-host/src/sdk.js";
@@ -23,7 +25,12 @@ export interface InboxSummary {
   lastSubject: string;
 }
 
+/** Far more than the answers to our few commands take. */
+const MAX_ANSWER_BYTES = 1024 * 1024;
+
 function imapQuote(s: string): string {
+  // A line break would end the command, and what follows would be a command of its own.
+  if (/[\r\n\0]/.test(s)) throw new Error("a line break in the account's user, password or mailbox");
   return `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
 
@@ -39,6 +46,7 @@ export async function imapFetchSummary(account: ImapAccount, timeoutMs = 10_000)
     };
     const socket = tlsConnect(opts);
     let buffer = "";
+    let received = 0;
     let tagNum = 0;
     let settled = false;
     let pending: { tag: string; lines: string[]; ok: (lines: string[]) => void; fail: (e: Error) => void } | null = null;
@@ -65,6 +73,12 @@ export async function imapFetchSummary(account: ImapAccount, timeoutMs = 10_000)
     socket.on("error", (e) => finish(e));
 
     socket.on("data", (chunk) => {
+      received += chunk.length;
+      if (received > MAX_ANSWER_BYTES) {
+        finish(new Error("the IMAP server sent too much"));
+        socket.destroy();
+        return;
+      }
       buffer += chunk.toString("utf8");
       while (true) {
         const idx = buffer.indexOf("\r\n");
@@ -141,11 +155,24 @@ export interface MailDriver {
   openMailClient(appName?: string): Promise<void>;
 }
 
+const APP_FOLDERS = ["/Applications", "/System/Applications", `${homedir()}/Applications`];
+
+/**
+ * An installed app by its name. A path is no name: opening an app runs its code, and one that the user did not install
+ * needs an approval that plugins cannot ask for (D-034).
+ */
+export function mailAppPath(name = "Mail", folders = APP_FOLDERS): string {
+  const file = name.endsWith(".app") ? name : `${name}.app`;
+  const found = /[/\0]/.test(name) ? undefined : folders.map((f) => `${f}/${file}`).find((p) => existsSync(p));
+  if (!found) throw new Error("no installed app with that name");
+  return found;
+}
+
 const defaultDriver: MailDriver = {
   fetchSummary: (a) => imapFetchSummary(a),
   async openMailClient(appName) {
     if (process.platform === "darwin") {
-      await execFileAsync("/usr/bin/open", ["-a", appName || "Mail"]);
+      await execFileAsync("/usr/bin/open", ["-a", mailAppPath(appName || "Mail")]);
     } else if (process.platform === "win32") {
       await execFileAsync("cmd.exe", ["/c", "start", "", "mailto:"]);
     }

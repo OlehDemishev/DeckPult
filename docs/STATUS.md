@@ -12,14 +12,18 @@
   no further Windows stage without asking him
 
 **Next:**
-- Mac app: translate "Muted" on the volume tile (English in its code today)
-- Mac app: a release pipeline, so the updates in Settings have something to offer
+- Mac app: the first release (`scripts/release-mac.sh`), once Oleh has the Apple credentials
 - Mac app: update the deck's firmware from the app
 - Hardware gates on the 7B and the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
 - 🔧 Smart home page on the ES3C35P: look at it, and say which key of the full main page gives way to its tile
 - 🔧 Real lamp (LSC Frameless Ceiling Light, in Smart Life): white and colours work from the deck (2026-12-22); opening its page and brightness too; still to confirm: on/off, long press, timer, all off, and the new white and colour keys
+- 🔧 LSC lamps: which models, and in which app they are; then the lamp wizard with them (Matter, or keys from Tuya)
+- On GitHub, Settings > Security: turn on "Private vulnerability reporting" and Dependabot alerts (docs/SECURITY-AUDIT.md, 22 and 37)
+- First Mac release: Apple Developer Program, a "Developer ID Application" certificate, `xcrun notarytool store-credentials`; then
+  run the script and the `gh release create` command it prints (app-macos/README.md, "Release")
+- Try the released app in place of the hand-made one in `~/Applications`: macOS asks for its permissions once more
 - Decide on Tuya keys without a developer account: ask Tuya for an own client id? (docs/TUYA-KEYS.md, with a draft)
 - 🔧 Connect the 7B and ESP32-2424S012 and check them (pull/3, pull/4, pull/5 were merged on 2026-12-21 by Oleh's decision
   with only the ES3C35P checked)
@@ -87,6 +91,42 @@ Checked: plugin host 82 tests (31 new) and its build; editor 210, check and buil
 i18n keys. tinytuya's own client talks to the simulated lamps in all three versions. Wizard and pack looked at in a browser.
 Left: no real lamp, no real request to Tuya yet: not to be merged before Oleh saw it work. The app bundle needs
 `NSLocalNetworkUsageDescription`. "All lamps off" covers Tuya lamps only, not Matter or Home Assistant.
+
+## 2026-12-22 — Security audit before the first Mac release (branch `chore/security-audit`)
+
+Done: all 40 items of the checklist, in [SECURITY-AUDIT.md](SECURITY-AUDIT.md). The local plugin server now refuses web pages and
+limits connections that have not registered (8, for 5 s, 256 KB). The mail plugin refuses line breaks in account data, stops
+reading after 1 MB, and opens only installed applications by name. Test values gitleaks finds are in `.gitleaksignore`. README
+says what leaves the computer.
+Checked: Mac 227 tests (the web page test fails without the fix), plugin host 57 tests with a real TLS mail server, gitleaks over
+the whole history, `npm audit` and trivy: 0.
+Left: two low findings in the smart-home plugin, reported to `feat/smart-lamps`. Windows needs its own pass. The deck's flash is not
+encrypted. Firmware updates must check a signature from the first one on.
+
+## 2026-12-22 — One command for the Mac release (branch `feat/mac-release-build`)
+
+Done: `scripts/release-mac.sh 1.0.0` builds the editor, the plugins and the app and makes `DeckPult-1.0.0-mac-arm64.dmg`. The app
+brings its own Node.js 24 LTS (D-049): pinned, checked against its hash and signature, signed again with only the right to compile
+JavaScript. Developer ID signing and notarization run when two variables are set; without them the script says UNSIGNED. The app
+has permission texts in three languages, also for the local network and Automation, which had none. "Check for Updates" offers a release
+only if it has a file for this Mac. Licences of all parts are inside. CI builds the image with Xcode 27 and starts the app. The
+script refuses Xcode 26: its first CI run showed that such an app looks for its texts in the folder it was built in.
+Checked: the image on this Mac without credentials: 29 MB, 126 MB installed; all parts found; the built plugin host passes its 4 tests
+with the bundled Node under the hardened runtime (Matter included). The signing steps ran with stand-ins for Apple's tools:
+accepted, refused, no profile, no identity. Update check: tests, and GitHub's real answer (404: no release yet). Mac 224 tests.
+Left: never signed or notarized for real. The released app was started by CI only, not next to a deck. No app icon.
+
+## 2026-12-22 — "Muted" in the app's language, a reliable virtual deck test (branch `fix/muted-and-deck-test`)
+
+Done: the Mac app shows `shell.tile.muted` on the volume tile and the volume dial, like Windows; the text is built in one
+place. The unstable test ("activates a complete upload on commit") looked at what the host had received while the deck's
+last message was still on its way: the deck changes its state first and sends (encrypted, so later) afterwards. The test
+now asks the deck with a Ping and waits for the answer. Slowing the deck down also showed a real fault in the mock host: it
+dropped messages that had arrived before the connection closed but were not decrypted yet, so the last press of a script
+could get lost.
+Checked: with every message of the deck delayed by 40 ms the old test failed each time and "runs a script … --key-file" in 3
+of 8 runs; after the fix 10 full runs and 25 runs of the latter passed. Virtual deck 135, Mac 222 tests, i18n check.
+Left: nothing. Other red CI runs of 2026-12-21/22 were GitHub not providing a macOS machine, not tests.
 
 ## 2026-12-22 — Tuya keys without a developer account: research (branch `docs/tuya-key-research`)
 
@@ -187,7 +227,6 @@ form), the review record on `feat/phase-5-plugins`, and `main`'s own merge commi
 (7B and ESP32-2424S012) are not passed: merged by Oleh's decision, the check stays in Needs Oleh.
 Checked: `check-boards.py`, `check-i18n.py`; the merge changes only board notes and STATUS against the tested top branch.
 Left: the two boards above.
-
 
 ## 2026-12-21 — Language and menu bar icon in the Mac app's settings (branch `feat/mac-language-icon`)
 
@@ -498,7 +537,6 @@ Checked: flash hash verified; the deck links over USB and Bluetooth; layouts wit
 Left: Oleh has not confirmed the turned picture and touch; a longer Bluetooth run. A redesign of the editor and the tile look, not by this
 session, is uncommitted in this worktree and is not in the flashed firmware.
 
-
 ## 2026-12-17 — Screen orientation (branch `feat/orientation`)
 
 Done: the layout says how the deck stands (0, 90, 180, 270 degrees, D-046): protocol, firmware (picture turned in software, touch by
@@ -506,7 +544,6 @@ LVGL), both apps, virtual deck, editor ("Whole deck" > "Orientation"; tiles are 
 Checked: all three firmware builds; 113 simulator, 169 editor, 129 virtual-deck, 178 macOS and 345 Windows tests; i18n, boards.
 Left: not flashed and not seen on any board; speed of the turned picture on the 7B unknown. Next task, not started: a tile that opens an app
 and switches the deck to a page (owner's example: open Claude, show the page with its commands).
-
 
 ## 2026-12-17 — Join Phase 3 and try it on the ES3C35P (branch `feat/phase-3-integration`)
 
