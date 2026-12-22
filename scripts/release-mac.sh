@@ -135,6 +135,10 @@ step "Check of the finished image"
 hdiutil attach -quiet -readonly -nobrowse -mountpoint "$MOUNT" "$DMG"
 SHIPPED=$MOUNT/DeckPult.app
 "$SHIPPED/Contents/MacOS/DeckPult" --check-bundle
+# macOS examines a program at its first start, which can take seconds; the tests below have time limits.
+SECONDS=0
+[[ $("$SHIPPED/Contents/Helpers/node" --version) == "v$NODE_VERSION" ]] || fail "the Node.js in the app does not start"
+echo "  first start of Node.js: $SECONDS s"
 (cd plugin-host && DECKPULT_TEST_NODE="$SHIPPED/Contents/Helpers/node" \
   DECKPULT_TEST_DIST="$SHIPPED/Contents/Resources/plugin-host/dist" npx vitest run test/built-host.test.ts)
 [[ -z $NOTARY ]] || spctl --assess --type execute "$SHIPPED"
