@@ -21,7 +21,7 @@
 - 🔧 Real lamp (LSC Frameless Ceiling Light): works from the deck, by Oleh's word on 2026-12-22; not tried: long press, the timer to its end, the timer with the Mac asleep, a second lamp
 - On GitHub, Settings > Security: turn on "Private vulnerability reporting" and Dependabot alerts (docs/SECURITY-AUDIT.md, 22 and 37)
 - Before Phase 3b starts: is the phone deck a store app or a web page, and should lamps work while the computer is off? (D-090)
-- First Mac release: Apple Developer Program, a "Developer ID Application" certificate, `xcrun notarytool store-credentials`; then
+- First Mac release (the Apple Developer account is there): a "Developer ID Application" certificate, `xcrun notarytool store-credentials`; then
   run the script and the `gh release create` command it prints (app-macos/README.md, "Release")
 - Try the released app in place of the hand-made one in `~/Applications`: macOS asks for its permissions once more
 - Decide on Tuya keys without a developer account: ask Tuya for an own client id? (docs/TUYA-KEYS.md, with a draft)
