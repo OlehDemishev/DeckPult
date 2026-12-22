@@ -49,7 +49,9 @@ brightness was normal on the UART1 connector and dropped a lot after the cable m
 Done, jerky: every step of a swipe drew the full 1024x600 anew. Now pictures of the pages move, put together while they go to the panel, one new
 position in every frame. The interrupt that feeds the panel runs on core 0 and leaves core 1 to the menu. A turned deck needs 1.1 MB less PSRAM.
 Done, dark: the app sent no brightness to this deck. The firmware wrote the value for "dark" to the IO expander at every start; it no longer does,
-and writes full brightness again once the light is on. That this was the cause is a guess; a weak supply is the other one.
+and writes full brightness again once the light is on. Probably not the cause: back on UART1, after a real power-on, the old firmware was bright.
+The dark screen was seen once, on the USB connector with the app connected. Nothing in the code changes the brightness there, and in the
+vendor's schematic that connector feeds 5 V directly (UART1 goes through a transistor). To separate: USB connector with a charger, then the app quit.
 Checked: simulator and C++ tests; all three firmwares and the 7B's test screen build. Nothing was measured or seen on the board.
 Left: 🔧 try it on the 7B. The log says per page move how many frames it took, how long the slowest strip was and whether the picture slipped.
 The panel shows about 26 frames a second at 24 MHz; the vendor's Arduino examples use 30 MHz (about 33), a build for comparison exists.
