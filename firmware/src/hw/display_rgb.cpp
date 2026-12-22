@@ -8,13 +8,16 @@
 // The interrupt does not copy the 40 KB itself: it writes a list of pieces and a memory-to-memory DMA channel copies them
 // from PSRAM. (By the CPU, through a cache with 32-byte lines, one strip took up to 2082 us of the 1155 us there are.)
 // DMA reads the memory, not the cache, so whatever the CPU has drawn is written back before the panel gets to show it.
-// The interrupts run on core 0; the loop task (LVGL) has core 1. An interrupt runs on the core that installs it, so the
+// The interrupts run on core 0; the loop task (LVGL) has core 1. Both share the way to the PSRAM: alone the DMA channel
+// takes 550 us for a strip, beside a busy core 1 up to 2300. So a timer on core 1 looks how far the copy is, and when the
+// time left is only just enough for the rest, it holds core 1 until the strip is there. An interrupt runs on the core that installs it, so the
 // panel is created by a short task on core 0.
 //
 // Tear-free double buffering: LVGL renders straight into the frame buffer that is not on the panel (direct mode). When a
 // frame is complete, the flush switches and waits until the panel has finished with the other buffer; LVGL copies the
 // changed areas into it itself. When the layout turns the deck, LVGL draws strips instead, the flush turns them into the
 // back buffer, and after the switch copies what changed into the other one.
+#include <driver/gptimer.h>
 #include <esp_cache.h>
 #include <esp_cpu.h>
 #include <esp_heap_caps.h>
@@ -180,6 +183,7 @@ struct CopyDma {
     volatile bool busy;
     volatile uint32_t failures, failures_in_a_row;  // did not finish in time
 } dma;
+volatile uint32_t deadline_us;  // when the panel begins with the strip being filled (esp_timer time, the same on both cores)
 bool dma_ready;
 volatile bool dma_wanted;  // taken over at the start of a frame
 bool dma_on;               // interrupt only: this frame is copied by DMA
@@ -253,6 +257,8 @@ void IRAM_ATTR dma_copy() {
         to += bytes;
         d->next = left > 0 ? d + 1 : nullptr;
     }
+    deadline_us = (uint32_t)esp_timer_get_time() +
+                  (int32_t)(strip.due + kStripCycles - esp_cpu_get_cycle_count()) / (int32_t)kCyclesPerUs;
     __asm__ __volatile__("memw" ::: "memory");  // the lists are in memory before anything looks at them
     dma.busy = true;
     gdma_reset(dma.rx);
@@ -327,13 +333,72 @@ esp_err_t dma_create() {
     return ESP_OK;
 }
 
+// ---- Core 1 makes way ----
+
+constexpr int32_t kCleanPieceUs = 52;    // one of the kInDescs pieces with nothing else going on (measured: 554 us for 11)
+constexpr int32_t kGuardMarginUs = 40;
+constexpr uint32_t kGuardMinUs = 20, kGuardPollUs = 50;
+volatile uint32_t holds, held_us;  // only grow
+
+// The time left minus what the rest of the copy needs. If the copy did not move on at all, that is when to look again.
+bool IRAM_ATTR on_guard(gptimer_handle_t timer, const gptimer_alarm_event_data_t *, void *) {
+    uint32_t now = (uint32_t)esp_timer_get_time(), deadline = deadline_us;
+    int32_t left = (int32_t)(deadline - now), wait = kGuardPollUs;
+    if (dma.busy) {
+        int missing = kInDescs;
+        for (const dma_descriptor_t *d = dma.in_desc; d && !(*reinterpret_cast<const volatile uint32_t *>(d) >> 31); d = d->next)
+            missing--;
+        wait = left - missing * kCleanPieceUs - kGuardMarginUs;
+        if (wait <= 0) {
+            // Nothing here may touch flash or PSRAM.
+            uint32_t t = now;
+            while (dma.busy && deadline_us == deadline && !dma_arrived() && t - now < kStripUs) t = (uint32_t)esp_timer_get_time();
+            holds = holds + 1;
+            held_us = held_us + (t - now);
+            left = (int32_t)(deadline - t);
+            wait = kGuardPollUs;
+        }
+    }
+    // The next strip is asked for when the panel begins with this one (between frames a little later: then this polls).
+    if (!dma.busy && left > 0) wait = left + (int32_t)kStripUs - kInDescs * kCleanPieceUs - kGuardMarginUs;
+    if (wait < (int32_t)kGuardMinUs) wait = kGuardMinUs;
+    if (wait > (int32_t)kStripUs) wait = kStripUs;
+    uint64_t count = 0;
+    gptimer_get_raw_count(timer, &count);
+    gptimer_alarm_config_t alarm = {};
+    alarm.alarm_count = count + wait;
+    gptimer_set_alarm_action(timer, &alarm);
+    return false;
+}
+
+// To be called on core 1: the interrupt comes on the core that installs it.
+esp_err_t guard_create() {
+    if (!dma_ready) return ESP_OK;
+    if (xPortGetCoreID() != 1) return ESP_ERR_INVALID_STATE;
+    gptimer_config_t cfg = {};
+    cfg.clk_src = GPTIMER_CLK_SRC_DEFAULT;
+    cfg.direction = GPTIMER_COUNT_UP;
+    cfg.resolution_hz = 1000000;
+    cfg.intr_priority = 2;  // above USB, touch and the tick
+    gptimer_handle_t timer;
+    HW_TRY(gptimer_new_timer(&cfg, &timer), "display: guard timer");
+    gptimer_event_callbacks_t cbs = {};
+    cbs.on_alarm = on_guard;
+    HW_TRY(gptimer_register_event_callbacks(timer, &cbs, nullptr), "display: guard callback");
+    gptimer_alarm_config_t alarm = {};
+    alarm.alarm_count = 1000;
+    HW_TRY(gptimer_set_alarm_action(timer, &alarm), "display: guard alarm");
+    HW_TRY(gptimer_enable(timer), "display: guard enable");
+    return gptimer_start(timer);
+}
+
 // What the CPU has written so far reaches the memory. Any part of a line at the edges is written back too, which is safe.
 void write_back(const void *from, size_t bytes) {
     if (!dma_ready) return;
-    // In pieces of 16 KB: whoever else needs the cache waits for the whole call, and a frame takes 0.6 ms.
+    // In small pieces: interrupts wait for the whole call, on_guard() too. 16 KB took up to 0.5 ms.
     uint8_t *p = static_cast<uint8_t *>(const_cast<void *>(from));
     while (bytes) {
-        size_t n = bytes < 16384 ? bytes : 16384;
+        size_t n = bytes < 2048 ? bytes : 2048;
         int64_t t = esp_timer_get_time();
         esp_cache_msync(p, n, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
         uint32_t us = (uint32_t)(esp_timer_get_time() - t);
@@ -689,11 +754,16 @@ void log_later(lv_timer_t *) {
     log_fill(1, what);
     log_fill(0, "page still");
     moved_ms = moved_frames = 0;
-    deck_log("display: since start: %lu frames, %lu slips (last at %lu ms), %lu interrupts lost (last at %lu ms), "
-             "held back at most %lu us, %lu DMA failures; write-back at most %lu us",
+    deck_log("display: since start: %lu frames, %lu slips (last at %lu ms), %lu interrupts lost (last at %lu ms)",
              (unsigned long)frames, (unsigned long)slips, (unsigned long)last_slip_ms, (unsigned long)lost,
-             (unsigned long)last_lost_ms, (unsigned long)wait_max_us, (unsigned long)dma.failures,
-             (unsigned long)write_back_max_us);
+             (unsigned long)last_lost_ms);
+    static uint32_t holds0, held0;
+    uint32_t h = holds, us = held_us;
+    deck_log("display: held back at most %lu us, %lu DMA failures; write-back at most %lu us; core 1 made way %lu times, %lu ms",
+             (unsigned long)wait_max_us, (unsigned long)dma.failures, (unsigned long)write_back_max_us,
+             (unsigned long)(h - holds0), (unsigned long)((us - held0) / 1000));
+    holds0 = h;
+    held0 = us;
     wait_max_us = 0;
     write_back_max_us = 0;
 #if DECKPULT_PERF
@@ -889,6 +959,7 @@ esp_err_t display_init(lv_display_t **out) {
     xSemaphoreTake(creation.done, portMAX_DELAY);
     vSemaphoreDelete(creation.done);
     if (creation.err != ESP_OK) return creation.err;
+    if (guard_create() != ESP_OK) deck_log("display: core 1 does not make way for the panel, strips may come late");
 
     lv_display_t *display = lv_display_create(kW, kH);
     lv_display_set_color_format(display, LV_COLOR_FORMAT_RGB565);  // parallel bus: no byte order to swap
