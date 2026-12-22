@@ -268,10 +268,15 @@ public final class DeviceRegistry {
         Log.registry.info(
             "\(link.id, privacy: .public) is \(deviceId, privacy: .public) over \(link.channel.name, privacy: .public), protocol \(hello.protocolVersion)")
         // A newer link of the same kind replaces the older one (on Wi-Fi only after it authenticated, which it did).
-        for other in links.values where other.id != link.id && other.kind == link.kind
-            && other.session.hello?.deviceID == deviceId {
-            finish(other, reason: .replaced, closeChannel: true)
+        // Two links can say Hello in the other order: then the older one, which came late, goes.
+        let others = links.values.filter {
+            $0.id != link.id && $0.kind == link.kind && $0.session.hello?.deviceID == deviceId
         }
+        if others.contains(where: { $0.adoptedAt > link.adoptedAt }) {
+            finish(link, reason: .replaced, closeChannel: true)
+            return
+        }
+        for other in others { finish(other, reason: .replaced, closeChannel: true) }
         rebuildDevices()
         publish(.linkUp(deviceId: deviceId, link: link.id, hello: hello))
         linkEstablishedHandlers.removeValue(forKey: link.id)?()

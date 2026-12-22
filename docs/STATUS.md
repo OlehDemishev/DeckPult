@@ -6,7 +6,7 @@
 **Updated:** 2026-12-22
 
 **Now:**
-- Waveshare 7B (pull/60): 36 frames a second, Oleh's pages are on it, confirmed by Oleh
+- Waveshare 7B (pull/60, merged): 36 frames a second, Oleh's pages are on it, confirmed by Oleh
 - Firmware updates from the Mac app (pull/59, merged): good update, crashing firmware and pulled cable passed on the ES3C35P, confirmed by Oleh
 - Smart home from the deck (pull/50, pull/52): works on Oleh's lamp, also with the app built from `main` (0.0.1, installed on their Mac)
 - Mac first: Oleh wants the Mac side finished before Windows goes on (2026-12-22). The Windows work ends with pull/45–48;
@@ -16,7 +16,7 @@
 - After the 7B, a branch of its own: three failures from the first run on a real Russian Windows 11 (`main` at c6dfb1a): the Claude hook through Git
   Bash sends nothing when the user's folder has letters outside the system's code page (Git's curl 8.8.0 cannot open the `-H` file; Windows' own
   curl can, so call that one), command output loses letters outside the console code page
-  ("Grüße" becomes "Gru?e"), the plug-in host test "stops reconnecting once the app is gone" runs into its 30 s limit
+  ("Grüße" becomes "Gru?e"), the plug-in host test "stops reconnecting once the app is gone" runs into its 30 s limit; also the link rule from `fix/newest-link-wins`
 - Mac app: the first release (`scripts/release-mac.sh`), once Oleh has the Apple credentials
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
@@ -48,6 +48,14 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-22 — The newer link of a deck stays (branch `fix/newest-link-wins`)
+
+Done: when a deck is unplugged and plugged in again at once, the Hello of the old link could be handled after that of the new one; the old link then
+replaced the new one, closed, and the deck was gone from the app. Now the older link goes. Found by the test
+`aDeckWithAnotherProtocolVersionIsUpdatedToo`, which failed in about half of its runs.
+Checked: a new test that fails with the old code; the old test 20 times in a row; all app tests (238) on Oleh's Mac.
+Left: the Windows app has the same rule (`DeckRegistry.OnEstablished`), not changed here.
 
 ## 2026-12-22 — First run of the 7B: jerky and dark (branch `fix/waveshare-7b-display`)
 
