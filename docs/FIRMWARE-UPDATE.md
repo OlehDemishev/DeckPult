@@ -1,6 +1,7 @@
 # Firmware update from the app (D-053, proposed)
 
-Mac app first; Windows only gets the generated protocol code. Nothing here is built yet.
+Mac app first; Windows only gets the generated protocol code. Built and tested on the computer (steps 1 to 5 below); not yet tried on a
+deck.
 
 ## Where the firmware comes from
 
@@ -8,19 +9,38 @@ The app brings one update file per board, built from the same commit (one produc
 offline and app and firmware always fit together. If the deck's version is older, the app offers the update; it never starts one by
 itself.
 
-An update file is a header followed by the image that PlatformIO builds. The header holds board id, firmware version, image size and the
-image's SHA-256, and is signed.
+## Update file
+
+`<board id>.dpfw`: a header of 192 bytes, then the image that PlatformIO builds (`firmware.bin`). Numbers are little-endian, texts are
+padded with zeros.
+
+| Bytes | Content |
+|---|---|
+| 0–3 | `DPFW` |
+| 4–7 | format, 1 |
+| 8–11 | size of the image |
+| 12–59 | board id |
+| 60–83 | firmware version: `1.2.3`, for development builds `1.2.3-dev`. Compared by its three numbers only. |
+| 84–115 | SHA-256 of the image |
+| 116–127 | zeros |
+| 128–191 | signature over bytes 0–127: r and s, 32 bytes each, big-endian |
+
+`scripts/build-firmware.sh` makes the files, `scripts/sign-firmware.py` signs them, and `scripts/release-mac.sh` puts them into the app
+(`Contents/Resources/Firmware`).
 
 ## Signature
 
 - ECDSA P-256 with SHA-256: mbedTLS on the deck and CryptoKit on the Mac both offer it.
 - **The deck checks**, not only the app: first the header's signature, board id and size, before it erases anything; at the end the
-  SHA-256 of what is really in its flash. It refuses firmware for another board and versions older than its own.
+  SHA-256 of what is really in its flash. It refuses firmware for another board and versions older than its own. The app checks only that
+  its file is whole.
 - The deck knows two public keys, the one in use and a spare, so that a lost key can be replaced.
 - **Oleh makes and keeps the private release key.** It is never in the repository, in CI or in a log. The release script takes it from
-  the Keychain and stops without it.
+  the Keychain (`DECKPULT_FIRMWARE_KEY` names the item). Without it, the script builds an app without firmware and says so.
+- The public release keys belong into `firmware/src/update/fw_keys.h`. As long as there are none, a normal build takes no updates and
+  says so in `Capabilities.firmware_update`.
 - Development uses a throwaway key that a script makes on each computer, in a folder git ignores. Its public half goes only into builds
-  marked `-dev` in their version; a release build refuses to include it.
+  marked `-dev` in their version (`es3c35p-dev`), and the signing script does not sign those with a release key.
 
 What this does not protect: whoever holds the deck and a cable can still write any firmware with esptool. Only secure boot would stop
 that. It burns eFuses, cannot be undone, and is not planned.
@@ -51,7 +71,14 @@ The new firmware confirms itself once display, touch, storage and links have sta
 covers that time. It needs no computer for this, so a deck unplugged after that keeps the update. Power lost within those 20 seconds
 leads back to the old firmware. Until it has confirmed itself, it must not change the format of stored layouts or settings.
 
-After the restart the app compares the version in `Hello` and says whether the update worked or the deck went back.
+After the restart the app compares the version in `Hello`. It says that the update worked once the deck has been back for 25 seconds, and
+says so if the deck went back.
+
+## Trying it in development
+
+`scripts/build-firmware.sh --dev 0.0.2 <folder>` builds the ES3C35P firmware as 0.0.2-dev and signs it with this computer's test key, which
+it makes if there is none. A debug build of the app offers what is in `DECKPULT_FIRMWARE_DIR`. The deck must already run an `es3c35p-dev`
+build from the same computer. The virtual deck takes updates with `--firmware-key`.
 
 ## Steps
 

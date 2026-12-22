@@ -336,7 +336,27 @@ static void test_trial(void) {
     }
 }
 
-int main(void) {
+// "fw_update_test <update file> <public key>": does this firmware take the file? For sign_firmware_test.sh.
+static int check_file(const char *file, const char *key) {
+    size_t size = 0, key_size = 0;
+    uint8_t *data = read_bytes(file, &size), *pub = read_bytes(key, &key_size);
+    if (!data || !pub || key_size != FW_PUBLIC_KEY_SIZE || size <= FW_HEADER_SIZE) return 2;
+    memcpy(g_keys[0], pub, FW_PUBLIC_KEY_SIZE);
+    memcpy(g_keys[1], pub, FW_PUBLIC_KEY_SIZE);
+    world_t w;
+    world(&w);
+    deckpult_v0_FirmwareStatus a = send_begin(&w, data, FW_HEADER_SIZE);
+    for (size_t at = FW_HEADER_SIZE; a.state == STATE(RECEIVING) && at < size; at += FW_CHUNK_MAX)
+        a = send_chunk(&w, a.written, data + at, size - at < FW_CHUNK_MAX ? size - at : FW_CHUNK_MAX);
+    if (a.state == STATE(RECEIVING)) a = send_finish(&w);
+    printf("state %d, problem %d, %lu bytes\n", (int)a.state, (int)a.problem, (unsigned long)a.written);
+    free(pub);
+    free(data);
+    return a.state == STATE(RESTARTING) ? 0 : 1;
+}
+
+int main(int argc, char **argv) {
+    if (argc == 3) return check_file(argv[1], argv[2]);
     g_quiet_log = true;
     key_make(&g_key, 1);
     key_make(&g_spare, 2);

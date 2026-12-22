@@ -262,6 +262,7 @@ private struct DeckSettings: View {
                         Text(strings["settings.decks.sent_later"]).font(.footnote).foregroundStyle(.secondary)
                     }
                 }
+                Section(strings["firmware.title"]) { firmware(deck) }
                 Section {
                     HStack {
                         Button(strings["shell.editor.edit_deck"]) { model.openEditor(selecting: deck.deviceId) }
@@ -275,6 +276,18 @@ private struct DeckSettings: View {
             }
         }
         .onChange(of: deck?.deviceId, initial: true) { _, _ in name = deck?.customName ?? "" }
+    }
+
+    @ViewBuilder private func firmware(_ deck: KnownDeck) -> some View {
+        let version = deck.hello?.firmwareVersion ?? ""
+        let state = model.firmware.states[deck.deviceId]
+        LabeledContent(strings["firmware.installed"], value: version.isEmpty ? "—" : version)
+        if let state { FirmwareStateView(state: state, strings: strings) }
+        if state?.isRunning != true, let offer = model.firmware.offer(for: deck.deviceId) {
+            Button(strings["firmware.update", ["version": offer.version]]) { model.firmware.update(deck.deviceId) }
+                .disabled(offer.needsUSB)
+            SectionNote(text: strings[offer.needsUSB ? "firmware.needs_usb" : "firmware.explain"])
+        }
     }
 
     private func status(of deck: KnownDeck) -> String {
@@ -300,6 +313,31 @@ private struct DeckSettings: View {
         if seconds == 0 { return strings["settings.decks.sleep.never"] }
         if seconds % 3600 == 0 { return strings["settings.decks.sleep.hours", ["n": String(seconds / 3600)]] }
         return strings["settings.decks.sleep.minutes", ["n": String(max(1, seconds / 60))]]
+    }
+}
+
+/// How a deck's firmware update is going; in Settings and in the menu bar panel.
+struct FirmwareStateView: View {
+    let state: FirmwareUpdater.State
+    let strings: Strings
+
+    var body: some View {
+        switch state {
+        case .sending(let part):
+            ProgressView(value: part) {
+                Text(strings["firmware.sending", ["percent": String(Int(part * 100))]])
+            }
+        case .restarting:
+            HStack {
+                ProgressView().controlSize(.small)
+                Text(strings["firmware.restarting"])
+            }
+        case .done(let version):
+            Label(strings["firmware.done", ["version": version]], systemImage: "checkmark.circle").foregroundStyle(.green)
+        case .failed(let problem):
+            Label(strings["firmware.failed.\(problem.rawValue)"], systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 

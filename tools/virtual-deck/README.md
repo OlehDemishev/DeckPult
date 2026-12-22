@@ -66,7 +66,9 @@ app authors:
 
 `deck` options: `--board <id>` (required, a file in `../../boards/`), `--url ws://…/deck` with `--key-file <file>`
 (or `--insecure` for loopback URLs only), `--pty`, `--script file.json`, `--slot 0..2` (default 0),
-`--device-id dp-<12 hex digits>` (default: made up from board and slot, `dp-02…`), `--boards-dir dir`. Every message in
+`--device-id dp-<12 hex digits>` (default: made up from board and slot, `dp-02…`), `--boards-dir dir`, `--firmware-key <130 hex
+digits>` (takes firmware updates over USB signed with this public key; docs/FIRMWARE-UPDATE.md), `--firmware-goes-back` (restarts into
+the old firmware after one). Every message in
 both directions is printed as protobuf JSON with its transport; deck log lines start with `#`. Exit code: 0 script
 passed, 1 a step failed or the link failed, 2 bad arguments. With `--pty --script` the script starts when an app has
 opened the session.

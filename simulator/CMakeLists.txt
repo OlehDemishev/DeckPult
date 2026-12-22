@@ -202,6 +202,7 @@ foreach(test deck_core_test deck_store_test deck_icons_test fw_update_test)
 endforeach()
 # Every way an update can fail; the slot is started only after its content was checked.
 add_test(NAME fw_update COMMAND fw_update_test)
+add_test(NAME sign_firmware COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/sign_firmware_test.sh ${CMAKE_CURRENT_SOURCE_DIR}/.. $<TARGET_FILE:fw_update_test>)
 add_test(NAME deck_core COMMAND deck_core_test "${REPO_DIR}/tests/protocol-fixtures/pb")
 
 # HID engine: report sequences and timing, stuck-key safety, invalid layout data, US text mapping, link choice.
