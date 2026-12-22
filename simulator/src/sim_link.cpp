@@ -206,7 +206,7 @@ void sim_link_init(deck_t *deck, const char *board_id, uint32_t width, uint32_t 
     info.capabilities = caps;
     link_manager_io_t io = {nullptr,       io_send,          io_drop,          io_deck_message,
                             io_deck_link_lost, io_wifi_config, io_changed,     io_send_owned,
-                            io_deck_state, io_deck_read_page, io_deck_read_icon};
+                            io_deck_state, io_deck_read_page, io_deck_read_icon, nullptr,          nullptr};
     link_manager_init(&s.m, &info, &io);
     link_frame_decoder_init(&s.deck_rx, nullptr, LINK_MAX_ENVELOPE);
     link_frame_decoder_init(&s.host_rx, nullptr, LINK_MAX_ENVELOPE);

@@ -305,6 +305,40 @@ static void test_leftovers_removed(void) {
     rm_tree(f.dir);
 }
 
+// A firmware on trial opens the store read-only: what it cannot use stays for the firmware before it.
+static void test_read_only(void) {
+    char files[256], before[256];
+    for (int broken = 0; broken < 3; broken++) {
+        flash_t f;
+        with_old_layout(&f);
+        if (broken == 1) corrupt_byte(&f, "layout", 6);
+        if (broken == 2) corrupt_byte(&f, "l1/p1", 10);
+        list_dir(f.dir, before, sizeof(before));
+        deck_fs_t fs = f.fs;
+        deck_fs_read_only(&fs);
+        deck_store_t store;
+        deck_store_open(&store, &fs);
+        CHECK(deck_store_unusable(&store) == (broken != 0));
+        deck_t *deck = deck_create(&store, &k_screen, &k_no_sinks);
+        CHECK_STR(deck_manifest(deck)->layout_id, broken ? DECK_DEFAULT_LAYOUT_ID : "old");
+        CHECK(!upload(deck, "new", 2));
+        deck_destroy(deck);
+        deck_store_close(&store);
+        list_dir(f.dir, files, sizeof(files));
+        CHECK_STR(files, before);
+        rm_tree(f.dir);
+    }
+    flash_t f;
+    flash_init(&f);
+    deck_fs_t fs = f.fs;
+    deck_fs_read_only(&fs);
+    deck_store_t store;
+    deck_store_open(&store, &fs);
+    CHECK(!deck_store_unusable(&store));  // a deck without a layout is not broken
+    deck_store_close(&store);
+    rm_tree(f.dir);
+}
+
 static void test_wallpaper_and_transition_persist(void) {
     flash_t f;
     flash_init(&f);
@@ -365,6 +399,7 @@ int main(int argc, char **argv) {
     test_write_failure_without_reboot();
     test_corrupt_files();
     test_leftovers_removed();
+    test_read_only();
     test_wallpaper_and_transition_persist();
 
     pb_release(deckpult_v0_Envelope_fields, &g_page_main);

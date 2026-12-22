@@ -81,7 +81,8 @@ const logEnvelope = (print: (line: string) => void) => (direction: "in" | "out",
   print(`${transportName(transport)} ${direction === "in" ? "<-" : "->"} ${envelopeForLog(envelope)}`);
 
 const DECK_USAGE = `usage: deck --board <board-id> (--url ws://host:port/deck --key-file <file> | --url ws://127.0.0.1:port/deck --insecure | --pty)
-            [--script file.json] [--slot 0..2] [--device-id dp-xxxxxxxxxxxx] [--boards-dir dir]`;
+            [--script file.json] [--slot 0..2] [--device-id dp-xxxxxxxxxxxx] [--boards-dir dir]
+            [--firmware-key <public key, 130 hex digits> [--firmware-goes-back]]`;
 
 /** Thrown by deckMain's argument checks: exit code 2. */
 class UsageError extends Error {}
@@ -103,6 +104,8 @@ export async function deckMain(argv: string[], print: (line: string) => void = c
         slot: { type: "string", default: "0" },
         "device-id": { type: "string" },
         "boards-dir": { type: "string" },
+        "firmware-key": { type: "string" },
+        "firmware-goes-back": { type: "boolean", default: false },
       },
     }));
     const url = values.url as string | undefined;
@@ -118,7 +121,11 @@ export async function deckMain(argv: string[], print: (line: string) => void = c
     }
     const deviceId = values["device-id"] as string | undefined;
     if (deviceId !== undefined && !isDeviceId(deviceId)) throw new UsageError(`--device-id must be "dp-" and 12 lowercase hex digits`);
+    const firmwareKey = values["firmware-key"] ? fromHex(values["firmware-key"] as string) : undefined;
+    if (firmwareKey && firmwareKey.length !== 65) throw new UsageError("--firmware-key must have 130 hex digits");
     deck = new VirtualDeck({
+      firmwareKey,
+      firmwareGoesBack: values["firmware-goes-back"] as boolean,
       board: loadBoard(values.board as string, values["boards-dir"] as string | undefined),
       slot: Number(values.slot),
       deviceId,

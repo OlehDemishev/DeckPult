@@ -60,6 +60,8 @@ static struct {
     lv_obj_t *pairing;              // overlay with the code
     uint32_t code;                  // the code it shows
     lv_timer_t *awake_timer;        // keeps the screen from sleeping while the code is shown
+    lv_obj_t *update, *update_title, *update_bar;  // overlay of a firmware update
+    int update_percent;
     lv_obj_t *hint;
     lv_timer_t *hint_timer;
 } s;
@@ -108,6 +110,11 @@ void link_ui_resized(int32_t width, int32_t height) {
     s.cfg.height = height;
     if (s.hint) hint_hide(NULL);
     if (s.pairing) link_ui_pairing_show(s.code);  // the code stays readable
+    if (s.update) {
+        lv_obj_delete(s.update);
+        s.update = NULL;
+        link_ui_update_show(s.update_percent);
+    }
 }
 
 // ---- Status icons -------------------------------------------------------------------------------------------------
@@ -237,6 +244,20 @@ void link_ui_hint_no_computer(void) {
 
 bool link_ui_hint_visible(void) { return s.hint != NULL; }
 
+// Covers the page and takes its touches: the page must not get presses meant for this screen.
+static lv_obj_t *full_screen(void) {
+    lv_obj_t *o = overlay_obj();
+    lv_obj_set_size(o, s.cfg.width, s.cfg.height);
+    lv_obj_set_clickable(o, true);
+    lv_obj_set_style_bg_color(o, COLOR_BG, 0);
+    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+    if (s.cfg.round) lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_flex_flow(o, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(o, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(o, lv_font_get_line_height(s.f.text) / 2, 0);
+    return o;
+}
+
 // ---- Pairing code -------------------------------------------------------------------------------------------------
 
 static void keep_awake(lv_timer_t *t) {
@@ -251,16 +272,7 @@ void link_ui_pairing_show(uint32_t code) {
     s.code = code;
     if (s.hint) hint_hide(NULL);
 
-    // Covers the page and takes its touches: the page must not get presses meant for the code screen.
-    s.pairing = overlay_obj();
-    lv_obj_set_size(s.pairing, s.cfg.width, s.cfg.height);
-    lv_obj_set_clickable(s.pairing, true);
-    lv_obj_set_style_bg_color(s.pairing, COLOR_BG, 0);
-    lv_obj_set_style_bg_opa(s.pairing, LV_OPA_COVER, 0);
-    if (s.cfg.round) lv_obj_set_style_radius(s.pairing, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_flex_flow(s.pairing, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(s.pairing, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_row(s.pairing, lv_font_get_line_height(s.f.text) / 2, 0);
+    s.pairing = full_screen();
 
     text(s.pairing, LV_SYMBOL_BLUETOOTH, s.f.icon, COLOR_ACCENT);
     lv_obj_t *title = text(s.pairing, DECK_STR_PAIRING_TITLE, s.f.title, COLOR_TEXT);
@@ -292,3 +304,51 @@ void link_ui_pairing_hide(bool failed) {
 }
 
 bool link_ui_pairing_visible(void) { return s.pairing != NULL; }
+
+// ---- Firmware update ------------------------------------------------------------------------------------------------
+
+void link_ui_update_show(int percent) {
+    percent = LV_CLAMP(0, percent, 100);
+    if (!s.update) {
+        if (s.wake) s.wake();
+        if (s.hint) hint_hide(NULL);
+        s.update = full_screen();
+        text(s.update, LV_SYMBOL_DOWNLOAD, s.f.icon, COLOR_ACCENT);
+        s.update_title = text(s.update, "", s.f.title, COLOR_TEXT);
+        lv_label_set_long_mode(s.update_title, LV_LABEL_LONG_MODE_WRAP);
+        lv_obj_set_width(s.update_title, text_width());
+        // Two plain boxes: no animation, and drawn in one go between two pieces of the image.
+        int32_t h = LV_MAX(lv_font_get_line_height(s.f.text) / 2, 6);
+        lv_obj_t *track = lv_obj_create(s.update);
+        lv_obj_remove_style_all(track);
+        lv_obj_set_size(track, text_width(), h);
+        lv_obj_set_style_radius(track, h / 2, 0);
+        lv_obj_set_style_bg_color(track, COLOR_HINT_BG, 0);
+        lv_obj_set_style_bg_opa(track, LV_OPA_COVER, 0);
+        s.update_bar = lv_obj_create(track);
+        lv_obj_remove_style_all(s.update_bar);
+        lv_obj_set_style_radius(s.update_bar, h / 2, 0);
+        lv_obj_set_style_bg_color(s.update_bar, COLOR_ACCENT, 0);
+        lv_obj_set_style_bg_opa(s.update_bar, LV_OPA_COVER, 0);
+        lv_obj_t *keep = text(s.update, DECK_STR_UPDATE_KEEP, s.f.text, COLOR_MUTED);
+        lv_label_set_long_mode(keep, LV_LABEL_LONG_MODE_WRAP);
+        lv_obj_set_width(keep, text_width());
+        s.update_percent = -1;
+        changed();
+    }
+    lv_display_trigger_activity(NULL);  // no sleep meanwhile
+    if (percent == s.update_percent) return;
+    s.update_percent = percent;
+    lv_label_set_text(s.update_title, percent == 100 ? DECK_STR_UPDATE_RESTARTING : DECK_STR_UPDATE_TITLE);
+    int32_t h = LV_MAX(lv_font_get_line_height(s.f.text) / 2, 6);
+    lv_obj_set_size(s.update_bar, LV_MAX(text_width() * percent / 100, h), h);
+}
+
+void link_ui_update_hide(void) {
+    if (!s.update) return;
+    lv_obj_delete(s.update);
+    s.update = NULL;
+    changed();
+}
+
+bool link_ui_update_visible(void) { return s.update != NULL; }

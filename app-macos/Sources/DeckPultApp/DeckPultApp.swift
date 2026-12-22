@@ -43,6 +43,7 @@ extension Launcher {
             ("plugin host", PluginHostProcess.findScript() != nil),
         ]
         print("DeckPult \(AppModel.appVersion)")
+        print("  firmware for: \(FirmwareLibrary(folder: AppModel.firmwareFolder).boards.joined(separator: ", "))")
         for (name, found) in parts { print("  \(name): \(found ? "ok" : "MISSING")") }
         return parts.allSatisfy(\.1)
     }
@@ -96,6 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.side.start()
         model.weather.start()
         model.displaySettings.start()
+        model.firmware.start()
         model.actions.start()
         model.appWatcher.start()
         model.startPlugins()
@@ -128,6 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.side.stop()
         model.weather.stop()
         model.displaySettings.stop()
+        model.firmware.stop()
         model.layouts.stop()
         model.links.stop()
     }
@@ -151,6 +154,7 @@ final class AppModel {
     let side = MacSideControls()
     let weather: WeatherService
     let displaySettings: DeckDisplaySettingsService
+    let firmware: FirmwareUpdater
     private var settingsWindow: NSWindow?
     private var editor: EditorWindowController?
     private var wifiWindows: [String: NSWindow] = [:]
@@ -171,6 +175,16 @@ final class AppModel {
     }
 
     static var dataFolder: URL { customDataFolder ?? DocumentStore.defaultRoot() }
+
+    /// The update files in the app (scripts/release-mac.sh). Developer setting (debug builds only): another folder.
+    static var firmwareFolder: URL? {
+        #if DEBUG
+            if let path = ProcessInfo.processInfo.environment["DECKPULT_FIRMWARE_DIR"], !path.isEmpty {
+                return URL(filePath: path, directoryHint: .isDirectory)
+            }
+        #endif
+        return Bundle.main.resourceURL?.appending(path: "Firmware", directoryHint: .isDirectory)
+    }
 
     static var appVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0-dev"
@@ -201,6 +215,7 @@ final class AppModel {
         engine.side = side
         weather = WeatherService(root: root, language: strings.language) { strings[$0, $1] }
         displaySettings = DeckDisplaySettingsService(root: root, registry: links.registry)
+        firmware = FirmwareUpdater(registry: links.registry, library: FirmwareLibrary(folder: Self.firmwareFolder))
         engine.weather = weather
         actions = engine
         plugins = hub

@@ -1,0 +1,8 @@
+{
+  "seq": 4,
+  "ack": 3,
+  "firmwareStatus": {
+    "state": "FIRMWARE_STATE_REFUSED",
+    "problem": "FIRMWARE_PROBLEM_BAD_SIGNATURE"
+  }
+}

@@ -106,6 +106,15 @@ struct MenuPanel: View {
                 }
                 Spacer(minLength: 0)
             }
+            if let state = model.firmware.states[device.id], state.isRunning {
+                FirmwareStateView(state: state, strings: strings).font(.callout)
+            } else if model.firmware.offer(for: device.id) != nil {
+                Button(strings["firmware.menu"]) {
+                    closePanel()
+                    model.openSettings(at: .decks)
+                }
+                .controlSize(.small)
+            }
             if !device.firmwareMismatch && pages.count > 1 {
                 Menu {
                     ForEach(pages, id: \.pageID) { page in

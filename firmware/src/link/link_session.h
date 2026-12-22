@@ -27,7 +27,7 @@ typedef enum {
     LINK_SESSION_LISTENING,   // USB port there, no session: waits for an envelope with seq 1 from the host
     LINK_SESSION_HELLO_SENT,  // Hello sent, no HelloAck yet (rule 2: only Hello, HelloAck, Ping, Pong, Error)
     LINK_SESSION_READY,       // HelloAck with our protocol version: everything flows
-    LINK_SESSION_MISMATCH,    // HelloAck with another protocol version: rule 2 messages only, until updated
+    LINK_SESSION_MISMATCH,    // HelloAck with another protocol version: rule 2 and Firmware messages only
 } link_session_state_t;
 
 // What the deck says about itself in Hello. Filled once at start (board profile, MAC, version.h).
@@ -78,7 +78,7 @@ void link_session_down(link_session_t *s);
 // Result flags of link_session_receive().
 #define LINK_RX_RESTARTED 0x01  // a new session began on this link (USB: envelope with seq 1); Hello was sent
 #define LINK_RX_READY 0x02      // HelloAck just made the session READY (or MISMATCH: see state)
-#define LINK_RX_DELIVER 0x04    // a message for the deck (READY only): the caller handles it and answers errors
+#define LINK_RX_DELIVER 0x04    // a message for the deck (READY; on a MISMATCH only Firmware messages): the caller handles it and answers errors
 #define LINK_RX_REJECTED 0x08   // not valid now; Error(UNEXPECTED_MESSAGE) was sent
 #define LINK_RX_IGNORED 0x10    // no session to receive it (USB before seq 1)
 uint32_t link_session_receive(link_session_t *s, const deckpult_v0_Envelope *msg, uint32_t now_ms);

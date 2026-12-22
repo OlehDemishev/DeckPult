@@ -56,6 +56,9 @@ typedef struct {
 // Recovers from an interrupted upload, loads and checks the manifest and every page of the active layout. Never fails:
 // without a usable layout, gen stays 0.
 void deck_store_open(deck_store_t *s, const deck_fs_t *fs);
+// There is a layout on flash that this firmware could not use, and it is still there: only on a file system that is read-only
+// (deck_fs_read_only), because open() deletes it otherwise.
+bool deck_store_unusable(const deck_store_t *s);
 void deck_store_close(deck_store_t *s);
 
 // Decodes page `index` of the active layout into `out` (zeroed first; release with pb_release on success).

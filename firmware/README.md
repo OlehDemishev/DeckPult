@@ -67,6 +67,15 @@ PlatformIO + Arduino core 3.x (pioarduino) + LVGL. Owner: Opus.
 
 Each env has a `-test` twin (`waveshare-7b-test`, …) that shows the hardware test screen instead of the deck.
 
+`es3c35p-dev` is the normal firmware that also takes updates signed with this computer's test key; run
+`scripts/firmware-dev-key.sh` before the first build. Never ship it.
+
+## Firmware updates
+`src/update/`, protocol and reasons in docs/FIRMWARE-UPDATE.md. `fw_update.c` checks the signed header and the image, `fw_slot.cpp` writes to
+the slot that is not running and decides about a new firmware's first start (`fw_trial.c`): it is kept after 20 s of the main loop if
+display, touch, storage and links started, otherwise the bootloader goes back. The Arduino core would keep it before `setup()`;
+`verifyRollbackLater()` stops that. A flash over USB is not such a first start and is kept at once.
+
 ## Deck: layout, storage, settings
 - **Memory.** Only the current page is decoded in RAM (nanopb, `PB_ENABLE_MALLOC`); a TileUpdate for another page
   decodes that page briefly. Uploaded pages go straight to flash, same code on every board. Limits: 32 pages,

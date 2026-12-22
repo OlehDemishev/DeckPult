@@ -622,6 +622,7 @@ int check(const json &want) {
     expect("idle", hid_engine_idle(&g_engine));
     expect("hint", link_ui_hint_visible());
     expect("pairing", link_ui_pairing_visible());
+    expect("update", link_ui_update_visible());
     expect("sent", sim_link_sent());
     expect("ready", sim_link_ready());
     expect("usbClean", sim_link_usb_clean());
@@ -701,6 +702,10 @@ int run_script(const json &steps, const deck_ui_config_t &cfg, bool headless, co
         } else if (step.contains("pairing")) {  // the 6-digit code the BLE stack asks the deck to show
             link_event(LINK_EVENT_PAIRING_CODE, step["pairing"].get<uint32_t>());
             advance(20);
+        } else if (step.contains("update")) {  // a firmware update at this percentage; negative = it ended
+            int percent = step["update"].get<int>();
+            if (percent < 0) link_ui_update_hide();
+            else link_ui_update_show(percent);
         } else if (step.contains("pairingEnd")) {  // true = paired, false = failed / timed out / disconnected
             link_event(LINK_EVENT_PAIRING_ENDED, step["pairingEnd"].get<bool>() ? 1 : 0);
             advance(20);

@@ -39,6 +39,11 @@ void link_ui_pairing_show(uint32_t code);
 void link_ui_pairing_hide(bool failed);
 bool link_ui_pairing_visible(void);
 
+// A firmware update over the current page, which gets no touches meanwhile. Call again for each step.
+void link_ui_update_show(int percent);  // 0..100; 100 = restarting
+void link_ui_update_hide(void);         // it ended without a restart
+bool link_ui_update_visible(void);
+
 // "No computer connected" near the bottom for a moment; repeated calls keep it up.
 void link_ui_hint_no_computer(void);
 bool link_ui_hint_visible(void);
