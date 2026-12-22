@@ -13,6 +13,8 @@ namespace hw {
 
 // I2C bus and IO expander (if the board has one), backlight off. Call first.
 esp_err_t board_init();
+// From loop(): checks what is behind the IO expander now and then.
+void board_poll();
 
 // Panel + LVGL display. The backlight stays off; it is switched on once display_frame_shown() is true.
 esp_err_t display_init(lv_display_t **out);

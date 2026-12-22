@@ -4,7 +4,16 @@
 // The output that selects USB or CAN (profile pin usb_can_select) must stay low, or the native USB lines go to the CAN
 // transceiver and USB HID disappears. All output writes pass deck_expander_guard(), which clears that bit, and the
 // output latch is written before the pins are switched to outputs so they never drive the chip's power-on value.
+//
+// The expander is a small processor, and what it was told last survives a reset of the ESP32. On 2026-12-22 the light of
+// the 7B stayed dim or off and the touch reset dropped, each time after writes that followed each other at once; the
+// vendor's code leaves time between them. So writes keep a distance here, the pin levels are read back, and what does not
+// match is written again.
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+
 #include "hw_private.h"
+#include "perf/perf.h"
 
 namespace hw {
 namespace {
@@ -12,17 +21,38 @@ namespace board = deckpult::board;
 
 constexpr uint8_t kRegMode = 0x02;    // 1 bit per pin: 1 = output
 constexpr uint8_t kRegOutput = 0x03;  // output levels
+constexpr uint8_t kRegInput = 0x04;   // pin levels; the vendor reads this one
 constexpr uint8_t kRegPwm = 0x05;     // backlight PWM duty, 0..255
 
 static_assert((board::kExpanderInitialOutput & board::kExpanderForbiddenHigh) == 0,
               "io_expander.initial_output must keep usb_can_select low");
 
+constexpr TickType_t kGap = pdMS_TO_TICKS(10);  // the vendor's delay after setting up the expander
+constexpr int kTries = 5;
+
 i2c_master_dev_handle_t dev;
-uint8_t output;
+uint8_t output, pwm;
+TickType_t last_access;
+bool levels_readable;  // the input register has shown the output levels at least once
+
+void keep_distance() {
+    TickType_t since = xTaskGetTickCount() - last_access;
+    if (since <= kGap) vTaskDelay(kGap + 1 - since);
+}
 
 esp_err_t write_reg(uint8_t reg, uint8_t value) {
+    keep_distance();
     const uint8_t buf[2] = {reg, value};
-    return i2c_master_transmit(dev, buf, sizeof(buf), kI2cTimeoutMs);
+    esp_err_t err = i2c_master_transmit(dev, buf, sizeof(buf), kI2cTimeoutMs);
+    last_access = xTaskGetTickCount();
+    return err;
+}
+
+esp_err_t read_reg(uint8_t reg, uint8_t *value) {
+    keep_distance();
+    esp_err_t err = i2c_master_transmit_receive(dev, &reg, 1, value, 1, kI2cTimeoutMs);
+    last_access = xTaskGetTickCount();
+    return err;
 }
 
 esp_err_t write_output(uint8_t requested) {
@@ -47,7 +77,9 @@ esp_err_t expander_init() {
     HW_TRY(write_reg(kRegMode, board::kExpanderOutputMask), "expander: set output pins");
     // Write the levels again in case the expander ignored the latch while the pins were inputs.
     HW_TRY(write_output(board::kExpanderInitialOutput), "expander: write outputs");
-    deck_log("expander: outputs 0x%02X on pins 0x%02X", output, board::kExpanderOutputMask);
+    expander_check("start");
+    deck_log("expander: outputs 0x%02X on pins 0x%02X, levels %s", output, board::kExpanderOutputMask,
+             levels_readable ? "read back" : "cannot be read back");
     return ESP_OK;
 }
 
@@ -56,16 +88,77 @@ esp_err_t expander_set(int bit, bool level) {
     return write_output(level ? output | mask : output & ~mask);
 }
 
-esp_err_t expander_set_pwm(uint8_t value) { return write_reg(kRegPwm, value); }
-
-// What the expander says about its registers. The vendor documents reading for the inputs and the ADC only, so a value
-// that differs from the written one may also mean that this register cannot be read.
-void expander_log_state(const char *when, uint8_t pwm_written) {
-    uint8_t out = 0, pwm = 0;
-    esp_err_t e1 = i2c_master_transmit_receive(dev, &kRegOutput, 1, &out, 1, kI2cTimeoutMs);
-    esp_err_t e2 = i2c_master_transmit_receive(dev, &kRegPwm, 1, &pwm, 1, kI2cTimeoutMs);
-    deck_log("expander: %s; outputs written 0x%02X, read 0x%02X (%s); PWM written %u, read %u (%s)", when, output, out,
-             esp_err_to_name(e1), pwm_written, pwm, esp_err_to_name(e2));
+esp_err_t expander_set_pwm(uint8_t value) {
+    esp_err_t err = write_reg(kRegPwm, value);
+    if (err == ESP_OK) pwm = value;
+    return err;
 }
+
+// Do the pins have the levels they were told? If not, everything is written again. True = right, or nothing to go by.
+bool expander_check(const char *when) {
+    static bool given_up;  // the first check, at the start, decides whether the levels can be read
+    if (given_up) return true;
+    uint8_t in = 0;
+    for (int i = 0; i < kTries; i++) {
+        esp_err_t err = read_reg(kRegInput, &in);
+        if (err == ESP_OK && ((in ^ output) & board::kExpanderOutputMask) == 0) {
+            levels_readable = true;
+            if (i) deck_log("expander: %s: right after %d repairs", when, i);
+            return true;
+        }
+        if (i == 0) {
+            deck_log("expander: %s: pins read 0x%02X (%s), told 0x%02X on 0x%02X", when, in, esp_err_to_name(err), output,
+                     board::kExpanderOutputMask);
+        }
+        write_reg(kRegOutput, output);
+        write_reg(kRegMode, board::kExpanderOutputMask);
+        write_reg(kRegOutput, output);
+        // The value has to change for the expander to act on it, as far as we have seen.
+        write_reg(kRegPwm, pwm ? pwm - 1 : 1);
+        write_reg(kRegPwm, pwm);
+    }
+    given_up = !levels_readable;
+    if (levels_readable) deck_log("ERROR: expander: %s: pins still wrong after %d repairs", when, kTries);
+    return !levels_readable;
+}
+
+void expander_poll() {
+    static TickType_t last;
+    if (!levels_readable || xTaskGetTickCount() - last < pdMS_TO_TICKS(5000)) return;
+    last = xTaskGetTickCount();
+    expander_check("running");
+}
+
+#if DECKPULT_PERF
+// Self-test: do writes without a distance go wrong, and which registers can be read? Ends with everything written again.
+void expander_self_test() {
+    uint8_t in = 0, out_reg = 0, pwm_reg = 0;
+    esp_err_t e1 = read_reg(kRegOutput, &out_reg), e2 = read_reg(kRegPwm, &pwm_reg);
+    deck_log("expander: self-test: output register told 0x%02X, read 0x%02X (%s); PWM told %u, read %u (%s)", output, out_reg,
+             esp_err_to_name(e1), pwm, pwm_reg, esp_err_to_name(e2));
+    expander_check("after reading registers");
+    for (int close = 1; close >= 0; close--) {
+        int wrong = 0, failed = 0, first = -1;
+        for (int i = 0; i < 20; i++) {
+            for (int k = 0; k < 3; k++) {  // as the backlight does it: PWM, outputs, PWM
+                const uint8_t buf[2] = {k == 1 ? kRegOutput : kRegPwm, k == 1 ? output : static_cast<uint8_t>(k ? 0 : 1)};
+                if (!close || k == 0) keep_distance();
+                if (i2c_master_transmit(dev, buf, sizeof(buf), kI2cTimeoutMs) != ESP_OK) failed++;
+                last_access = xTaskGetTickCount();
+            }
+            if (read_reg(kRegInput, &in) != ESP_OK) failed++;
+            else if ((in ^ output) & board::kExpanderOutputMask) {
+                if (first < 0) first = in;
+                wrong++;
+            }
+        }
+        deck_log("expander: self-test: writes %s: %d of 20 rounds with wrong pins (first read 0x%02X), %d transfers failed",
+                 close ? "at once" : "10 ms apart", wrong, first < 0 ? output : first, failed);
+        expander_check(close ? "after writes at once" : "after writes 10 ms apart");
+    }
+    write_reg(kRegPwm, pwm ? pwm - 1 : 1);
+    write_reg(kRegPwm, pwm);
+}
+#endif
 
 }  // namespace hw

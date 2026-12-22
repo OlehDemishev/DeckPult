@@ -71,6 +71,19 @@ void read_cb(lv_indev_t *indev, lv_indev_data_t *data) {
                          (unsigned long)errors);
                 last_error_log_ms = now;
             }
+#if DECKPULT_EXPANDER_WAVESHARE_MCU
+            // The chip's reset line hangs on the expander. If it was pulled, the chip is off or at its other address.
+            static uint32_t failed_in_a_row, last_restart_ms, last_ms;
+            failed_in_a_row = now - last_ms < 100 ? failed_in_a_row + 1 : 1;
+            last_ms = now;
+            if (failed_in_a_row >= 30 && now - last_restart_ms > 10000) {
+                expander_check("touch does not answer");
+                bool ok = touch_chip_init(dev) == ESP_OK;  // 400 ms
+                deck_log("touch: %s started again: %s", kTouchChipName, ok ? "ok" : "still no answer");
+                failed_in_a_row = 0;
+                last_restart_ms = millis();
+            }
+#endif
             break;
         }
     }
