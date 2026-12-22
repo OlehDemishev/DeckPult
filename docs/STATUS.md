@@ -43,7 +43,8 @@ Done: `scripts/release-mac.sh 1.0.0` builds the editor, the plugins and the app 
 brings its own Node.js 24 LTS (D-049): pinned, checked against its hash and signature, signed again with only the right to compile
 JavaScript. Developer ID signing and notarization run when two variables are set; without them the script says UNSIGNED. The app
 has permission texts in three languages, also for the local network and Automation, which had none. "Check for Updates" offers a release
-only if it has a file for this Mac. Licences of all parts are inside. CI builds the image and starts the app.
+only if it has a file for this Mac. Licences of all parts are inside. CI builds the image with Xcode 27 and starts the app. The
+script refuses Xcode 26: its first CI run showed that such an app looks for its texts in the folder it was built in.
 Checked: the image on this Mac without credentials: 29 MB, 126 MB installed; all parts found; the built plugin host passes its 4 tests
 with the bundled Node under the hardened runtime (Matter included). The signing steps ran with stand-ins for Apple's tools:
 accepted, refused, no profile, no identity. Update check: tests, and GitHub's real answer (404: no release yet). Mac 224 tests.
