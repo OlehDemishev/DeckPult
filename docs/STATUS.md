@@ -45,6 +45,12 @@
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
 
+## 2026-12-22 — Claude's questions on the deck: design (branch `feat/claude-questions`)
+
+Done: the design in docs/CLAUDE-QUESTIONS.md; no code yet.
+Checked: nothing to run.
+Left: the ADR, protocol, firmware panel, plugin, Mac app with a stand-in for Claude's window, tests, screenshots of both sizes from the simulator.
+
 ## 2026-12-22 — A layout with tiles without a size can be saved again (branch `fix/tile-spans`)
 
 Done: scripts had written the lamp pages of Oleh's small deck without `colSpan` / `rowSpan`. The deck and the editor showed them as one cell, but the
