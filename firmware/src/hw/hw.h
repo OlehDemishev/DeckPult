@@ -28,7 +28,7 @@ const deck_presenter_ops_t *display_presenter();
 esp_err_t touch_init(lv_display_t *display);
 const char *touch_chip_name();
 
-// Backlight brightness 0..100 % (0 = off).
-void backlight_set(uint8_t percent);
+// Backlight brightness 0..100 % (0 = off). False = the hardware did not take it.
+bool backlight_set(uint8_t percent);
 
 }  // namespace hw

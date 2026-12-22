@@ -28,9 +28,11 @@ static bool apply(uint8_t percent) {
 
 esp_err_t backlight_init() { return apply(0) ? ESP_OK : ESP_FAIL; }
 
-void backlight_set(uint8_t percent) {
+bool backlight_set(uint8_t percent) {
     // A second try writes everything again.
-    if (!apply(percent) && !apply(percent)) deck_log("ERROR: backlight: the expander does not follow (brightness %u %%)", percent);
+    if (apply(percent) || apply(percent)) return true;
+    deck_log("ERROR: backlight: the expander does not follow (brightness %u %%)", percent);
+    return false;
 }
 
 }  // namespace hw

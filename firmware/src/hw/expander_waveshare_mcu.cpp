@@ -28,10 +28,10 @@ static_assert((board::kExpanderInitialOutput & board::kExpanderForbiddenHigh) ==
               "io_expander.initial_output must keep usb_can_select low");
 
 constexpr TickType_t kGap = pdMS_TO_TICKS(10);  // the vendor's delay after setting up the expander
-constexpr int kTries = 5;
 
 i2c_master_dev_handle_t dev;
 uint8_t output, pwm;
+bool given_up;  // the first check, at the start, decides whether the levels can be read; later: they stay wrong
 TickType_t last_access;
 bool levels_readable;  // the input register has shown the output levels at least once
 
@@ -95,11 +95,10 @@ esp_err_t expander_set_pwm(uint8_t value) {
 }
 
 // Do the pins have the levels they were told? If not, everything is written again. True = right, or nothing to go by.
-bool expander_check(const char *when) {
-    static bool given_up;  // the first check, at the start, decides whether the levels can be read
+bool expander_check(const char *when, int tries) {
     if (given_up) return true;
     uint8_t in = 0;
-    for (int i = 0; i < kTries; i++) {
+    for (int i = 0; i < tries; i++) {
         esp_err_t err = read_reg(kRegInput, &in);
         if (err == ESP_OK && ((in ^ output) & board::kExpanderOutputMask) == 0) {
             levels_readable = true;
@@ -117,16 +116,20 @@ bool expander_check(const char *when) {
         write_reg(kRegPwm, pwm ? pwm - 1 : 1);
         write_reg(kRegPwm, pwm);
     }
-    given_up = !levels_readable;
-    if (levels_readable) deck_log("ERROR: expander: %s: pins still wrong after %d repairs", when, kTries);
+    if (!levels_readable) given_up = true;
+    if (levels_readable) deck_log("ERROR: expander: %s: pins still wrong after %d repairs", when, tries);
     return !levels_readable;
 }
 
 void expander_poll() {
     static TickType_t last;
-    if (!levels_readable || xTaskGetTickCount() - last < pdMS_TO_TICKS(5000)) return;
+    static int wrong;
+    if (given_up || !levels_readable || xTaskGetTickCount() - last < pdMS_TO_TICKS(5000)) return;
     last = xTaskGetTickCount();
-    expander_check("running");
+    wrong = expander_check("running", 1) ? 0 : wrong + 1;  // one repair takes 60 ms of the UI's time
+    if (wrong < 3) return;
+    given_up = true;
+    deck_log("ERROR: expander: the pins do not follow; no more checks");
 }
 
 #if DECKPULT_PERF

@@ -46,18 +46,16 @@
 
 On the board, with `main` at cddad2e: picture, touch controller (GT911) found, USB link to the app up. Oleh: the menu is very jerky; the
 brightness was normal on the UART1 connector and dropped a lot after the cable moved to USB. Touch accuracy is not confirmed.
-Done, jerky: every step of a swipe drew the full 1024x600 anew. Now pictures of the pages move, put together while they go to the panel, one new
-position in every frame. The interrupt that feeds the panel runs on core 0 and leaves core 1 to the menu. A turned deck needs 1.1 MB less PSRAM.
-Done, dark: the app sent no brightness to this deck. The firmware wrote the value for "dark" to the IO expander at every start; it no longer does,
-and writes full brightness again once the light is on. Probably not the cause: back on UART1, after a real power-on, the old firmware was bright.
-The dark screen was seen once, on the USB connector with the app connected. Nothing in the code changes the brightness there, and in the
-vendor's schematic that connector feeds 5 V directly (UART1 goes through a transistor). To separate: USB connector with a charger, then the app quit.
-Checked: simulator and C++ tests; all three firmwares and the 7B's test screen build. On the 7B (first build of this branch, UART1), one swipe: 38 frames in
-1432 ms, the panel's full rate, no slips; but the slowest strip took 1106 of 1155 us, and 40 slips came before the swipe, cause unknown.
-Since then: PSRAM is read ahead in steps of 4 KB (before: 40 KB at once into a 32 KB cache, and nothing while a page moves), the log tells more,
-and env `waveshare-7b-perf` swipes by itself and compares both ways. This second build has not run on the board.
-Left: 🔧 how it looks to Oleh; numbers from the self-test; the cause of the early slips.
-The panel shows about 26 frames a second at 24 MHz; the vendor's Arduino examples use 30 MHz (about 33), a build for comparison exists.
+Done, jerky: page pictures move instead of redrawing 1024x600 for every step. A DMA channel copies each frame from PSRAM: by the CPU the slowest
+strip took 2082 us of the 1155 us there are, and 12 % came late in a self-test of 150 s. The interrupts run on core 0.
+Done, dim, black or without touch: all three were seen on 2026-12-22, on both connectors. Likely one cause: the IO expander (a small processor)
+got writes without a pause and lost or mixed up some. Now 10 ms lie between them, the pin levels are read back, repaired and checked every
+5 s, and the GT911 starts again when it stops answering. A build of this branch in between left the screen black (it never wrote the dark value).
+Done: files are read in pieces of 512 bytes, a flash read holds back the panel's interrupt.
+Checked: simulator and C++ tests; all three firmwares, test screens and self-tests build; independent review, 9 findings fixed. This state has not
+run on the board.
+Left: self-test on the 7B (env `waveshare-7b-perf`: swipes alone, compares picture rows, tries the expander with and without pauses), then 🔧 Oleh:
+light, picture, touch accuracy. 24 MHz gives 26 frames a second. "Copy from another deck" copies pages, but not the key bindings and app rules.
 
 ## 2026-12-22 — The app built from `main` runs with the deck and the lamp (branch `docs/main-build-confirmed`)
 

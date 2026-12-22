@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <esp_intr_alloc.h>
 
 #include "hw.h"
 #include "hw_private.h"
@@ -22,6 +23,7 @@ void board_poll() {
     if (!tested && millis() > 3000) {  // before the script's first swipe
         tested = true;
         expander_self_test();
+        esp_intr_dump(stdout);  // are the panel and the copy DMA on one interrupt level?
     }
 #endif
     expander_poll();

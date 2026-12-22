@@ -33,7 +33,7 @@ esp_err_t i2c_read_reg16(i2c_master_dev_handle_t dev, uint16_t reg, uint8_t *dat
 esp_err_t expander_init();
 esp_err_t expander_set(int bit, bool level);
 esp_err_t expander_set_pwm(uint8_t value);
-bool expander_check(const char *when);  // reads the pin levels back and writes everything again if they are wrong
+bool expander_check(const char *when, int tries = 5);  // reads the pin levels back and writes everything again if they are wrong
 void expander_poll();                    // from loop(): the same check every 5 s
 void expander_self_test();               // perf builds only
 

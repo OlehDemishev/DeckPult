@@ -379,10 +379,12 @@ void loop() {
                  (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
     }
     // Backlight stays off until the first frame is on the panel (no flash of uninitialised panel memory).
-    if (!backlight_on && hw::display_frame_shown()) {
-        hw::backlight_set(backlight_want);
-        backlight_on = true;
-        deck_log("backlight on (%u %%)", backlight_want);
+    static uint32_t backlight_tries, backlight_try_ms;
+    if (!backlight_on && hw::display_frame_shown() && (!backlight_tries || millis() - backlight_try_ms > 1000)) {
+        bool ok = hw::backlight_set(backlight_want);
+        backlight_try_ms = millis();
+        backlight_on = ok || ++backlight_tries >= 5;  // then leave it to the next change of brightness
+        if (ok) deck_log("backlight on (%u %%)", backlight_want);
     }
     if (backlight_on) hw::board_poll();
     delay(idle_ms < 2 ? idle_ms : 2);

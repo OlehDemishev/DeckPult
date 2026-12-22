@@ -92,7 +92,7 @@ constexpr uint32_t kCyclesPerUs = CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ;
 constexpr uint32_t kStripCycles = kStripUs * kCyclesPerUs;
 uint32_t strip_due;  // cycle count at which the interrupt for this strip should have come
 
-volatile uint32_t lost;         // interrupts that did not come (two in one): the rest of that frame was 20 lines off
+volatile uint32_t lost;         // interrupts that did not come (two in one): the rest of that frame was 20 lines off or more
 volatile uint32_t write_back_max_us;
 #if DECKPULT_PERF
 volatile uint32_t rows_checked, rows_wrong;  // rows in internal RAM compared with what the CPU makes of the same scene
@@ -128,7 +128,6 @@ bool IRAM_ATTR frame_filled() {
     BaseType_t woken = pdFALSE;
     frames = frames + 1;
     xSemaphoreGiveFromISR(frame_done, &woken);
-    if (pres_task) vTaskNotifyGiveFromISR(pres_task, &woken);
     return woken == pdTRUE;
 }
 
@@ -171,15 +170,24 @@ struct CopyDma {
     dma_descriptor_t *out_desc, *in_desc;  // internal RAM
     uint16_t *background;                  // one row, PSRAM
     volatile bool busy;
-    volatile uint32_t failures;            // did not finish in time
+    volatile uint32_t failures, failures_in_a_row;  // did not finish in time
 } dma;
 bool dma_ready;
 volatile bool dma_wanted;  // taken over at the start of a frame
 bool dma_on;               // interrupt only: this frame is copied by DMA
 
+// The hardware hands each descriptor back (owner bit) when its piece has arrived.
+inline bool IRAM_ATTR dma_arrived() {
+    const dma_descriptor_t *last = dma.in_desc;
+    while (last->next) last = last->next;
+    return !(*reinterpret_cast<const volatile uint32_t *>(last) >> 31);
+}
+
 bool IRAM_ATTR on_dma_done(gdma_channel_handle_t, gdma_event_data_t *, void *) {
-    if (!dma.busy) return false;
+    // This may be the late interrupt of a copy that dma_finish_last() has seen end already, with the next one running.
+    if (!dma.busy || !dma_arrived()) return false;
     dma.busy = false;
+    dma.failures_in_a_row = 0;
     strip_filled();
     return strip.last && frame_filled();
 }
@@ -237,6 +245,7 @@ void IRAM_ATTR dma_copy() {
         to += bytes;
         d->next = left > 0 ? d + 1 : nullptr;
     }
+    __asm__ __volatile__("memw" ::: "memory");  // the lists are in memory before anything looks at them
     dma.busy = true;
     gdma_reset(dma.rx);
     gdma_reset(dma.tx);
@@ -244,22 +253,22 @@ void IRAM_ATTR dma_copy() {
     gdma_start(dma.tx, reinterpret_cast<intptr_t>(dma.out_desc));
 }
 
-// The end of the last copy, whose interrupt cannot come while this one runs. The hardware hands each descriptor back.
+// The end of the last copy, whose interrupt cannot come while this one runs.
 bool IRAM_ATTR dma_finish_last() {
     if (!dma.busy) return false;
-    dma_descriptor_t *last = dma.in_desc;
-    while (last->next) last = last->next;
-    volatile uint32_t *dw0 = reinterpret_cast<volatile uint32_t *>(last);
     uint32_t t = esp_cpu_get_cycle_count();
     bool done;
-    while (!(done = !(*dw0 >> 31)) && esp_cpu_get_cycle_count() - t < kDmaWaitCycles) {
+    while (!(done = dma_arrived()) && esp_cpu_get_cycle_count() - t < kDmaWaitCycles) {
     }
     dma.busy = false;
-    if (!done) {
+    if (done) {
+        dma.failures_in_a_row = 0;
+    } else {
         gdma_stop(dma.tx);
         gdma_stop(dma.rx);
         dma.failures = dma.failures + 1;
-        if (dma.failures >= kDmaFailures) dma_wanted = false;  // a slow picture is better than none
+        dma.failures_in_a_row = dma.failures_in_a_row + 1;
+        if (dma.failures_in_a_row >= kDmaFailures) dma_wanted = false;  // a slow picture is better than none
     }
     strip_filled();
     return strip.last && frame_filled();
@@ -330,6 +339,19 @@ void IRAM_ATTR check_last_strip() {
 
 // ---- The panel asks ----
 
+constexpr int kPresLead = 5;  // strips before the end of a frame: time for the presenter to work out the next position
+
+// Before every frame the driver starts its DMA again with the first buffer, and fills the first two buffers itself if that
+// has not happened yet. Then it sends the first one at once, so that one must be complete when fill_strip() returns.
+bool restarting;
+
+bool IRAM_ATTR on_vsync(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *) {
+    int two = 2 * strip.len_px;
+    if (expected_px < two) lost = lost + (two - expected_px) / strip.len_px;
+    restarting = expected_px != two;
+    return false;
+}
+
 bool IRAM_ATTR fill_strip(esp_lcd_panel_handle_t, void *buffer, int pos_px, int len_bytes, void *) {
     uint32_t t0 = esp_cpu_get_cycle_count();
     bool woken = dma_finish_last();
@@ -338,18 +360,12 @@ bool IRAM_ATTR fill_strip(esp_lcd_panel_handle_t, void *buffer, int pos_px, int 
 #endif
     int len_px = len_bytes / 2;
 
-    // The driver picks the buffer by counting its interrupts and never starts that count again. When one is lost (a flash
-    // write holds them back), it would from then on fill the buffer that is being shown. The panel always starts a frame
-    // with the first buffer, so the position says which one is free. The first two calls bring the buffers in order.
+    // The driver picks the buffer by counting its interrupts; some versions never start that count again and stay wrong
+    // after a lost one. A frame always starts with the first buffer, so the position says which one is free. The first two
+    // calls bring the buffers in order.
     static uint16_t *bounce[2];
-    static bool swapped;
     int which = (pos_px / len_px) & 1;
     if (!bounce[which]) bounce[which] = static_cast<uint16_t *>(buffer);
-    bool other = bounce[which] != buffer;
-    if (other != swapped) {
-        swapped = other;
-        lost = lost + 1;
-    }
 
     if (pos_px != expected_px) {
         slips = slips + 1;
@@ -364,13 +380,25 @@ bool IRAM_ATTR fill_strip(esp_lcd_panel_handle_t, void *buffer, int pos_px, int 
     if (pos_px == 0) {
         portENTER_CRITICAL_ISR(&mux);
         shown_scene = next_scene;
-        portEXIT_CRITICAL_ISR(&mux);
         shown_moving = shown_scene.moving;
-        dma_on = dma_wanted;
+        portEXIT_CRITICAL_ISR(&mux);
+        if (dma_on != dma_wanted) {
+            dma_on = dma_wanted;
+            for (FillStat &st : fill_stat) {
+                st.max_us = 0;
+                st.least_left_us = INT32_MAX;
+            }
+        }
+    }
+    if (pos_px == kW * kH - kPresLead * len_px && pres_task) {
+        BaseType_t task = pdFALSE;
+        vTaskNotifyGiveFromISR(pres_task, &task);
+        if (task) woken = true;
     }
     strip = {t0, strip_due, bounce[which], pos_px, len_px, shown_scene.moving, expected_px == 0};
     if (dma_on) {
         dma_copy();
+        if (restarting && pos_px == 0 && dma_finish_last()) woken = true;
     } else {
         cpu_copy();
         strip_filled();
@@ -562,7 +590,7 @@ void log_fill(int kind, const char *what) {
     if (!n) return;
     deck_log("display: %s, by %s: strip %lu us on average, %lu at most, of %lu; least time left %ld us, %lu of %lu late; "
              "%lu slips",
-             what, dma_wanted ? "DMA" : "CPU", (unsigned long)(sum / n), (unsigned long)max, (unsigned long)kStripUs,
+             what, dma_on ? "DMA" : "CPU", (unsigned long)(sum / n), (unsigned long)max, (unsigned long)kStripUs,
              (long)left, (unsigned long)late, (unsigned long)n, (unsigned long)slipped);
 }
 
@@ -583,7 +611,7 @@ void log_later(lv_timer_t *) {
 #if DECKPULT_PERF
     deck_log("display: self-test: %lu rows checked, %lu wrong", (unsigned long)rows_checked, (unsigned long)rows_wrong);
     // The test script gives 5 pairs of lines per round, so each gesture comes both ways.
-    if (dma_ready && dma.failures < kDmaFailures) dma_wanted = !dma_wanted;
+    if (dma_ready && dma.failures_in_a_row < kDmaFailures) dma_wanted = !dma_wanted;
 #endif
 }
 
@@ -725,6 +753,7 @@ esp_err_t panel_create() {
 
     esp_lcd_rgb_panel_event_callbacks_t cbs = {};
     cbs.on_bounce_empty = fill_strip;
+    cbs.on_vsync = on_vsync;
     HW_TRY(esp_lcd_rgb_panel_register_event_callbacks(panel, &cbs, nullptr), "display: RGB callbacks");
     if (dma_create() == ESP_OK) {
         for (int32_t x = 0; x < kW; x++) dma.background[x] = kBackground;
