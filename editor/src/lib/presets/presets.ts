@@ -1,6 +1,7 @@
 // Bundled starter packs from ../presets/*.json, reflowed for any deck and adapted for macOS or Windows.
 import type { HostAction } from "../bridge/types";
-import type { Screen } from "../geometry/screen";
+import { type Screen, autoGrid, autoMode } from "../geometry/screen";
+import type { Grid } from "../model/commands";
 import type { Platform } from "../hid/keys";
 import { MAX_PAGES, MAX_TEXT_BYTES, cloneJson, cutToBytes, setField, uniqueId } from "../model/doc";
 import { type ReflowResult, reflowLayout } from "../model/reflow";
@@ -50,26 +51,84 @@ export function presetTileCount(preset: PresetPack): number {
   return preset.layout.pages.reduce((sum, p) => sum + (p.tiles?.length ?? 0), 0);
 }
 
-const lampSlot = (action: HostAction | undefined): number => {
-  const id = action?.kind === "plugin" ? /^\$lamp(\d+)$/.exec(String(action.params.deviceId ?? "")) : null;
-  return id ? Number(id[1]) : 0;
+/** A lamp a pack is filled with. Without `can` (or while the lamp has never answered) it gets every control. */
+export interface PackLamp {
+  value: string;
+  label: string;
+  state?: string;
+  can?: Partial<Record<"dim" | "white" | "colour" | "timer", boolean>>;
+}
+
+/** The id in a pack's action: a number for `$lamp1`…, "each" for `$lamp`, which stands on the page made once per lamp. */
+const lampSlot = (action: HostAction | undefined): number | "each" => {
+  const id = action?.kind === "plugin" ? /^\$lamp(\d*)$/.exec(String(action.params.deviceId ?? "")) : null;
+  return id ? (id[1] ? Number(id[1]) : "each") : 0;
 };
 
-/** Puts the user's lamps into a pack. Tiles for lamps they do not have go; without any, those of the first stay to be chosen. */
-export function fillLamps(preset: PresetPack, lamps: ReadonlyArray<{ value: string; label: string }>): PresetPack {
+const NEEDS: Record<string, keyof NonNullable<PackLamp["can"]>> = { lamp_brightness: "dim", lamp_white: "white", lamp_colour: "colour", lamp_timer: "timer" };
+
+function canDo(lamp: PackLamp | undefined, action: HostAction | undefined): boolean {
+  const need = action?.kind === "plugin" ? NEEDS[action.actionId] : undefined;
+  if (!need || !lamp?.can || (lamp.state !== "online" && !Object.values(lamp.can).some(Boolean))) return true;
+  return lamp.can[need] === true;
+}
+
+const withLamp = (action: HostAction, id: string): HostAction => (action.kind === "plugin" ? { ...action, params: { ...action.params, deviceId: id } } : action);
+
+/**
+ * Puts the user's lamps into a pack. Tiles for lamps they do not have go, and tiles for what a lamp cannot do; without any
+ * lamp, those of the first stay to be chosen. A page about `$lamp` is made once per lamp, its key ids numbered.
+ */
+export function fillLamps(preset: PresetPack, lamps: readonly PackLamp[]): PresetPack {
   const bindings: Record<string, HostAction> = {};
-  const pages = preset.layout.pages.map((page) => ({
-    ...page,
-    tiles: (page.tiles ?? []).flatMap((tile): Tile[] => {
-      const action = preset.bindings?.[tile.keyId ?? ""];
-      const slot = lampSlot(action);
+  const list: ReadonlyArray<PackLamp | undefined> = lamps.length ? lamps : [undefined];
+  const pages = preset.layout.pages.flatMap((page): Page[] => {
+    const actionOf = (tile: Tile) => preset.bindings?.[tile.keyId ?? ""];
+    if ((page.tiles ?? []).some((t) => lampSlot(actionOf(t)) === "each")) {
+      return list.map((lamp, i) => ({
+        ...page,
+        pageId: `${page.pageId}-${i + 1}`,
+        name: lamp ? cutToBytes(lamp.label, MAX_TEXT_BYTES) : page.name,
+        tiles: (page.tiles ?? []).flatMap((tile): Tile[] => {
+          const action = actionOf(tile);
+          if (!canDo(lamp, action)) return [];
+          const keyId = `${tile.keyId}-${i + 1}`;
+          if (action) bindings[keyId] = lampSlot(action) === "each" ? withLamp(action, lamp?.value ?? "") : action;
+          return [{ ...tile, keyId, ...(lamp && tile.label === "Lamp" ? { label: cutToBytes(lamp.label, MAX_TEXT_BYTES) } : {}) }];
+        }),
+      }));
+    }
+    const tiles = (page.tiles ?? []).flatMap((tile): Tile[] => {
+      const action = actionOf(tile);
+      const slot = Number(lampSlot(action));
       const lamp = lamps[slot - 1];
-      if (slot > Math.max(1, lamps.length)) return [];
-      if (action) bindings[tile.keyId!] = slot && action.kind === "plugin" ? { ...action, params: { ...action.params, deviceId: lamp?.value ?? "" } } : action;
+      if (slot > list.length) return [];
+      if (action) bindings[tile.keyId!] = slot ? withLamp(action, lamp?.value ?? "") : action;
       return [lamp && tile.label === `Lamp ${slot}` ? { ...tile, label: cutToBytes(lamp.label, MAX_TEXT_BYTES) } : tile];
-    }),
-  }));
+    });
+    return [{ ...page, tiles }];
+  });
   return { ...preset, layout: { ...preset.layout, pages }, bindings };
+}
+
+/**
+ * Lays the devices' pages out so that everything is in one view: with the deck's own grid if the tiles fit, bars two places
+ * wide; else with a finer one, where brightness is a large square. Small decks keep one tile per place and get more pages.
+ */
+export function fitDevicePages(preset: PresetPack, screen: Screen): { preset: PresetPack; grids: Map<string, Grid> } {
+  const grids = new Map<string, Grid>();
+  if (autoMode(screen) !== "grid" || Math.min(screen.width, screen.height) < 320) return { preset, grids };
+  const auto = autoGrid(screen);
+  const is = (tile: Tile, ...keys: string[]) => keys.includes((tile.keyId ?? "").replace(/-\d+$/, ""));
+  const pages = preset.layout.pages.map((page) => {
+    const tiles = page.tiles ?? [];
+    if (!tiles.some((t) => /^power-\d+$/.test(t.keyId ?? ""))) return page;
+    const wide = tiles.map((t) => (is(t, "brightness", "tone") ? { ...t, colSpan: 2 } : t));
+    if (wide.reduce((sum, t) => sum + (t.colSpan ?? 1), 0) <= auto.cols * auto.rows) return { ...page, tiles: wide };
+    grids.set(page.pageId ?? "", screen.width >= screen.height ? { cols: 5, rows: 4 } : { cols: 4, rows: 5 });
+    return { ...page, tiles: tiles.map((t) => (is(t, "brightness") ? { ...t, colSpan: 2, rowSpan: 2 } : is(t, "power", "tone") ? { ...t, colSpan: 2 } : t)) };
+  });
+  return { preset: { ...preset, layout: { ...preset.layout, pages } }, grids };
 }
 
 function adaptAction(action: HidAction): HidAction {
@@ -97,12 +156,13 @@ export function preparePreset(
   screen: Screen,
   meta: { layoutId?: string; revision?: number },
   splitName: (name: string, n: number) => string,
+  grids?: ReadonlyMap<string, Grid>,
 ): ReflowResult {
   const doc = cloneJson(preset.layout);
   if (preset.adaptPrimaryModifier && platform === "windows") {
     doc.pages = doc.pages.map((p) => ({ ...p, tiles: (p.tiles ?? []).map(adaptTile) }));
   }
-  return reflowLayout(doc, screen, meta, splitName);
+  return reflowLayout(doc, screen, meta, splitName, grids);
 }
 
 /** Appends a preset's pages into an existing layout, keeping every pageId unique and rewriting folder links. */

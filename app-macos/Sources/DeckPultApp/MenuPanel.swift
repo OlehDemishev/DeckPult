@@ -11,6 +11,7 @@ struct MenuPanel: View {
     @State private var chosen: String?
     /// The page last shown from here, per deck: the deck does not report its page.
     @State private var brightness: Double?
+    @State private var panel = FoundWindow()
 
     private var strings: Strings { model.strings }
     private var devices: [DeckDevice] { model.links.registry.devices }
@@ -64,10 +65,19 @@ struct MenuPanel: View {
                     .frame(maxWidth: .infinity, minHeight: 60)
             }
             Divider()
+            // A row of its own: the footer has no room for it in German and Ukrainian.
+            Button {
+                closePanel()
+                model.openSmartHome()
+            } label: {
+                Label(strings["editor.home.button"], systemImage: "house")
+            }
+            .buttonStyle(.borderless)
             footer
         }
         .padding(14)
         .frame(width: 340)
+        .background(WindowReader(found: panel))
     }
 
     /// First-party plugins name an i18n key, a third-party one its own text.
@@ -179,8 +189,9 @@ struct MenuPanel: View {
     }
 
     /// The panel stays open while another window comes to the front; close it as a menu would.
+    /// Not the key window: that can be the editor, for example after a system dialog.
     private func closePanel() {
-        NSApplication.shared.keyWindow?.close()
+        panel.window?.close()
     }
 }
 
@@ -235,4 +246,30 @@ private struct RequestCard: View {
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.orange.opacity(0.45)))
         .accessibilityElement(children: .contain)
     }
+}
+
+/// The window a view is in.
+@MainActor
+private final class FoundWindow {
+    weak var window: NSWindow?
+}
+
+private struct WindowReader: NSViewRepresentable {
+    let found: FoundWindow
+
+    final class Reader: NSView {
+        var found: FoundWindow?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let window { found?.window = window }
+        }
+    }
+
+    func makeNSView(context: Context) -> Reader {
+        let view = Reader()
+        view.found = found
+        return view
+    }
+
+    func updateNSView(_ view: Reader, context: Context) {}
 }

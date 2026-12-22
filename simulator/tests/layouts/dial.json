@@ -1,0 +1,50 @@
+{
+ "format": 1,
+ "layoutId": "dial",
+ "revision": 1,
+ "rotation": 270,
+ "startPageId": "p1",
+ "pages": [
+  {
+   "pageId": "p1",
+   "name": "Lamp",
+   "tiles": [
+    {
+     "keyId": "lamp",
+     "kind": "TILE_KIND_ENCODER",
+     "label": "Ceiling light",
+     "col": 0,
+     "row": 0,
+     "colSpan": 2
+    },
+    {
+     "keyId": "tone",
+     "kind": "TILE_KIND_ENCODER",
+     "label": "White tone",
+     "col": 2,
+     "row": 0
+    },
+    {
+     "keyId": "plain",
+     "kind": "TILE_KIND_ENCODER",
+     "label": "Plain",
+     "col": 3,
+     "row": 0
+    }
+   ]
+  },
+  {
+   "pageId": "p2",
+   "name": "Next",
+   "tiles": [
+    {
+     "keyId": "x",
+     "kind": "TILE_KIND_HOST",
+     "label": "X",
+     "col": 0,
+     "row": 0
+    }
+   ]
+  }
+ ]
+}

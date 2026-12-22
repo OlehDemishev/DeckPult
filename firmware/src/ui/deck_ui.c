@@ -316,9 +316,14 @@ static struct {
     bool drag_active;        // interactive 1-to-1 drag is currently following the finger
     bool drag_horiz;         // locked drag axis (true = horizontal, false = vertical)
     bool enc_active;         // touching a virtual encoder tile (drags emit EncoderEvent, tap switches layer)
-    bool enc_dragged;
-    lv_point_t enc_last;
-    int32_t enc_accum;
+    bool enc_moved;          // the finger left the spot: no tap any more
+    bool enc_horiz;          // the drag's direction, decided when it left the spot
+    lv_point_t enc_start;
+    int32_t enc_steps;       // steps of this drag sent so far
+    int32_t enc_from;        // level the drag started from in percent; -1 = the tile shows no level
+    lv_obj_t *enc_obj;       // dial that shows the finger's level instead of the computer's, during a drag and just after
+    int32_t enc_level;
+    lv_timer_t *enc_timer;
     lv_point_t swipe_start;  // touch-down coordinates in logical (rotated) screen pixels
     lv_point_t drag_origin;  // coordinates where interactive drag locked in
     int32_t drag_offset;     // signed finger offset along the locked axis (px)
@@ -459,6 +464,22 @@ static const deckpult_v0_Tile *tile_of(lv_obj_t *obj) {
 
 static void set_visible(lv_obj_t *obj, bool visible) { lv_obj_set_hidden(obj, !visible); }
 
+static int32_t level_percent(float progress) {
+    return progress < 0 ? 0 : (int32_t)lroundf((progress > 1 ? 1 : progress) * 100);
+}
+
+static void level_show(lv_obj_t *tile, int32_t percent) {
+    lv_obj_t *progress = lv_obj_get_child(tile, PART_PROGRESS);
+    if (lv_obj_get_style_radius(tile, 0) == LV_RADIUS_CIRCLE) lv_arc_set_value(progress, percent);
+    else lv_obj_set_width(lv_obj_get_child(progress, 0), lv_pct(percent));
+}
+
+// The level the finger has set, before the computer has answered.
+static void dial_show(lv_obj_t *tile) {
+    level_show(tile, ui.enc_level);
+    lv_label_set_text_fmt(lv_obj_get_child(tile, PART_VALUE), "%d%%", (int)ui.enc_level);
+}
+
 static void tile_refresh_with(lv_obj_t *obj, const deckpult_v0_Tile *t, uint16_t page_index, uintptr_t index) {
     if (!t) return;
     deck_tile_view_t v = deck_tile_view_for_page(ui.deck, page_index, t);
@@ -558,21 +579,87 @@ static void tile_refresh_with(lv_obj_t *obj, const deckpult_v0_Tile *t, uint16_t
     lv_obj_set_style_text_color(name, text, 0);
     lv_obj_set_height(name, label_lines * line_h);
 
-    int32_t percent = has_progress ? (int32_t)lroundf((v.progress > 1 ? 1 : v.progress) * 100) : 0;
     set_visible(progress, has_progress);
     if (circle) {
-        lv_arc_set_value(progress, percent);
         lv_obj_set_style_arc_color(progress, accent, LV_PART_INDICATOR);
     } else {
         lv_obj_set_style_bg_color(progress, text, 0);
-        lv_obj_t *fill = lv_obj_get_child(progress, 0);
-        lv_obj_set_width(fill, lv_pct(percent));
-        lv_obj_set_style_bg_color(fill, own_bg ? text : lv_color_hex(k_accents[0]), 0);
+        lv_obj_set_style_bg_color(lv_obj_get_child(progress, 0), own_bg ? text : lv_color_hex(k_accents[0]), 0);
     }
+    level_show(obj, level_percent(v.progress));
+    if (obj == ui.enc_obj) dial_show(obj);  // under the finger: it shows the finger's level
 }
 
 static void tile_refresh(lv_obj_t *obj) {
     tile_refresh_with(obj, tile_of(obj), shown_index(), (uintptr_t)lv_obj_get_user_data(obj));
+}
+
+static void dial_hold_end(lv_timer_t *timer) {
+    lv_timer_pause(timer);
+    const deckpult_v0_Tile *t = ui.enc_obj ? tile_of(ui.enc_obj) : NULL;
+    ui.enc_obj = NULL;
+    if (t) deck_ui_changed(DECK_CHANGED_TILE, t->key_id);
+}
+
+// A dial: a drag along either axis turns it, a tap cycles the layer 0..2. A dial that shows a level is a slider: one step
+// is 5 percent, and on a wide tile the end of the bar stays under the finger. The page never moves with it.
+static void dial_event(lv_event_t *e, const deckpult_v0_Tile *t) {
+    enum { SLOP = 10, STEP_PX = 22, SLIDER_MIN_STEP_PX = 7, STEP_PERCENT = 5, HOLD_MS = 600 };
+    lv_obj_t *obj = lv_event_get_target_obj(e);
+    lv_event_code_t code = lv_event_get_code(e);
+    lv_indev_t *in = lv_indev_active();
+    if (code == LV_EVENT_PRESSED) {
+        ui.enc_active = in != NULL;
+        ui.enc_moved = false;
+        ui.enc_steps = 0;
+        if (in) lv_indev_get_point(in, &ui.enc_start);
+        return;
+    }
+    if (!ui.enc_active) return;
+    if (code == LV_EVENT_PRESSING && in) {
+        lv_point_t p;
+        lv_indev_get_point(in, &p);
+        int32_t dx = p.x - ui.enc_start.x, dy = p.y - ui.enc_start.y;
+        if (!ui.enc_moved) {
+            if (LV_ABS(dx) < SLOP && LV_ABS(dy) < SLOP) return;
+            ui.enc_moved = true;
+            ui.enc_horiz = LV_ABS(dx) >= LV_ABS(dy);
+            ui.enc_start = p;  // from here on, so the level does not jump by the slop
+            dx = dy = 0;
+            lv_obj_remove_state(obj, LV_STATE_PRESSED);
+            float now = deck_tile_view(ui.deck, t).progress;
+            if (ui.enc_obj != obj) ui.enc_level = level_percent(now);  // else a second drag goes on from the first
+            ui.enc_from = now >= 0 ? ui.enc_level : -1;
+            ui.enc_obj = now >= 0 ? obj : NULL;
+            if (ui.enc_timer) lv_timer_pause(ui.enc_timer);
+        }
+        bool slider = ui.enc_from >= 0;
+        int32_t step_px = slider ? LV_MAX(SLIDER_MIN_STEP_PX, lv_obj_get_width(obj) * STEP_PERCENT / 100) : STEP_PX;
+        int32_t steps = (ui.enc_horiz ? dx : -dy) / step_px;
+        if (slider) {  // nothing to turn beyond the ends
+            steps = LV_CLAMP(-((ui.enc_from + STEP_PERCENT - 1) / STEP_PERCENT), steps,
+                             (100 - ui.enc_from + STEP_PERCENT - 1) / STEP_PERCENT);
+        }
+        if (steps == ui.enc_steps) return;
+        deck_encoder(ui.deck, t->key_id, steps - ui.enc_steps, false);
+        ui.enc_steps = steps;
+        if (slider) {
+            ui.enc_level = LV_CLAMP(0, ui.enc_from + steps * STEP_PERCENT, 100);
+            dial_show(obj);
+        }
+        return;
+    }
+    if (code != LV_EVENT_RELEASED && code != LV_EVENT_PRESS_LOST) return;
+    ui.enc_active = false;
+    if (!ui.enc_moved) {
+        if (code == LV_EVENT_RELEASED) deck_encoder(ui.deck, t->key_id, 0, true);
+        return;
+    }
+    if (!ui.enc_obj) return;
+    // The computer's answers to the last steps are still on their way; until then the older ones would pull the level back.
+    if (!ui.enc_timer) ui.enc_timer = lv_timer_create(dial_hold_end, HOLD_MS, NULL);
+    lv_timer_reset(ui.enc_timer);
+    lv_timer_resume(ui.enc_timer);
 }
 
 // Forward declarations for interactive drag (implemented below with the snapshot compositor).
@@ -600,44 +687,8 @@ static void tile_event(lv_event_t *e) {
     const deckpult_v0_Tile *t = tile_of(lv_event_get_target_obj(e));
     if (!t) return;
     const char *key = t->key_id;
-    // Virtual encoder tiles own drag gestures to emit EncoderEvent steps; tapping cycles layer 0..2.
     if (t->kind == deckpult_v0_TileKind_TILE_KIND_ENCODER) {
-        lv_indev_t *in = lv_indev_active();
-        switch (lv_event_get_code(e)) {
-            case LV_EVENT_PRESSED:
-                ui.enc_active = true;
-                ui.enc_dragged = false;
-                ui.enc_accum = 0;
-                if (in) lv_indev_get_point(in, &ui.enc_last);
-                break;
-            case LV_EVENT_PRESSING:
-                if (ui.enc_active && in) {
-                    lv_point_t p;
-                    lv_indev_get_point(in, &p);
-                    int32_t dpx = (p.x - ui.enc_last.x) - (p.y - ui.enc_last.y);
-                    ui.enc_last = p;
-                    ui.enc_accum += dpx;
-                    enum { ENC_STEP_PX = 22 };
-                    while (ui.enc_accum >= ENC_STEP_PX || ui.enc_accum <= -ENC_STEP_PX) {
-                        int32_t step = ui.enc_accum > 0 ? 1 : -1;
-                        ui.enc_accum -= step * ENC_STEP_PX;
-                        ui.enc_dragged = true;
-                        lv_obj_remove_state(lv_event_get_target_obj(e), LV_STATE_PRESSED);
-                        deck_encoder(ui.deck, key, step, false);
-                    }
-                }
-                break;
-            case LV_EVENT_RELEASED:
-                if (ui.enc_active && !ui.enc_dragged) deck_encoder(ui.deck, key, 0, true);
-                ui.enc_active = false;
-                ui.enc_dragged = false;
-                break;
-            case LV_EVENT_PRESS_LOST:
-                ui.enc_active = false;
-                ui.enc_dragged = false;
-                break;
-            default: break;
-        }
+        dial_event(e, t);
         return;
     }
     switch (lv_event_get_code(e)) {
@@ -727,7 +778,8 @@ static lv_obj_t *tile_create_in(lv_obj_t *parent, const deckpult_v0_Page *page, 
     } else {  // progress bar along the bottom edge, outside the flex flow
         lv_obj_t *track = plain_obj(t);
         lv_obj_set_ignore_layout(track, true);
-        int32_t bar_h = LV_MAX(4, side / 24);
+        bool dial = index < page->tiles_count && page->tiles[index].kind == deckpult_v0_TileKind_TILE_KIND_ENCODER;
+        int32_t bar_h = dial ? LV_MAX(8, side / 6) : LV_MAX(4, side / 24);  // a dial's bar is what the finger moves
         lv_obj_set_size(track, lv_pct(100), bar_h);
         lv_obj_align(track, LV_ALIGN_BOTTOM_MID, 0, pad / 2);
         lv_obj_set_style_radius(track, bar_h / 2, 0);
@@ -2692,6 +2744,8 @@ static void build_page_impl(void) {
     ui.built_layout_rev = man->revision;
 
     memset(ui.tiles, 0, sizeof(ui.tiles));
+    ui.enc_obj = NULL;
+    ui.enc_active = false;
     memset(&ui.side, 0, sizeof(ui.side));
     memset(ui.page_buttons, 0, sizeof(ui.page_buttons));
     ui.bar = ui.bar_title = ui.bar_icons = ui.ring_centre = NULL;

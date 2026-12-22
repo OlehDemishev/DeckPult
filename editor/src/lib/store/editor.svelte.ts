@@ -1,8 +1,8 @@
 // The editor's state: decks, the open document with undo, selection, saving and sync. Components read it and call
 // its methods; everything that changes the document goes through apply(), so undo and autosave never miss an edit.
 import { exportLayoutJson, parseImportedPreset, presetFileName } from "../presets/io";
-import { LAMP_PLUGIN, lampsFrom } from "../host/lamps";
-import { type PresetPack, appendPresetPages, fillLamps, preparePreset } from "../presets/presets";
+import { HOME_PACK, HOME_TILE, LAMP_PLUGIN, lampsFrom, usable } from "../host/lamps";
+import { PRESETS, type PresetPack, appendPresetPages, fillLamps, fitDevicePages, preparePreset } from "../presets/presets";
 import { type ReflowResult, reflowLayout, turnLayout } from "../model/reflow";
 import { Bridge, nativeTransport } from "../bridge/client";
 import { MockApp } from "../bridge/mock";
@@ -40,7 +40,7 @@ import {
   setWallpaper,
   transitionName,
 } from "../model/commands";
-import { MAX_TEXT_BYTES, cloneJson, cutToBytes, emptyDocument, findPage, isEditable, pageMode, placeOf, rotationOf, startPageId, type Place } from "../model/doc";
+import { MAX_TEXT_BYTES, cloneJson, cutToBytes, emptyDocument, setField, findPage, isEditable, pageMode, placeOf, rotationOf, startPageId, type Place } from "../model/doc";
 import type { LayoutDoc, Page, Tile, TransitionName } from "../model/types";
 import { type Issue, hasErrors, validate } from "../model/validate";
 import { Saver } from "./saver";
@@ -94,6 +94,7 @@ export class Editor {
   /** The preview shows the selected toggle in its "on" look (while the inspector edits that state). */
   showOnState = $state(false);
   conflictOpen = $state(false);
+  smartHomeOpen = $state(false);
   /** What the user's keyboard layout prints on each key position, where the web view tells (labels only). */
   layoutMap = $state<ReadonlyMap<string, string> | null>(null);
   toasts = $state<Toast[]>([]);
@@ -152,6 +153,7 @@ export class Editor {
     }
     this.bridge.on("devices.changed", ({ devices }) => this.devicesChanged(devices));
     this.bridge.on("device.select", ({ deviceId }) => void this.selectDevice(deviceId));
+    this.bridge.on("home.open", () => (this.smartHomeOpen = true));
     this.bridge.on("layout.changed", ({ deviceId, layout }) => this.layoutChanged(deviceId, layout));
     this.bridge.on("sync.changed", ({ deviceId, sync }) => this.syncChanged(deviceId, sync));
     const kb = (navigator as Navigator & { keyboard?: { getLayoutMap?: () => Promise<ReadonlyMap<string, string>> } }).keyboard;
@@ -440,19 +442,24 @@ export class Editor {
     this.navSeq += 1;
   }
 
+  /** A pack laid out for this deck. */
+  private preparePack(pack: PresetPack): ReflowResult {
+    const { preset, grids } = pack.bindings ? fitDevicePages(pack, this.screen!) : { preset: pack, grids: undefined };
+    const result = preparePreset(preset, this.platform, this.screen!, { layoutId: this.doc?.layoutId, revision: this.doc?.revision }, (name, n) =>
+      this.t("editor.copy.page_name", { name, n }),
+    grids);
+    // A lamp's page takes no swipes, so that a finger beside a bar does not leave it. In parts, it needs them.
+    if (pack.bindings && result.extraPages) result.doc.pages = result.doc.pages.map((page) => setField(page, "swipes", undefined));
+    return result;
+  }
+
   /** Applies a bundled starter pack by replacing the layout or appending its pages (one undo step). */
   async applyPreset(pack: PresetPack, mode: "append" | "replace"): Promise<boolean> {
     if (!this.screen || !this.deviceId) return false;
     const deviceId = this.deviceId;
-    const preset = pack.bindings ? fillLamps(pack, lampsFrom(await this.getPluginSettings(LAMP_PLUGIN)).filter((l) => l.hasKey)) : pack;
+    const preset = pack.bindings ? fillLamps(pack, usable(lampsFrom(await this.getPluginSettings(LAMP_PLUGIN)))) : pack;
     if (deviceId !== this.deviceId) return false;
-    const result = preparePreset(
-      preset,
-      this.platform,
-      this.screen,
-      { layoutId: this.doc?.layoutId, revision: this.doc?.revision },
-      (name, n) => this.t("editor.copy.page_name", { name, n }),
-    );
+    const result = this.preparePack(preset);
     if (!this.doc || mode === "replace") {
       this.applyCopy(result);
       this.bindPreset(preset, 0);
@@ -483,6 +490,111 @@ export class Editor {
       run: () => this.undo(),
     });
     return true;
+  }
+
+  /**
+   * The page with a tile per device, a page for each, and on the main page a tile that opens the first. "full": the main
+   * page has no room for that tile. "exists": all is there already. Devices connected later are "extended", or "no_room".
+   */
+  async addSmartHome(): Promise<"added" | "extended" | "full" | "no_room" | "exists" | "failed"> {
+    const pack = PRESETS.find((p) => p.id === HOME_PACK);
+    if (!pack || !this.screen) return "failed";
+    const hadLayout = this.doc !== null;
+    const there = this.smartHomePage();
+    if (!there && !(await this.applyPreset(pack, "append"))) return "failed";
+    if (!this.doc) return "failed";
+    if (!hadLayout) return "added"; // The lamps' page is the main page.
+    const target = there ?? this.page?.pageId;
+    if (there) {
+      const more = await this.addNewDevices(pack, there);
+      if (more) return more;
+    }
+    // The "Back" tiles of the devices' pages lead there too, but nobody finds it through them.
+    const isDevicePage = (p: Page) =>
+      (p.tiles ?? []).some((t) => {
+        const a = this.hostBinding(p.pageId ?? "", t.keyId ?? "");
+        return a?.kind === "plugin" && a.pluginId === LAMP_PLUGIN && Boolean(a.params.deviceId);
+      });
+    if (there && this.doc.pages.some((p) => !isDevicePage(p) && p.tiles?.some((t) => t.kind === "TILE_KIND_FOLDER" && t.targetPageId === there))) return "exists";
+    const main = findPage(this.doc, startPageId(this.doc));
+    const page = this.doc.pages[main];
+    if (!target || !page?.pageId || page.pageId === target) return there ? "exists" : "added";
+    const grid = pageGrid(this.screen, page.cols ?? 0, page.rows ?? 0);
+    const tile: Tile = { keyId: "smart_home", kind: "TILE_KIND_FOLDER", label: cutToBytes(this.t("preset.home-smart.title"), MAX_TEXT_BYTES), iconId: "sym:home", targetPageId: target };
+    // On a page whose tiles flow, `addTile` would push one out of sight.
+    if (!freeCell(page, grid)) return "full";
+    let keyId = "";
+    this.apply((doc) => {
+      const next = addTile(doc, main, grid, this.ordered, undefined, tile);
+      keyId = next?.keyId ?? "";
+      return next?.doc ?? null;
+    });
+    if (!keyId) return "full";
+    this.setHostBinding(page.pageId, keyId, HOME_TILE);
+    return "added";
+  }
+
+  /** Devices without a tile yet get one, and a page. Undefined: there are none. */
+  private async addNewDevices(pack: PresetPack, there: string): Promise<"extended" | "no_room" | undefined> {
+    const lamps = usable(lampsFrom(await this.getPluginSettings(LAMP_PLUGIN)));
+    if (!this.doc || !this.screen) return undefined;
+    const opens = (page: Page) =>
+      (page.tiles ?? []).flatMap((t) => {
+        const a = this.hostBinding(page.pageId ?? "", t.keyId ?? "");
+        return a?.kind === "plugin" && a.pluginId === LAMP_PLUGIN && a.actionId === "lamp_open" ? [String(a.params.deviceId ?? "")] : [];
+      });
+    const shown = new Set(this.doc.pages.flatMap(opens));
+    const fresh = lamps.filter((l) => !shown.has(l.value));
+    if (fresh.length === 0) return undefined;
+    const screen = this.screen;
+    const bindings: Array<[string, string, HostAction]> = [];
+    const done = this.apply((start) => {
+      let doc = start;
+      for (const lamp of fresh) {
+        const index = doc.pages.findIndex((p) => (p.pageId === there || opens(p).length > 0) && freeCell(p, pageGrid(screen, p.cols ?? 0, p.rows ?? 0)));
+        if (index < 0) return null;
+        const filled = fillLamps(pack, [lamp]);
+        const own = this.preparePack({ ...filled, layout: { ...filled.layout, pages: filled.layout.pages.slice(1) } });
+        own.doc.pages = own.doc.pages.map((p) => ({ ...p, tiles: (p.tiles ?? []).map((t) => (t.kind === "TILE_KIND_FOLDER" ? setField(t, "targetPageId", there) : t)) }));
+        const page = doc.pages[index]!;
+        const tile: Tile = { keyId: "lamp", kind: "TILE_KIND_HOST", label: cutToBytes(lamp.label, MAX_TEXT_BYTES) };
+        const tiled = addTile(doc, index, pageGrid(screen, page.cols ?? 0, page.rows ?? 0), this.ordered, undefined, tile);
+        const merged = tiled && appendPresetPages(tiled.doc, own.doc);
+        if (!tiled || !merged) return null;
+        bindings.push([page.pageId!, tiled.keyId, { kind: "plugin", pluginId: LAMP_PLUGIN, actionId: "lamp_open", params: { deviceId: lamp.value } }]);
+        for (const p of merged.doc.pages.slice(merged.firstAddedIndex))
+          for (const t of p.tiles ?? []) if (filled.bindings?.[t.keyId ?? ""]) bindings.push([p.pageId!, t.keyId!, filled.bindings[t.keyId!]!]);
+        doc = merged.doc;
+      }
+      return doc;
+    });
+    if (!done) return "no_room";
+    for (const [pageId, keyId, action] of bindings) this.setHostBinding(pageId, keyId, action);
+    return "extended";
+  }
+
+  /** The name a device's page has from the device follows a new one. Its tiles are renamed by the plugin. */
+  renameDevicePage(id: string, from: string, to: string) {
+    const name = cutToBytes(to.trim(), MAX_TEXT_BYTES);
+    const old = cutToBytes(from, MAX_TEXT_BYTES);
+    const its = (p: Page) =>
+      p.name === old &&
+      (p.tiles ?? []).some((t) => {
+        const a = this.hostBinding(p.pageId ?? "", t.keyId ?? "");
+        return a?.kind === "plugin" && a.pluginId === LAMP_PLUGIN && a.actionId !== "lamp_open" && a.params.deviceId === id;
+      });
+    if (!name || name === old || !this.doc?.pages.some(its)) return;
+    this.apply((doc) => ({ ...doc, pages: doc.pages.map((p) => (its(p) ? { ...p, name } : p)) }));
+  }
+
+  /** The page made by `addSmartHome`: it has the key for all lamps and a device's tile. One still waiting for a device does not count. */
+  private smartHomePage(): string | undefined {
+    return this.doc?.pages.find((page) => {
+      const actions = (page.tiles ?? []).map((t) => this.hostBinding(page.pageId ?? "", t.keyId ?? ""));
+      const has = (test: (a: Extract<HostAction, { kind: "plugin" }>) => boolean) =>
+        actions.some((a) => a?.kind === "plugin" && a.pluginId === LAMP_PLUGIN && test(a));
+      return has((a) => a.actionId === "lamps_off") && has((a) => a.actionId === "lamp_open" && Boolean(a.params?.deviceId));
+    })?.pageId;
   }
 
   /** What a pack's tiles do on this computer. Pages may have got new ids and tiles another page, so key ids count. */

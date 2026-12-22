@@ -321,8 +321,15 @@ describe("Smart Home plugin (D-066, D-067)", () => {
     expect(haCalls).toContain("POST /api/services/light/toggle");
     expect(sent.some((m) => m.event === "setTile" && m.keyId === "l1" && m.toggleState === true && m.valueText === "80%")).toBe(true);
 
-    await runtime.handleMessage({ event: "encoder", deviceId: "dp-1", pageId: "sh", keyId: "l1", pluginId: "smart-home", actionId: "ha_toggle", delta: -2, layer: 0, pressed: false, params: { entityId: "light.desk" } });
+    await runtime.handleMessage({ event: "encoder", deviceId: "dp-1", pageId: "sh", keyId: "l1", pluginId: "smart-home", actionId: "ha_toggle", delta: -4, layer: 0, pressed: false, params: { entityId: "light.desk" } });
     expect(sent.some((m) => m.event === "setTile" && m.keyId === "l1" && m.valueText === "60%")).toBe(true);
+
+    // Only an entity id gets into the address of a request.
+    const calls = haCalls.length;
+    for (const actionId of ["ha_toggle", "ha_scene"])
+      for (const entityId of ["homeassistant/restart?x.y", "../config.x", "light", "light.a.b"])
+        await runtime.handleMessage({ event: "keyDown", deviceId: "dp-1", pageId: "sh", keyId: "l2", pluginId: "smart-home", actionId, params: { entityId } });
+    expect(haCalls).toHaveLength(calls);
 
     await runtime.stopAll();
   });

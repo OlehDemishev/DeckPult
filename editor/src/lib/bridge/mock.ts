@@ -52,10 +52,11 @@ function sampleIcon(): Uint8Array {
   return encodeIcon({ width: n, height: n, palette, pixels: px });
 }
 
-const LAMP_PARAM: PluginField = { key: "deviceId", label: "plugin.smart-home.param.lamp", type: "select", required: true, optionsFrom: "tuyaLamps" };
+const LAMP_PARAM: PluginField = { key: "deviceId", label: "plugin.smart-home.param.lamp", type: "select", required: true, optionsFrom: "lights", options: [{ value: "last", label: "plugin.smart-home.param.last" }] };
 const MOCK_LAMPS: Lamp[] = [
-  { value: "bf01", label: "Desk", ip: "192.168.1.41", version: "3.4", hasKey: true, state: "online", can: { dim: true, white: true, colour: true } },
-  { value: "bf02", label: "Tuya …c81f", ip: "192.168.1.52", version: "3.5", hasKey: false, state: "no_key", can: { dim: false, white: false, colour: false } },
+  { value: "bf01", label: "Desk", source: "tuya", ip: "192.168.1.41", version: "3.4", state: "online", can: { dim: true, white: true, colour: true } },
+  { value: "bf02", label: "Tuya …c81f", source: "tuya", ip: "192.168.1.52", version: "3.5", state: "no_key", can: { dim: false, white: false, colour: false } },
+  { value: "matter:1/1", label: "Shelf", source: "matter", state: "offline", can: { dim: true, white: true, colour: false } },
 ];
 
 export class MockApp implements Transport {
@@ -74,7 +75,7 @@ export class MockApp implements Transport {
     { name: "Terminal", bundleId: "com.apple.Terminal", path: "/System/Applications/Utilities/Terminal.app" },
     { name: "Slack", bundleId: "com.tinyspeck.slackmacgap", path: "/Applications/Slack.app" },
   ];
-  readonly pluginSettings = new Map<string, Record<string, unknown>>([["smart-home", { tuyaLamps: JSON.stringify(MOCK_LAMPS) }]]);
+  readonly pluginSettings = new Map<string, Record<string, unknown>>([["smart-home", { lights: JSON.stringify(MOCK_LAMPS) }]]);
   readonly mockPlugins: PluginManifest[] = [
     {
       id: "claude-code",
@@ -106,20 +107,20 @@ export class MockApp implements Transport {
     {
       id: "smart-home",
       name: "plugin.smart-home.name",
-      version: "0.5.0",
+      version: "0.7.0",
       description: "plugin.smart-home.desc",
       actions: [
         { id: "ha_toggle", name: "plugin.smart-home.action.ha_toggle.name", description: "plugin.smart-home.action.ha_toggle.desc", isWidget: true, supportsEncoder: true, params: [{ key: "entityId", label: "plugin.smart-home.action.ha_toggle.param.entityId.label", type: "text", required: true, placeholder: "plugin.smart-home.action.ha_toggle.param.entityId.placeholder" }] },
-{ id: "tuya_toggle", name: "plugin.smart-home.action.tuya_toggle.name", description: "plugin.smart-home.action.tuya_toggle.desc", isWidget: true, supportsEncoder: true, params: [LAMP_PARAM] },
-        { id: "tuya_brightness", name: "plugin.smart-home.action.tuya_brightness.name", description: "plugin.smart-home.action.tuya_brightness.desc", isWidget: true, supportsEncoder: true, params: [LAMP_PARAM, { key: "percent", label: "plugin.smart-home.param.brightness", type: "number", defaultValue: 50, keyOnly: true }] },
-        { id: "tuya_white", name: "plugin.smart-home.action.tuya_white.name", description: "plugin.smart-home.action.tuya_white.desc", isWidget: true, supportsEncoder: true, params: [LAMP_PARAM, { key: "white", label: "plugin.smart-home.param.white", type: "number", defaultValue: 0, keyOnly: true }] },
-        { id: "tuya_all_off", name: "plugin.smart-home.action.tuya_all_off.name", description: "plugin.smart-home.action.tuya_all_off.desc", isWidget: true, supportsEncoder: false, params: [] },
+        { id: "lamp_toggle", name: "plugin.smart-home.action.lamp_toggle.name", description: "plugin.smart-home.action.lamp_toggle.desc", isWidget: true, supportsEncoder: true, params: [LAMP_PARAM] },
+        { id: "lamp_brightness", name: "plugin.smart-home.action.lamp_brightness.name", description: "plugin.smart-home.action.lamp_brightness.desc", isWidget: true, supportsEncoder: true, params: [LAMP_PARAM, { key: "percent", label: "plugin.smart-home.param.brightness", type: "number", defaultValue: 50, keyOnly: true }] },
+        { id: "lamp_white", name: "plugin.smart-home.action.lamp_white.name", description: "plugin.smart-home.action.lamp_white.desc", isWidget: true, supportsEncoder: true, params: [LAMP_PARAM, { key: "white", label: "plugin.smart-home.param.white", type: "number", defaultValue: 0, keyOnly: true }] },
+        { id: "lamps_off", name: "plugin.smart-home.action.lamps_off.name", description: "plugin.smart-home.action.lamps_off.desc", isWidget: true, supportsEncoder: false, params: [] },
       ],
       settings: [
-        { key: "haUrl", label: "plugin.smart-home.setting.haUrl.label", type: "text", placeholder: "plugin.smart-home.setting.haUrl.placeholder" },
-        { key: "haToken", label: "plugin.smart-home.setting.haToken.label", type: "password" },
+        { key: "haUrl", label: "plugin.smart-home.setting.haUrl.label", type: "text", placeholder: "plugin.smart-home.setting.haUrl.placeholder", managed: true },
+        { key: "haToken", label: "plugin.smart-home.setting.haToken.label", type: "password", managed: true },
         { key: "tuyaOrder", label: "plugin.smart-home.name", type: "password", once: true, managed: true },
-        { key: "tuyaLamps", label: "plugin.smart-home.name", type: "textarea", readOnly: true, managed: true },
+        { key: "lights", label: "plugin.smart-home.name", type: "textarea", readOnly: true, managed: true },
       ],
     },
   ];

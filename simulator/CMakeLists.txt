@@ -286,6 +286,10 @@ endforeach()
 add_test(NAME script_side_strips
     COMMAND deckpult-sim --board lcdwiki-es3c35p --layout "${SCRIPTS}/../layouts/side_strips.json"
             --script "${SCRIPTS}/side_strips.json" --screenshot "${SHOTS}/side-strips.png")
+# Dials: a drag turns them and never moves the page; with a level they follow the finger, 5 percent a step, up to the ends.
+add_test(NAME script_dial
+    COMMAND deckpult-sim --board lcdwiki-es3c35p --layout "${SCRIPTS}/../layouts/dial.json"
+            --script "${SCRIPTS}/dial.json" --screenshot "${SHOTS}/dial.png")
 # Panels: weather on a swipe down, all pages on a swipe up; closing, a page switch by the host, and a board without PSRAM.
 add_test(NAME script_panels
     COMMAND deckpult-sim --board lcdwiki-es3c35p --layout "${SCRIPTS}/../layouts/showcase.json"

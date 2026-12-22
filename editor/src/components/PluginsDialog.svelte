@@ -5,9 +5,8 @@
   import type { Editor } from "../lib/store/editor.svelte";
   import { LAMP_PLUGIN } from "../lib/host/lamps";
   import Dialog from "./Dialog.svelte";
-  import LampWizard from "./LampWizard.svelte";
 
-  let { ed, onclose }: { ed: Editor; onclose: () => void } = $props();
+  let { ed, onclose, onhome }: { ed: Editor; onclose: () => void; onhome: () => void } = $props();
 
   const plugins = $derived(ed.plugins ?? []);
   let selectedId = $state<string>("");
@@ -150,7 +149,9 @@
 
           <div class="section">
             <span class="sec-title">{ed.t("editor.plugins.settings_heading")}</span>
-            {#if selected.settings.every((f) => f.managed)}
+            {#if selected.id === LAMP_PLUGIN}
+              <button class="btn small home" onclick={onhome}>{ed.t("editor.home.open")}</button>
+            {:else if selected.settings.every((f) => f.managed)}
               <p class="hint">{ed.t("editor.plugins.no_settings")}</p>
             {:else}
               <div class="form" aria-busy={loadingSettings}>
@@ -231,10 +232,6 @@
             {/if}
           </div>
 
-          {#if selected.id === LAMP_PLUGIN && selected.settings.some((f) => f.key === "tuyaOrder")}
-            <LampWizard {ed} />
-          {/if}
-
           {#if selected.id === "claude-code"}
             <div class="section hook-box">
               <div class="hook-head">
@@ -258,6 +255,9 @@
 </Dialog>
 
 <style>
+  .home {
+    align-self: flex-start;
+  }
   .top-row {
     display: flex;
     align-items: center;

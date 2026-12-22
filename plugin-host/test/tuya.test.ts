@@ -8,7 +8,8 @@ import { fetchTuyaKeys, signRequest, TuyaCloudError, type CloudDevice } from "..
 import { openTuya } from "../../plugins/smart-home/tuya-connection.js";
 import { discoverTuya } from "../../plugins/smart-home/tuya-discovery.js";
 import { CMD, decodeFrame, encodeFrame, FrameReader, readAnnouncement, TUYA_VERSIONS, type Announcement, type TuyaVersion } from "../../plugins/smart-home/tuya-protocol.js";
-import type { ListedLamp, TuyaDriver } from "../../plugins/smart-home/tuya.js";
+import type { ListedLight } from "../../plugins/smart-home/home.js";
+import type { TuyaDriver } from "../../plugins/smart-home/tuya.js";
 import { PluginRuntime } from "../src/host.js";
 import type { PluginToHostMessage } from "../src/sdk.js";
 import { announcement, SimulatedLamp } from "./tuya-lamp.js";
@@ -236,7 +237,11 @@ async function plugin(ports: Record<string, number>, known: Array<Record<string,
       settings.tuyaOrder = JSON.stringify(order);
       return runtime.handleMessage({ event: "settingsChanged", pluginId: "smart-home", settings: { ...settings } });
     },
-    lamps: () => JSON.parse(String(settings.tuyaLamps ?? "[]")) as ListedLamp[],
+    homeOrder: (order: Record<string, unknown>) => {
+      settings.homeOrder = JSON.stringify(order);
+      return runtime.handleMessage({ event: "settingsChanged", pluginId: "smart-home", settings: { ...settings } });
+    },
+    lamps: () => JSON.parse(String(settings.lights ?? "[]")) as ListedLight[],
     shown: (keyId: string) => sent.filter((m) => m.event === "setTile" && m.keyId === keyId).at(-1) as Extract<PluginToHostMessage, { event: "setTile" }> | undefined,
   };
 }
@@ -247,53 +252,60 @@ describe("tiles", () => {
   test.each(TUYA_VERSIONS)("show the lamp's own state and switch it, version found by trying (%s)", async (version) => {
     const { lamp, port } = await lampOn(version, { ...COLOUR_LAMP, "20": true });
     const p = await plugin({ bf1: port }, [KNOWN("bf1")]);
-    await p.appear("tuya_toggle", { deviceId: "bf1" });
-    await until(() => p.shown("tuya_toggle")?.valueText === "51%");
-    expect(p.shown("tuya_toggle")).toMatchObject({ toggleState: true });
-    expect(p.lamps()).toEqual([{ value: "bf1", label: "Desk", ip: "127.0.0.1", version, hasKey: true, state: "online", can: { dim: true, white: true, colour: true } }]);
+    await p.appear("lamp_toggle", { deviceId: "bf1" });
+    await until(() => p.shown("lamp_toggle")?.valueText === "51%");
+    expect(p.shown("lamp_toggle")).toMatchObject({ toggleState: true });
+    expect(p.lamps()).toEqual([{ value: "bf1", label: "Desk", source: "tuya", state: "online", can: { dim: true, white: true, colour: true, timer: false } }]);
+    await until(() => JSON.parse(String(p.settings._tuya))[0].version === version);
 
-    await p.press("tuya_toggle", { deviceId: "bf1" }); // It was on, which a remembered state would not know.
+    await p.press("lamp_toggle", { deviceId: "bf1" }); // It was on, which a remembered state would not know.
     expect(lamp.sets).toEqual([{ "20": false }]);
-    expect(p.shown("tuya_toggle")).toMatchObject({ toggleState: false, valueText: "Off", bgColor: 0 });
+    expect(p.shown("lamp_toggle")).toMatchObject({ toggleState: false, valueText: "Off", bgColor: 0 });
 
     lamp.change({ "20": true, "22": 1000 }); // In the phone app.
-    await until(() => p.shown("tuya_toggle")?.valueText === "100%");
+    await until(() => p.shown("lamp_toggle")?.valueText === "100%");
 
-    await p.press("tuya_colour", { deviceId: "bf1", colour: "green" });
+    await p.press("lamp_colour", { deviceId: "bf1", colour: "green" });
     expect(lamp.dps).toMatchObject({ "21": "colour", "24": "007803e803e8" });
-    await p.press("tuya_white", { deviceId: "bf1", white: 100 });
+    await p.press("lamp_white", { deviceId: "bf1", white: 100 });
     expect(lamp.dps).toMatchObject({ "21": "white", "23": 1000 });
-    await p.press("tuya_brightness", { deviceId: "bf1", percent: 1 });
+    await p.press("lamp_brightness", { deviceId: "bf1", percent: 1 });
     expect(lamp.dps).toMatchObject({ "22": 10 });
   });
 
   test("a dial dims, sends only where a quick turn ends, and a tap switches", async () => {
     const { lamp, port } = await lampOn("3.4", { ...COLOUR_LAMP, "20": true, "22": 505 });
     const p = await plugin({ bf1: port }, [KNOWN("bf1", "3.4")]);
-    await p.appear("tuya_brightness", { deviceId: "bf1" });
+    await p.appear("lamp_brightness", { deviceId: "bf1" });
     await until(() => p.lamps()[0]?.state === "online");
-    await Promise.all(Array.from({ length: 6 }, () => p.turn("tuya_brightness", 1, { deviceId: "bf1" })));
-    await until(() => p.shown("tuya_brightness")?.valueText === "81%");
+    await Promise.all(Array.from({ length: 6 }, () => p.turn("lamp_brightness", 1, { deviceId: "bf1" })));
+    await until(() => p.shown("lamp_brightness")?.valueText === "81%");
     expect(lamp.sets.length).toBeLessThan(4);
-    await p.turn("tuya_brightness", -20, { deviceId: "bf1" });
+    await p.turn("lamp_brightness", -20, { deviceId: "bf1" });
     expect(lamp.dps["20"]).toBe(false);
-    await p.turn("tuya_brightness", 0, { deviceId: "bf1" }, true);
+    await p.turn("lamp_brightness", 0, { deviceId: "bf1" }, true);
     expect(lamp.dps["20"]).toBe(true);
-    await p.turn("tuya_colour", 3, { deviceId: "bf1" });
-    expect(lamp.dps["24"]).toMatch(/^010e/); // 240° + 30°
+    await p.turn("lamp_colour", 3, { deviceId: "bf1" });
+    expect(lamp.dps["24"]).toMatch(/^0036/); // The bar of a white lamp is empty: 3 × 18° from there.
+    await p.turn("lamp_colour", 30, { deviceId: "bf1" });
+    expect(lamp.dps["24"]).toMatch(/^0167/); // The end of the bar, not round to red again.
   });
 
   test("a key for one setting keeps its look and tells whether the lamp is at it", async () => {
     const { lamp, port } = await lampOn("3.4", { ...COLOUR_LAMP, "20": true });
     const p = await plugin({ bf1: port }, [KNOWN("bf1", "3.4")]);
-    await p.runtime.handleMessage({ event: "willAppear", ...p.tile("tuya_white", { deviceId: "bf1", white: 0 }, "warm") });
-    await p.runtime.handleMessage({ event: "willAppear", ...p.tile("tuya_colour", { deviceId: "bf1", colour: "blue" }, "blue") });
+    await p.runtime.handleMessage({ event: "willAppear", ...p.tile("lamp_white", { deviceId: "bf1", white: 0 }, "warm") });
+    await p.runtime.handleMessage({ event: "willAppear", ...p.tile("lamp_colour", { deviceId: "bf1", colour: "blue" }, "blue") });
     await until(() => p.shown("warm")?.toggleState === true);
     expect(p.shown("warm")).toMatchObject({ valueText: "" });
     expect(p.shown("warm")).not.toHaveProperty("bgColor");
+    await p.appear("lamp_white", { deviceId: "bf1", compact: true });
+    const white = p.shown("lamp_white")!;
+    expect(white).toMatchObject({ valueText: "Warm white" });
     lamp.change({ "21": "colour", "24": "00e103e803e8" });
     await until(() => p.shown("blue")?.toggleState === true);
     expect(p.shown("warm")).toMatchObject({ toggleState: false });
+    expect(p.shown("lamp_white")).toMatchObject({ valueText: "White", bgColor: white.bgColor, progress: 0 }); // It still looks white.
   });
 
   test("all lamps off leaves sockets alone", async () => {
@@ -301,32 +313,108 @@ describe("tiles", () => {
     const b = await lampOn("3.5", { ...COLOUR_LAMP, "20": true });
     const socket = await lampOn("3.3", { "1": true, "9": 0 });
     const p = await plugin({ bf1: a.port, bf2: b.port, bf3: socket.port }, [KNOWN("bf1"), KNOWN("bf2"), KNOWN("bf3")]);
-    await p.appear("tuya_all_off");
-    await until(() => p.shown("tuya_all_off")?.valueText === "2 on");
-    await p.press("tuya_all_off");
+    await p.appear("lamps_off");
+    await until(() => p.shown("lamps_off")?.valueText === "2 on");
+    await p.press("lamps_off");
     expect([a.lamp.dps["20"], b.lamp.dps["20"], socket.lamp.dps["1"]]).toEqual([false, false, true]);
-    expect(p.shown("tuya_all_off")).toMatchObject({ valueText: "Off", toggleState: false });
+    expect(p.shown("lamps_off")).toMatchObject({ valueText: "Off", toggleState: false });
+  });
+
+  test("tiles for the lamp used last follow it, each deck on its own", async () => {
+    const a = await lampOn("3.4", { ...COLOUR_LAMP, "20": true });
+    const b = await lampOn("3.4", { ...COLOUR_LAMP, "20": true });
+    const p = await plugin({ bf1: a.port, bf2: b.port }, [KNOWN("bf1", "3.4"), KNOWN("bf2", "3.4")]);
+    const last = { deviceId: "last" };
+    await p.appear("lamp_white", last);
+    await p.runtime.handleMessage({ event: "willAppear", ...p.tile("lamp_colour", last, "other"), deviceId: "dp-2" });
+    await until(() => p.lamps().every((l) => l.state === "online"));
+    expect(p.shown("lamp_white")).toMatchObject({ label: "Desk", valueText: "Warm" }); // None used yet: the first.
+    await p.press("lamp_toggle", { deviceId: "bf2" });
+    expect(p.shown("lamp_white")).toMatchObject({ label: "Shelf", valueText: "Off" });
+    expect(p.shown("other")).toMatchObject({ deviceId: "dp-2", label: "Desk" });
+    await p.press("lamp_colour", { ...last, colour: "purple" });
+    expect([a.lamp.sets.length, b.lamp.dps["24"]]).toEqual([0, "011303e801fe"]);
+    expect(p.shown("lamp_white")).toMatchObject({ label: "Shelf", valueText: "White", progress: 0 });
+    await p.turn("lamp_white", 0, last, true);
+    expect(b.lamp.dps["20"]).toBe(false);
+  });
+
+  test("a device's tile opens its page, switches when held, and has the device's name", async () => {
+    const { lamp, port } = await lampOn("3.4", { ...COLOUR_LAMP, "20": true });
+    const p = await plugin({ bf1: port }, [KNOWN("bf1", "3.4")]);
+    const send = (event: "willAppear" | "keyDown" | "keyLong" | "keyUp", pageId = "home", actionId = "lamp_open") =>
+      p.runtime.handleMessage({ event, ...p.tile(actionId, { deviceId: "bf1" }), pageId });
+    const opened = () => p.sent.filter((m) => m.event === "switchPage");
+    await send("willAppear");
+    await until(() => p.shown("lamp_open")?.valueText === "On");
+    expect(p.shown("lamp_open")).toMatchObject({ label: "Desk", toggleState: true });
+    // One tile elsewhere is not its page; the page with most of its tiles is.
+    await send("willAppear", "main", "lamp_toggle");
+    await send("willAppear", "desk", "lamp_brightness");
+    await send("willAppear", "desk", "lamp_toggle");
+    await send("keyDown");
+    expect(opened()).toEqual([]);
+    await send("keyUp");
+    expect(opened()).toEqual([{ event: "switchPage", deviceId: "dp-1", pageId: "desk" }]);
+    expect(lamp.sets).toEqual([]);
+    await send("keyDown");
+    await send("keyLong");
+    await send("keyUp");
+    expect(lamp.sets).toEqual([{ "20": false }]);
+    expect(opened()).toHaveLength(1);
+    expect(p.shown("lamp_open")).toMatchObject({ valueText: "Off" });
+    await p.homeOrder({ do: "rename", id: "bf1", name: "Kitchen", n: 1 });
+    await until(() => p.shown("lamp_open")?.label === "Kitchen");
+  });
+
+  test("the lamp's own timer", async () => {
+    const { lamp, port } = await lampOn("3.4", { ...COLOUR_LAMP, "20": true, "26": 0 });
+    const plain = await lampOn("3.4", COLOUR_LAMP);
+    const p = await plugin({ bf1: port, bf2: plain.port }, [KNOWN("bf1", "3.4"), KNOWN("bf2", "3.4")]);
+    await p.appear("lamp_timer", { deviceId: "bf1" });
+    await until(() => p.lamps().every((l) => l.state === "online"));
+    expect(p.lamps().map((l) => l.can.timer)).toEqual([true, false]);
+    expect(p.shown("lamp_timer")).toMatchObject({ valueText: "0 min", progress: 0, toggleState: false });
+    await p.turn("lamp_timer", 0, { deviceId: "bf1" }, true);
+    expect(lamp.sets.at(-1)).toEqual({ "20": true, "26": 1800 });
+    expect(p.shown("lamp_timer")).toMatchObject({ valueText: "30 min", progress: 0.3, toggleState: true });
+    await p.appear("lamp_timer", { deviceId: "bf1", compact: true });
+    expect(p.shown("lamp_timer")).toMatchObject({ valueText: "0:30", progress: 0.3 });
+    await p.appear("lamp_timer", { deviceId: "bf1" });
+    await p.turn("lamp_timer", 3, { deviceId: "bf1" });
+    expect(lamp.dps["26"]).toBe(45 * 60);
+    await p.turn("lamp_timer", 0, { deviceId: "bf1" }, true);
+    expect(lamp.sets.at(-1)).toEqual({ "26": 0 }); // Ending it leaves the switch alone.
+    await p.turn("lamp_timer", 3, { deviceId: "bf2" });
+    expect(plain.lamp.sets).toEqual([]);
+  });
+
+  test("a tile made for Tuya lamps before works on", async () => {
+    const { lamp, port } = await lampOn("3.4");
+    const p = await plugin({ bf1: port }, [KNOWN("bf1", "3.4")]);
+    await p.press("tuya_toggle", { deviceId: "bf1" });
+    expect(lamp.dps["20"]).toBe(true);
   });
 
   test("a lamp without power shows that, and comes back by itself", async () => {
     const { lamp, port } = await lampOn("3.4", { ...COLOUR_LAMP, "20": true });
     const p = await plugin({ bf1: port }, [KNOWN("bf1", "3.4")]);
-    await p.appear("tuya_toggle", { deviceId: "bf1" });
+    await p.appear("lamp_toggle", { deviceId: "bf1" });
     await until(() => p.lamps()[0]?.state === "online");
     await lamp.stop();
-    await until(() => p.shown("tuya_toggle")?.valueText === "No answer");
+    await until(() => p.shown("lamp_toggle")?.valueText === "No answer");
     expect(p.lamps()[0]).toMatchObject({ state: "offline" });
     await lamp.start(port);
-    await until(() => p.shown("tuya_toggle")?.valueText === "51%");
+    await until(() => p.shown("lamp_toggle")?.valueText === "51%");
   });
 
   test("a command on a connection that died unnoticed goes over a new one", async () => {
     const { lamp, port } = await lampOn("3.5");
     const p = await plugin({ bf1: port }, [KNOWN("bf1", "3.5")]);
-    await p.appear("tuya_toggle", { deviceId: "bf1" });
+    await p.appear("lamp_toggle", { deviceId: "bf1" });
     await until(() => p.lamps()[0]?.state === "online");
     lamp.silent = true;
-    const pressed = p.press("tuya_toggle", { deviceId: "bf1" });
+    const pressed = p.press("lamp_toggle", { deviceId: "bf1" });
     await new Promise((r) => setTimeout(r, 200));
     lamp.silent = false;
     await pressed;
@@ -353,7 +441,7 @@ describe("lamp wizard", () => {
     p.announce({ id: "bf1", ip: "127.0.0.1", version: "3.5" });
     await search;
     await until(() => p.settings.tuyaStatus === "Devices found on the network: 1");
-    expect(p.lamps()).toMatchObject([{ value: "bf1", state: "no_key", hasKey: false }]);
+    expect(p.lamps()).toMatchObject([{ value: "bf1", state: "no_key" }]);
 
     await p.order({ do: "fetch", accessId: "ACCESS", accessSecret: "SECRET", region: "eu", n: 2 });
     expect(p.settings.tuyaOrder).toBe("");
@@ -363,9 +451,9 @@ describe("lamp wizard", () => {
     for (const secret of [KEY, "ACCESS", "SECRET"]) expect(open).not.toContain(secret);
     expect(JSON.stringify(p.sent)).not.toMatch(/ACCESS|SECRET/);
 
-    await p.order({ do: "rename", id: "bf1", name: "Kitchen", n: 3 });
+    await p.homeOrder({ do: "rename", id: "bf1", name: "Kitchen", n: 3 });
     await until(() => p.lamps()[0]?.label === "Kitchen");
-    await p.order({ do: "remove", id: "bf1", n: 4 });
+    await p.homeOrder({ do: "remove", id: "bf1", n: 4 });
     await until(() => p.lamps().length === 0);
   });
 
@@ -378,7 +466,8 @@ describe("lamp wizard", () => {
     await until(() => String(p.settings.tuyaStatus).startsWith("0 of 1"));
     await p.order({ do: "add", id: "bf1", key: KEY, n: 3 });
     await until(() => p.settings.tuyaStatus === "Ready. Lamps that answer: 1");
-    expect(p.lamps()).toMatchObject([{ label: "Desk", version: "3.4", state: "online" }]);
+    expect(p.lamps()).toMatchObject([{ label: "Desk", state: "online" }]);
+    expect(JSON.parse(String(p.settings._tuya))).toMatchObject([{ version: "3.4" }]);
   });
 
   test("says why Tuya gave no keys", async () => {
@@ -396,6 +485,43 @@ describe("lamp wizard", () => {
     await again.handleMessage({ event: "registered", devices: [], settings: { "smart-home": { ...p.settings } } });
     cleanUp.push(() => again.stopAll());
     expect(p.settings.tuyaDevicesJson).toBe("");
-    expect(p.lamps()).toMatchObject([{ value: "bf9", hasKey: true, ip: "192.168.1.4" }]);
+    expect(p.lamps()).toMatchObject([{ value: "bf9", state: "offline" }]);
+    expect(JSON.parse(String(p.settings._tuya))).toMatchObject([{ id: "bf9", ip: "192.168.1.4" }]);
+  });
+});
+
+describe("announcements, which anyone on the network can send", () => {
+  const announcements = (p: Awaited<ReturnType<typeof plugin>>, n: number, make: (i: number) => Announcement) => {
+    for (let i = 0; i < n; i++) p.announce(make(i));
+  };
+  const writes = (p: Awaited<ReturnType<typeof plugin>>, key: string) => p.sent.filter((m) => m.event === "saveSettings" && key in m.settings).length;
+
+  test("unknown devices are taken only during a search, up to a limit, and are not stored", async () => {
+    const p = await plugin({}, []);
+    const search = p.order({ do: "search", n: 1 });
+    await until(() => p.calls() > 0);
+    announcements(p, 500, (i) => ({ id: `x${i}`, ip: "10.0.0.9", version: "3.3" }));
+    p.announce({ id: "y".repeat(65), ip: "10.0.0.9", version: "3.3" });
+    await search;
+    await until(() => String(p.settings.tuyaStatus).startsWith("Devices found"));
+    expect(p.lamps()).toHaveLength(64);
+    expect(writes(p, "_tuya")).toBeLessThanOrEqual(1);
+    const before = p.sent.length;
+    await p.homeOrder({ do: "remove", id: "x1", n: 2 });
+    await until(() => p.lamps().length === 63);
+    announcements(p, 5, (i) => ({ id: `z${i}`, ip: "10.0.0.9", version: "3.3" }));
+    expect(p.lamps()).toHaveLength(63);
+    expect(p.sent.length).toBeGreaterThan(before);
+  });
+
+  test("false addresses for a lamp write nothing, and do not cut off one that answers", async () => {
+    const { port } = await lampOn("3.3");
+    const p = await plugin({ bf1: port }, [KNOWN("bf1", "3.3"), { ...KNOWN("bf2", "3.3"), ip: "" }]);
+    await until(() => p.lamps().find((l) => l.value === "bf1")?.state === "online");
+    const before = [writes(p, "_tuya"), writes(p, "lights")];
+    announcements(p, 50, (i) => ({ id: i % 2 ? "bf1" : "bf2", ip: `127.0.0.${i + 2}`, version: "3.3" }));
+    await new Promise((r) => setTimeout(r, 100));
+    expect([writes(p, "_tuya"), writes(p, "lights")]).toEqual(before);
+    expect(p.lamps().find((l) => l.value === "bf1")).toMatchObject({ state: "online" });
   });
 });

@@ -58,6 +58,7 @@ public final class EditorBridge {
     public private(set) var ready = false
     /// The deck chosen in the app's menu.
     public private(set) var selected: String?
+    private var smartHomeWanted = false
 
     static let log = Logger(subsystem: "org.deckpult.app", category: "bridge")
 
@@ -87,6 +88,12 @@ public final class EditorBridge {
 
     /// The page (re)loaded: it has to ask for `app.info` again before it gets events.
     public func pageLoaded() { ready = false }
+
+    /// The user chose "Smart home" in the app: its window opens in the editor, once the page is there.
+    public func openSmartHome() {
+        guard ready else { return smartHomeWanted = true }
+        send(event: "home.open", [:])
+    }
 
     /// The user chose a deck in the app's menu.
     public func select(_ deviceId: String?) {
@@ -168,6 +175,11 @@ public final class EditorBridge {
 
         case "devices.list":
             try Self.check(params, required: [])
+            // Not with app.info: the editor drops events until it has that answer.
+            if smartHomeWanted {
+                smartHomeWanted = false
+                openSmartHome()
+            }
             return ["devices": devicesJSON(), "selected": selected.map(JSONValue.string) ?? .null]
 
         case "device.rename":

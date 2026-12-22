@@ -3,6 +3,8 @@ import "../src/matter-env.js";
 import { Crypto, Entropy, Environment, Logger, LogLevel, MockStorageService, Network, NetworkSimulator, ServerNode } from "@matter/main";
 import { DimmableLightDevice } from "@matter/main/devices/dimmable-light";
 import { ContactSensorDevice } from "@matter/main/devices/contact-sensor";
+import { ExtendedColorLightDevice } from "@matter/main/devices/extended-color-light";
+import { ColorControlServer } from "@matter/main/behaviors/color-control";
 import { OnOffPlugInUnitDevice } from "@matter/main/devices/on-off-plug-in-unit";
 
 export function simulatedNetwork() {
@@ -46,6 +48,21 @@ export async function simulatedDevice(network: Network, name: string, type: "plu
     /** Someone uses the switch on the device. */
     press: (on: boolean) => (endpoint as typeof endpoint & { set(v: object): Promise<void> }).set({ onOff: { onOff: on } }),
     fabrics: () => Object.keys(node.state.commissioning.fabrics).length,
+    close: closing(node),
+  };
+}
+
+/** A colour lamp. Hue and saturation are optional in Matter; without them it takes colours as xy only. */
+export async function simulatedColourLamp(network: Network, name: string, hueToo: boolean, discriminator = 3000) {
+  const node = await deviceNode(network, name, discriminator);
+  const colour = { colorTempPhysicalMinMireds: 153, colorTempPhysicalMaxMireds: 454, coupleColorTempToLevelMinMireds: 153, colorTemperatureMireds: 454, startUpColorTemperatureMireds: null, colorMode: 2, enhancedColorMode: 2 };
+  const endpoint = hueToo
+    ? await node.add(ExtendedColorLightDevice.with(ColorControlServer.with("HueSaturation", "Xy", "ColorTemperature")), { id: "main", colorControl: { ...colour, currentHue: 0, currentSaturation: 0 } } as never)
+    : await node.add(ExtendedColorLightDevice, { id: "main", colorControl: colour } as never);
+  await node.start();
+  return {
+    codes: node.state.commissioning.pairingCodes,
+    colour: () => (endpoint.state as unknown as { colorControl: Record<string, number> }).colorControl,
     close: closing(node),
   };
 }

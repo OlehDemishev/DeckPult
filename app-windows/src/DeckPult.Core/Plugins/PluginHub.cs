@@ -144,7 +144,7 @@ public sealed class PluginHub : IAsyncDisposable
 
     // ---- host -> plugins ----
 
-    /// <param name="name"><c>keyDown</c>, <c>willAppear</c> or <c>willDisappear</c>.</param>
+    /// <param name="name"><c>keyDown</c>, <c>keyLong</c>, <c>keyUp</c>, <c>willAppear</c> or <c>willDisappear</c>.</param>
     public void DispatchKey(string name, string deviceId, string pageId, string keyId, HostAction action)
     {
         var message = Event(name, deviceId, pageId, keyId, action);

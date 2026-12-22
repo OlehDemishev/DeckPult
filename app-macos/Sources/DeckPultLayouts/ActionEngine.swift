@@ -265,8 +265,11 @@ public final class ActionEngine {
     private func handle(_ msg: ReceivedMessage) {
         switch msg.envelope.body {
         case .keyEvent(let event):
-            // Fire once on DOWN (the firmware sends DOWN+UP on tap release and DOWN+LONG+UP on long press).
-            guard event.press == .down else { return }
+            // Fire once on DOWN (the firmware sends DOWN+UP on tap release and DOWN+LONG+UP on long press). Plugins get all three.
+            guard event.press == .down else {
+                forwardToPlugin(event, from: msg.deviceId)
+                return
+            }
             let deviceId = msg.deviceId
             let pageId = event.pageID
             let keyId = event.keyID
@@ -322,6 +325,24 @@ public final class ActionEngine {
 
         default:
             break
+        }
+    }
+
+    private func forwardToPlugin(_ event: DPKeyEvent, from deviceId: String) {
+        let name: String
+        switch event.press {
+        case .long: name = "keyLong"
+        case .up: name = "keyUp"
+        default: return
+        }
+        // In a task like the press itself, so that it arrives after it.
+        Task { [weak self] in
+            guard let self,
+                  case .plugin(let pluginId, let actionId, let params)? =
+                    configs[deviceId]?.bindings[HostActionsConfig.bindingKey(pageId: event.pageID, keyId: event.keyID)]
+            else { return }
+            plugins?.dispatchKey(eventName: name, deviceId: deviceId, pageId: event.pageID, keyId: event.keyID,
+                                 pluginId: pluginId, actionId: actionId, params: params)
         }
     }
 

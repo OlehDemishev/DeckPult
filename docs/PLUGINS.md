@@ -105,39 +105,72 @@ catalogs with each other.
 5. **`mail`** — read-only multi-account IMAP over TLS (`node:tls`): unread count, last sender/subject, open mail client (`D-064`).
 6. **`smart-home`** — Home Assistant REST API, Matter, and Tuya lamps (LSC and others) on the local network (`D-066`, `D-067`); see below.
 
+### Smart home: one kind of lamp
+
+What a lamp is connected through matters only when it is added. Each way is a `LightSource` (`home.ts`): `tuya.ts`, `matter.ts`,
+`home-assistant.ts`. A source lists its lamps, what each can do and its state, and carries out a change (on, brightness, white tone, hue).
+Tiles, dials, names and the editor's list are written once, in `home.ts`; another way to connect lamps is one more source.
+
+- **Actions.** `lamp_toggle`, `lamp_brightness`, `lamp_white`, `lamp_colour`, `lamps_off` (lamps only, never sockets). On a dial, a drag turns
+  the value and a tap switches; `lamp_toggle` on a dial dims. Tiles made with the earlier names (`tuya_toggle` and so on) keep working.
+- **The lamp used last.** `deviceId: "last"` stands for the lamp last used on that deck, so one set of colour keys serves all lamps. Such a dial
+  shows the lamp's name; the deck cannot outline a chosen lamp.
+- **Two levels.** The page "Smart home" lists the devices, one `lamp_open` tile each: name, on or off. A tap opens the device's own page, holding
+  the tile switches the device. The plugin acts when the key is let go (`keyUp`), unless `keyLong` came first; both apps pass these on to plugins.
+  The device's page is not stored anywhere: it is the other page of that deck with most tiles for the device, so pages may be renamed and
+  moved. Without one, a tap switches.
+- **A device's page** has only what the device can do: brightness, on/off, timer, white tone, ready keys for white, warm white and eight colours (no words, only their colour), "Back". It ignores swipes to the sides, so
+  a finger beside a bar does not leave it. `showName: true` makes a tile show the device's name, also after a rename.
+- **Timer.** `lamp_timer` uses the lamp's own countdown (Tuya data point 26), so it runs without the computer. A tap starts or ends 30 minutes,
+  the bar sets 0 to 100. The countdown flips the switch, so the lamp is switched on with it. Matter and Home Assistant lamps have none here;
+  there are no schedules by time of day.
+- **The pack.** `lamps_page` belongs on a folder tile: the deck opens the page by itself, the plugin shows how many lamps are on. The editor's
+  "Add the page to the deck" adds the pack `home-smart` and puts this tile on the main page if a place is free there. It moves nothing.
+  Pressed again, it adds only devices that have no tile yet. A device's page is one view: if the deck's own
+  grid has no room, it gets 5 × 4 places (upright 4 × 5) with brightness as a large square. `compact: true` is for a bar on such a low tile, which
+  shows a value but no label: the value then says what it is ("Warm white", "Timer", "0:30").
+- **Dials with a level.** The deck draws `progress` of a dial as a bar that follows the finger before the plugin has answered. One step
+  (`delta` 1) is therefore 5 % of the bar in every action that sends `progress`: 5 percent of brightness or white tone, 18° of hue.
+- **Settings.** `lights` is the list for the editor, without keys; `homeOrder` renames or removes a device; names are in `_names`. A lamp of
+  a Matter bridge is only hidden (`_matterHidden`); the bridge goes with its last lamp.
+- **Home Assistant.** Address and long-lived token; its `light.*` entities are asked every 10 seconds.
+- **Hue and Aqara** come through Matter from their bridge or hub. Their own local interfaces are not used.
+
 ### Tuya lamps (LSC, Smart Life and others)
 
 Protocol versions 3.3, 3.4 and 3.5, written from the formats in [tinytuya](https://github.com/jasonacox/tinytuya) (MIT; none of its code is
 used). `tuya-protocol.ts` has the messages, `tuya-connection.ts` one connection, `tuya-discovery.ts` the search, `lamp.ts` what a lamp can do,
-`tuya.ts` tiles and orders, `tuya-cloud.ts` the one request for keys.
+`tuya.ts` the source and the wizard's orders, `tuya-cloud.ts` the one request for keys.
 
 - **Finding.** Devices announce themselves on UDP 6666 and 6667; 3.5 devices also answer a call on 7000. The announcement gives id, address
   and version, so a new address is followed. Without a version each of the three is tried. DeckPult listens only once a lamp has a key or
   the user searches.
-- **Keys.** Every device has a local key that only Tuya can tell. The editor's lamp wizard (Plugins → Smart Home) explains the way through a free developer
+- **Keys.** Every device has a local key that only Tuya can tell. The editor (Smart home → Add a device → LSC, Tuya, Smart Life) explains the way through a free developer
   account and asks Tuya once for names and keys; or a key is typed in. Access ID and secret are not kept. This is the only request to
   Tuya: switching never uses the cloud. A lamp that is reset or added anew gets a new key.
 - **Where they are.** Ids, addresses and keys are in the private setting `_tuya` (Keychain). The editor gives orders in `tuyaOrder`, which
-  the plugin empties at once, and reads `tuyaLamps` and `tuyaStatus`, which hold no keys. Log messages quote no request and no key.
-- **Actions.** `tuya_toggle`, `tuya_brightness`, `tuya_white`, `tuya_colour`, `tuya_all_off` (lamps only, never sockets). On a dial, a drag turns the value and
-  a tap switches; `tuya_toggle` on a dial dims. What a lamp can do is read from its data points: 20–24, or 1–5 in older ones.
+  the plugin empties at once, and reads `lights` and `tuyaStatus`, which hold no keys. Log messages quote no request and no key.
+- **Announcements are not signed**, so any device on the network can send them. Unknown devices are taken only during a search, at most 64,
+  and are not stored; a new address of a lamp is stored once the lamp has answered there with its key; a connected lamp keeps its address.
+- **What a lamp can do** is read from its data points: 20–24, or 1–5 in older ones.
 - **State.** Connections stay open, so tiles follow the phone app. A tile that shows the lamp takes the colour of its light. A key for one
   setting ("Warm") keeps its look and is marked while the lamp is at that setting. A lost lamp shows "No answer" and is tried again after
   5 seconds, then less often, at most a minute apart.
 - **Fields for the editor.** `managed`: a setting with a place of its own, not in the form. `optionsFrom`: a parameter's options come from a
   setting. `keyOnly`: a parameter that a dial does not have, because it turns it.
-- **Pack.** `presets/home-smart.json` puts the user's lamps into its tiles (`$lamp1`…); see `presets/README.md`.
+- **Pack.** `presets/home-smart.json` puts the user's lamps into its tiles (`$lamp1`…, and `$lamp` on the page made once per lamp); see `presets/README.md`.
 
 ### Matter
 
 DeckPult is a Matter controller with a fabric of its own, built on [matter.js](https://github.com/matter-js/matter.js) 0.18.
 
-- **Adding a device.** Paste its pairing code (11 or 21 digits, or the text of the QR code, `MT:…`) into the Smart Home settings and save.
+- **Adding a device.** Paste its pairing code (11 or 21 digits, or the text of the QR code, `MT:…`) into the editor (Smart home → Add a device).
   The device must already be on the local network and in pairing mode. A new device therefore goes into Apple Home, Google Home or another
   Matter app first; that app then shares it (multi-admin) and shows a new code. There is no Bluetooth pairing and no handing out of
   Wi-Fi or Thread credentials. The settings show the result and a list `node ID / endpoint  name`; a tile takes the first two.
 - **Removing** a device tells it to forget DeckPult. One that does not answer is forgotten here only and keeps its entry until it is reset.
-- **Action** `matter_toggle`: on/off, and brightness with an encoder where the device can dim. Tiles follow changes made elsewhere.
+- **Lamps** use the common actions above, with colour as hue and saturation or, where a lamp has no such command, as x and y.
+- **Action** `matter_toggle` is for sockets and switches: on/off, and brightness with an encoder where the device can dim. Tiles follow changes made elsewhere.
 - **Keys.** The fabric's private keys and what is known of the devices are in the private setting `_matter`, so in the Keychain, never in
   tile parameters, the editor, files or the log. matter.js gets no file system, reads no arguments or environment, and creates no
   `~/.matter`. A pairing code is emptied as soon as the plugin has it. Losing `_matter` means adding every device again.
