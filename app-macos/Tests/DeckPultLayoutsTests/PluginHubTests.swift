@@ -11,8 +11,10 @@ private final class PluginClient {
     private(set) var received: [JSONValue] = []
     private(set) var closed = false
 
-    init(port: UInt16) {
-        task = URLSession(configuration: .ephemeral).webSocketTask(with: URL(string: "ws://127.0.0.1:\(port)/")!)
+    init(port: UInt16, origin: String? = nil) {
+        var request = URLRequest(url: URL(string: "ws://127.0.0.1:\(port)/")!)
+        if let origin { request.setValue(origin, forHTTPHeaderField: "Origin") }
+        task = URLSession(configuration: .ephemeral).webSocketTask(with: request)
         task.resume()
         Task {
             while let message = try? await task.receive() {
@@ -47,11 +49,11 @@ private final class PluginClient {
         let hub: PluginHub
         let channel: FakeDeckChannel
 
-        init(settings: [String: Data] = [:]) {
+        init(settings: [String: Data] = [:], limits: PluginHub.Limits = .init()) {
             store = InMemoryPluginSettingsStore(settings)
             let engine = ActionEngine(store: HostActionStore(root: root), registry: registry, executor: NoopHostActionExecutor())
             self.engine = engine
-            hub = PluginHub(storeRoot: root, registry: registry, settingsStore: store, language: "uk") { [weak engine] in
+            hub = PluginHub(storeRoot: root, registry: registry, settingsStore: store, language: "uk", limits: limits) { [weak engine] in
                 engine?.notifyAllPluginTilesAppear()
             }
             engine.plugins = hub
@@ -132,6 +134,54 @@ private final class PluginClient {
         // The plugins go with their connection.
         mail.close()
         #expect(await eventually { rig.hub.manifests.count == 1 })
+    }
+
+    @Test func aWebPageIsRefusedEvenWithTheToken() async throws {
+        let rig = Rig()
+        defer { rig.stop() }
+        let port = try await rig.start()
+        let page = PluginClient(port: port, origin: "https://example.com")
+        await page.register(rig.hub.token, ["mail"])
+        #expect(await eventually { page.closed })
+        #expect(rig.hub.connectedClients == 0 && page.received.isEmpty)
+    }
+
+    @Test func aConnectionThatDoesNotRegisterIsClosedAndOnlyAFewMayWait() async throws {
+        var limits = PluginHub.Limits()
+        limits.maxUnregistered = 2
+        limits.registerTimeout = .seconds(1)
+        let rig = Rig(limits: limits)
+        defer { rig.stop() }
+        let port = try await rig.start()
+        let plugin = PluginClient(port: port)
+        await plugin.register(rig.hub.token, ["mail"])
+        #expect(await eventually { plugin.events("registered").count == 1 })
+
+        let idle = (0..<3).map { _ in PluginClient(port: port) }
+        #expect(await eventually { idle.contains { $0.closed } })
+        #expect(await eventually { idle.allSatisfy(\.closed) })
+        // Then there is room again, and the registered one was never touched.
+        let next = PluginClient(port: port)
+        await next.register(rig.hub.token, ["next"])
+        #expect(await eventually { next.events("registered").count == 1 })
+        #expect(!plugin.closed && rig.hub.connectedClients == 2)
+    }
+
+    @Test func aLargeMessageIsAcceptedOnlyAfterRegistering() async throws {
+        let rig = Rig()
+        defer { rig.stop() }
+        let port = try await rig.start()
+        let large = JSONValue.string(String(repeating: "x", count: 300 * 1024))
+        let stranger = PluginClient(port: port)
+        await stranger.send(["event": "register", "token": .string(rig.hub.token), "plugins": [], "x": large])
+        #expect(await eventually { stranger.closed })
+        #expect(rig.hub.connectedClients == 0)
+
+        let plugin = PluginClient(port: port)
+        await plugin.register(rig.hub.token, ["mail"])
+        #expect(await eventually { plugin.events("registered").count == 1 })
+        await plugin.send(["event": "saveSettings", "pluginId": "mail", "settings": ["x": large]])
+        #expect(await eventually { plugin.events("settingsChanged").count == 1 })
     }
 
     @Test func aPluginsRequestIsShownAndAnsweredButOnlyForItsOwnPlugins() async throws {
