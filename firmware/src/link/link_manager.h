@@ -82,6 +82,8 @@ void link_manager_poll(link_manager_t *m, uint32_t now_ms);
 bool link_manager_send_key_event(link_manager_t *m, const deckpult_v0_KeyEvent *event);
 // deck_sinks_t.send_encoder_event: false if no link took it.
 bool link_manager_send_encoder_event(link_manager_t *m, const deckpult_v0_EncoderEvent *event);
+// deck_sinks_t.send_question_answer: false if no link took it.
+bool link_manager_send_question_answer(link_manager_t *m, const deckpult_v0_QuestionAnswer *answer);
 // The Wi-Fi state changed (ssid and ip included); sent to the best link if it differs from the last one.
 void link_manager_set_wifi_status(link_manager_t *m, const deckpult_v0_WifiStatus *status);
 

@@ -58,3 +58,15 @@ deckpult.v0.ActivePage.page_id           max_size:24
 deckpult.v0.FirmwareBegin.header         max_size:192
 deckpult.v0.FirmwareChunk.data           type:FT_POINTER
 deckpult.v0.Error.message                max_size:96
+# A pointer, so that the envelope does not grow for every other message.
+deckpult.v0.Envelope.question            type:FT_POINTER
+deckpult.v0.Question.id                  max_size:24
+deckpult.v0.Question.title               max_size:48
+deckpult.v0.Question.source              max_size:64
+deckpult.v0.Question.text                max_size:256
+deckpult.v0.Question.answers             max_count:2 max_size:48
+deckpult.v0.Question.open                max_size:48
+deckpult.v0.Question.next                max_size:48
+deckpult.v0.Question.back                max_size:48
+deckpult.v0.Question.page_ids            max_count:4 max_size:24
+deckpult.v0.QuestionAnswer.id            max_size:24

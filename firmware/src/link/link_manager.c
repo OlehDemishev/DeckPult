@@ -133,6 +133,15 @@ bool link_manager_send_encoder_event(link_manager_t *m, const deckpult_v0_Encode
     return link_session_send(&m->links[best], &e);
 }
 
+bool link_manager_send_question_answer(link_manager_t *m, const deckpult_v0_QuestionAnswer *answer) {
+    int best = link_manager_best(m);
+    if (best < 0) return false;
+    deckpult_v0_Envelope e = deckpult_v0_Envelope_init_zero;
+    e.which_body = deckpult_v0_Envelope_question_answer_tag;
+    e.body.question_answer = *answer;
+    return link_session_send(&m->links[best], &e);
+}
+
 // LayoutState on `s`; `due_only`: only if the deck owes one.
 static void send_layout_state(link_manager_t *m, link_session_t *s, bool due_only) {
     if (!m->io.deck_state) return;

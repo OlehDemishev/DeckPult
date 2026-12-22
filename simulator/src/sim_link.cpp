@@ -164,7 +164,10 @@ bool io_deck_read_icon(void *, const deckpult_v0_IconRequest *req, uint8_t *out,
     return deck_read_icon(s.deck, req, out, max, n, total, error);
 }
 
-void io_changed(void *) { link_ui_set_usb_data(link_manager_ready(&s.m, LINK_USB)); }
+void io_changed(void *) {
+    link_ui_set_usb_data(link_manager_ready(&s.m, LINK_USB));
+    if (link_manager_best(&s.m) < 0) deck_question_drop(s.deck);
+}
 
 void io_drop(void *, link_id_t link) { std::printf("link %s: transport closed by the deck\n", link_name(link)); }
 
@@ -313,6 +316,9 @@ void sim_link_poll(uint32_t now_ms) {
 bool sim_link_key_event(const deckpult_v0_KeyEvent *event) { return s.ready && link_manager_send_key_event(&s.m, event); }
 bool sim_link_encoder_event(const deckpult_v0_EncoderEvent *event) {
     return s.ready && link_manager_send_encoder_event(&s.m, event);
+}
+bool sim_link_question_answer(const deckpult_v0_QuestionAnswer *answer) {
+    return s.ready && link_manager_send_question_answer(&s.m, answer);
 }
 
 const std::vector<std::string> &sim_link_sent() { return s.sent; }

@@ -27,6 +27,7 @@ typedef enum {
     DECK_CHANGED_SIDE,      // the side strips show something else (volume, mute, music, computer gone)
     DECK_CHANGED_WEATHER,   // the host sent a new weather report
     DECK_CHANGED_SCREEN,    // the host turns the screen off (key_id "off") or wakes it ("on"); nothing is stored
+    DECK_CHANGED_QUESTION,  // the host sent a question, changed it or ended it (key_id "show": open it now)
 } deck_change_t;
 
 typedef struct {
@@ -41,6 +42,8 @@ typedef struct {
     void (*changed)(void *ctx, deck_change_t what, const char *key_id);
     // Send an EncoderEvent (virtual encoder drag/tap) to the host (Phase 4). May be NULL.
     void (*send_encoder_event)(void *ctx, const deckpult_v0_EncoderEvent *event);
+    // Send a QuestionAnswer to the host (D-071). May be NULL.
+    void (*send_question_answer)(void *ctx, const deckpult_v0_QuestionAnswer *answer);
 } deck_sinks_t;
 
 // What a tile shows now: layout values, the toggle's "on" state and the host's live values combined.
@@ -111,6 +114,18 @@ bool deck_icon_chunk(deck_t *deck, const deckpult_v0_IconChunk *msg, deckpult_v0
 bool deck_handle_host_message(deck_t *deck, const deckpult_v0_Envelope *msg, deckpult_v0_Error *error);
 // The link to the host is gone: a half-sent layout and a half-sent icon are discarded.
 void deck_link_lost(deck_t *deck);
+
+// ---- The host's question (D-071, docs/CLAUDE-QUESTIONS.md). In RAM only, and only while a computer is linked.
+// The question to show, NULL = none.
+const deckpult_v0_Question *deck_question(const deck_t *deck);
+// The question opens by itself on the current page: the host named that page and the user has not closed this question.
+bool deck_question_here(const deck_t *deck);
+// A key was pressed and the host has not answered yet: only CLOSE works.
+bool deck_question_waiting(const deck_t *deck);
+// A key of the question. False if the question has no such key now.
+bool deck_question_press(deck_t *deck, deckpult_v0_QuestionAction action);
+// No computer is linked any more: the question goes.
+void deck_question_drop(deck_t *deck);
 
 // ---- Answers for the host (the link manager sends them, docs/EDITOR.md)
 // LayoutState of the active layout (missing_icons heap-allocated: release with pb_release). False if out of memory.

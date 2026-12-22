@@ -30,6 +30,7 @@ message Envelope {
     EncoderEvent encoder_event = 21;
     WifiStatus wifi_status = 22;
     LayoutState layout_state = 23;
+    QuestionAnswer question_answer = 24;
     LayoutBegin layout_begin = 30;
     TileUpdate tile_update = 31;
     IconChunk icon_chunk = 32;
@@ -45,6 +46,7 @@ message Envelope {
     FirmwareChunk firmware_chunk = 42;
     FirmwareFinish firmware_finish = 43;
     FirmwareStatus firmware_status = 44;
+    Question question = 45;
     Error error = 90;
   }
 }
@@ -69,6 +71,7 @@ message Capabilities {
   uint32 touch_points = 4;
   bool psram = 5;
   bool firmware_update = 6;       // takes FirmwareBegin over USB
+  bool questions = 7;             // shows Question; the host sends none to a deck without it
 }
 
 // device -> host, first message on a new link
@@ -358,6 +361,38 @@ message ActivePage { string page_id = 1; }
 // wakes it); on wakes it. Not stored: the next touch or sleep_after_s still applies. Older firmware answers
 // ERROR_CODE_UNEXPECTED_MESSAGE. (D-029)
 message ScreenPower { bool on = 1; }
+
+// ---- questions (D-071, docs/CLAUDE-QUESTIONS.md) ----
+
+// host -> device: a question for the user with up to two answers, over the current page. It replaces the one before; an empty
+// id ends it. All texts are final and come from the host. The deck forgets it when the link is lost.
+message Question {
+  string id = 1;
+  string title = 2;               // in the status bar
+  string source = 3;              // where it comes from, e.g. "Project · 1/2"
+  string text = 4;
+  repeated string answers = 5;    // 0..2 answer keys, the suggested one first
+  string open = 6;                // without answers: the text of the one key that leads to the question; empty = no key
+  string next = 7;                // text of the key for the next question; empty = there is no other
+  string back = 8;                // text of the key that closes the question
+  bool show = 9;                  // open it now, whatever page the deck shows
+  repeated string page_ids = 10;  // the deck opens it by itself on these pages, unless the user closed this id
+}
+
+enum QuestionAction {
+  QUESTION_ACTION_UNSPECIFIED = 0;
+  QUESTION_ACTION_FIRST = 1;      // answers[0]
+  QUESTION_ACTION_SECOND = 2;     // answers[1]
+  QUESTION_ACTION_OPEN = 3;
+  QUESTION_ACTION_NEXT = 4;
+  QUESTION_ACTION_CLOSE = 5;      // the user went back to the page; the question stays unanswered
+}
+
+// device -> host: a key of the question was pressed. After one, except CLOSE, the keys wait for the next Question.
+message QuestionAnswer {
+  string id = 1;
+  QuestionAction action = 2;
+}
 
 // ---- firmware update (docs/FIRMWARE-UPDATE.md), USB only, also on a protocol_version mismatch ----
 // FirmwareBegin, then FirmwareChunks in order from offset 0, then FirmwareFinish. The device answers each of them with one

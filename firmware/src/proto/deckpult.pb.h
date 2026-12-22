@@ -100,6 +100,15 @@ typedef enum _deckpult_v0_PageTransition {
     deckpult_v0_PageTransition_PAGE_TRANSITION_NONE = 4 /* instant switch */
 } deckpult_v0_PageTransition;
 
+typedef enum _deckpult_v0_QuestionAction {
+    deckpult_v0_QuestionAction_QUESTION_ACTION_UNSPECIFIED = 0,
+    deckpult_v0_QuestionAction_QUESTION_ACTION_FIRST = 1, /* answers[0] */
+    deckpult_v0_QuestionAction_QUESTION_ACTION_SECOND = 2, /* answers[1] */
+    deckpult_v0_QuestionAction_QUESTION_ACTION_OPEN = 3,
+    deckpult_v0_QuestionAction_QUESTION_ACTION_NEXT = 4,
+    deckpult_v0_QuestionAction_QUESTION_ACTION_CLOSE = 5 /* the user went back to the page; the question stays unanswered */
+} deckpult_v0_QuestionAction;
+
 typedef enum _deckpult_v0_FirmwareState {
     deckpult_v0_FirmwareState_FIRMWARE_STATE_UNSPECIFIED = 0,
     deckpult_v0_FirmwareState_FIRMWARE_STATE_RECEIVING = 1, /* go on at `written` */
@@ -138,6 +147,7 @@ typedef struct _deckpult_v0_Capabilities {
     uint32_t touch_points;
     bool psram;
     bool firmware_update; /* takes FirmwareBegin over USB */
+    bool questions; /* shows Question; the host sends none to a deck without it */
 } deckpult_v0_Capabilities;
 
 /* device -> host, first message on a new link */
@@ -391,6 +401,29 @@ typedef struct _deckpult_v0_ScreenPower {
     bool on;
 } deckpult_v0_ScreenPower;
 
+/* host -> device: a question for the user with up to two answers, over the current page. It replaces the one before; an empty
+ id ends it. All texts are final and come from the host. The deck forgets it when the link is lost. */
+typedef struct _deckpult_v0_Question {
+    char id[24];
+    char title[48]; /* in the status bar */
+    char source[64]; /* where it comes from, e.g. "Project · 1/2" */
+    char text[256];
+    pb_size_t answers_count;
+    char answers[2][48]; /* 0..2 answer keys, the suggested one first */
+    char open[48]; /* without answers: the text of the one key that leads to the question; empty = no key */
+    char next[48]; /* text of the key for the next question; empty = there is no other */
+    char back[48]; /* text of the key that closes the question */
+    bool show; /* open it now, whatever page the deck shows */
+    pb_size_t page_ids_count;
+    char page_ids[4][24]; /* the deck opens it by itself on these pages, unless the user closed this id */
+} deckpult_v0_Question;
+
+/* device -> host: a key of the question was pressed. After one, except CLOSE, the keys wait for the next Question. */
+typedef struct _deckpult_v0_QuestionAnswer {
+    char id[24];
+    deckpult_v0_QuestionAction action;
+} deckpult_v0_QuestionAnswer;
+
 typedef PB_BYTES_ARRAY_T(192) deckpult_v0_FirmwareBegin_header_t;
 /* host -> device: the first 192 bytes of the update file, the signed header (docs/FIRMWARE-UPDATE.md, "Update file") */
 typedef struct _deckpult_v0_FirmwareBegin {
@@ -434,6 +467,7 @@ typedef struct _deckpult_v0_Envelope {
         deckpult_v0_EncoderEvent encoder_event;
         deckpult_v0_WifiStatus wifi_status;
         deckpult_v0_LayoutState layout_state;
+        deckpult_v0_QuestionAnswer question_answer;
         deckpult_v0_LayoutBegin layout_begin;
         deckpult_v0_TileUpdate tile_update;
         deckpult_v0_IconChunk icon_chunk;
@@ -449,6 +483,7 @@ typedef struct _deckpult_v0_Envelope {
         deckpult_v0_FirmwareChunk firmware_chunk;
         deckpult_v0_FirmwareFinish firmware_finish;
         deckpult_v0_FirmwareStatus firmware_status;
+        struct _deckpult_v0_Question *question;
         deckpult_v0_Error error;
     } body;
 } deckpult_v0_Envelope;
@@ -503,6 +538,10 @@ extern "C" {
 #define _deckpult_v0_PageTransition_MAX deckpult_v0_PageTransition_PAGE_TRANSITION_NONE
 #define _deckpult_v0_PageTransition_ARRAYSIZE ((deckpult_v0_PageTransition)(deckpult_v0_PageTransition_PAGE_TRANSITION_NONE+1))
 
+#define _deckpult_v0_QuestionAction_MIN deckpult_v0_QuestionAction_QUESTION_ACTION_UNSPECIFIED
+#define _deckpult_v0_QuestionAction_MAX deckpult_v0_QuestionAction_QUESTION_ACTION_CLOSE
+#define _deckpult_v0_QuestionAction_ARRAYSIZE ((deckpult_v0_QuestionAction)(deckpult_v0_QuestionAction_QUESTION_ACTION_CLOSE+1))
+
 #define _deckpult_v0_FirmwareState_MIN deckpult_v0_FirmwareState_FIRMWARE_STATE_UNSPECIFIED
 #define _deckpult_v0_FirmwareState_MAX deckpult_v0_FirmwareState_FIRMWARE_STATE_REFUSED
 #define _deckpult_v0_FirmwareState_ARRAYSIZE ((deckpult_v0_FirmwareState)(deckpult_v0_FirmwareState_FIRMWARE_STATE_REFUSED+1))
@@ -554,6 +593,9 @@ extern "C" {
 
 
 
+#define deckpult_v0_QuestionAnswer_action_ENUMTYPE deckpult_v0_QuestionAction
+
+
 
 
 #define deckpult_v0_FirmwareStatus_state_ENUMTYPE deckpult_v0_FirmwareState
@@ -564,7 +606,7 @@ extern "C" {
 
 /* Initializer values for message structs */
 #define deckpult_v0_Envelope_init_default        {0, 0, 0, {deckpult_v0_Hello_init_default}}
-#define deckpult_v0_Capabilities_init_default    {0, 0, 0, 0, 0, 0}
+#define deckpult_v0_Capabilities_init_default    {0, 0, 0, 0, 0, 0, 0}
 #define deckpult_v0_Hello_init_default           {0, "", "", "", 0, 0, _deckpult_v0_ScreenShape_MIN, false, deckpult_v0_Capabilities_init_default, _deckpult_v0_Transport_MIN, 0}
 #define deckpult_v0_HelloAck_init_default        {0, "", "", 0, ""}
 #define deckpult_v0_WifiConfig_init_default      {"", "", "", {0, {0}}, "", 0}
@@ -590,13 +632,15 @@ extern "C" {
 #define deckpult_v0_SettingsUpdate_init_default  {false, 0, false, 0, false, "", false, "", false, ""}
 #define deckpult_v0_ActivePage_init_default      {""}
 #define deckpult_v0_ScreenPower_init_default     {0}
+#define deckpult_v0_Question_init_default        {"", "", "", "", 0, {"", ""}, "", "", "", 0, 0, {"", "", "", ""}}
+#define deckpult_v0_QuestionAnswer_init_default  {"", _deckpult_v0_QuestionAction_MIN}
 #define deckpult_v0_FirmwareBegin_init_default   {{0, {0}}}
 #define deckpult_v0_FirmwareChunk_init_default   {0, NULL}
 #define deckpult_v0_FirmwareFinish_init_default  {0}
 #define deckpult_v0_FirmwareStatus_init_default  {_deckpult_v0_FirmwareState_MIN, 0, _deckpult_v0_FirmwareProblem_MIN}
 #define deckpult_v0_Error_init_default           {_deckpult_v0_ErrorCode_MIN, "", 0}
 #define deckpult_v0_Envelope_init_zero           {0, 0, 0, {deckpult_v0_Hello_init_zero}}
-#define deckpult_v0_Capabilities_init_zero       {0, 0, 0, 0, 0, 0}
+#define deckpult_v0_Capabilities_init_zero       {0, 0, 0, 0, 0, 0, 0}
 #define deckpult_v0_Hello_init_zero              {0, "", "", "", 0, 0, _deckpult_v0_ScreenShape_MIN, false, deckpult_v0_Capabilities_init_zero, _deckpult_v0_Transport_MIN, 0}
 #define deckpult_v0_HelloAck_init_zero           {0, "", "", 0, ""}
 #define deckpult_v0_WifiConfig_init_zero         {"", "", "", {0, {0}}, "", 0}
@@ -622,6 +666,8 @@ extern "C" {
 #define deckpult_v0_SettingsUpdate_init_zero     {false, 0, false, 0, false, "", false, "", false, ""}
 #define deckpult_v0_ActivePage_init_zero         {""}
 #define deckpult_v0_ScreenPower_init_zero        {0}
+#define deckpult_v0_Question_init_zero           {"", "", "", "", 0, {"", ""}, "", "", "", 0, 0, {"", "", "", ""}}
+#define deckpult_v0_QuestionAnswer_init_zero     {"", _deckpult_v0_QuestionAction_MIN}
 #define deckpult_v0_FirmwareBegin_init_zero      {{0, {0}}}
 #define deckpult_v0_FirmwareChunk_init_zero      {0, NULL}
 #define deckpult_v0_FirmwareFinish_init_zero     {0}
@@ -635,6 +681,7 @@ extern "C" {
 #define deckpult_v0_Capabilities_touch_points_tag 4
 #define deckpult_v0_Capabilities_psram_tag       5
 #define deckpult_v0_Capabilities_firmware_update_tag 6
+#define deckpult_v0_Capabilities_questions_tag   7
 #define deckpult_v0_Hello_protocol_version_tag   1
 #define deckpult_v0_Hello_firmware_version_tag   2
 #define deckpult_v0_Hello_device_id_tag          3
@@ -746,6 +793,18 @@ extern "C" {
 #define deckpult_v0_SettingsUpdate_language_tag  5
 #define deckpult_v0_ActivePage_page_id_tag       1
 #define deckpult_v0_ScreenPower_on_tag           1
+#define deckpult_v0_Question_id_tag              1
+#define deckpult_v0_Question_title_tag           2
+#define deckpult_v0_Question_source_tag          3
+#define deckpult_v0_Question_text_tag            4
+#define deckpult_v0_Question_answers_tag         5
+#define deckpult_v0_Question_open_tag            6
+#define deckpult_v0_Question_next_tag            7
+#define deckpult_v0_Question_back_tag            8
+#define deckpult_v0_Question_show_tag            9
+#define deckpult_v0_Question_page_ids_tag        10
+#define deckpult_v0_QuestionAnswer_id_tag        1
+#define deckpult_v0_QuestionAnswer_action_tag    2
 #define deckpult_v0_FirmwareBegin_header_tag     1
 #define deckpult_v0_FirmwareChunk_offset_tag     1
 #define deckpult_v0_FirmwareChunk_data_tag       2
@@ -765,6 +824,7 @@ extern "C" {
 #define deckpult_v0_Envelope_encoder_event_tag   21
 #define deckpult_v0_Envelope_wifi_status_tag     22
 #define deckpult_v0_Envelope_layout_state_tag    23
+#define deckpult_v0_Envelope_question_answer_tag 24
 #define deckpult_v0_Envelope_layout_begin_tag    30
 #define deckpult_v0_Envelope_tile_update_tag     31
 #define deckpult_v0_Envelope_icon_chunk_tag      32
@@ -780,6 +840,7 @@ extern "C" {
 #define deckpult_v0_Envelope_firmware_chunk_tag  42
 #define deckpult_v0_Envelope_firmware_finish_tag 43
 #define deckpult_v0_Envelope_firmware_status_tag 44
+#define deckpult_v0_Envelope_question_tag        45
 #define deckpult_v0_Envelope_error_tag           90
 
 /* Struct field encoding specification for nanopb */
@@ -794,6 +855,7 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (body,key_event,body.key_event),  20) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,encoder_event,body.encoder_event),  21) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,wifi_status,body.wifi_status),  22) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,layout_state,body.layout_state),  23) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (body,question_answer,body.question_answer),  24) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,layout_begin,body.layout_begin),  30) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,tile_update,body.tile_update),  31) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,icon_chunk,body.icon_chunk),  32) \
@@ -809,6 +871,7 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (body,firmware_begin,body.firmware_begin),  4
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,firmware_chunk,body.firmware_chunk),  42) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,firmware_finish,body.firmware_finish),  43) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,firmware_status,body.firmware_status),  44) \
+X(a, POINTER,  ONEOF,    MESSAGE,  (body,question,body.question),  45) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,error,body.error),  90)
 #define deckpult_v0_Envelope_CALLBACK NULL
 #define deckpult_v0_Envelope_DEFAULT NULL
@@ -820,6 +883,7 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (body,error,body.error),  90)
 #define deckpult_v0_Envelope_body_encoder_event_MSGTYPE deckpult_v0_EncoderEvent
 #define deckpult_v0_Envelope_body_wifi_status_MSGTYPE deckpult_v0_WifiStatus
 #define deckpult_v0_Envelope_body_layout_state_MSGTYPE deckpult_v0_LayoutState
+#define deckpult_v0_Envelope_body_question_answer_MSGTYPE deckpult_v0_QuestionAnswer
 #define deckpult_v0_Envelope_body_layout_begin_MSGTYPE deckpult_v0_LayoutBegin
 #define deckpult_v0_Envelope_body_tile_update_MSGTYPE deckpult_v0_TileUpdate
 #define deckpult_v0_Envelope_body_icon_chunk_MSGTYPE deckpult_v0_IconChunk
@@ -835,6 +899,7 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (body,error,body.error),  90)
 #define deckpult_v0_Envelope_body_firmware_chunk_MSGTYPE deckpult_v0_FirmwareChunk
 #define deckpult_v0_Envelope_body_firmware_finish_MSGTYPE deckpult_v0_FirmwareFinish
 #define deckpult_v0_Envelope_body_firmware_status_MSGTYPE deckpult_v0_FirmwareStatus
+#define deckpult_v0_Envelope_body_question_MSGTYPE deckpult_v0_Question
 #define deckpult_v0_Envelope_body_error_MSGTYPE deckpult_v0_Error
 
 #define deckpult_v0_Capabilities_FIELDLIST(X, a) \
@@ -843,7 +908,8 @@ X(a, STATIC,   SINGULAR, BOOL,     ble,               2) \
 X(a, STATIC,   SINGULAR, BOOL,     wifi,              3) \
 X(a, STATIC,   SINGULAR, UINT32,   touch_points,      4) \
 X(a, STATIC,   SINGULAR, BOOL,     psram,             5) \
-X(a, STATIC,   SINGULAR, BOOL,     firmware_update,   6)
+X(a, STATIC,   SINGULAR, BOOL,     firmware_update,   6) \
+X(a, STATIC,   SINGULAR, BOOL,     questions,         7)
 #define deckpult_v0_Capabilities_CALLBACK NULL
 #define deckpult_v0_Capabilities_DEFAULT NULL
 
@@ -1067,6 +1133,26 @@ X(a, STATIC,   SINGULAR, BOOL,     on,                1)
 #define deckpult_v0_ScreenPower_CALLBACK NULL
 #define deckpult_v0_ScreenPower_DEFAULT NULL
 
+#define deckpult_v0_Question_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, STRING,   id,                1) \
+X(a, STATIC,   SINGULAR, STRING,   title,             2) \
+X(a, STATIC,   SINGULAR, STRING,   source,            3) \
+X(a, STATIC,   SINGULAR, STRING,   text,              4) \
+X(a, STATIC,   REPEATED, STRING,   answers,           5) \
+X(a, STATIC,   SINGULAR, STRING,   open,              6) \
+X(a, STATIC,   SINGULAR, STRING,   next,              7) \
+X(a, STATIC,   SINGULAR, STRING,   back,              8) \
+X(a, STATIC,   SINGULAR, BOOL,     show,              9) \
+X(a, STATIC,   REPEATED, STRING,   page_ids,         10)
+#define deckpult_v0_Question_CALLBACK NULL
+#define deckpult_v0_Question_DEFAULT NULL
+
+#define deckpult_v0_QuestionAnswer_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, STRING,   id,                1) \
+X(a, STATIC,   SINGULAR, UENUM,    action,            2)
+#define deckpult_v0_QuestionAnswer_CALLBACK NULL
+#define deckpult_v0_QuestionAnswer_DEFAULT NULL
+
 #define deckpult_v0_FirmwareBegin_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, BYTES,    header,            1)
 #define deckpult_v0_FirmwareBegin_CALLBACK NULL
@@ -1124,6 +1210,8 @@ extern const pb_msgdesc_t deckpult_v0_IconChunk_msg;
 extern const pb_msgdesc_t deckpult_v0_SettingsUpdate_msg;
 extern const pb_msgdesc_t deckpult_v0_ActivePage_msg;
 extern const pb_msgdesc_t deckpult_v0_ScreenPower_msg;
+extern const pb_msgdesc_t deckpult_v0_Question_msg;
+extern const pb_msgdesc_t deckpult_v0_QuestionAnswer_msg;
 extern const pb_msgdesc_t deckpult_v0_FirmwareBegin_msg;
 extern const pb_msgdesc_t deckpult_v0_FirmwareChunk_msg;
 extern const pb_msgdesc_t deckpult_v0_FirmwareFinish_msg;
@@ -1158,6 +1246,8 @@ extern const pb_msgdesc_t deckpult_v0_Error_msg;
 #define deckpult_v0_SettingsUpdate_fields &deckpult_v0_SettingsUpdate_msg
 #define deckpult_v0_ActivePage_fields &deckpult_v0_ActivePage_msg
 #define deckpult_v0_ScreenPower_fields &deckpult_v0_ScreenPower_msg
+#define deckpult_v0_Question_fields &deckpult_v0_Question_msg
+#define deckpult_v0_QuestionAnswer_fields &deckpult_v0_QuestionAnswer_msg
 #define deckpult_v0_FirmwareBegin_fields &deckpult_v0_FirmwareBegin_msg
 #define deckpult_v0_FirmwareChunk_fields &deckpult_v0_FirmwareChunk_msg
 #define deckpult_v0_FirmwareFinish_fields &deckpult_v0_FirmwareFinish_msg
@@ -1175,16 +1265,16 @@ extern const pb_msgdesc_t deckpult_v0_Error_msg;
 /* deckpult_v0_LayoutState_size depends on runtime parameters */
 /* deckpult_v0_IconChunk_size depends on runtime parameters */
 /* deckpult_v0_FirmwareChunk_size depends on runtime parameters */
-#define DECKPULT_V0_DECKPULT_PB_H_MAX_SIZE       deckpult_v0_WifiConfig_size
+#define DECKPULT_V0_DECKPULT_PB_H_MAX_SIZE       deckpult_v0_Question_size
 #define deckpult_v0_ActivePage_size              25
-#define deckpult_v0_Capabilities_size            16
+#define deckpult_v0_Capabilities_size            18
 #define deckpult_v0_EncoderEvent_size            64
 #define deckpult_v0_Error_size                   105
 #define deckpult_v0_FirmwareBegin_size           195
 #define deckpult_v0_FirmwareFinish_size          0
 #define deckpult_v0_FirmwareStatus_size          10
 #define deckpult_v0_HelloAck_size                139
-#define deckpult_v0_Hello_size                   161
+#define deckpult_v0_Hello_size                   163
 #define deckpult_v0_Hotkey_size                  42
 #define deckpult_v0_IconRequest_size             31
 #define deckpult_v0_KeyEvent_size                52
@@ -1193,6 +1283,8 @@ extern const pb_msgdesc_t deckpult_v0_Error_msg;
 #define deckpult_v0_LayoutPageRequest_size       12
 #define deckpult_v0_Ping_size                    11
 #define deckpult_v0_Pong_size                    11
+#define deckpult_v0_QuestionAnswer_size          27
+#define deckpult_v0_Question_size                744
 #define deckpult_v0_ScreenPower_size             2
 #define deckpult_v0_SettingsUpdate_size          47
 #define deckpult_v0_TileUpdate_size              170

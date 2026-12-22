@@ -1,0 +1,8 @@
+{
+  "seq": 13,
+  "ack": 60,
+  "questionAnswer": {
+    "id": "q7",
+    "action": "QUESTION_ACTION_SECOND"
+  }
+}

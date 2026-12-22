@@ -66,7 +66,7 @@ static void changed(void *ctx, deck_change_t what, const char *key_id) {
     }
 }
 
-static const deck_sinks_t k_sinks = {NULL, run_hid, send_key_event, changed, send_encoder_event};
+static const deck_sinks_t k_sinks = {NULL, run_hid, send_key_event, changed, send_encoder_event, NULL};
 static const deck_screen_t k_round = {240, 240, true, DECK_SCREEN_SMALL};
 
 // ---- Fixture layout: "desk" revision 42, pages main (HID, widget, folder) and claude (host, toggles, encoder) ----

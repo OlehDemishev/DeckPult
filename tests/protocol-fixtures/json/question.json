@@ -1,0 +1,21 @@
+{
+  "seq": 60,
+  "ack": 12,
+  "question": {
+    "id": "q7",
+    "title": "Claude",
+    "source": "Rufiro · 1/2",
+    "text": "Merge the pull request once the checks are green? — Größe, Київ",
+    "answers": [
+      "Merge",
+      "Not yet"
+    ],
+    "next": "Next",
+    "back": "Back",
+    "show": true,
+    "pageIds": [
+      "claude",
+      "requests"
+    ]
+  }
+}

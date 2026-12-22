@@ -252,6 +252,28 @@ void body(const json &j, deckpult_v0_Envelope *e) {
     } else if (j.contains("activePage")) {
         e->which_body = deckpult_v0_Envelope_active_page_tag;
         str(j["activePage"], "pageId", e->body.active_page.page_id);
+    } else if (j.contains("question")) {
+        const json &q = j["question"];
+        e->which_body = deckpult_v0_Envelope_question_tag;
+        auto *o = static_cast<deckpult_v0_Question *>(std::calloc(1, sizeof(deckpult_v0_Question)));
+        if (!o) throw std::bad_alloc();
+        e->body.question = o;
+        str(q, "id", o->id);
+        str(q, "title", o->title);
+        str(q, "source", o->source);
+        str(q, "text", o->text);
+        str(q, "open", o->open);
+        str(q, "next", o->next);
+        str(q, "back", o->back);
+        o->show = q.value("show", false);
+        auto list = [&](const char *name, auto &out, pb_size_t &count) {
+            const json &all = q.value(name, json::array());
+            if (all.size() > std::size(out)) bad(name, "too many");
+            for (const json &one : all)
+                std::snprintf(out[count++], sizeof(out[0]), "%s", one.get<std::string>().c_str());
+        };
+        list("answers", o->answers, o->answers_count);
+        list("pageIds", o->page_ids, o->page_ids_count);
     } else if (j.contains("ping")) {
         e->which_body = deckpult_v0_Envelope_ping_tag;
         e->body.ping.timestamp_ms = j["ping"].value("timestampMs", (uint64_t)0);
@@ -306,7 +328,7 @@ void body(const json &j, deckpult_v0_Envelope *e) {
         str(j["iconRequest"], "iconId", e->body.icon_request.icon_id);
         e->body.icon_request.offset = u32(j["iconRequest"], "offset");
     } else {
-        bad("(envelope)", "expected layoutBegin, layoutPage, layoutCommit, tileUpdate, settingsUpdate, activePage, "
+        bad("(envelope)", "expected layoutBegin, layoutPage, layoutCommit, tileUpdate, settingsUpdate, activePage, question, "
                           "ping, pong, helloAck, wifiConfig, iconChunk, layoutPageRequest or iconRequest");
     }
 }
@@ -337,6 +359,10 @@ std::string envelope_summary(const deckpult_v0_Envelope &e) {
         case deckpult_v0_Envelope_key_event_tag:
             std::snprintf(buf, sizeof(buf), "key_event %s/%s %d", e.body.key_event.page_id, e.body.key_event.key_id,
                           (int)e.body.key_event.press);
+            break;
+        case deckpult_v0_Envelope_question_answer_tag:
+            std::snprintf(buf, sizeof(buf), "question_answer %s %d", e.body.question_answer.id,
+                          (int)e.body.question_answer.action);
             break;
         case deckpult_v0_Envelope_wifi_status_tag:
             std::snprintf(buf, sizeof(buf), "wifi_status %d", (int)e.body.wifi_status.state);
