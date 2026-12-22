@@ -14,7 +14,8 @@
 
 **Next:**
 - After the 7B, a branch of its own: three failures from the first run on a real Russian Windows 11 (`main` at c6dfb1a): the Claude hook through Git
-  Bash sends nothing (curl cannot read the file given to `-H`; PowerShell works), command output loses letters outside the console code page
+  Bash sends nothing when the user's folder has letters outside the system's code page (Git's curl 8.8.0 cannot open the `-H` file; Windows' own
+  curl can, so call that one), command output loses letters outside the console code page
   ("Grüße" becomes "Gru?e"), the plug-in host test "stops reconnecting once the app is gone" runs into its 30 s limit
 - Mac app: the first release (`scripts/release-mac.sh`), once Oleh has the Apple credentials
 - Hardware gates on the 7B and the ESP32-2424S012; then Phase 3b or Phase 6
