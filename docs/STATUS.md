@@ -20,6 +20,7 @@
 **Needs Oleh:**
 - 🔧 Smart home page on the ES3C35P: look at it, and say which key of the full main page gives way to its tile
 - 🔧 LSC lamps (4–5, in the LSC Smart Connect app; one was found on 2026-12-22): get their keys, then try on/off, brightness, white, colour, all off
+- Decide on Tuya keys without a developer account: ask Tuya for an own client id? (docs/TUYA-KEYS.md, with a draft)
 - 🔧 Connect the 7B and ESP32-2424S012 and check them (pull/3, pull/4, pull/5 were merged on 2026-12-21 by Oleh's decision
   with only the ES3C35P checked)
 - Look at the Mac app's Settings and menu bar panel; approve a Claude Code request from the panel; try brightness on the board
@@ -63,6 +64,13 @@ Checked: plugin host 82 tests (31 new) and its build; editor 210, check and buil
 i18n keys. tinytuya's own client talks to the simulated lamps in all three versions. Wizard and pack looked at in a browser.
 Left: no real lamp, no real request to Tuya yet: not to be merged before Oleh saw it work. The app bundle needs
 `NSLocalNetworkUsageDescription`. "All lamps off" covers Tuya lamps only, not Matter or Home Assistant.
+
+## 2026-12-22 — Tuya keys without a developer account: research (branch `docs/tuya-key-research`)
+
+Done: docs/TUYA-KEYS.md. A QR login with Smart Life gives the keys without a developer account, but the known programs use Home Assistant's client id.
+Recommendation: ask Tuya for an id of our own, build it only then.
+Checked: read source code, documentation, terms and user reports; no account used, nothing built.
+Left: Tuya's terms do not settle the use of another project's id. Whether the LSC app can scan the code was not tested by anyone found.
 
 ## 2026-12-22 — Screen off and wake from the Windows tray (branch `feat/windows-screen-power`)
 
