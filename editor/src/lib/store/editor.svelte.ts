@@ -3,7 +3,8 @@
 import { exportLayoutJson, parseImportedPreset, presetFileName } from "../presets/io";
 import { HOME_PACK, HOME_TILE, LAMP_PLUGIN, lampsFrom, usable } from "../host/lamps";
 import { PRESETS, type PresetPack, appendPresetPages, fillLamps, fitDevicePages, preparePreset } from "../presets/presets";
-import { type ReflowResult, reflowLayout, turnLayout } from "../model/reflow";
+import { copyActions } from "../model/copy-actions";
+import { type ReflowResult, ownGrids, reflowLayout, turnLayout } from "../model/reflow";
 import { Bridge, nativeTransport } from "../bridge/client";
 import { MockApp } from "../bridge/mock";
 import {
@@ -56,6 +57,13 @@ interface HistoryEntry {
   doc: LayoutDoc;
   pageIndex: number;
   key: string | null;
+  /** Set when the step also replaced what the keys do. */
+  actions?: HostActionsConfig;
+}
+
+/** Another deck's pages laid out for this one, and what their keys do. */
+export interface DeckCopy extends ReflowResult {
+  actions: HostActionsConfig;
 }
 
 const COALESCE_MS = 1200;
@@ -375,7 +383,7 @@ export class Editor {
   }
 
   /** Loads another deck's layout, re-flowed for this deck's screen (not applied yet). */
-  async copyPreview(sourceId: string): Promise<ReflowResult | null> {
+  async copyPreview(sourceId: string): Promise<DeckCopy | null> {
     if (!this.screen || !this.deviceId) return null;
     try {
       const { layout } = await this.bridge.request("layout.get", { deviceId: sourceId });
@@ -383,13 +391,31 @@ export class Editor {
         this.toast(this.t("editor.copy.nothing"), "error");
         return null;
       }
-      return reflowLayout(layout, this.screen, { layoutId: this.doc?.layoutId, revision: this.doc?.revision }, (name, n) =>
+      const { config } = await this.bridge.request("actions.get", { deviceId: sourceId });
+      if (!this.screen) return null;
+      const result = reflowLayout(layout, this.screen, { layoutId: this.doc?.layoutId, revision: this.doc?.revision }, (name, n) =>
         this.t("editor.copy.page_name", { name, n }),
-      );
+      ownGrids(layout, this.screen));
+      return { ...result, actions: copyActions(config, result) };
     } catch (e) {
       this.toast(this.errorText(e), "error");
       return null;
     }
+  }
+
+  /** Replaces this deck's pages and what their keys do with a copy of another deck's (one undo step). */
+  async copyDeck(copy: DeckCopy): Promise<void> {
+    const before = this.hostActions;
+    const hadLayout = this.doc !== null;
+    const last = this.past.at(-1);
+    this.applyCopy(copy);
+    if (hadLayout) {
+      const step = this.past.at(-1);
+      if (!step || step === last) return; // Not taken: this layout cannot be edited.
+      this.past = [...this.past.slice(0, -1), { ...step, actions: before }];
+    }
+    this.hostActions = copy.actions;
+    await this.saveHostActionsNow(true);
   }
 
   /** Replaces this deck's pages with a copy (one undo step); a deck without a layout gets one. */
@@ -707,7 +733,7 @@ export class Editor {
     const entry = this.past.at(-1);
     if (!entry || !this.doc) return;
     this.past = this.past.slice(0, -1);
-    this.future = [...this.future, { doc: this.doc, pageIndex: this.pageIndex, key: this.selectedKey }];
+    this.future = [...this.future, this.stepBack(entry)];
     this.restore(entry);
   }
 
@@ -715,8 +741,14 @@ export class Editor {
     const entry = this.future.at(-1);
     if (!entry || !this.doc) return;
     this.future = this.future.slice(0, -1);
-    this.past = [...this.past, { doc: this.doc, pageIndex: this.pageIndex, key: this.selectedKey }];
+    this.past = [...this.past, this.stepBack(entry)];
     this.restore(entry);
+  }
+
+  /** Where things are now, to come back to after `entry` is restored. */
+  private stepBack(entry: HistoryEntry): HistoryEntry {
+    const now: HistoryEntry = { doc: this.doc!, pageIndex: this.pageIndex, key: this.selectedKey };
+    return entry.actions ? { ...now, actions: this.hostActions } : now;
   }
 
   private restore(entry: HistoryEntry) {
@@ -725,6 +757,10 @@ export class Editor {
     this.pageIndex = Math.min(entry.pageIndex, this.doc.pages.length - 1);
     this.selectedKey = entry.key;
     this.saver?.changed(this.doc);
+    if (entry.actions) {
+      this.hostActions = entry.actions;
+      void this.saveHostActionsNow(true);
+    }
   }
 
   selectPage(index: number, opts: { viaFolder?: boolean; dir?: "left" | "right" | "up" | "down" } = {}) {
@@ -1114,7 +1150,8 @@ export class Editor {
     this.hostSaveTimer = setTimeout(() => void this.saveHostActionsNow(), 250);
   }
 
-  async saveHostActionsNow(): Promise<void> {
+  /** `report`: tell when the computer does not take them. While someone types an address that is normal. */
+  async saveHostActionsNow(report = false): Promise<void> {
     clearTimeout(this.hostSaveTimer);
     this.hostSaveTimer = undefined;
     const deviceId = this.deviceId;
@@ -1134,8 +1171,9 @@ export class Editor {
     try {
       const res = await this.bridge.request("actions.save", { deviceId, config });
       if (this.deviceId === deviceId) this.approvedHashes = res.approvedHashes;
-    } catch {
+    } catch (e) {
       // Keep local edits; user can complete invalid fields (e.g. half-typed URL).
+      if (report) this.toast(this.errorText(e), "error");
     }
   }
 
