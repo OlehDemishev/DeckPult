@@ -167,10 +167,6 @@ public final class EditorBridge {
         case "app.info":
             try Self.check(params, required: [])
             ready = true
-            if smartHomeWanted {
-                smartHomeWanted = false
-                openSmartHome()
-            }
             return [
                 "platform": .string(info.platform),
                 "appVersion": .string(info.appVersion),
@@ -179,6 +175,11 @@ public final class EditorBridge {
 
         case "devices.list":
             try Self.check(params, required: [])
+            // Not with app.info: the editor drops events until it has that answer.
+            if smartHomeWanted {
+                smartHomeWanted = false
+                openSmartHome()
+            }
             return ["devices": devicesJSON(), "selected": selected.map(JSONValue.string) ?? .null]
 
         case "device.rename":
