@@ -7,7 +7,9 @@ import {
 } from "./commands";
 import { cutToBytes, emptyDocument, isEditable, placeOf, rotationOf, stepsOf, utf8Bytes } from "./doc";
 import { MAX_ENVELOPE_BYTES, layoutPageEnvelopeSize } from "./protoSize";
-import { reflowLayout, turnLayout } from "./reflow";
+import type { HostActionsConfig } from "../bridge/types";
+import { copyActions } from "./copy-actions";
+import { ownGrids, reflowLayout, turnLayout } from "./reflow";
 import type { LayoutDoc, Page, Tile } from "./types";
 import { hasErrors, validate } from "./validate";
 
@@ -213,6 +215,55 @@ describe("copy from another deck", () => {
     const r = reflowLayout(many, { width: 400, height: 300, round: false, screenClass: "medium" }, {}, name);
     expect(r.doc.pages).toHaveLength(32);
     expect(r.droppedPages).toBeGreaterThan(0);
+  });
+
+  test("a page with a finer grid keeps it where the keys stay large enough, else both parts can be swiped to", () => {
+    const swipes = [{ direction: "SWIPE_DIRECTION_LEFT", action: "SWIPE_ACTION_NONE" }] as Page["swipes"];
+    const lamp = doc({ pageId: "lamp", name: "Lamp", cols: 5, rows: 4, swipes, tiles: Array.from({ length: 20 }, (_, i) => tile(`k${i}`, i % 5, Math.floor(i / 5))) }, { pageId: "few", cols: 5, rows: 4, tiles: [tile("a", 4, 3)] });
+    const large = reflowLayout(lamp, SEVEN, {}, name, ownGrids(lamp, SEVEN));
+    expect(large.doc.pages).toHaveLength(2);
+    expect(large.doc.pages[0]).toMatchObject({ cols: 5, rows: 4, swipes });
+    expect(large.doc.pages[1]!.cols).toBeUndefined();
+    const small: Screen = { width: 400, height: 300, round: false, screenClass: "medium" };
+    expect(ownGrids(lamp, small).size).toBe(0);
+    const split = reflowLayout(lamp, small, {}, name, ownGrids(lamp, small));
+    expect(split.doc.pages.length).toBeGreaterThan(2);
+    expect(split.doc.pages.every((p) => p.swipes === undefined)).toBe(true);
+  });
+
+  test("what the keys do follows the tiles to their new pages", () => {
+    const small: Screen = { width: 400, height: 300, round: false, screenClass: "medium" }; // 3 x 2
+    const r = reflowLayout(src, small, {}, name);
+    const split = r.doc.pages[1]!.tiles![0]!.keyId!;
+    const config: HostActionsConfig = {
+      format: 1,
+      bindings: {
+        "home/k0": { kind: "shell", command: "ls", switchPageId: "more" },
+        [`home/${split}`]: { kind: "plugin", pluginId: "smart-home", actionId: "lamp_toggle", params: { deviceId: "L" } },
+        "home/gone": { kind: "shell", command: "rm" },
+        "more/x": { kind: "openUrl", url: "https://example.com", switchPageId: "nowhere" },
+        "home/k1": { kind: "switchPage", pageId: "nowhere" },
+        "home/k2": { kind: "multi", steps: [{ type: "switchPage", pageId: "nowhere" }, { type: "delay", ms: 10 }, { type: "switchPage", pageId: "home" }] },
+      },
+      appRules: [
+        { id: "a", app: "com.apple.Safari", pageId: "more", enabled: true },
+        { id: "b", app: "com.apple.mail", pageId: "nowhere", enabled: true },
+      ],
+      autoSwitchEnabled: false,
+    };
+    const before = JSON.stringify(config);
+    expect(copyActions(config, r)).toEqual({
+      format: 1,
+      bindings: {
+        "home/k0": { kind: "shell", command: "ls", switchPageId: "more" },
+        [`home-2/${split}`]: config.bindings[`home/${split}`],
+        "more/x": { kind: "openUrl", url: "https://example.com" },
+        "home/k2": { kind: "multi", steps: [{ type: "delay", ms: 10 }, { type: "switchPage", pageId: "home" }] },
+      },
+      appRules: [{ id: "a", app: "com.apple.Safari", pageId: "more", enabled: true }],
+      autoSwitchEnabled: false,
+    });
+    expect(JSON.stringify(config)).toBe(before);
   });
 });
 

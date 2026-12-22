@@ -44,6 +44,13 @@
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
 
+## 2026-12-22 — "Copy from another deck" takes the key actions along (branch `feat/copy-with-actions`)
+
+Done: the copy also brings what the keys do and which application opens which page; both move to the new page when a page is split. Undo and redo
+take pages and actions together. A page with a finer grid of its own keeps it where the keys stay at least 80 px; a page that is split takes swipes.
+Checked: editor tests, type check, build; a dry run on Oleh's ES3C35P pages for the 7B: 12 pages, all 37 actions and 7 rules, no problems.
+Left: the real copy to the 7B, after its firmware (pull/60).
+
 ## 2026-12-22 — Firmware updates from the Mac app (branch `feat/firmware-update`)
 
 Done: steps 1 to 5 of [FIRMWARE-UPDATE.md](FIRMWARE-UPDATE.md). The deck takes a signed update over USB into its second slot, starts it on trial and goes back by

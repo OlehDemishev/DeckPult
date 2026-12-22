@@ -11,6 +11,10 @@ export interface ReflowResult {
   extraPages: number;
   /** Pages left out because the layout would have more than 32. */
   droppedPages: number;
+  /** Where each source page went (the first of its pages); pages left out are missing. */
+  pageIds: ReadonlyMap<string, string>;
+  /** Where each tile went, "page/key" to "page/key"; tiles left out are missing. */
+  tileKeys: ReadonlyMap<string, string>;
 }
 
 function readingOrder(tiles: readonly Tile[]): Tile[] {
@@ -52,6 +56,21 @@ function pack(tiles: readonly Tile[], grid: Grid, ordered: boolean): Tile[][] {
   return pages;
 }
 
+const MIN_CELL_PX = 80;
+
+/** Pages with a finer grid of their own whose tiles do not fit into the target's: they keep it if its keys stay large enough. */
+export function ownGrids(source: LayoutDoc, target: Screen): Map<string, Grid> {
+  const grids = new Map<string, Grid>();
+  if (autoMode(target) !== "grid") return grids;
+  for (const page of source.pages) {
+    if (!page.cols || !page.rows || (pageMode(page) ?? "grid") !== "grid") continue;
+    const own = pageGrid(target, page.cols, page.rows);
+    if (target.width / own.cols < MIN_CELL_PX || target.height / own.rows < MIN_CELL_PX) continue;
+    if (pack(readingOrder(page.tiles ?? []), autoGrid(target), false).length > 1) grids.set(page.pageId ?? "", own);
+  }
+  return grids;
+}
+
 /**
  * The source layout's pages, laid out for `target`. The result keeps `keepIds`' layoutId and revision (the app owns
  * them) and only the fields the contract knows at the top level. Pages in `grids` get that grid instead of the deck's own.
@@ -61,6 +80,7 @@ export function reflowLayout(source: LayoutDoc, target: Screen, keepIds: { layou
   const ordered = autoMode(target) !== "grid";
   const taken = new Set<string>();
   const firstOf = new Map<string, string>();
+  const tileKeys = new Map<string, string>();
   const out: Page[] = [];
   let extraPages = 0;
   let wanted = 0;
@@ -93,9 +113,12 @@ export function reflowLayout(source: LayoutDoc, target: Screen, keepIds: { layou
       p = setField(p, "cols", own?.cols);
       p = setField(p, "rows", own?.rows);
       p.pageId = id;
+      // A page that takes no swipes would keep its second part out of reach.
+      if (pieces.length > 1) p = setField(p, "swipes", undefined);
       if (n > 0) p.name = cutToBytes(pageName(page.name ?? "", n + 1), MAX_TEXT_BYTES);
       p.tiles = tiles.map((t) => {
         const c = cloneJson(t);
+        if (t.keyId) tileKeys.set(`${page.pageId ?? ""}/${t.keyId}`, `${id}/${t.keyId}`);
         if (typeof c.targetPageId === "string" && c.targetPageId) {
           const mapped = firstOf.get(c.targetPageId);
           if (mapped) c.targetPageId = mapped;
@@ -117,7 +140,8 @@ export function reflowLayout(source: LayoutDoc, target: Screen, keepIds: { layou
   if (keepIds.revision !== undefined) doc.revision = keepIds.revision;
   if (source.wallpaper) doc.wallpaper = source.wallpaper;
   if (source.transition) doc.transition = source.transition;
-  return { doc, extraPages, droppedPages: Math.max(0, wanted - out.length) };
+  const pageIds = new Map([...firstOf].filter(([, id]) => ids.has(id)));
+  return { doc, extraPages, droppedPages: Math.max(0, wanted - out.length), pageIds, tileKeys };
 }
 
 /**
