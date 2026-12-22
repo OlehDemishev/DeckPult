@@ -155,7 +155,10 @@ void io_firmware_link_lost(void *) {
     link_ui_update_hide();
 }
 
-void io_changed(void *) { link_ui_set_usb_data(link_manager_ready(&link_mgr, LINK_USB)); }
+void io_changed(void *) {
+    link_ui_set_usb_data(link_manager_ready(&link_mgr, LINK_USB));
+    if (link_manager_best(&link_mgr) < 0) deck_question_drop(the_deck);
+}
 
 void links_start() {
     link_device_info_t info = {};
@@ -172,6 +175,7 @@ void links_start() {
     info.capabilities.wifi = DECKPULT_WIFI_LINK != 0;
     info.capabilities.touch_points = DECKPULT_TOUCH_POINTS;
     info.capabilities.psram = DECKPULT_PSRAM != 0;
+    info.capabilities.questions = true;
     const link_manager_io_t io = {nullptr,         io_send,          io_drop,       io_deck_message,
                                   io_deck_link_lost, io_wifi_config, io_changed,    io_send_owned,
                                   io_deck_state,   io_deck_read_page, io_deck_read_icon, io_firmware,   io_firmware_link_lost};
@@ -253,6 +257,13 @@ void send_key_event(void *, const deckpult_v0_KeyEvent *e) {
 void send_encoder_event(void *, const deckpult_v0_EncoderEvent *e) {
     if (!link_manager_send_encoder_event(&link_mgr, e)) {
         deck_log("encoder event %s/%s not sent: no computer connected", e->page_id, e->encoder_id);
+        link_ui_hint_no_computer();
+    }
+}
+
+void send_question_answer(void *, const deckpult_v0_QuestionAnswer *a) {
+    if (!link_manager_send_question_answer(&link_mgr, a)) {
+        deck_log("question answer %s not sent: no computer connected", a->id);
         link_ui_hint_no_computer();
     }
 }
@@ -367,9 +378,9 @@ void setup() {
 #if DECKPULT_PERF
     // PERF: the only place the deck gets its sinks. HID, KeyEvent and EncoderEvent are counters, so a synthetic touch
     // can never type or run anything on the computer.
-    const deck_sinks_t sinks = {nullptr, perf_run_hid, perf_key_event, deck_changed, perf_encoder_event};
+    const deck_sinks_t sinks = {nullptr, perf_run_hid, perf_key_event, deck_changed, perf_encoder_event, nullptr};
 #else
-    const deck_sinks_t sinks = {nullptr, hid_link_run, send_key_event, deck_changed, send_encoder_event};
+    const deck_sinks_t sinks = {nullptr, hid_link_run, send_key_event, deck_changed, send_encoder_event, send_question_answer};
 #endif
     the_deck = deck_create(&deck_store, &screen, &sinks);
     if (!the_deck) {

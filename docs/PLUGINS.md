@@ -48,6 +48,8 @@ computer with a deck. On Windows `system-media` cannot read or control anything 
 | `setTile` | `{ deviceId, pageId, keyId, label?, iconId?, bgColor?, valueText?, progress?, toggleState? }` | Sends `TileUpdate` to the connected deck. A field left out stays as it was; `bgColor` 0 is the deck's own colour. The app cuts `valueText` to 31 and `label` to 47 bytes of UTF-8; a Cyrillic letter takes two |
 | `switchPage` | `{ deviceId, pageId }` | Sends `ActivePage` to the connected deck |
 | `holdPage` | `{ deviceId, pageId \| null }` | Opens a page and keeps it while the plugin waits for the user: app rules do not switch away. With `null`, or when the connection ends, the deck returns to the page the app knows last (an app rule, a "go to page" action or a pressed host key; decks do not report swipes) |
+| `questions` | `{ pluginId, questions: [{ id, sessionId, project, text, answers: [{ text, label, action }] }] }` | Claude Code plugin only, and only if `registered` lists the feature `questions`: every question that waits in Claude now, oldest first (docs/CLAUDE-QUESTIONS.md) |
+| `openQuestion` | `{ pluginId, deviceId }` | Likewise: opens the waiting question on that deck |
 | `saveSettings` | `{ pluginId, settings }` | Stores the given fields; the others stay as they are (the same holds for the editor) |
 | `request` | `{ pluginId, request: { id, title, source, detail, position, count, expiresInMs } \| null }` | What the plugin waits on the user for, shown as a card in the macOS menu bar panel with Deny and Approve; `null` once nothing waits. One per plugin, the newest replaces the one before. Texts are final, in the app's language; the app cuts `title` and `source` to 120 and `detail` to 500 characters. Gone when the plugin's connection ends |
 
@@ -55,7 +57,7 @@ computer with a deck. On Windows `system-media` cannot read or control anything 
 
 | `event` | Payload | Purpose |
 |---|---|---|
-| `registered` | `{ language, devices: DeviceSummary[], settings: Record<pluginId, object> }` | Confirms registration; the app's language (`en`, `de` or `uk`), current devices and this connection's settings |
+| `registered` | `{ language, features: string[], devices: DeviceSummary[], settings: Record<pluginId, object> }` | Confirms registration; the app's language (`en`, `de` or `uk`), what it can do beyond the first version (`questions`), current devices and this connection's settings |
 | `keyDown` | `{ deviceId, pageId, keyId, pluginId, actionId, params }` | A tile bound to a plugin action was pressed |
 | `encoder` | `{ deviceId, pageId, keyId, pluginId, actionId, delta, layer, pressed, params }` | A virtual encoder bound to a plugin action was turned or tapped |
 | `willAppear` | as `keyDown` | A tile is bound to the action on a connected deck. Sent after `registered`, a saved change and a new layout, possibly again for the same tile |

@@ -11,6 +11,7 @@ import type {
 } from "../../plugin-host/src/sdk.js";
 import { fitValue } from "../../plugin-host/src/text.js";
 import { Approvals, sessionId, toolRequest, type ApprovalOptions } from "./approvals.js";
+import { QUESTION_TOOL, Questions } from "./questions.js";
 import { DEFAULT_HOOK_PORT, startHookServer, type HookServer } from "./hook-server.js";
 
 export interface ClaudeCodeOptions {
@@ -25,7 +26,7 @@ export interface ClaudeCodeOptions {
 export const CLAUDE_CODE_MANIFEST: PluginManifest = {
   id: "claude-code",
   name: "plugin.claude-code.name",
-  version: "0.5.0",
+  version: "0.6.0",
   description: "plugin.claude-code.desc",
   actions: [
     { id: "status", name: "plugin.claude-code.action.status.name", description: "plugin.claude-code.action.status.desc", isWidget: true, params: [] },
@@ -57,13 +58,16 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
   let limitsTimer: ReturnType<typeof setInterval> | undefined;
   const approvals = new Approvals({ ...opts.approvals, onChange: () => pushStatus() });
   const now = opts.approvals?.now ?? (() => performance.now());
+  const questions = new Questions();
   let shownRequest = "null";
+  let shownQuestions = "[]";
   /** Decks that show their Confirm page because a request waits. */
   const held = new Map<string, string>();
 
   const reader = opts.readLimitsFile ?? ((p: string) => readFile(p, "utf8"));
 
-  function status({ t }: PluginContext): { text: string; bgColor: number } {
+  function status(ctx: PluginContext): { text: string; bgColor: number } {
+    const { t } = ctx;
     const request = approvals.current;
     if (request) {
       const count = approvals.waiting > 1 ? ` (1/${approvals.waiting})` : "";
@@ -73,6 +77,12 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
       return { text: fitValue(t("plugin.claude-code.tile.approve", { tool }) + project, count), bgColor: 0xd97706 };
     }
     if (hookError) return { text: t("plugin.claude-code.tile.port_error"), bgColor: 0xdc2626 };
+    const [question, ...others] = ctx.hostHas("questions") ? questions.waiting : [];
+    if (question) {
+      const project = question.project ? ` · ${question.project}` : "";
+      const count = others.length > 0 ? ` (${others.length + 1})` : "";
+      return { text: fitValue(ctx.t("plugin.claude-code.tile.question") + project, count), bgColor: 0xd97706 };
+    }
     switch (approvals.activity) {
       case "working":
         return { text: t("plugin.claude-code.tile.working"), bgColor: 0x2563eb };
@@ -104,6 +114,16 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
     ctx.showRequest(request);
   }
 
+  /** A request to run a tool goes first: until it is answered, the decks show no question. */
+  function pushQuestions(ctx: PluginContext) {
+    if (!ctx.hostHas("questions")) return;
+    const list = approvals.current ? [] : questions.waiting;
+    const key = JSON.stringify(list);
+    if (key === shownQuestions) return;
+    shownQuestions = key;
+    ctx.showQuestions(list);
+  }
+
   /** While a request waits, every deck shows the page with its (first) Confirm tile; nobody would see it on another page. */
   function holdPages(ctx: PluginContext) {
     const wanted = new Map<string, string>();
@@ -123,6 +143,7 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
     if (!ctxRef) return;
     pushRequest(ctxRef);
     holdPages(ctxRef);
+    pushQuestions(ctxRef);
     const { text, bgColor } = status(ctxRef);
     for (const tile of statusTiles.values()) {
       ctxRef.setTile({
@@ -184,9 +205,19 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
         },
       };
     }
-    if (kind === "post-tool") approvals.ran(toolRequest(body));
-    else if (kind === "prompt") approvals.prompted(session);
-    else if (kind === "stop") approvals.ended(session);
+    if (kind === "post-tool") {
+      if (body.tool_name === QUESTION_TOOL && ctxRef) questions.asked(session, body.cwd, body.tool_input, ctxRef.t);
+      else questions.goesOn(session);
+      approvals.ran(toolRequest(body));
+    } else if (kind === "prompt") {
+      questions.goesOn(session);
+      approvals.prompted(session);
+    } else if (kind === "stop") {
+      // The end of a session posts here too.
+      if (body.hook_event_name === "SessionEnd") questions.gone(session);
+      else questions.turnEnded(session);
+      approvals.ended(session);
+    }
     else approvals.idle(session);
     return {};
   }
@@ -234,8 +265,12 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
 
     async onStop() {
       clearInterval(limitsTimer);
+      questions.clear();
       approvals.clear();
-      if (ctxRef) pushRequest(ctxRef);
+      if (ctxRef) {
+        pushRequest(ctxRef);
+        pushQuestions(ctxRef);
+      }
       await server?.close();
       server = null;
     },
@@ -267,7 +302,7 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
       else approvals.answer("deny", "plugin.claude-code.reason.denied", ev.requestId);
     },
 
-    async onKeyDown(_ctx, ev) {
+    async onKeyDown(ctx, ev) {
       if (ev.actionId === "confirm") {
         approvals.answer("allow", "plugin.claude-code.reason.approved");
       } else if (ev.actionId === "cancel") {
@@ -276,6 +311,8 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
         approvals.answer("stop", "plugin.claude-code.reason.stopped");
       } else if (ev.actionId === "limits") {
         await refreshLimits();
+      } else if (ev.actionId === "status" && ctx.hostHas("questions") && questions.waiting.length > 0 && !approvals.current) {
+        ctx.openQuestion(ev.deviceId);
       }
     },
   };

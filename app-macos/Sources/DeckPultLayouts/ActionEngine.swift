@@ -220,6 +220,13 @@ public final class ActionEngine {
         }
     }
 
+    /// Pages about Claude: those with its Confirm key, and those a per-app rule opens for Claude's app.
+    public func claudePages(of deviceId: String) -> [String] {
+        let confirm = pluginTiles(of: deviceId).filter { $0.pluginId == "claude-code" && $0.actionId == "confirm" }.map(\.pageId)
+        let byRule = config(for: deviceId).appRules.filter { $0.enabled && [DeckQuestions.claudeBundleId, "Claude"].contains($0.app) }.map(\.pageId)
+        return Set(confirm + byRule).sorted()
+    }
+
     public func forgetDevice(_ deviceId: String) throws(DocumentStore.StoreError) {
         try store.deleteConfig(for: deviceId)
         notifyPluginTilesDisappear(for: deviceId)

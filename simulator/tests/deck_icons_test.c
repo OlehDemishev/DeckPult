@@ -68,7 +68,7 @@ static void changed(void *ctx, deck_change_t what, const char *key_id) {
     snprintf(g_last_icon, sizeof(g_last_icon), "%s", key_id);
 }
 
-static const deck_sinks_t k_sinks = {NULL, NULL, NULL, changed, NULL};
+static const deck_sinks_t k_sinks = {NULL, NULL, NULL, changed, NULL, NULL};
 static const deck_screen_t k_screen = {320, 480, false, DECK_SCREEN_MEDIUM};
 
 typedef struct {

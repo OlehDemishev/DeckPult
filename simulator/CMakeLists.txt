@@ -324,6 +324,12 @@ endforeach()
 add_test(NAME script_panels_presenter
     COMMAND deckpult-sim --board lcdwiki-es3c35p --presenter --layout "${SCRIPTS}/../layouts/showcase.json"
             --script "${SCRIPTS}/panels.json" --screenshot "${SHOTS}/panels-presenter.png")
+# The host's question (D-071): opens by itself only on its pages, answers once, closes with "back", its end and the link.
+foreach(board lcdwiki-es3c35p waveshare-esp32-s3-touch-lcd-7b esp32-2424s012)
+    add_test(NAME script_question_${board}
+        COMMAND deckpult-sim --board ${board} --layout "${SCRIPTS}/../layouts/showcase.json"
+                --script "${SCRIPTS}/question.json" --screenshot "${SHOTS}/question-${board}.png")
+endforeach()
 # Link choice and stuck-key safety with the deck: USB before BLE, hint without a computer, link lost mid-text.
 add_test(NAME script_hid_links_usb
     COMMAND deckpult-sim --board lcdwiki-es3c35p --layout "${SCRIPTS}/../layouts/hid.json"

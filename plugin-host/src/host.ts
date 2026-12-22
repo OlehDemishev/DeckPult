@@ -21,6 +21,7 @@ export class PluginRuntime {
   private readonly started = new Map<string, Promise<void>>();
   /** The app names its language in `registered`, before any plugin starts. */
   private translate = createTranslate();
+  private features = new Set<string>();
 
   constructor(
     private readonly send: OutboundSender,
@@ -40,6 +41,9 @@ export class PluginRuntime {
       switchPage: (deviceId: string, pageId: string) => this.send({ event: "switchPage", deviceId, pageId }),
       holdPage: (deviceId: string, pageId: string | null) => this.send({ event: "holdPage", deviceId, pageId }),
       showRequest: (request: PluginRequest | null) => this.send({ event: "request", pluginId: id, request }),
+      hostHas: (feature) => this.features.has(feature),
+      showQuestions: (questions) => this.send({ event: "questions", pluginId: id, questions }),
+      openQuestion: (deviceId) => this.send({ event: "openQuestion", pluginId: id, deviceId }),
       getSettings: () => ({ ...(this.settings.get(id) ?? {}) }),
       saveSettings: (changes: Record<string, unknown>) => {
         this.settings.set(id, { ...this.settings.get(id), ...changes });
@@ -58,6 +62,7 @@ export class PluginRuntime {
     switch (msg.event) {
       case "registered": {
         this.translate = createTranslate(msg.language);
+        this.features = new Set(msg.features ?? []);
         const running: Promise<void>[] = [];
         // Started side by side: a plugin that hangs in `onStart` must not keep the others from starting.
         for (const [id, plugin] of this.plugins) {

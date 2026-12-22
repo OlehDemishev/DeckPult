@@ -42,9 +42,11 @@ void deck_ui_set_presenter(const struct deck_presenter_ops *ops);
 bool deck_ui_tile_center(const char *key_id, int32_t *x, int32_t *y);
 // The same for the side strips: "volume", "mute", "top" (home or play/pause), "middle" (lock or next), "off".
 bool deck_ui_side_center(const char *name, int32_t *x, int32_t *y);
-// The panel that lies over the page: "weather", "pages" or "". And the button of `page_id` on the pages panel.
+// The panel that lies over the page: "weather", "pages", "question" or "". And the button of `page_id` on the pages panel.
 const char *deck_ui_panel(void);
 bool deck_ui_panel_center(const char *page_id, int32_t *x, int32_t *y);
+// A key of the host's question (D-071): "first", "second", "open", "next" or "back". deck_ui_panel() is "question" then.
+bool deck_ui_question_center(const char *key, int32_t *x, int32_t *y);
 bool deck_ui_sleeping(void);
 // Turns a sleeping screen on (pairing code). No-op when awake, apart from restarting the sleep countdown.
 void deck_ui_wake(void);

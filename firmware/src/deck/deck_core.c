@@ -75,6 +75,11 @@ struct deck {
     deckpult_v0_SettingsUpdate settings;
     deck_side_t side;
     deck_weather_t weather;
+    struct {
+        deckpult_v0_Question q;  // id "" = none
+        bool waiting;
+        char closed[DECK_ID_SIZE];  // the question the user closed: it does not open by itself again
+    } question;
 
     // Uploaded icons the active layout uses, in the order of their first use (computed at boot and at each commit).
     used_icon_t *used;
@@ -758,6 +763,61 @@ bool deck_active_page(deck_t *d, const deckpult_v0_ActivePage *msg, deckpult_v0_
     return true;
 }
 
+// ---- The host's question (D-071) -----------------------------------------------------------------------------------
+
+const deckpult_v0_Question *deck_question(const deck_t *d) { return d->question.q.id[0] ? &d->question.q : NULL; }
+
+bool deck_question_waiting(const deck_t *d) { return d->question.waiting; }
+
+bool deck_question_here(const deck_t *d) {
+    const deckpult_v0_Question *q = &d->question.q;
+    if (!q->id[0] || strcmp(q->id, d->question.closed) == 0) return false;
+    for (pb_size_t i = 0; i < q->page_ids_count; i++)
+        if (strcmp(q->page_ids[i], d->page.page_id) == 0) return true;
+    return false;
+}
+
+static bool set_question(deck_t *d, const deckpult_v0_Question *q) {
+    if (!q->id[0]) {
+        deck_question_drop(d);
+        return true;
+    }
+    d->question.q = *q;
+    d->question.waiting = false;
+    if (q->show) d->question.closed[0] = 0;
+    notify(d, DECK_CHANGED_QUESTION, q->show ? "show" : NULL);
+    return true;
+}
+
+void deck_question_drop(deck_t *d) {
+    if (!d->question.q.id[0]) return;
+    memset(&d->question.q, 0, sizeof(d->question.q));
+    d->question.waiting = false;
+    notify(d, DECK_CHANGED_QUESTION, NULL);
+}
+
+bool deck_question_press(deck_t *d, deckpult_v0_QuestionAction action) {
+    const deckpult_v0_Question *q = &d->question.q;
+    bool close = action == deckpult_v0_QuestionAction_QUESTION_ACTION_CLOSE, has = false;
+    if (!q->id[0] || (d->question.waiting && !close)) return false;
+    switch (action) {
+        case deckpult_v0_QuestionAction_QUESTION_ACTION_FIRST: has = q->answers_count > 0; break;
+        case deckpult_v0_QuestionAction_QUESTION_ACTION_SECOND: has = q->answers_count > 1; break;
+        case deckpult_v0_QuestionAction_QUESTION_ACTION_OPEN: has = q->answers_count == 0 && q->open[0]; break;
+        case deckpult_v0_QuestionAction_QUESTION_ACTION_NEXT: has = q->next[0] != 0; break;
+        case deckpult_v0_QuestionAction_QUESTION_ACTION_CLOSE: has = true; break;
+        default: break;
+    }
+    if (!has) return false;
+    deckpult_v0_QuestionAnswer a = deckpult_v0_QuestionAnswer_init_zero;
+    COPY(a.id, q->id);
+    a.action = action;
+    if (close) COPY(d->question.closed, q->id);
+    else d->question.waiting = true;
+    if (d->sinks.send_question_answer) d->sinks.send_question_answer(d->sinks.ctx, &a);
+    return true;
+}
+
 bool deck_handle_host_message(deck_t *d, const deckpult_v0_Envelope *msg, deckpult_v0_Error *error) {
     switch (msg->which_body) {
         case deckpult_v0_Envelope_layout_begin_tag: return deck_layout_begin(d, &msg->body.layout_begin, error);
@@ -771,6 +831,7 @@ bool deck_handle_host_message(deck_t *d, const deckpult_v0_Envelope *msg, deckpu
         case deckpult_v0_Envelope_screen_power_tag:
             notify(d, DECK_CHANGED_SCREEN, msg->body.screen_power.on ? "on" : "off");
             return true;
+        case deckpult_v0_Envelope_question_tag: return msg->body.question && set_question(d, msg->body.question);
         default:
             return fail(error, deckpult_v0_ErrorCode_ERROR_CODE_UNEXPECTED_MESSAGE, "unexpected message %u",
                         (unsigned)msg->which_body);

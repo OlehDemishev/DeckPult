@@ -321,3 +321,55 @@ test("the deck opens the page with Confirm while a request waits, and only then"
   await press("cancel");
   await third;
 });
+
+const asks = (session_id: string, input: unknown) => ({ session_id, cwd: `/work/${session_id}`, tool_name: "mcp__ccd_turn__wrap_up", tool_input: input });
+const mergeIt = { recap: "Done.", ask: "Merge it?", actions: [{ action: "merge" }, { label: "Not yet" }] };
+
+test("a question comes up at the end of the turn and goes when the session goes on", async () => {
+  const { claude, runtime, sent, shown, press } = await start();
+  const lists = () => sent.filter((m) => m.event === "questions").map((m) => (m.event === "questions" ? m.questions : []));
+  // An app that cannot show questions hears nothing of them.
+  await claude.submitHookEvent("post-tool", asks("alpha", mergeIt));
+  await claude.submitHookEvent("stop", { session_id: "alpha", hook_event_name: "Stop" });
+  expect([lists(), shown()]).toEqual([[], "Idle"]);
+
+  await runtime.handleMessage({ event: "registered", features: ["questions"], devices: [], settings: {} });
+  await claude.submitHookEvent("prompt", { session_id: "alpha" });
+  await claude.submitHookEvent("post-tool", asks("alpha", mergeIt));
+  await claude.submitHookEvent("post-tool", { session_id: "alpha", tool_name: "Bash", tool_input: {} });
+  expect(lists().flat()).toEqual([]);
+  await claude.submitHookEvent("stop", { session_id: "alpha", hook_event_name: "Stop" });
+  expect(lists().at(-1)).toMatchObject([
+    { sessionId: "alpha", project: "alpha", text: "Merge it?", answers: [{ text: "Merge", label: "", action: "merge" }, { text: "Not yet", label: "Not yet", action: "" }] },
+  ]);
+  expect(shown()).toBe("Question · alpha");
+  await press("status");
+  expect(sent.at(-1)).toEqual({ event: "openQuestion", pluginId: "claude-code", deviceId: "dp-1" });
+
+  await claude.submitHookEvent("post-tool", asks("beta", { ask: "Go on?", actions: '[{"label":"Yes"}]' }));
+  await claude.submitHookEvent("stop", { session_id: "beta", hook_event_name: "Stop" });
+  expect(lists().at(-1)!.map((q) => q.text)).toEqual(["Merge it?", "Go on?"]);
+  expect(shown()).toBe("Question · alpha (2)");
+
+  // A tool request goes first; the questions come back after it.
+  const waits = claude.submitHookEvent("permission", { session_id: "gamma", tool_name: "Bash", tool_input: { command: "ls" } });
+  expect(lists().at(-1)).toEqual([]);
+  await press("confirm");
+  await waits;
+  expect(lists().at(-1)).toHaveLength(2);
+
+  await claude.submitHookEvent("prompt", { session_id: "alpha" });
+  expect(lists().at(-1)!.map((q) => q.sessionId)).toEqual(["beta"]);
+  await claude.submitHookEvent("stop", { session_id: "beta", hook_event_name: "SessionEnd" });
+  expect(lists().at(-1)).toEqual([]);
+});
+
+test("a call without a question, or with buttons we do not know, asks nothing", async () => {
+  const { claude, runtime, sent } = await start();
+  await runtime.handleMessage({ event: "registered", features: ["questions"], devices: [], settings: {} });
+  for (const input of [{ recap: "Done." }, { ask: "?", actions: [] }, { ask: "?", actions: [{ action: "launch" }] }, { ask: "?", actions: "no" }, { ask: "?", actions: [null] }, null]) {
+    await claude.submitHookEvent("post-tool", asks("alpha", input));
+    await claude.submitHookEvent("stop", { session_id: "alpha", hook_event_name: "Stop" });
+  }
+  expect(sent.filter((m) => m.event === "questions")).toEqual([]);
+});

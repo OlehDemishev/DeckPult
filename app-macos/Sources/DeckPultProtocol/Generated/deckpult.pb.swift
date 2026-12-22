@@ -584,6 +584,62 @@ public nonisolated enum DPPageTransition: SwiftProtobuf.Enum, Swift.CaseIterable
 
 }
 
+public nonisolated enum DPQuestionAction: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+
+  /// answers[0]
+  case first // = 1
+
+  /// answers[1]
+  case second // = 2
+  case `open` // = 3
+  case next // = 4
+
+  /// the user went back to the page; the question stays unanswered
+  case close // = 5
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .first
+    case 2: self = .second
+    case 3: self = .open
+    case 4: self = .next
+    case 5: self = .close
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .first: return 1
+    case .second: return 2
+    case .open: return 3
+    case .next: return 4
+    case .close: return 5
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [DPQuestionAction] = [
+    .unspecified,
+    .first,
+    .second,
+    .open,
+    .next,
+    .close,
+  ]
+
+}
+
 public nonisolated enum DPFirmwareState: SwiftProtobuf.Enum, Swift.CaseIterable {
   public typealias RawValue = Int
   case unspecified // = 0
@@ -852,6 +908,14 @@ public nonisolated struct DPEnvelope: @unchecked Sendable {
     set {_uniqueStorage()._body = .layoutState(newValue)}
   }
 
+  public var questionAnswer: DPQuestionAnswer {
+    get {
+      if case .questionAnswer(let v)? = _storage._body {return v}
+      return DPQuestionAnswer()
+    }
+    set {_uniqueStorage()._body = .questionAnswer(newValue)}
+  }
+
   public var layoutBegin: DPLayoutBegin {
     get {
       if case .layoutBegin(let v)? = _storage._body {return v}
@@ -972,6 +1036,14 @@ public nonisolated struct DPEnvelope: @unchecked Sendable {
     set {_uniqueStorage()._body = .firmwareStatus(newValue)}
   }
 
+  public var question: DPQuestion {
+    get {
+      if case .question(let v)? = _storage._body {return v}
+      return DPQuestion()
+    }
+    set {_uniqueStorage()._body = .question(newValue)}
+  }
+
   public var error: DPError {
     get {
       if case .error(let v)? = _storage._body {return v}
@@ -991,6 +1063,7 @@ public nonisolated struct DPEnvelope: @unchecked Sendable {
     case encoderEvent(DPEncoderEvent)
     case wifiStatus(DPWifiStatus)
     case layoutState(DPLayoutState)
+    case questionAnswer(DPQuestionAnswer)
     case layoutBegin(DPLayoutBegin)
     case tileUpdate(DPTileUpdate)
     case iconChunk(DPIconChunk)
@@ -1006,6 +1079,7 @@ public nonisolated struct DPEnvelope: @unchecked Sendable {
     case firmwareChunk(DPFirmwareChunk)
     case firmwareFinish(DPFirmwareFinish)
     case firmwareStatus(DPFirmwareStatus)
+    case question(DPQuestion)
     case error(DPError)
 
   }
@@ -1032,6 +1106,9 @@ public nonisolated struct DPCapabilities: Sendable {
 
   /// takes FirmwareBegin over USB
   public var firmwareUpdate: Bool = false
+
+  /// shows Question; the host sends none to a deck without it
+  public var questions: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -1768,6 +1845,61 @@ public nonisolated struct DPScreenPower: Sendable {
   public init() {}
 }
 
+/// host -> device: a question for the user with up to two answers, over the current page. It replaces the one before; an empty
+/// id ends it. All texts are final and come from the host. The deck forgets it when the link is lost.
+public nonisolated struct DPQuestion: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var id: String = String()
+
+  /// in the status bar
+  public var title: String = String()
+
+  /// where it comes from, e.g. "Project · 1/2"
+  public var source: String = String()
+
+  public var text: String = String()
+
+  /// 0..2 answer keys, the suggested one first
+  public var answers: [String] = []
+
+  /// without answers: the text of the one key that leads to the question; empty = no key
+  public var `open`: String = String()
+
+  /// text of the key for the next question; empty = there is no other
+  public var next: String = String()
+
+  /// text of the key that closes the question
+  public var back: String = String()
+
+  /// open it now, whatever page the deck shows
+  public var show: Bool = false
+
+  /// the deck opens it by itself on these pages, unless the user closed this id
+  public var pageIds: [String] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// device -> host: a key of the question was pressed. After one, except CLOSE, the keys wait for the next Question.
+public nonisolated struct DPQuestionAnswer: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var id: String = String()
+
+  public var action: DPQuestionAction = .unspecified
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 /// host -> device: the first 192 bytes of the update file, the signed header (docs/FIRMWARE-UPDATE.md, "Update file")
 public nonisolated struct DPFirmwareBegin: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
@@ -1893,6 +2025,10 @@ nonisolated extension DPPageTransition: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0PAGE_TRANSITION_UNSPECIFIED\0\u{1}PAGE_TRANSITION_SLIDE\0\u{1}PAGE_TRANSITION_FADE\0\u{1}PAGE_TRANSITION_ZOOM\0\u{1}PAGE_TRANSITION_NONE\0")
 }
 
+nonisolated extension DPQuestionAction: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0QUESTION_ACTION_UNSPECIFIED\0\u{1}QUESTION_ACTION_FIRST\0\u{1}QUESTION_ACTION_SECOND\0\u{1}QUESTION_ACTION_OPEN\0\u{1}QUESTION_ACTION_NEXT\0\u{1}QUESTION_ACTION_CLOSE\0")
+}
+
 nonisolated extension DPFirmwareState: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0FIRMWARE_STATE_UNSPECIFIED\0\u{1}FIRMWARE_STATE_RECEIVING\0\u{1}FIRMWARE_STATE_RESTARTING\0\u{1}FIRMWARE_STATE_REFUSED\0")
 }
@@ -1907,7 +2043,7 @@ nonisolated extension DPErrorCode: SwiftProtobuf._ProtoNameProviding {
 
 nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Envelope"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}seq\0\u{1}ack\0\u{2}\u{8}hello\0\u{3}hello_ack\0\u{1}ping\0\u{1}pong\0\u{4}\u{7}key_event\0\u{3}encoder_event\0\u{3}wifi_status\0\u{3}layout_state\0\u{4}\u{7}layout_begin\0\u{3}tile_update\0\u{3}icon_chunk\0\u{3}settings_update\0\u{3}active_page\0\u{3}layout_page\0\u{3}layout_commit\0\u{3}wifi_config\0\u{3}layout_page_request\0\u{3}icon_request\0\u{3}screen_power\0\u{3}firmware_begin\0\u{3}firmware_chunk\0\u{3}firmware_finish\0\u{3}firmware_status\0\u{2}.error\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}seq\0\u{1}ack\0\u{2}\u{8}hello\0\u{3}hello_ack\0\u{1}ping\0\u{1}pong\0\u{4}\u{7}key_event\0\u{3}encoder_event\0\u{3}wifi_status\0\u{3}layout_state\0\u{3}question_answer\0\u{4}\u{6}layout_begin\0\u{3}tile_update\0\u{3}icon_chunk\0\u{3}settings_update\0\u{3}active_page\0\u{3}layout_page\0\u{3}layout_commit\0\u{3}wifi_config\0\u{3}layout_page_request\0\u{3}icon_request\0\u{3}screen_power\0\u{3}firmware_begin\0\u{3}firmware_chunk\0\u{3}firmware_finish\0\u{3}firmware_status\0\u{1}question\0\u{2}-error\0")
 
   fileprivate class _StorageClass {
     var _seq: UInt32 = 0
@@ -2048,6 +2184,19 @@ nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageI
           if let v = v {
             if hadOneofValue {try decoder.handleConflictingOneOf()}
             _storage._body = .layoutState(v)
+          }
+        }()
+        case 24: try {
+          var v: DPQuestionAnswer?
+          var hadOneofValue = false
+          if let current = _storage._body {
+            hadOneofValue = true
+            if case .questionAnswer(let m) = current {v = m; _storage._body = nil}
+          }
+          try decoder.decodeSingularMessageField(value: &v)
+          if let v = v {
+            if hadOneofValue {try decoder.handleConflictingOneOf()}
+            _storage._body = .questionAnswer(v)
           }
         }()
         case 30: try {
@@ -2245,6 +2394,19 @@ nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageI
             _storage._body = .firmwareStatus(v)
           }
         }()
+        case 45: try {
+          var v: DPQuestion?
+          var hadOneofValue = false
+          if let current = _storage._body {
+            hadOneofValue = true
+            if case .question(let m) = current {v = m; _storage._body = nil}
+          }
+          try decoder.decodeSingularMessageField(value: &v)
+          if let v = v {
+            if hadOneofValue {try decoder.handleConflictingOneOf()}
+            _storage._body = .question(v)
+          }
+        }()
         case 90: try {
           var v: DPError?
           var hadOneofValue = false
@@ -2309,6 +2471,10 @@ nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageI
         guard case .layoutState(let v)? = _storage._body else { preconditionFailure() }
         try visitor.visitSingularMessageField(value: v, fieldNumber: 23)
       }()
+      case .questionAnswer?: try {
+        guard case .questionAnswer(let v)? = _storage._body else { preconditionFailure() }
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 24)
+      }()
       case .layoutBegin?: try {
         guard case .layoutBegin(let v)? = _storage._body else { preconditionFailure() }
         try visitor.visitSingularMessageField(value: v, fieldNumber: 30)
@@ -2369,6 +2535,10 @@ nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageI
         guard case .firmwareStatus(let v)? = _storage._body else { preconditionFailure() }
         try visitor.visitSingularMessageField(value: v, fieldNumber: 44)
       }()
+      case .question?: try {
+        guard case .question(let v)? = _storage._body else { preconditionFailure() }
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 45)
+      }()
       case .error?: try {
         guard case .error(let v)? = _storage._body else { preconditionFailure() }
         try visitor.visitSingularMessageField(value: v, fieldNumber: 90)
@@ -2398,7 +2568,7 @@ nonisolated extension DPEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageI
 
 nonisolated extension DPCapabilities: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Capabilities"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}usb_hid\0\u{1}ble\0\u{1}wifi\0\u{3}touch_points\0\u{1}psram\0\u{3}firmware_update\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}usb_hid\0\u{1}ble\0\u{1}wifi\0\u{3}touch_points\0\u{1}psram\0\u{3}firmware_update\0\u{1}questions\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2412,6 +2582,7 @@ nonisolated extension DPCapabilities: SwiftProtobuf.Message, SwiftProtobuf._Mess
       case 4: try { try decoder.decodeSingularUInt32Field(value: &self.touchPoints) }()
       case 5: try { try decoder.decodeSingularBoolField(value: &self.psram) }()
       case 6: try { try decoder.decodeSingularBoolField(value: &self.firmwareUpdate) }()
+      case 7: try { try decoder.decodeSingularBoolField(value: &self.questions) }()
       default: break
       }
     }
@@ -2436,6 +2607,9 @@ nonisolated extension DPCapabilities: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if self.firmwareUpdate != false {
       try visitor.visitSingularBoolField(value: self.firmwareUpdate, fieldNumber: 6)
     }
+    if self.questions != false {
+      try visitor.visitSingularBoolField(value: self.questions, fieldNumber: 7)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2446,6 +2620,7 @@ nonisolated extension DPCapabilities: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if lhs.touchPoints != rhs.touchPoints {return false}
     if lhs.psram != rhs.psram {return false}
     if lhs.firmwareUpdate != rhs.firmwareUpdate {return false}
+    if lhs.questions != rhs.questions {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -3740,6 +3915,116 @@ nonisolated extension DPScreenPower: SwiftProtobuf.Message, SwiftProtobuf._Messa
 
   public static func ==(lhs: DPScreenPower, rhs: DPScreenPower) -> Bool {
     if lhs.on != rhs.on {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension DPQuestion: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".Question"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}title\0\u{1}source\0\u{1}text\0\u{1}answers\0\u{1}open\0\u{1}next\0\u{1}back\0\u{1}show\0\u{3}page_ids\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.id) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.title) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.source) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.text) }()
+      case 5: try { try decoder.decodeRepeatedStringField(value: &self.answers) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.`open`) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.next) }()
+      case 8: try { try decoder.decodeSingularStringField(value: &self.back) }()
+      case 9: try { try decoder.decodeSingularBoolField(value: &self.show) }()
+      case 10: try { try decoder.decodeRepeatedStringField(value: &self.pageIds) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.id.isEmpty {
+      try visitor.visitSingularStringField(value: self.id, fieldNumber: 1)
+    }
+    if !self.title.isEmpty {
+      try visitor.visitSingularStringField(value: self.title, fieldNumber: 2)
+    }
+    if !self.source.isEmpty {
+      try visitor.visitSingularStringField(value: self.source, fieldNumber: 3)
+    }
+    if !self.text.isEmpty {
+      try visitor.visitSingularStringField(value: self.text, fieldNumber: 4)
+    }
+    if !self.answers.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.answers, fieldNumber: 5)
+    }
+    if !self.`open`.isEmpty {
+      try visitor.visitSingularStringField(value: self.`open`, fieldNumber: 6)
+    }
+    if !self.next.isEmpty {
+      try visitor.visitSingularStringField(value: self.next, fieldNumber: 7)
+    }
+    if !self.back.isEmpty {
+      try visitor.visitSingularStringField(value: self.back, fieldNumber: 8)
+    }
+    if self.show != false {
+      try visitor.visitSingularBoolField(value: self.show, fieldNumber: 9)
+    }
+    if !self.pageIds.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.pageIds, fieldNumber: 10)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: DPQuestion, rhs: DPQuestion) -> Bool {
+    if lhs.id != rhs.id {return false}
+    if lhs.title != rhs.title {return false}
+    if lhs.source != rhs.source {return false}
+    if lhs.text != rhs.text {return false}
+    if lhs.answers != rhs.answers {return false}
+    if lhs.`open` != rhs.`open` {return false}
+    if lhs.next != rhs.next {return false}
+    if lhs.back != rhs.back {return false}
+    if lhs.show != rhs.show {return false}
+    if lhs.pageIds != rhs.pageIds {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension DPQuestionAnswer: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".QuestionAnswer"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}action\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.id) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self.action) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.id.isEmpty {
+      try visitor.visitSingularStringField(value: self.id, fieldNumber: 1)
+    }
+    if self.action != .unspecified {
+      try visitor.visitSingularEnumField(value: self.action, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: DPQuestionAnswer, rhs: DPQuestionAnswer) -> Bool {
+    if lhs.id != rhs.id {return false}
+    if lhs.action != rhs.action {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

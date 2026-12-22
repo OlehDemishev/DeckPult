@@ -186,6 +186,10 @@ final class AppModel {
         return Bundle.main.resourceURL?.appending(path: "Firmware", directoryHint: .isDirectory)
     }
 
+    /// How to find a session in Claude's window and press its buttons (docs/CLAUDE-QUESTIONS.md "Open"). Until that is
+    /// settled there is none, and the decks show no questions.
+    static func claudeWindow() -> (any ClaudeWindow)? { nil }
+
     static var appVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0-dev"
     }
@@ -212,6 +216,14 @@ final class AppModel {
         }
         hub.hostProblem = { [pluginLauncher] in pluginLauncher.problem?.rawValue }
         engine.plugins = hub
+        if let window = Self.claudeWindow() {
+            hub.questions = DeckQuestions(registry: links.registry, window: window, texts: .init(
+                title: strings["shell.question.title"], back: strings["shell.question.back"], next: strings["shell.question.next"],
+                open: strings["shell.question.open"], elsewhere: strings["shell.question.elsewhere"],
+                notSent: strings["shell.question.not_sent"]
+            )) { [weak engine] in engine?.claudePages(of: $0) ?? [] }
+            hub.questions?.start()
+        }
         engine.side = side
         weather = WeatherService(root: root, language: strings.language) { strings[$0, $1] }
         displaySettings = DeckDisplaySettingsService(root: root, registry: links.registry)

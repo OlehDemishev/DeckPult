@@ -22,6 +22,9 @@ import {
   PongSchema,
   PressType,
   ProtocolVersion,
+  type Question,
+  QuestionAction,
+  QuestionAnswerSchema,
   type Tile,
   TileKind,
   Transport,
@@ -178,6 +181,9 @@ export class VirtualDeck {
   settings: Settings = {};
   /** False after the host's ScreenPower { on: false }, until ScreenPower { on: true }. */
   screenOn = true;
+  /** The host's question (D-071), and whether an answer to it was sent: only "back" works then. */
+  question: Question | undefined;
+  questionWaiting = false;
   readonly icons = new Map<string, Uint8Array>();
   readonly hidLog: HidRecord[] = [];
   readonly received: Envelope[] = [];
@@ -341,6 +347,7 @@ export class VirtualDeck {
     this.links.splice(this.links.indexOf(link), 1);
     this.log(`link ${transportName(link.transport)} lost`);
     this.reportWifi();
+    if (!this.bestLink) this.question = undefined;
     if (wasBest && this.bestLink) this.sendLayoutState(this.bestLink);
   }
 
@@ -394,6 +401,21 @@ export class VirtualDeck {
       ? [PressType.DOWN, PressType.LONG, PressType.UP]
       : [PressType.DOWN, PressType.UP];
     for (const press of presses) this.sendOn(link, { case: "keyEvent", value: create(KeyEventSchema, { pageId, keyId, press }) });
+  }
+
+  /** Simulates a key of the question. Throws if the question has no such key now. */
+  answerQuestion(action: QuestionAction): void {
+    const q = this.question;
+    const close = action === QuestionAction.CLOSE;
+    const has =
+      (action === QuestionAction.FIRST && q && q.answers.length > 0) ||
+      (action === QuestionAction.SECOND && q && q.answers.length > 1) ||
+      (action === QuestionAction.OPEN && q && q.answers.length === 0 && q.open) ||
+      (action === QuestionAction.NEXT && q?.next) ||
+      close;
+    if (!q || !has || (this.questionWaiting && !close)) throw new Error(`the question has no key ${QuestionAction[action]} now`);
+    if (!close) this.questionWaiting = true;
+    if (this.bestLink) this.sendOn(this.bestLink, { case: "questionAnswer", value: create(QuestionAnswerSchema, { id: q.id, action }) });
   }
 
   page(pageId: string): Page | undefined {
@@ -607,6 +629,10 @@ export class VirtualDeck {
         return;
       case "screenPower":
         this.screenOn = body.value.on;
+        return;
+      case "question":
+        this.question = body.value.id ? body.value : undefined;
+        this.questionWaiting = false;
         return;
       case "activePage":
         if (!this.page(body.value.pageId)) return this.fail(link, ErrorCode.UNKNOWN_PAGE, `unknown page ${body.value.pageId}`, seq);

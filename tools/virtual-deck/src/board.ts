@@ -82,6 +82,7 @@ export function helloFromBoard(board: BoardProfile, options: HelloOptions = {}):
       touchPoints: typeof points === "number" ? points : 0,
       psram: typeof psram === "number" && psram > 0,
       firmwareUpdate: options.firmwareUpdate === true,
+      questions: true,
     },
     transport: options.transport ?? Transport.WIFI,
     hostSlot: slot,

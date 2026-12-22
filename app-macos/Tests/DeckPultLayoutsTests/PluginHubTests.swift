@@ -229,6 +229,48 @@ private final class PluginClient {
         #expect(await eventually { rig.hub.requests.waiting.isEmpty })
     }
 
+    @Test func questionsReachTheDeckOnlyFromTheClaudePluginOfAnAppThatCanAnswerThem() async throws {
+        let rig = Rig()
+        defer { rig.stop() }
+        let port = try await rig.start()
+        let first = PluginClient(port: port)
+        await first.register(rig.hub.token, ["mail"])
+        #expect(await eventually { first.events("registered").first?["features"] == .array([]) })
+
+        final class NoWindow: ClaudeWindow {
+            func sessionInView() async -> String? { "alpha" }
+            func canOpen(_ sessionId: String) async -> Bool { false }
+            func open(_ sessionId: String) async throws {}
+            func press(_ answer: Int, of question: ClaudeQuestion) async throws {}
+        }
+        try rig.bind(["requests/allow": .plugin(pluginId: "claude-code", actionId: "confirm", params: [:]),
+                      "main/status": .plugin(pluginId: "claude-code", actionId: "status", params: [:])])
+        #expect(rig.engine.claudePages(of: rig.deck.deviceId) == ["requests"])
+        let questions = DeckQuestions(registry: rig.registry, window: NoWindow(), texts: .init(
+            title: "Claude", back: "Back", next: "Next", open: "Open", elsewhere: "elsewhere", notSent: "Not sent"
+        )) { rig.engine.claudePages(of: $0) }
+        questions.start()
+        defer { questions.stop() }
+        rig.hub.questions = questions
+
+        let claude = PluginClient(port: port)
+        await claude.register(rig.hub.token, ["claude-code"])
+        #expect(await eventually { claude.events("registered").first?["features"] == .array(["questions"]) })
+        let list: JSONValue = [["id": "q1", "sessionId": "alpha", "project": "Rufiro", "text": "Merge it?",
+                                "answers": [["text": "Merge", "label": "", "action": "merge"]]], ["id": "broken"]]
+        var shown: [DPQuestion] { rig.deck.received.compactMap { if case .question(let q)? = $0.body { q } else { nil } } }
+        await first.send(["event": "questions", "pluginId": "claude-code", "questions": list])
+        await first.send(["event": "questions", "pluginId": "mail", "questions": list])
+        await claude.send(["event": "questions", "pluginId": "claude-code", "questions": list])
+        #expect(await eventually { !shown.isEmpty })
+        #expect(shown.first?.answers == ["Merge"] && shown.first?.pageIds == ["requests"])
+        await claude.send(["event": "openQuestion", "pluginId": "claude-code", "deviceId": .string(rig.deck.deviceId)])
+        #expect(await eventually { shown.last?.show == true })
+        // Nobody could take the question back any more.
+        claude.close()
+        #expect(await eventually { shown.last?.id.isEmpty == true })
+    }
+
     @Test func theEditorNeitherSeesNorChangesPrivateFields() async throws {
         let rig = Rig(settings: ["smart-home": Data(#"{"_matter":"fabric-key","haUrl":"old","haToken":"t"}"#.utf8)])
         defer { rig.stop() }

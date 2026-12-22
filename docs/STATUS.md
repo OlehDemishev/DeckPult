@@ -6,6 +6,7 @@
 **Updated:** 2026-12-22
 
 **Now:**
+- Claude's questions on the deck (branch `feat/claude-questions`): built up to Claude's window, off until that part exists
 - Waveshare 7B (pull/60, merged): 36 frames a second, Oleh's pages are on it, confirmed by Oleh
 - Firmware updates from the Mac app (pull/59, merged): good update, crashing firmware and pulled cable passed on the ES3C35P, confirmed by Oleh
 - Smart home from the deck (pull/50, pull/52): works on Oleh's lamp, also with the app built from `main` (0.0.1, installed on their Mac)
@@ -17,6 +18,7 @@
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- Decide whether Claude's accessibility mode may be switched on to test answering its questions from the deck (docs/CLAUDE-QUESTIONS.md)
 - 🔧 Try the update button in the app's own window on the ES3C35P, once an installed app brings firmware
 - Before the first release: make the release key for firmware and keep it (docs/FIRMWARE-UPDATE.md, "Signature")
 - Say which key of the full main page gives way to the "Smart home" tile
@@ -44,6 +46,15 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-22 — Claude's questions on the deck (branch `feat/claude-questions`)
+
+Done: D-071. New optional messages `Question` / `QuestionAnswer`; a question panel in the firmware for every screen; the Claude Code
+plugin reports the question at the end of a turn and its Status tile turns orange; the Mac app shows it on the decks and passes the
+answer on through one interface, `ClaudeWindow`. The virtual deck and the simulator speak the messages. docs/CLAUDE-QUESTIONS.md.
+Checked: fixtures in C, Swift, TypeScript and C#; the simulator's 131 tests, with a script of taps on all three boards; virtual deck,
+plugin host and Mac app tests (Mac with a stand-in for Claude's window); all three firmwares build. Not on a deck, not with Claude.
+Left: the real `ClaudeWindow`. Until Oleh decides how the app may look into Claude's window, it has none and the feature stays off.
 
 ## 2026-12-22 — A layout with tiles without a size can be saved again (branch `fix/tile-spans`)
 

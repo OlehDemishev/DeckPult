@@ -345,6 +345,8 @@ static struct {
     uint32_t pages_rev;
     int32_t pages_current;     // the page that panel's picture marks as the current one
     lv_obj_t *page_buttons[DECK_MAX_PAGES];
+    lv_obj_t *question_keys[6];  // by QuestionAction, NULL = not shown
+    uint32_t question_ms;        // when the question on screen last changed: its keys start to work a moment later
     // Page presenter (deck_presenter.h): pictures of pages in PSRAM, moved by a task of the display driver
     const deck_presenter_ops_t *pres;  // NULL = LVGL overlay path
     pagecache_t pc;
@@ -381,10 +383,11 @@ static struct {
 // ---- Panels (D-052) -------------------------------------------------------------------------------------------------
 // A swipe down opens the weather, a swipe up all pages, unless the page binds that direction itself. For the swipe and
 // picture code below a panel is one more page, with an index no layout page can have.
-enum { PANEL_WEATHER = PC_MAX_PAGES - 2, PANEL_PAGES = PC_MAX_PAGES - 1 };
-_Static_assert(DECK_MAX_PAGES <= PC_MAX_PAGES - 2, "panel indexes collide with pages");
+// The host's question (D-071) is the third one; no swipe opens or closes it.
+enum { PANEL_QUESTION = PC_MAX_PAGES - 3, PANEL_WEATHER = PC_MAX_PAGES - 2, PANEL_PAGES = PC_MAX_PAGES - 1 };
+_Static_assert(DECK_MAX_PAGES <= PC_MAX_PAGES - 3, "panel indexes collide with pages");
 
-static bool is_panel(int32_t index) { return index == PANEL_WEATHER || index == PANEL_PAGES; }
+static bool is_panel(int32_t index) { return index >= PANEL_QUESTION && index <= PANEL_PAGES; }
 static uint16_t shown_index(void) { return ui.panel ? (uint16_t)ui.panel : deck_current_page_index(ui.deck); }
 
 static void panel_set(int32_t panel, deck_trans_dir_t dir) {
@@ -399,6 +402,7 @@ static deckpult_v0_SwipeAction swipe_preview(deckpult_v0_SwipeDirection dir, int
     const deckpult_v0_SwipeDirection up = deckpult_v0_SwipeDirection_SWIPE_DIRECTION_UP,
                                      down = deckpult_v0_SwipeDirection_SWIPE_DIRECTION_DOWN;
     *target = -1;
+    if (ui.panel == PANEL_QUESTION) return deckpult_v0_SwipeAction_SWIPE_ACTION_NONE;
     if (ui.panel) {  // closes the way it came; the other directions do nothing
         if (dir != (ui.panel == PANEL_WEATHER ? up : down)) return deckpult_v0_SwipeAction_SWIPE_ACTION_NONE;
         *target = deck_current_page_index(ui.deck);
@@ -675,7 +679,7 @@ static void page_swipe_event(lv_event_t *e) {
         case LV_EVENT_RELEASED: {
             bool tap = ui.swipe_tracking && !ui.swipe_fired;
             swipe_end(false);
-            if (tap && ui.panel) panel_set(0, ui.panel == PANEL_WEATHER ? DECK_TRANS_UP : DECK_TRANS_DOWN);
+            if (tap && ui.panel && ui.panel != PANEL_QUESTION) panel_set(0, ui.panel == PANEL_WEATHER ? DECK_TRANS_UP : DECK_TRANS_DOWN);
             break;
         }
         case LV_EVENT_PRESS_LOST: swipe_end(true); break;
@@ -859,7 +863,11 @@ static void side_button_event(lv_event_t *e) {
             switch ((int)(intptr_t)lv_event_get_user_data(e)) {
                 case SIDE_TOP:
                     if (music) deck_side_media(ui.deck, deckpult_v0_MediaKey_MEDIA_KEY_PLAY_PAUSE);
-                    else deck_side_home(ui.deck);
+                    else if (ui.panel == PANEL_QUESTION) {  // also when the home page is the one below
+                        deck_question_press(ui.deck, deckpult_v0_QuestionAction_QUESTION_ACTION_CLOSE);
+                        panel_set(0, DECK_TRANS_DOWN);
+                        deck_side_home(ui.deck);
+                    } else deck_side_home(ui.deck);
                     break;
                 case SIDE_MIDDLE:
                     if (music) deck_side_media(ui.deck, deckpult_v0_MediaKey_MEDIA_KEY_NEXT);
@@ -1437,7 +1445,187 @@ static void build_pages(lv_obj_t *root, int32_t x, int32_t y, int32_t w, int32_t
     }
 }
 
+// ---- The host's question (D-071) ------------------------------------------------------------------------------------
+// Laid out like a page of tiles: "back" and the question in the first row, two large answer keys below; a wide screen has
+// a column more, for the next question. Upright and round screens stack the same parts.
+
+enum { QUESTION_GUARD_MS = 1000 };  // a second tap meant for the key that was here before must not answer
+
+static void question_event(lv_event_t *e) {
+    switch (lv_event_get_code(e)) {
+        case LV_EVENT_PRESSED: swipe_begin(); break;
+        case LV_EVENT_PRESSING: swipe_update(lv_event_get_target_obj(e)); break;
+        case LV_EVENT_PRESS_LOST: swipe_end(true); break;
+        case LV_EVENT_RELEASED: {
+            deckpult_v0_QuestionAction action = (deckpult_v0_QuestionAction)(uintptr_t)lv_event_get_user_data(e);
+            bool close = action == deckpult_v0_QuestionAction_QUESTION_ACTION_CLOSE;
+            bool tap = ui.swipe_tracking && !ui.swipe_fired;
+            swipe_end(false);
+            if (!tap || (!close && lv_tick_elaps(ui.question_ms) < QUESTION_GUARD_MS)) break;
+            if (!deck_question_press(ui.deck, action)) break;
+            panel_set(close ? 0 : PANEL_QUESTION, close ? DECK_TRANS_DOWN : DECK_TRANS_NONE);
+            break;
+        }
+        default: break;
+    }
+}
+
+static void question_touch(lv_obj_t *o, int action, bool live) {
+    if (!live) return;
+    lv_obj_set_clickable(o, true);
+    lv_obj_add_event_cb(o, question_event, LV_EVENT_ALL, (void *)(uintptr_t)action);
+    ui.question_keys[action] = o;
+}
+
+// `text` in the larger of the two fonts in which it fits, wrapped between words, into w x h.
+static lv_obj_t *wrapped(lv_obj_t *parent, const char *text, lv_color_t color, int32_t w, int32_t h, bool centre) {
+    lv_obj_t *l = label(parent, text, ui.m.title, color);
+    int32_t word = 0;  // the widest one: LVGL would break it anywhere
+    for (const char *p = text; *p;) {
+        size_t n = strcspn(p, " \n");
+        char part[64];
+        snprintf(part, sizeof(part), "%.*s", (int)LV_MIN(n, sizeof(part) - 1), p);
+        lv_label_set_text(l, part);
+        lv_obj_update_layout(l);
+        word = LV_MAX(word, lv_obj_get_width(l));
+        p += n;
+        p += strspn(p, " \n");
+    }
+    lv_label_set_text(l, text);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_set_width(l, w);
+    lv_obj_update_layout(l);
+    const lv_font_t *font = ui.m.title;
+    if (word > w || lv_obj_get_height(l) > h) {
+        font = ui.m.text;
+        lv_obj_set_style_text_font(l, font, 0);
+        lv_obj_update_layout(l);
+    }
+    int32_t lh = lv_font_get_line_height(font), size = LV_MIN(lv_obj_get_height(l), LV_MAX(1, h / lh) * lh);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_height(l, size);
+    if (centre) lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    return l;
+}
+
+static void question_key(lv_obj_t *root, int32_t x, int32_t y, int32_t w, int32_t h, const char *text, uint32_t color,
+                         int action, bool live) {
+    lv_obj_t *o = panel_card(root, x, y, w, h);
+    if (color != COLOR_TILE) {
+        lv_obj_set_style_bg_color(o, lv_color_hex(color), 0);
+        lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(o, 0, 0);
+        lv_obj_set_style_radius(o, LV_MIN(w, h) / 7, 0);
+    }
+    lv_obj_set_style_bg_color(o, lv_color_lighten(lv_color_hex(color), LV_OPA_20), LV_STATE_PRESSED);
+    int32_t pad = ui.m.gap / 2;
+    lv_obj_center(wrapped(o, text, lv_color_hex(COLOR_TEXT_LIGHT), w - 2 * pad, h - 2 * pad, true));
+    if (deck_question_waiting(ui.deck) && action != deckpult_v0_QuestionAction_QUESTION_ACTION_CLOSE)
+        lv_obj_set_style_opa(o, LV_OPA_40, 0);
+    question_touch(o, action, live);
+}
+
+static void question_back(lv_obj_t *root, int32_t x, int32_t y, int32_t w, int32_t h, const char *text, bool live) {
+    lv_obj_t *o = panel_card(root, x, y, w, h);
+    lv_obj_set_style_bg_color(o, lv_color_lighten(lv_color_hex(COLOR_TILE), LV_OPA_20), LV_STATE_PRESSED);
+    int32_t lh = lv_font_get_line_height(ui.m.text), sh = lv_font_get_line_height(ui.m.icon);
+    bool name = text[0] && h >= lh + sh + 4;
+    lv_obj_align(label(o, LV_SYMBOL_LEFT, ui.m.icon, lv_color_hex(0x3b82f6)), LV_ALIGN_CENTER, 0, name ? -(lh + 2) / 2 : 0);
+    if (name) {
+        lv_obj_t *l = line_of(o, text, ui.m.text, lv_color_hex(COLOR_TEXT_LIGHT), w - 4);
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_align(l, LV_ALIGN_CENTER, 0, (sh + 2) / 2);
+    }
+    question_touch(o, deckpult_v0_QuestionAction_QUESTION_ACTION_CLOSE, live);
+}
+
+// The question itself. `next`: the screen has no room for a key of its own, so the card leads to the next question.
+static void question_card(lv_obj_t *root, int32_t x, int32_t y, int32_t w, int32_t h, const deckpult_v0_Question *q,
+                          bool next, bool live) {
+    lv_obj_t *o = panel_card(root, x, y, w, h);
+    lv_obj_set_style_bg_color(o, lv_color_hex(0x2a1d0c), 0);
+    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(o, lv_color_hex(0xd97706), 0);
+    lv_obj_set_style_border_width(o, LV_MAX(2, ui.m.outline / 2), 0);
+    int32_t pad = ui.m.gap, lh = lv_font_get_line_height(ui.m.text), top = pad * 2 / 5, arrow = next ? 2 * lh : 0;
+    lv_obj_t *from = line_of(o, q->source, ui.m.text, lv_color_hex(0xfbbf24), w - 2 * pad - arrow);
+    lv_obj_align(from, LV_ALIGN_TOP_LEFT, pad, top);
+    if (next) {
+        lv_obj_align(label(o, LV_SYMBOL_RIGHT, ui.m.status, lv_color_hex(0xfbbf24)), LV_ALIGN_TOP_RIGHT, -pad, top);
+        lv_obj_set_style_bg_color(o, lv_color_lighten(lv_color_hex(0x2a1d0c), LV_OPA_20), LV_STATE_PRESSED);
+        question_touch(o, deckpult_v0_QuestionAction_QUESTION_ACTION_NEXT, live);
+    }
+    int32_t room = h - 2 * top - lh - 2;
+    lv_obj_t *text = wrapped(o, q->text, lv_color_hex(COLOR_TEXT_LIGHT), w - 2 * pad, room, false);
+    lv_obj_align(text, LV_ALIGN_TOP_LEFT, pad, top + lh + 2 + (room - lv_obj_get_style_height(text, 0)) / 2);
+}
+
+static void build_question(lv_obj_t *root, bool live) {
+    enum { GREEN = 0x2e9d5b, GREY = 0x3b4350, BLUE = 0x2563eb };
+    enum {
+        FIRST = deckpult_v0_QuestionAction_QUESTION_ACTION_FIRST,
+        SECOND = deckpult_v0_QuestionAction_QUESTION_ACTION_SECOND,
+        OPEN = deckpult_v0_QuestionAction_QUESTION_ACTION_OPEN,
+        NEXT = deckpult_v0_QuestionAction_QUESTION_ACTION_NEXT,
+    };
+    const deckpult_v0_Question *q = deck_question(ui.deck);
+    if (!q) return;
+    int32_t W = ui.cfg.width, H = ui.cfg.height, gap = ui.m.gap, n = q->answers_count;
+    bool next = q->next[0], open = n == 0 && q->open[0];
+    if (!ui.cfg.round && W > H) {
+        int32_t cols = W * 10 >= H * 16 ? 5 : 4, rows = 3;
+        int32_t s = LV_MIN((W - 2 * ui.m.pad - (cols - 1) * gap) / cols, (H - ui.m.bar_h - ui.m.pad - (rows - 1) * gap) / rows);
+        int32_t gw = cols * s + (cols - 1) * gap, gh = rows * s + (rows - 1) * gap, d = 2 * s + gap, step = s + gap;
+        int32_t x = (W - gw) / 2, y = ui.m.bar_h + (H - ui.m.bar_h - ui.m.pad - gh) / 2;
+        status_bar_in(root, q->title, x, live);
+        side_strips_in(root, x, y, gh, live);
+        question_back(root, x, y, s, s, q->back, live);
+        question_card(root, x + step, y, gw - step, s, q, next && cols == 4, live);
+        int32_t keys = 4 * s + 3 * gap;
+        if (open) question_key(root, x, y + step, keys, d, q->open, BLUE, OPEN, live);
+        if (n > 0) question_key(root, x, y + step, n > 1 ? d : keys, d, q->answers[0], GREEN, FIRST, live);
+        if (n > 1) question_key(root, x + 2 * step, y + step, d, d, q->answers[1], GREY, SECOND, live);
+        if (next && cols == 5) question_key(root, x + 4 * step, y + step, s, s, q->next, COLOR_TILE, NEXT, live);
+        return;
+    }
+    int32_t w = W - 2 * ui.m.pad, h = H - ui.m.bar_h - ui.m.pad, y = ui.m.bar_h, x;
+    if (ui.cfg.round) {
+        w = h = LV_MIN(W, H) * 7 / 10;
+        y = (H - h) / 2;
+    } else {
+        status_bar_in(root, q->title, ui.m.pad, live);
+    }
+    x = (W - w) / 2;
+    int32_t row = ui.cfg.round ? h / 5 : h / 6, card = ui.cfg.round ? h * 45 / 100 : h / 3;  // the last row; the question
+    int32_t keys = h - card - row - 2 * gap, half = (w - gap) / 2;
+    question_card(root, x, y, w, card, q, false, live);
+    int32_t ky = y + card + gap, by = y + h - row;
+    if (open) question_key(root, x, ky, w, keys, q->open, BLUE, OPEN, live);
+    if (n > 0) question_key(root, x, ky, n > 1 ? half : w, keys, q->answers[0], GREEN, FIRST, live);
+    if (n > 1) question_key(root, x + half + gap, ky, half, keys, q->answers[1], GREY, SECOND, live);
+    question_back(root, x, by, next ? half : w, row, q->back, live);
+    if (next) question_key(root, x + half + gap, by, half, row, q->next, COLOR_TILE, NEXT, live);
+}
+
+bool deck_ui_question_center(const char *key, int32_t *x, int32_t *y) {
+    static const char *const k_names[] = {"", "first", "second", "open", "next", "back"};
+    for (size_t i = 1; i < sizeof(k_names) / sizeof(k_names[0]); i++) {
+        if (!ui.question_keys[i] || strcmp(k_names[i], key) != 0) continue;
+        lv_obj_update_layout(ui.screen);
+        lv_area_t a;
+        lv_obj_get_coords(ui.question_keys[i], &a);
+        *x = (a.x1 + a.x2) / 2;
+        *y = (a.y1 + a.y2) / 2;
+        return true;
+    }
+    return false;
+}
+
 static void build_panel_in(lv_obj_t *root, int32_t panel, bool live) {
+    if (panel == PANEL_QUESTION) {
+        build_question(root, live);
+        return;
+    }
     int32_t w = ui.cfg.width - 2 * ui.m.pad, h = ui.cfg.height - 2 * ui.m.pad;
     if (ui.cfg.round) w = h = LV_MIN(ui.cfg.width, ui.cfg.height) * 7 / 10;  // the inscribed square
     int32_t x = (ui.cfg.width - w) / 2, y = (ui.cfg.height - h) / 2;
@@ -1445,7 +1633,12 @@ static void build_panel_in(lv_obj_t *root, int32_t panel, bool live) {
     else build_pages(root, x, y, w, h, live);
 }
 
-const char *deck_ui_panel(void) { return ui.panel == PANEL_WEATHER ? "weather" : ui.panel == PANEL_PAGES ? "pages" : ""; }
+const char *deck_ui_panel(void) {
+    return ui.panel == PANEL_WEATHER    ? "weather"
+           : ui.panel == PANEL_PAGES    ? "pages"
+           : ui.panel == PANEL_QUESTION ? "question"
+                                        : "";
+}
 
 bool deck_ui_panel_center(const char *page_id, int32_t *x, int32_t *y) {
     const deck_manifest_t *man = deck_manifest(ui.deck);
@@ -2803,6 +2996,7 @@ static void build_page_impl(void) {
     ui.enc_active = false;
     memset(&ui.side, 0, sizeof(ui.side));
     memset(ui.page_buttons, 0, sizeof(ui.page_buttons));
+    memset(ui.question_keys, 0, sizeof(ui.question_keys));
     ui.bar = ui.bar_title = ui.bar_icons = ui.ring_centre = NULL;
     ui.ring_pages = 1;
     ui.deferred = false;
@@ -2939,7 +3133,10 @@ void deck_ui_changed(deck_change_t what, const char *key_id) {
     if (!ui.deck) return;
     switch (what) {
         case DECK_CHANGED_PAGE:
-            if (!ui.panel_change) ui.panel = 0;  // another page: show it
+            if (!ui.panel_change) {  // another page: show it
+                ui.panel = deck_question_here(ui.deck) ? PANEL_QUESTION : 0;
+                if (ui.panel) ui.question_ms = lv_tick_get();
+            }
             ui.panel_change = false;
             // Possibly called from a tile's own event handler: rebuild once the event is over.
             if (!ui.rebuild_pending) {
@@ -2981,6 +3178,17 @@ void deck_ui_changed(deck_change_t what, const char *key_id) {
             pic_drop(PANEL_WEATHER);
             if (ui.panel == PANEL_WEATHER) panel_set(ui.panel, DECK_TRANS_NONE);
             break;
+        case DECK_CHANGED_QUESTION: {
+            pic_drop(PANEL_QUESTION);
+            bool show = key_id && strcmp(key_id, "show") == 0, open = ui.panel == PANEL_QUESTION;
+            ui.question_ms = lv_tick_get();
+            if (!deck_question(ui.deck)) {
+                if (open) panel_set(0, DECK_TRANS_DOWN);
+            } else if (open || show || (!ui.panel && deck_question_here(ui.deck))) {
+                panel_set(PANEL_QUESTION, open ? DECK_TRANS_NONE : DECK_TRANS_UP);
+            }
+            break;
+        }
         case DECK_CHANGED_SCREEN:  // the same as the side strip's key, or a touch that wakes it
             if (key_id && strcmp(key_id, "off") == 0) sleep_now();
             else deck_ui_wake();
