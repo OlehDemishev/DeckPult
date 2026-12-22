@@ -2,7 +2,7 @@
 
 <!-- summary:start -->
 **Stage:** Phases 0–5 merged into `main`; the Mac app has Settings and a menu bar panel. ES3C35P checked on the device; the
-7B and the ESP32-2424S012 never ran yet
+7B ran for the first time on 2026-12-22 (jerky and dark, fix not tried yet); the ESP32-2424S012 never ran yet
 **Updated:** 2026-12-22
 
 **Now:**
@@ -41,6 +41,18 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-22 — First run of the 7B: jerky and dark (branch `fix/waveshare-7b-display`)
+
+On the board, with `main` at cddad2e: picture, touch controller (GT911) found, USB link to the app up. Oleh: the menu is very jerky; the
+brightness was normal on the UART1 connector and dropped a lot after the cable moved to USB. Touch accuracy is not confirmed.
+Done, jerky: every step of a swipe drew the full 1024x600 anew. Now pictures of the pages move, put together while they go to the panel, one new
+position in every frame. The interrupt that feeds the panel runs on core 0 and leaves core 1 to the menu. A turned deck needs 1.1 MB less PSRAM.
+Done, dark: the app sent no brightness to this deck. The firmware wrote the value for "dark" to the IO expander at every start; it no longer does,
+and writes full brightness again once the light is on. That this was the cause is a guess; a weak supply is the other one.
+Checked: simulator and C++ tests; all three firmwares and the 7B's test screen build. Nothing was measured or seen on the board.
+Left: 🔧 try it on the 7B. The log says per page move how many frames it took, how long the slowest strip was and whether the picture slipped.
+The panel shows about 26 frames a second at 24 MHz; the vendor's Arduino examples use 30 MHz (about 33), a build for comparison exists.
 
 ## 2026-12-22 — The app built from `main` runs with the deck and the lamp (branch `docs/main-build-confirmed`)
 

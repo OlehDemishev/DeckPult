@@ -68,15 +68,22 @@ void deck_pres_compose(const deck_pres_frame_t *f, uint16_t *dst, int32_t y0, in
     for (int32_t r = 0; r < rows; r++) {
         int32_t y = y0 + r;
         uint16_t *d = dst + (size_t)r * w;
-        bool full = false;
-        for (int l = 0; l < 2 && !full; l++) {
+        // Background only where no opaque picture comes: [ca, cb) is covered without a gap.
+        int32_t ca = 0, cb = 0;
+        for (int l = 0; l < 2; l++) {
             if (!f->src[l] || (l == 1 && f->alpha1 != 255)) continue;
             int32_t sy = y - f->ty[l];
-            if (sy >= 0 && sy < h && f->tx[l] == 0) full = true;
+            if (sy < 0 || sy >= h) continue;
+            int32_t a = clampi(f->tx[l], 0, w), b = clampi(w + f->tx[l], 0, w);
+            if (a >= b) continue;
+            if (ca == cb) {
+                ca = a, cb = b;
+            } else if (a <= cb && b >= ca) {
+                ca = a < ca ? a : ca, cb = b > cb ? b : cb;
+            }
         }
-        if (!full) {
-            for (int32_t x = 0; x < w; x++) d[x] = f->bg;
-        }
+        for (int32_t x = 0; x < ca; x++) d[x] = f->bg;
+        for (int32_t x = cb; x < w; x++) d[x] = f->bg;
         for (int l = 0; l < 2; l++) {
             if (!f->src[l]) continue;
             int32_t sy = y - f->ty[l];
