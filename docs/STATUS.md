@@ -6,7 +6,7 @@
 **Updated:** 2026-12-22
 
 **Now:**
-- Smart home from the deck (pull/50, pull/52): works on Oleh's lamp; the app built from `main` has not run with it yet
+- Smart home from the deck (pull/50, pull/52): works on Oleh's lamp, also with the app built from `main` (0.0.1, installed on their Mac)
 - Mac first: Oleh wants the Mac side finished before Windows goes on (2026-12-22). The Windows work ends with pull/45–48;
   no further Windows stage without asking him
 
@@ -41,6 +41,15 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-22 — The app built from `main` runs with the deck and the lamp (branch `docs/main-build-confirmed`)
+
+Done: `scripts/release-mac.sh 0.0.1`, signed for this Mac only, replaced the hand-made app in Oleh's `~/Applications`. Not published.
+Checked: the script's own checks; deck (USB) and lamp connect, the plugin host runs on the bundled Node.js, a Claude hook without the key is refused (403).
+Oleh confirmed the lamp on the deck with this build.
+Left: a Claude Code request answered on the deck was not confirmed with this build. Not tried: long press, the timer to its end, the timer with
+the Mac asleep, a second lamp. `listensLaterWhenThePortWasTakenAtFirst` failed once in CI on `main` and passed when repeated (12 of 12 runs here
+passed); the cause is not known, perhaps another test took the freed port.
 
 ## 2026-12-22 — Smart home confirmed on the real lamp (branch `docs/smart-home-confirmed`)
 
