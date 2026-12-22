@@ -99,11 +99,11 @@ esp_err_t expander_set_pwm(uint8_t value) {
     return err;
 }
 
-// Do the pins have the levels they were told? If not, everything is written again. True = right, or nothing to go by.
+// Do the pins have the levels they were told? If not, everything is written again, at most `tries` times. True = right, or nothing to go by.
 bool expander_check(const char *when, int tries) {
     if (given_up) return true;
     uint8_t in = 0, duty = 0;
-    for (int i = 0; i < tries; i++) {
+    for (int i = 0; i <= tries; i++) {
         esp_err_t err = read_reg(kRegInput, &in);
         if (err == ESP_OK) err = read_reg(kRegPwm, &duty);
         if (err == ESP_OK && ((in ^ output) & board::kExpanderOutputMask) == 0 && (duty == pwm || !pwm_known)) {
@@ -115,6 +115,7 @@ bool expander_check(const char *when, int tries) {
             deck_log("expander: %s: pins read 0x%02X, told 0x%02X on 0x%02X; PWM read %u, told %u (%s)", when, in, output,
                      board::kExpanderOutputMask, duty, pwm, esp_err_to_name(err));
         }
+        if (i == tries) break;  // the last repair has been looked at too
         write_reg(kRegOutput, output);
         write_reg(kRegMode, board::kExpanderOutputMask);
         write_reg(kRegOutput, output);

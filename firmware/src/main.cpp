@@ -444,6 +444,7 @@ void loop() {
         backlight_on = ok || ++backlight_tries >= 5;  // then leave it to the next change of brightness
         if (ok) deck_log("backlight on (%u %%)", backlight_want);
     }
-    if (backlight_on) hw::board_poll();
+    // Not while a finger is down or a page moves: the check takes 11 ms, a touch is read every 8.
+    if (backlight_on && lv_display_get_inactive_time(nullptr) > 500) hw::board_poll();
     delay(idle_ms < 2 ? idle_ms : 2);
 }

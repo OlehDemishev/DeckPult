@@ -95,6 +95,7 @@ volatile uint32_t last_slip_ms;
 int expected_px;
 constexpr uint32_t kCyclesPerUs = CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ;
 constexpr uint32_t kStripCycles = kStripUs * kCyclesPerUs;
+volatile uint32_t strip_cycles = kStripCycles;  // twice as long once the CPU has to copy (see cpu_fallback)
 uint32_t strip_due;  // cycle count at which the interrupt for this strip should have come
 
 volatile uint32_t lost;         // interrupts that did not come (two in one): the rest of that frame was 20 lines off or more
@@ -127,7 +128,7 @@ void IRAM_ATTR strip_filled(int32_t safe_us) {
     st.sum_us = st.sum_us + us;
     if (us > st.max_us) st.max_us = us;
     if (strip.pos_px >= 2 * strip.len_px) {  // the first two have the blanking as well
-        int32_t left = (int32_t)(kStripCycles - (t1 - strip.due)) / (int32_t)kCyclesPerUs;
+        int32_t left = (int32_t)(strip_cycles - (t1 - strip.due)) / (int32_t)kCyclesPerUs;
         if (left < st.least_left_us) st.least_left_us = left;
         if (left < 0) st.late = st.late + 1;
         if (left < -safe_us) st.shown_wrong = st.shown_wrong + 1;
@@ -342,6 +343,7 @@ volatile uint32_t holds, held_us;  // only grow
 
 // The time left minus what the rest of the copy needs. If the copy did not move on at all, that is when to look again.
 bool IRAM_ATTR on_guard(gptimer_handle_t timer, const gptimer_alarm_event_data_t *, void *) {
+    if (!dma_wanted) return false;  // given up for good: no next alarm
     uint32_t now = (uint32_t)esp_timer_get_time(), deadline = deadline_us;
     int32_t left = (int32_t)(deadline - now), wait = kGuardPollUs;
     if (dma.busy) {
@@ -360,7 +362,7 @@ bool IRAM_ATTR on_guard(gptimer_handle_t timer, const gptimer_alarm_event_data_t
         }
     }
     // The next strip is asked for when the panel begins with this one (between frames a little later: then this polls).
-    if (!dma.busy && left > 0) wait = left + (int32_t)kStripUs - kInDescs * kCleanPieceUs - kGuardMarginUs;
+    if (!dma.busy && left > 0 && left <= 2 * (int32_t)kStripUs) wait = left + (int32_t)kStripUs - kInDescs * kCleanPieceUs - kGuardMarginUs;
     if (wait < (int32_t)kGuardMinUs) wait = kGuardMinUs;
     if (wait > (int32_t)kStripUs) wait = kStripUs;
     uint64_t count = 0;
@@ -441,6 +443,10 @@ void copy_bench() {
             while (!dma_arrived() && esp_cpu_get_cycle_count() - t < 20 * kStripCycles) {
             }
             t = (esp_cpu_get_cycle_count() - t) / kCyclesPerUs;
+            if (!dma_arrived()) {
+                gdma_stop(dma.tx);
+                gdma_stop(dma.rx);
+            }
             dma.busy = false;
             sum += t;
             if (t < best) best = t;
@@ -521,7 +527,7 @@ bool IRAM_ATTR fill_strip(esp_lcd_panel_handle_t, void *buffer, int pos_px, int 
     expected_px = pos_px + len_px >= kW * kH ? 0 : pos_px + len_px;
     // The interrupts of a frame come at equal distances, except across the blanking between frames (third strip: two are
     // always filled ahead). An early one corrects the clock; a late one has less time left.
-    strip_due += kStripCycles;
+    strip_due += strip_cycles;
     if (pos_px == 2 * len_px || (int32_t)(t0 - strip_due) < 0) strip_due = t0;
     if (pos_px > 2 * len_px && (t0 - strip_due) / kCyclesPerUs > wait_max_us) wait_max_us = (t0 - strip_due) / kCyclesPerUs;
 
@@ -740,7 +746,7 @@ void log_fill(int kind, const char *what) {
     if (!n) return;
     deck_log("display: %s, by %s: strip %lu us on average, %lu at most, of %lu; least time left %ld us, %lu of %lu late, "
              "%lu perhaps seen; %lu slips",
-             what, dma_on ? "DMA" : "CPU", (unsigned long)(sum / n), (unsigned long)max, (unsigned long)kStripUs,
+             what, dma_on ? "DMA" : "CPU", (unsigned long)(sum / n), (unsigned long)max, (unsigned long)(strip_cycles / kCyclesPerUs),
              (long)left, (unsigned long)late, (unsigned long)n, (unsigned long)wrong, (unsigned long)slipped);
 }
 
@@ -879,6 +885,26 @@ void presenter_init() {
     }
 }
 
+// Without DMA the CPU copies in the panel's interrupt. A strip can take longer than the panel shows it, and then core 0 gets
+// to nothing else until its watchdog resets the board. Half the pixel clock leaves it time: half the frames, but a picture.
+constexpr uint32_t kSlowPclkHz = board::kRgbPclkHz / 2;
+
+// On core 1 (LVGL): core 0 may have no time left.
+void cpu_fallback(lv_timer_t *timer) {
+#if DECKPULT_TEST_CPU_COPY
+    if (dma_wanted && esp_timer_get_time() > 30000000) {
+        deck_log("display: self-test: DMA given up on purpose");
+        dma_wanted = false;
+    }
+#endif
+    if (dma_wanted) return;
+    esp_err_t err = esp_lcd_rgb_panel_set_pclk(panel, kSlowPclkHz);  // from the next frame on
+    if (err == ESP_OK) strip_cycles = 2 * kStripCycles;
+    deck_log("ERROR: display: the CPU copies the frames, DMA failed %lu times; pixel clock now %lu Hz (%s)",
+             (unsigned long)dma.failures, (unsigned long)kSlowPclkHz, esp_err_to_name(err));
+    lv_timer_delete(timer);
+}
+
 // ---- Start -----------------------------------------------------------------------------------------------------------
 
 esp_err_t panel_create() {
@@ -921,6 +947,8 @@ esp_err_t panel_create() {
 #endif
     } else {
         deck_log("display: no DMA for the frames, the CPU copies them");
+        HW_TRY(esp_lcd_rgb_panel_set_pclk(panel, kSlowPclkHz), "display: slower pixel clock");
+        strip_cycles = 2 * kStripCycles;
     }
     HW_TRY(esp_lcd_panel_init(panel), "display: RGB panel start");
     return ESP_OK;
@@ -970,6 +998,7 @@ esp_err_t display_init(lv_display_t **out) {
     lv_display_set_flush_cb(display, flush_cb);
     the_display = display;
     presenter_init();
+    if (dma_ready) lv_timer_create(cpu_fallback, 100, nullptr);
 
     deck_log("display: RGB %dx%d, pixel clock %lu Hz, 2 frame buffers in PSRAM, %ld-line bounce buffer (%lu us)", (int)kW,
              (int)kH, (unsigned long)board::kRgbPclkHz, (long)bounce_lines(), (unsigned long)kStripUs);
