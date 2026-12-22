@@ -51,8 +51,8 @@ size_t link_rx_budget_used(void);
 // The data port: a CDC port next to USB HID on the S3 boards, the USB Serial/JTAG port on the ESP32-C3. On the
 // ES3C35P and the ESP32-C3 it also carries the log (DECKPULT_LOG_ON_DATA_PORT), with frames and log lines written
 // whole, never interleaved. Call after usb_hid_start() (S3) and before the first log line. `data` = false: log only
-// (hardware test screen).
-void usb_link_start(bool data);
+// (hardware test screen). False: out of memory, the port does not work.
+bool usb_link_start(bool data);
 // Any task, never blocks: writes one log line (or other text) whole, followed by 0x00 when the port carries frames
 // too. Dropped whole if the port's send buffer is full.
 void usb_link_log(const char *text, size_t len);

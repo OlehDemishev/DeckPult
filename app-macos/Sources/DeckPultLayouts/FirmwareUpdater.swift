@@ -147,7 +147,13 @@ public final class FirmwareUpdater {
             default: break
             }
         case .linkDown(let deviceId, let link):
-            guard let run = runs[deviceId], !run.restarted, link == run.link else { return }
+            guard let run = runs[deviceId] else { return }
+            if run.restarted {
+                // Power lost during the trial means the old firmware, so nothing is certain before the next Hello.
+                if !registry.devices.contains(where: { $0.id == deviceId }) { wait(timing.restart, run, deviceId, then: .failed(.silent)) }
+                return
+            }
+            guard link == run.link else { return }
             // The answer to the last message can get lost in the restart it announces.
             if run.finishing { restarting(run, deviceId) } else { end(deviceId, .failed(.interrupted)) }
         case .linkUp(let deviceId, _, let hello):

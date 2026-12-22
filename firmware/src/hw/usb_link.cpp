@@ -232,7 +232,7 @@ void link_rx_free(link_rx_t *rx) {
 
 size_t link_rx_budget_used(void) { return rx_used.load(); }
 
-void usb_link_start(bool data) {
+bool usb_link_start(bool data) {
     rx_enabled = data;
     link_frame_decoder_init(&decoder, &link_rx_alloc, LINK_MAX_ENVELOPE);
     inbox = xQueueCreate(kInboxDepth, sizeof(link_rx_t));
@@ -243,7 +243,7 @@ void usb_link_start(bool data) {
     // Nothing else may write to this port: the ROM printf path (ets_printf) would put bytes between our units.
     DATA_PORT.setDebugOutput(false);
 #endif
-    xTaskCreate(io_main, "usb_io", kTaskStack, nullptr, kTaskPriority, &io_task);
+    return xTaskCreate(io_main, "usb_io", kTaskStack, nullptr, kTaskPriority, &io_task) == pdPASS && inbox;
 }
 
 void usb_link_log(const char *text, size_t len) {

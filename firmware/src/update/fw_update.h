@@ -22,6 +22,7 @@ extern "C" {
 #define FW_SIGNED_SIZE 128
 #define FW_FORMAT 1
 #define FW_CHUNK_MAX 4096
+#define FW_SILENCE_MS 30000  // without a Firmware message an update is over; longer than the app waits for an answer
 
 typedef struct {
     void *ctx;
@@ -41,6 +42,8 @@ typedef struct {
     size_t key_count;
     bool active;     // between a good FirmwareBegin and the end
     bool restart;    // the new image is in place: send the answer, then restart
+    bool heard;      // a message came since the last fw_update_poll()
+    uint32_t heard_ms;
     uint32_t size;
     uint32_t written;
     uint8_t sha256[32];
@@ -53,6 +56,8 @@ bool fw_update_possible(const fw_update_t *u);
 // Handles FirmwareBegin, FirmwareChunk or FirmwareFinish and fills the answer. False: `msg` is none of them.
 // `allowed`: the message came over a link that may update (USB).
 bool fw_update_message(fw_update_t *u, const deckpult_v0_Envelope *msg, bool allowed, deckpult_v0_FirmwareStatus *answer);
+// Every loop. True if an update just ended because the app fell silent.
+bool fw_update_poll(fw_update_t *u, uint32_t now_ms);
 // The link that carried the update is gone.
 void fw_update_stop(fw_update_t *u);
 

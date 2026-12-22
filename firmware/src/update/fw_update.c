@@ -28,6 +28,17 @@ void fw_update_stop(fw_update_t *u) {
              (unsigned long)u->size);
 }
 
+bool fw_update_poll(fw_update_t *u, uint32_t now_ms) {
+    if (!u->active) return false;
+    if (u->heard) {
+        u->heard = false;
+        u->heard_ms = now_ms;
+    }
+    if (now_ms - u->heard_ms < FW_SILENCE_MS) return false;
+    fw_update_stop(u);
+    return true;
+}
+
 static uint32_t u32le(const uint8_t *p) {
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
 }
@@ -127,6 +138,7 @@ bool fw_update_message(fw_update_t *u, const deckpult_v0_Envelope *msg, bool all
         answer->problem = PROBLEM(UNEXPECTED);
         return true;
     }
+    u->heard = true;
     if (is_begin) {
         fw_update_stop(u);
         u->written = 0;

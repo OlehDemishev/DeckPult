@@ -49,7 +49,20 @@ bool slot_activate(void *) {
 }
 
 bool on_trial;
-uint32_t loop_since;  // millis() of the first poll, 0 = none yet
+fw_trial_clock_t trial_clock;
+
+// The core's task watchdog restarts the chip (CONFIG_ESP_TASK_WDT_PANIC), and a restart during the trial means going back.
+// Some single steps on flash can come close to its usual 5 s, so a trial gives them more.
+void watchdog(uint32_t timeout_ms) {
+#if CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0
+    const uint32_t idle = 1;
+#else
+    const uint32_t idle = 0;
+#endif
+    const esp_task_wdt_config_t config = {.timeout_ms = timeout_ms, .idle_core_mask = idle, .trigger_panic = true};
+    esp_err_t err = esp_task_wdt_reconfigure(&config);
+    if (err != ESP_OK) deck_log("update: watchdog: %s", esp_err_to_name(err));
+}
 
 }  // namespace
 
@@ -63,8 +76,9 @@ void fw_trial_start(void) {
     esp_ota_img_states_t state;
     on_trial = esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) == ESP_OK &&
                state == ESP_OTA_IMG_PENDING_VERIFY;
-    // The core's task watchdog restarts the chip (CONFIG_ESP_TASK_WDT_PANIC, 5 s), and a restart now means going back.
-    if (on_trial) esp_task_wdt_add(nullptr);
+    if (!on_trial) return;
+    watchdog(15000);
+    esp_task_wdt_add(nullptr);
 }
 
 void fw_trial_feed(void) {
@@ -76,15 +90,17 @@ bool fw_trial_running(void) { return on_trial; }
 void fw_trial_poll(const fw_health_t &health) {
     if (!on_trial) return;
     esp_task_wdt_reset();
-    if (!loop_since) {
-        loop_since = millis() | 1;
-        deck_log("update: first start of this firmware; it is kept after %d s", FW_TRIAL_MS / 1000);
-    }
-    switch (fw_trial_decide(&health, millis() - loop_since)) {
+    if (!trial_clock.started) deck_log("update: first start of this firmware; it is kept after %d s", FW_TRIAL_MS / 1000);
+    switch (fw_trial_decide(&trial_clock, &health, millis())) {
         case FW_TRIAL_WAIT: return;
         case FW_TRIAL_KEEP: {
             esp_err_t err = esp_ota_mark_app_valid_cancel_rollback();
-            deck_log("update: this firmware stays%s%s", err == ESP_OK ? "" : ": ", err == ESP_OK ? "" : esp_err_to_name(err));
+            if (err != ESP_OK) {
+                deck_log("update: cannot keep this firmware: %s; trying again", esp_err_to_name(err));
+                trial_clock.started = false;
+                return;
+            }
+            deck_log("update: this firmware stays");
             break;
         }
         case FW_TRIAL_GO_BACK:
@@ -92,11 +108,13 @@ void fw_trial_poll(const fw_health_t &health) {
                      health.touch, health.storage, health.links);
             delay(200);  // the log line
             esp_ota_mark_app_invalid_rollback_and_reboot();  // returns only if there is nothing to go back to
-            deck_log("update: there is no other firmware to go back to");
+            deck_log("update: there is no other firmware to go back to; this one stays");
+            esp_ota_mark_app_valid_cancel_rollback();
             break;
     }
     on_trial = false;
     esp_task_wdt_delete(nullptr);
+    watchdog(CONFIG_ESP_TASK_WDT_TIMEOUT_S * 1000);
 }
 
 void fw_restart(void) {

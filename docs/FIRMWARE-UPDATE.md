@@ -60,16 +60,17 @@ All boards have two firmware slots, and the ESP32 core we build with has the boo
 
 | What happens | Result |
 |---|---|
-| Cable pulled or app closed during the transfer | The running firmware was not touched and goes on. The next try starts from the beginning. |
+| Cable pulled, app closed or silent for 30 s during the transfer | The running firmware was not touched and goes on. The next try starts from the beginning. |
 | Power lost during the transfer | The deck starts the old firmware. |
 | Damaged, unsigned or wrong file | Refused; the old firmware goes on. |
 | New firmware crashes, hangs or is reset before it has confirmed itself | The bootloader starts the old firmware. |
-| New firmware starts but display, touch or storage fails | It does not confirm itself and restarts into the old one. |
+| New firmware starts but display, touch, storage or links fail, or it cannot use the stored layout | It does not confirm itself and restarts into the old one. |
 | New firmware works but is not wanted | Flash the old one over USB (firmware/README.md). |
 
 The new firmware confirms itself once display, touch, storage and links have started and the main loop has run for 20 seconds. A watchdog
 covers that time. It needs no computer for this, so a deck unplugged after that keeps the update. Power lost within those 20 seconds
-leads back to the old firmware. Until it has confirmed itself, it must not change the format of stored layouts or settings.
+leads back to the old firmware. Until it has confirmed itself, it must not change the format of stored layouts or settings. While it starts, it
+cannot delete or format anything in the deck's storage.
 
 After the restart the app compares the version in `Hello`. It says that the update worked once the deck has been back for 25 seconds, and
 says so if the deck went back.

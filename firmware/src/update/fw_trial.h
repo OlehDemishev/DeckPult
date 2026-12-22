@@ -17,8 +17,14 @@ typedef struct {
 
 typedef enum { FW_TRIAL_WAIT, FW_TRIAL_KEEP, FW_TRIAL_GO_BACK } fw_trial_t;
 
-// Asked from the loop. A part that failed to start does not start later, so that is decided at once.
-fw_trial_t fw_trial_decide(const fw_health_t *health, uint32_t loop_running_ms);
+typedef struct {
+    bool started;  // the first call was made
+    uint32_t since;
+} fw_trial_clock_t;
+
+// Asked from every loop with the current time (it may wrap around). A part that failed to start does not start later, so that
+// is decided at once.
+fw_trial_t fw_trial_decide(fw_trial_clock_t *clock, const fw_health_t *health, uint32_t now_ms);
 
 #ifdef __cplusplus
 }

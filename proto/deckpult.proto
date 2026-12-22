@@ -361,7 +361,12 @@ message ScreenPower { bool on = 1; }
 
 // ---- firmware update (docs/FIRMWARE-UPDATE.md), USB only, also on a protocol_version mismatch ----
 // FirmwareBegin, then FirmwareChunks in order from offset 0, then FirmwareFinish. The device answers each of them with one
-// FirmwareStatus, and the host waits for it before it sends the next. A new FirmwareBegin starts over; a lost link ends it.
+// FirmwareStatus, and the host waits for it before it sends the next. An Error instead (no HelloAck yet, another computer is
+// active, this build takes no updates, undecodable) or no answer means that the update is over.
+// A new FirmwareBegin starts over, also one that is refused. A lost link ends the update, and so do 30 s without one of these
+// messages.
+// This has to work between any two versions, so these messages, header format 1, Hello, HelloAck, Ping, Pong and Error never
+// change incompatibly, not even with a new PROTOCOL_VERSION: decks in the field know no other way to a new firmware.
 
 // host -> device: the first 192 bytes of the update file, the signed header (docs/FIRMWARE-UPDATE.md, "Update file")
 message FirmwareBegin { bytes header = 1; }
@@ -391,13 +396,13 @@ enum FirmwareProblem {
   FIRMWARE_PROBLEM_OLDER = 5;         // older than the running firmware
   FIRMWARE_PROBLEM_TOO_LARGE = 6;
   FIRMWARE_PROBLEM_BAD_IMAGE = 7;     // what is in flash is not what was signed
-  FIRMWARE_PROBLEM_FLASH = 8;         // erasing, writing or reading failed
+  FIRMWARE_PROBLEM_FLASH = 8;         // erasing, writing or reading failed, or the running firmware is itself new and on trial
 }
 
 // device -> host
 message FirmwareStatus {
   FirmwareState state = 1;
-  uint32 written = 2;             // bytes of the image in flash
+  uint32 written = 2;             // bytes of the image in flash; no meaning with REFUSED
   FirmwareProblem problem = 3;
 }
 

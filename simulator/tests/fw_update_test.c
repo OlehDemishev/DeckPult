@@ -317,6 +317,26 @@ static void test_failures(void) {
     }
 }
 
+static void test_silence(void) {
+    world_t w;
+    uint8_t h[FW_HEADER_SIZE];
+    header(h, "board-a", "1.3.0", sizeof(g_image));
+    sign(&g_key, h);
+    world(&w);
+    CHECK(!fw_update_poll(&w.u, 5));  // nothing to end
+    uint32_t now = UINT32_MAX - 1000;
+    send_begin(&w, h, FW_HEADER_SIZE);
+    CHECK(!fw_update_poll(&w.u, now));
+    CHECK(!fw_update_poll(&w.u, now + FW_SILENCE_MS - 1));
+    send_chunk(&w, 0, g_image, 4096);
+    now += FW_SILENCE_MS;
+    CHECK(!fw_update_poll(&w.u, now));
+    CHECK(!fw_update_poll(&w.u, now + FW_SILENCE_MS - 1));
+    CHECK(fw_update_poll(&w.u, now + FW_SILENCE_MS) && !w.u.active && w.slot.abandoned == 1);
+    CHECK(!fw_update_poll(&w.u, now + 2 * FW_SILENCE_MS));
+    CHECK(update(&w, h).state == STATE(RESTARTING));
+}
+
 static void test_versions(void) {
     int r = 9;
     CHECK(fw_version_compare("0.0.0", "0.0.0", &r) && r == 0);
@@ -330,9 +350,14 @@ static void test_versions(void) {
 static void test_trial(void) {
     for (int broken = 0; broken < 16; broken++) {  // each combination of parts that did not start
         fw_health_t h = {!(broken & 1), !(broken & 2), !(broken & 4), !(broken & 8)};
-        CHECK(fw_trial_decide(&h, 0) == (broken ? FW_TRIAL_GO_BACK : FW_TRIAL_WAIT));
-        CHECK(fw_trial_decide(&h, FW_TRIAL_MS - 1) == (broken ? FW_TRIAL_GO_BACK : FW_TRIAL_WAIT));
-        CHECK(fw_trial_decide(&h, FW_TRIAL_MS) == (broken ? FW_TRIAL_GO_BACK : FW_TRIAL_KEEP));
+        const uint32_t starts[] = {0, 1, 3000, 3001, UINT32_MAX - 1, UINT32_MAX};  // even, odd, about to wrap around
+        for (size_t i = 0; i < sizeof(starts) / sizeof(starts[0]); i++) {
+            fw_trial_clock_t c = {0};
+            CHECK(fw_trial_decide(&c, &h, starts[i]) == (broken ? FW_TRIAL_GO_BACK : FW_TRIAL_WAIT));
+            CHECK(fw_trial_decide(&c, &h, starts[i]) == (broken ? FW_TRIAL_GO_BACK : FW_TRIAL_WAIT));
+            CHECK(fw_trial_decide(&c, &h, starts[i] + FW_TRIAL_MS - 1) == (broken ? FW_TRIAL_GO_BACK : FW_TRIAL_WAIT));
+            CHECK(fw_trial_decide(&c, &h, starts[i] + FW_TRIAL_MS) == (broken ? FW_TRIAL_GO_BACK : FW_TRIAL_KEEP));
+        }
     }
 }
 
@@ -369,6 +394,7 @@ int main(int argc, char **argv) {
     test_order();
     test_not_allowed();
     test_failures();
+    test_silence();
     test_versions();
     test_trial();
     key_free(&g_key);

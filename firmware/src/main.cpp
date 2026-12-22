@@ -234,6 +234,7 @@ void links_loop() {
     }
 #endif
     link_manager_poll(&link_mgr, now);
+    if (fw_update_poll(&fw_update, now)) link_ui_update_hide();
     if (fw_update.restart) {
         lv_refr_now(nullptr);  // "Restarting"
         fw_restart();
@@ -280,16 +281,28 @@ void ui_backlight(uint8_t percent) {
 
 // Mounts LittleFS (formats it if it has never been formatted or cannot be mounted) and opens the deck store. Without a
 // file system the deck still runs on the default layout; uploads then fail with an error to the host.
+// A firmware on trial changes nothing here before the deck runs: what it cannot read, the firmware before it still can.
 void storage_init() {
-    if (!LittleFS.begin(true, kFsBase, 10, "spiffs")) {
+    if (!LittleFS.begin(!fw_trial_running(), kFsBase, 10, "spiffs")) {
         deck_log("ERROR: LittleFS mount failed (partition \"spiffs\"); layouts and settings will not be kept");
     } else {
         mkdir(kDeckDir, 0775);  // fails harmlessly if it exists
         health.storage = true;
         deck_log("LittleFS: %u of %u bytes used", (unsigned)LittleFS.usedBytes(), (unsigned)LittleFS.totalBytes());
     }
+    fw_trial_feed();
     deck_fs_posix_init(&deck_fs, &deck_fs_state, kDeckDir);
+    if (fw_trial_running()) deck_fs_read_only(&deck_fs);
     deck_store_open(&deck_store, &deck_fs);
+    if (fw_trial_running() && deck_store_unusable(&deck_store)) {
+        deck_log("ERROR: this new firmware cannot use the stored layout");
+        health.storage = false;
+    }
+}
+
+// After the deck was created: from here on also a firmware on trial may store what the user changes.
+void storage_writable() {
+    if (health.storage) deck_fs_posix_init(&deck_fs, &deck_fs_state, kDeckDir);
 }
 #endif
 
@@ -301,7 +314,8 @@ void setup() {
 #if DECKPULT_USB_HID
     bool usb_ok = usb_hid_start();  // first: the data (and on the ES3C35P log) port is part of this USB device
 #endif
-    usb_link_start(!DECKPULT_TEST_SCREEN);  // the data port; before the first log line where the log shares it
+    // The data port; before the first log line where the log shares it.
+    const bool usb_data_ok = usb_link_start(!DECKPULT_TEST_SCREEN);
     deck_log_init();
     deck_log("DeckPult firmware, board %s (%s)", DECKPULT_BOARD_ID, DECKPULT_BOARD_NAME);
     deck_log("screen %dx%d %s, usb_hid %d, LVGL %d.%d.%d%s", DECKPULT_SCREEN_WIDTH, DECKPULT_SCREEN_HEIGHT,
@@ -362,6 +376,7 @@ void setup() {
         deck_log("ERROR: out of memory for the deck; nothing will be shown");
         return;
     }
+    storage_writable();
     deck_ui_set_presenter(hw::display_presenter());
     deck_ui_build(lv_display_get_screen_active(display), &config, the_deck, ui_backlight);
     backlight_want = (uint8_t)deck_settings(the_deck)->brightness;
@@ -369,7 +384,12 @@ void setup() {
 #endif
     lv_refr_now(display);
     fw_trial_feed();
-    health.links = true;
+    // Without USB and a second slot this firmware could never be updated again.
+    health.links = usb_data_ok;
+#if !DECKPULT_TEST_SCREEN
+    if (!fw_update_possible(&fw_update)) health.links = false;
+#endif
+    if (!usb_data_ok) deck_log("ERROR: the USB data port did not start");
 #if DECKPULT_BLE
     if (ble_hid_start(DECKPULT_APP_NAME) != ESP_OK) {
         deck_log("ERROR: Bluetooth did not start (see above)");

@@ -469,7 +469,7 @@ namespace DeckPult.Protocol {
     [pbr::OriginalName("FIRMWARE_PROBLEM_BAD_IMAGE")] BadImage = 7,
     /**
      * <summary>
-     *  erasing, writing or reading failed
+     *  erasing, writing or reading failed, or the running firmware is itself new and on trial
      * </summary>
      */
     [pbr::OriginalName("FIRMWARE_PROBLEM_FLASH")] Flash = 8,
@@ -11724,7 +11724,7 @@ namespace DeckPult.Protocol {
     private uint written_;
     /**
      * <summary>
-     *  bytes of the image in flash
+     *  bytes of the image in flash; no meaning with REFUSED
      * </summary>
      */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]

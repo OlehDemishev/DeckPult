@@ -53,6 +53,9 @@ offer the update and say how it went. Scripts build and sign the files. New prot
 Checked: here, not on a deck: update logic with every reason to refuse and every failing step; the update screen in the simulator for all
 boards; `swift test` with the virtual deck checking a real signature (good, goes back, wrong key); the signing script against the deck's own
 code; all three firmwares build.
+An independent review by a second agent approved the protocol change and found mistakes in the code, now fixed. The worst: with about every
+second update the 20-second trial ended at once, so a bad firmware would have stayed. Also: a firmware on trial could delete a layout it
+cannot read, the update screen could stay for good, and the app could report success after a cable pulled during the trial.
 Left: 🔧 nothing was tried on a deck, above all not the return to the old firmware. No release key exists, so normal builds take no updates.
 Windows does not offer updates.
 

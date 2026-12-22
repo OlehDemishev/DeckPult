@@ -651,7 +651,7 @@ public nonisolated enum DPFirmwareProblem: SwiftProtobuf.Enum, Swift.CaseIterabl
   /// what is in flash is not what was signed
   case badImage // = 7
 
-  /// erasing, writing or reading failed
+  /// erasing, writing or reading failed, or the running firmware is itself new and on trial
   case flash // = 8
   case UNRECOGNIZED(Int)
 
@@ -1817,7 +1817,7 @@ public nonisolated struct DPFirmwareStatus: Sendable {
 
   public var state: DPFirmwareState = .unspecified
 
-  /// bytes of the image in flash
+  /// bytes of the image in flash; no meaning with REFUSED
   public var written: UInt32 = 0
 
   public var problem: DPFirmwareProblem = .unspecified

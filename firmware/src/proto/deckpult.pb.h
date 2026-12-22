@@ -116,7 +116,7 @@ typedef enum _deckpult_v0_FirmwareProblem {
     deckpult_v0_FirmwareProblem_FIRMWARE_PROBLEM_OLDER = 5, /* older than the running firmware */
     deckpult_v0_FirmwareProblem_FIRMWARE_PROBLEM_TOO_LARGE = 6,
     deckpult_v0_FirmwareProblem_FIRMWARE_PROBLEM_BAD_IMAGE = 7, /* what is in flash is not what was signed */
-    deckpult_v0_FirmwareProblem_FIRMWARE_PROBLEM_FLASH = 8 /* erasing, writing or reading failed */
+    deckpult_v0_FirmwareProblem_FIRMWARE_PROBLEM_FLASH = 8 /* erasing, writing or reading failed, or the running firmware is itself new and on trial */
 } deckpult_v0_FirmwareProblem;
 
 typedef enum _deckpult_v0_ErrorCode {
@@ -411,7 +411,7 @@ typedef struct _deckpult_v0_FirmwareFinish {
 /* device -> host */
 typedef struct _deckpult_v0_FirmwareStatus {
     deckpult_v0_FirmwareState state;
-    uint32_t written; /* bytes of the image in flash */
+    uint32_t written; /* bytes of the image in flash; no meaning with REFUSED */
     deckpult_v0_FirmwareProblem problem;
 } deckpult_v0_FirmwareStatus;
 

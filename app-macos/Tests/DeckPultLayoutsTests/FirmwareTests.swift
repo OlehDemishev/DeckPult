@@ -117,6 +117,18 @@ private let testImage = Data((0..<10_000).map { UInt8(truncatingIfNeeded: $0 &* 
         }
     }
 
+    @Test func aCablePulledDuringTheTrialIsNoSuccess() async throws {
+        let rig = Rig(timing: .init(restart: .seconds(1), trial: .milliseconds(300)))
+        defer { rig.close() }
+        #expect(await rig.ready())
+        rig.updater.update(rig.deck.deviceId)
+        #expect(await eventually { rig.state == .restarting })
+        rig.restart(version: "0.4.0")
+        #expect(await eventually { rig.registry.devices.first?.hello.firmwareVersion == "0.4.0" })
+        rig.deck.disconnectAll()
+        #expect(await eventually { rig.state == .failed(.silent) })
+    }
+
     @Test func refusalsAndLostLinks() async throws {
         func refused(_ problem: DPFirmwareProblem) -> DPFirmwareStatus { .with { $0.state = .refused; $0.problem = problem } }
         let answers: [(Int, DPFirmwareStatus?, FirmwareUpdater.Problem)] = [

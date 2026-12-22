@@ -144,3 +144,24 @@ int deck_fs_posix_init(deck_fs_t *fs, deck_fs_posix_t *state, const char *root) 
     };
     return n > 0 && (size_t)n < sizeof(state->root) ? 0 : -1;
 }
+
+static int no_write(void *ctx, const char *path, const void *data, size_t len) {
+    (void)ctx, (void)path, (void)data, (void)len;
+    return -1;
+}
+
+static int no_rename(void *ctx, const char *from, const char *to) {
+    (void)ctx, (void)from, (void)to;
+    return -1;
+}
+
+static int no_change(void *ctx, const char *path) {
+    (void)ctx, (void)path;
+    return -1;
+}
+
+void deck_fs_read_only(deck_fs_t *fs) {
+    fs->write = fs->append = no_write;
+    fs->rename = no_rename;
+    fs->remove = fs->mkdir = no_change;
+}

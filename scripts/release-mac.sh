@@ -108,12 +108,11 @@ cp "$WORK/$NODE_NAME/LICENSE" "$LICENSES/Node.js.txt"
 cp "$MAC/.build/checkouts/swift-protobuf/LICENSE.txt" "$LICENSES/SwiftProtobuf.txt"
 cp editor/node_modules/svelte/LICENSE.md "$LICENSES/Svelte.txt"
 
-if grep -rlF "$HOME/" "$APP"; then fail "these files name this computer's home folder"; fi
-
 if [[ -n ${DECKPULT_FIRMWARE_KEY:-} ]]; then
   step "Firmware"
   scripts/build-firmware.sh "$VERSION" "$CONTENTS/Resources/Firmware"
 fi
+if grep -rlF "$HOME/" "$APP"; then fail "these files name this computer's home folder"; fi
 
 step "Signature"
 if [[ $IDENTITY == "Developer ID Application:"* ]]; then TIMESTAMP=--timestamp; else TIMESTAMP=--timestamp=none; fi

@@ -1311,7 +1311,7 @@ export type FirmwareStatus = Message<"deckpult.v0.FirmwareStatus"> & {
   state: FirmwareState;
 
   /**
-   * bytes of the image in flash
+   * bytes of the image in flash; no meaning with REFUSED
    *
    * @generated from field: uint32 written = 2;
    */
@@ -1894,7 +1894,7 @@ export enum FirmwareProblem {
   BAD_IMAGE = 7,
 
   /**
-   * erasing, writing or reading failed
+   * erasing, writing or reading failed, or the running firmware is itself new and on trial
    *
    * @generated from enum value: FIRMWARE_PROBLEM_FLASH = 8;
    */
