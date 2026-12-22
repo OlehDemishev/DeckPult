@@ -16,8 +16,7 @@ static bool apply(uint8_t percent) {
     if (expander_set_pwm(bl.pwm) != ESP_OK) return false;
     if (!bl.enable || !was_on) {
         if (expander_set(board::kBacklightExpanderBit, level) != ESP_OK) return false;
-        // The PWM register cannot be checked, so with the light on it is written again, with a change (by 1 of 255, which
-        // cannot be seen): a firmware that wrote nothing but 0 (full brightness) after a power-on left the screen black.
+        // With the light on the value is written again, with a change (by 1 of 255, which cannot be seen): a firmware that wrote nothing but 0 (full brightness) after a power-on left the screen black.
         if (bl.enable && (expander_set_pwm(bl.pwm ? bl.pwm - 1 : 1) != ESP_OK || expander_set_pwm(bl.pwm) != ESP_OK))
             return false;
         if (!expander_check(bl.enable ? "backlight on" : "backlight off")) return false;

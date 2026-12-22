@@ -48,14 +48,16 @@ On the board, with `main` at cddad2e: picture, touch controller (GT911) found, U
 brightness was normal on the UART1 connector and dropped a lot after the cable moved to USB. Touch accuracy is not confirmed.
 Done, jerky: page pictures move instead of redrawing 1024x600 for every step. A DMA channel copies each frame from PSRAM: by the CPU the slowest
 strip took 2082 us of the 1155 us there are, and 12 % came late in a self-test of 150 s. The interrupts run on core 0.
-Done, dim, black or without touch: all three were seen on 2026-12-22, on both connectors. Likely one cause: the IO expander (a small processor)
-got writes without a pause and lost or mixed up some. Now 10 ms lie between them, the pin levels are read back, repaired and checked every
-5 s, and the GT911 starts again when it stops answering. A build of this branch in between left the screen black (it never wrote the dark value).
+Done, dim, black or without touch: all three were seen on 2026-12-22, on both connectors; the cause is not known. Writes to the IO expander without a
+pause were suspected, but 20 rounds of them all arrived in a self-test. Now pin levels and PWM value are read back after switching on and every
+5 s, written again if they differ, and the GT911 starts again when it stops answering. A build in between left the screen black (it never wrote
+the dark value).
 Done: files are read in pieces of 512 bytes, a flash read holds back the panel's interrupt.
-Checked: simulator and C++ tests; all three firmwares, test screens and self-tests build; independent review, 9 findings fixed. This state has not
-run on the board.
-Left: self-test on the 7B (env `waveshare-7b-perf`: swipes alone, compares picture rows, tries the expander with and without pauses), then 🔧 Oleh:
-light, picture, touch accuracy. 24 MHz gives 26 frames a second. "Copy from another deck" copies pages, but not the key bindings and app rules.
+Checked: simulator and C++ tests; all firmwares build; independent review, 9 findings fixed. Self-test on the 7B, 185 s: 73471 picture rows
+right, no DMA failure, touch answers; slips 3 by DMA, 408 by CPU; but 5 % of the strips were up to 0.6 ms late by DMA, and about 2 interrupts were
+lost per swipe (one frame partly shifted).
+Since then, not run yet: the cache is written back in small pieces, and the log tells whether a late strip can have been seen.
+Left: the next self-test, at 24 and 20 MHz (`waveshare-7b-perf`), then 🔧 Oleh: light, picture, touch accuracy. 24 MHz gives 26 frames a second. "Copy from another deck" copies pages, but not the key bindings and app rules.
 
 ## 2026-12-22 — The app built from `main` runs with the deck and the lamp (branch `docs/main-build-confirmed`)
 

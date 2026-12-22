@@ -80,10 +80,11 @@ volatile bool shown_moving;
 // Measured by the interrupt, read for the log. Index 0: still frames, 1: a moving page.
 struct FillStat {
     volatile uint32_t strips, sum_us;  // only grow; the log takes differences
-    volatile uint32_t late;            // strips that were not full when the panel came to them (as far as we can tell)
+    volatile uint32_t late;            // strips that were not full when the panel began to show them
+    volatile uint32_t shown_wrong;     // ... and may not have been full where the panel was, see strip_filled()
     volatile uint32_t max_us;          // set back by the log
     volatile int32_t least_left_us;    // set back by the log: the least time left before the panel needed the strip
-} fill_stat[2] = {{0, 0, 0, 0, INT32_MAX}, {0, 0, 0, 0, INT32_MAX}};
+} fill_stat[2] = {{0, 0, 0, 0, 0, INT32_MAX}, {0, 0, 0, 0, 0, INT32_MAX}};
 volatile uint32_t frames;
 volatile uint32_t slips;  // the driver restarted a frame: the picture jumped
 volatile uint32_t last_slip_ms;
@@ -93,6 +94,7 @@ constexpr uint32_t kStripCycles = kStripUs * kCyclesPerUs;
 uint32_t strip_due;  // cycle count at which the interrupt for this strip should have come
 
 volatile uint32_t lost;         // interrupts that did not come (two in one): the rest of that frame was 20 lines off or more
+volatile uint32_t last_lost_ms, wait_max_us;  // the longest an interrupt for a strip was held back
 volatile uint32_t write_back_max_us;
 #if DECKPULT_PERF
 volatile uint32_t rows_checked, rows_wrong;  // rows in internal RAM compared with what the CPU makes of the same scene
@@ -110,7 +112,10 @@ struct Strip {
     bool moving, last;
 } strip;  // the one being filled, or the last one that was
 
-void IRAM_ATTR strip_filled() {
+// `safe_us`: how long after the panel began with this strip the copy may still end without being overtaken. The copy
+// runs from top to bottom like the panel. If the first k of n equal pieces had arrived when the panel began, it comes to
+// the next one k/n strips later; one piece is left as a margin.
+void IRAM_ATTR strip_filled(int32_t safe_us) {
     uint32_t t1 = esp_cpu_get_cycle_count();
     FillStat &st = fill_stat[strip.moving];
     uint32_t us = (t1 - strip.t0) / kCyclesPerUs;
@@ -121,6 +126,7 @@ void IRAM_ATTR strip_filled() {
         int32_t left = (int32_t)(kStripCycles - (t1 - strip.due)) / (int32_t)kCyclesPerUs;
         if (left < st.least_left_us) st.least_left_us = left;
         if (left < 0) st.late = st.late + 1;
+        if (left < -safe_us) st.shown_wrong = st.shown_wrong + 1;
     }
 }
 
@@ -131,7 +137,7 @@ bool IRAM_ATTR frame_filled() {
     return woken == pdTRUE;
 }
 
-// ---- Copy by the CPU (without DMA channels, and in turns with DMA in perf builds) ----
+// ---- Copy by the CPU, when there is no DMA channel or it fails ----
 
 // Reads ahead into the cache while the CPU copies what is there already. One region at a time; if the last one is still
 // loading, this one is left to the copy itself.
@@ -161,6 +167,7 @@ void IRAM_ATTR cpu_copy() {
 
 constexpr int kDescBytes = 4032;  // a multiple of the 64-byte burst below the 4095 a descriptor can take
 constexpr int kInDescs = (bounce_lines() * kW * 2 + kDescBytes - 1) / kDescBytes;
+constexpr int32_t kPieceUs = kStripUs * kDescBytes / (bounce_lines() * kW * 2);  // the panel shows one in this time
 constexpr int kOutDescs = bounce_lines() * DECK_PRES_PIECES;
 constexpr uint32_t kDmaWaitCycles = 2 * kStripCycles;
 constexpr uint32_t kDmaFailures = 20;
@@ -188,7 +195,7 @@ bool IRAM_ATTR on_dma_done(gdma_channel_handle_t, gdma_event_data_t *, void *) {
     if (!dma.busy || !dma_arrived()) return false;
     dma.busy = false;
     dma.failures_in_a_row = 0;
-    strip_filled();
+    strip_filled(kPieceUs);
     return strip.last && frame_filled();
 }
 
@@ -257,6 +264,12 @@ void IRAM_ATTR dma_copy() {
 bool IRAM_ATTR dma_finish_last() {
     if (!dma.busy) return false;
     uint32_t t = esp_cpu_get_cycle_count();
+    // The panel begins with this strip now, or did so a moment ago. If that is longer than a piece takes, nothing is sure.
+    int arrived = 0;
+    if ((int32_t)(t - strip.due - kStripCycles) < (int32_t)(kPieceUs * kCyclesPerUs)) {
+        for (const dma_descriptor_t *d = dma.in_desc; d && !(*reinterpret_cast<const volatile uint32_t *>(d) >> 31); d = d->next)
+            arrived++;
+    }
     bool done;
     while (!(done = dma_arrived()) && esp_cpu_get_cycle_count() - t < kDmaWaitCycles) {
     }
@@ -270,7 +283,7 @@ bool IRAM_ATTR dma_finish_last() {
         dma.failures_in_a_row = dma.failures_in_a_row + 1;
         if (dma.failures_in_a_row >= kDmaFailures) dma_wanted = false;  // a slow picture is better than none
     }
-    strip_filled();
+    strip_filled(done && arrived ? (arrived - 1) * kPieceUs : 0);
     return strip.last && frame_filled();
 }
 
@@ -316,10 +329,17 @@ esp_err_t dma_create() {
 // What the CPU has written so far reaches the memory. Any part of a line at the edges is written back too, which is safe.
 void write_back(const void *from, size_t bytes) {
     if (!dma_ready) return;
-    int64_t t = esp_timer_get_time();
-    esp_cache_msync(const_cast<void *>(from), bytes, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
-    uint32_t us = (uint32_t)(esp_timer_get_time() - t);
-    if (us > write_back_max_us) write_back_max_us = us;
+    // In pieces of 16 KB: whoever else needs the cache waits for the whole call, and a frame takes 0.6 ms.
+    uint8_t *p = static_cast<uint8_t *>(const_cast<void *>(from));
+    while (bytes) {
+        size_t n = bytes < 16384 ? bytes : 16384;
+        int64_t t = esp_timer_get_time();
+        esp_cache_msync(p, n, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
+        uint32_t us = (uint32_t)(esp_timer_get_time() - t);
+        if (us > write_back_max_us) write_back_max_us = us;
+        p += n;
+        bytes -= n;
+    }
 }
 
 #if DECKPULT_PERF
@@ -347,7 +367,10 @@ bool restarting;
 
 bool IRAM_ATTR on_vsync(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *) {
     int two = 2 * strip.len_px;
-    if (expected_px < two) lost = lost + (two - expected_px) / strip.len_px;
+    if (expected_px < two) {
+        lost = lost + (two - expected_px) / strip.len_px;
+        last_lost_ms = (uint32_t)(esp_timer_get_time() / 1000);
+    }
     restarting = expected_px != two;
     return false;
 }
@@ -376,6 +399,7 @@ bool IRAM_ATTR fill_strip(esp_lcd_panel_handle_t, void *buffer, int pos_px, int 
     // always filled ahead). An early one corrects the clock; a late one has less time left.
     strip_due += kStripCycles;
     if (pos_px == 2 * len_px || (int32_t)(t0 - strip_due) < 0) strip_due = t0;
+    if (pos_px > 2 * len_px && (t0 - strip_due) / kCyclesPerUs > wait_max_us) wait_max_us = (t0 - strip_due) / kCyclesPerUs;
 
     if (pos_px == 0) {
         portENTER_CRITICAL_ISR(&mux);
@@ -401,7 +425,7 @@ bool IRAM_ATTR fill_strip(esp_lcd_panel_handle_t, void *buffer, int pos_px, int 
         if (restarting && pos_px == 0 && dma_finish_last()) woken = true;
     } else {
         cpu_copy();
-        strip_filled();
+        strip_filled(0);
         if (strip.last && frame_filled()) woken = true;
     }
     return woken;
@@ -576,22 +600,24 @@ void pres_pic_from_screen(int slot, int piece, int pieces) {
 
 // One line for what the interrupt has measured since the last line of this kind.
 void log_fill(int kind, const char *what) {
-    static uint32_t strips0[2], sum0[2], late0[2], slips0;
+    static uint32_t strips0[2], sum0[2], late0[2], wrong0[2], slips0;
     FillStat &st = fill_stat[kind];
     uint32_t n = st.strips - strips0[kind], sum = st.sum_us - sum0[kind], late = st.late - late0[kind];
+    uint32_t wrong = st.shown_wrong - wrong0[kind];
     uint32_t max = st.max_us, slipped = slips - slips0;
     int32_t left = st.least_left_us;
     strips0[kind] += n;
     sum0[kind] += sum;
     late0[kind] += late;
+    wrong0[kind] += wrong;
     slips0 += slipped;
     st.max_us = 0;
     st.least_left_us = INT32_MAX;
     if (!n) return;
-    deck_log("display: %s, by %s: strip %lu us on average, %lu at most, of %lu; least time left %ld us, %lu of %lu late; "
-             "%lu slips",
+    deck_log("display: %s, by %s: strip %lu us on average, %lu at most, of %lu; least time left %ld us, %lu of %lu late, "
+             "%lu perhaps seen; %lu slips",
              what, dma_on ? "DMA" : "CPU", (unsigned long)(sum / n), (unsigned long)max, (unsigned long)kStripUs,
-             (long)left, (unsigned long)late, (unsigned long)n, (unsigned long)slipped);
+             (long)left, (unsigned long)late, (unsigned long)n, (unsigned long)wrong, (unsigned long)slipped);
 }
 
 // Written a little after a move: a line takes the serial port up to 20 ms, which would show in a swipe.
@@ -604,14 +630,15 @@ void log_later(lv_timer_t *) {
     log_fill(1, what);
     log_fill(0, "page still");
     moved_ms = moved_frames = 0;
-    deck_log("display: since start: %lu frames, %lu slips (last at %lu ms), %lu interrupts lost, %lu DMA failures; "
-             "write-back at most %lu us",
+    deck_log("display: since start: %lu frames, %lu slips (last at %lu ms), %lu interrupts lost (last at %lu ms), "
+             "held back at most %lu us, %lu DMA failures; write-back at most %lu us",
              (unsigned long)frames, (unsigned long)slips, (unsigned long)last_slip_ms, (unsigned long)lost,
-             (unsigned long)dma.failures, (unsigned long)write_back_max_us);
+             (unsigned long)last_lost_ms, (unsigned long)wait_max_us, (unsigned long)dma.failures,
+             (unsigned long)write_back_max_us);
+    wait_max_us = 0;
+    write_back_max_us = 0;
 #if DECKPULT_PERF
     deck_log("display: self-test: %lu rows checked, %lu wrong", (unsigned long)rows_checked, (unsigned long)rows_wrong);
-    // The test script gives 5 pairs of lines per round, so each gesture comes both ways.
-    if (dma_ready && dma.failures_in_a_row < kDmaFailures) dma_wanted = !dma_wanted;
 #endif
 }
 

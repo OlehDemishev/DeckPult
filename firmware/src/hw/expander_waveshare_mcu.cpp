@@ -6,9 +6,9 @@
 // output latch is written before the pins are switched to outputs so they never drive the chip's power-on value.
 //
 // The expander is a small processor, and what it was told last survives a reset of the ESP32. On 2026-12-22 the light of
-// the 7B stayed dim or off and the touch reset dropped, each time after writes that followed each other at once; the
-// vendor's code leaves time between them. So writes keep a distance here, the pin levels are read back, and what does not
-// match is written again.
+// the 7B stayed dim or off and the touch reset dropped. The cause is not known: 20 rounds of writes at once all arrived
+// in a test. So writes keep the vendor's distance here, pin levels and PWM value are read back, and what does not match is
+// written again.
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
@@ -31,6 +31,7 @@ constexpr TickType_t kGap = pdMS_TO_TICKS(10);  // the vendor's delay after sett
 
 i2c_master_dev_handle_t dev;
 uint8_t output, pwm;
+bool pwm_known;  // written since the start
 bool given_up;  // the first check, at the start, decides whether the levels can be read; later: they stay wrong
 TickType_t last_access;
 bool levels_readable;  // the input register has shown the output levels at least once
@@ -70,6 +71,10 @@ esp_err_t write_output(uint8_t requested) {
 
 esp_err_t expander_init() {
     HW_TRY(i2c_add_device(board::kExpanderI2cAddress, &dev), "expander: add I2C device");
+    // It keeps its state over a reset of the ESP32: what was left there?
+    uint8_t was_out = 0, was_pwm = 0;
+    esp_err_t e1 = read_reg(kRegOutput, &was_out), e2 = read_reg(kRegPwm, &was_pwm);
+    deck_log("expander: found outputs 0x%02X (%s), PWM %u (%s)", was_out, esp_err_to_name(e1), was_pwm, esp_err_to_name(e2));
     char what[64];
     snprintf(what, sizeof(what), "expander: write output latch at 0x%02X", board::kExpanderI2cAddress);
     HW_TRY(write_output(board::kExpanderInitialOutput), what);
@@ -90,29 +95,31 @@ esp_err_t expander_set(int bit, bool level) {
 
 esp_err_t expander_set_pwm(uint8_t value) {
     esp_err_t err = write_reg(kRegPwm, value);
-    if (err == ESP_OK) pwm = value;
+    if (err == ESP_OK) pwm = value, pwm_known = true;
     return err;
 }
 
 // Do the pins have the levels they were told? If not, everything is written again. True = right, or nothing to go by.
 bool expander_check(const char *when, int tries) {
     if (given_up) return true;
-    uint8_t in = 0;
+    uint8_t in = 0, duty = 0;
     for (int i = 0; i < tries; i++) {
         esp_err_t err = read_reg(kRegInput, &in);
-        if (err == ESP_OK && ((in ^ output) & board::kExpanderOutputMask) == 0) {
+        if (err == ESP_OK) err = read_reg(kRegPwm, &duty);
+        if (err == ESP_OK && ((in ^ output) & board::kExpanderOutputMask) == 0 && (duty == pwm || !pwm_known)) {
             levels_readable = true;
             if (i) deck_log("expander: %s: right after %d repairs", when, i);
             return true;
         }
         if (i == 0) {
-            deck_log("expander: %s: pins read 0x%02X (%s), told 0x%02X on 0x%02X", when, in, esp_err_to_name(err), output,
-                     board::kExpanderOutputMask);
+            deck_log("expander: %s: pins read 0x%02X, told 0x%02X on 0x%02X; PWM read %u, told %u (%s)", when, in, output,
+                     board::kExpanderOutputMask, duty, pwm, esp_err_to_name(err));
         }
         write_reg(kRegOutput, output);
         write_reg(kRegMode, board::kExpanderOutputMask);
         write_reg(kRegOutput, output);
-        // The value has to change for the expander to act on it, as far as we have seen.
+        if (!pwm_known) continue;
+        // With a change, in case the expander acts only on one.
         write_reg(kRegPwm, pwm ? pwm - 1 : 1);
         write_reg(kRegPwm, pwm);
     }
