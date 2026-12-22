@@ -31,6 +31,13 @@ public static class ProcessRunner
     }
 
     /// <summary>
+    /// The same for a command whose output is shown: cmd.exe and the programs that follow the console print in UTF-8, so
+    /// letters outside the system's own code page arrive too. The console belongs to this one command.
+    /// </summary>
+    public static ProcessStartInfo ForCmdOutput(string command, string? workingDir, string cmdPath = "cmd.exe") =>
+        ForCmd($"chcp 65001>nul & {command}", workingDir, cmdPath);
+
+    /// <summary>
     /// Returns the exit code. Output is not kept. After <paramref name="timeout"/> the program and everything it
     /// started are ended and <see cref="TimeoutException"/> is thrown.
     /// </summary>
@@ -43,8 +50,8 @@ public static class ProcessRunner
         CancellationToken cancellationToken = default) => RunCoreAsync(info, timeout, capture: true, cancellationToken);
 
     /// <summary>
-    /// Text of a command: UTF-8 where it is valid UTF-8, else in <paramref name="consoleEncoding"/>. The commands of
-    /// cmd.exe print in the console's own code page (850 in Germany, 866 in Ukraine), many other programs in UTF-8.
+    /// Text of a command: UTF-8 where it is valid UTF-8, else in <paramref name="consoleEncoding"/>: some programs print
+    /// in the system's code page (850 in Germany, 866 in Ukraine) whatever the console says.
     /// </summary>
     public static string Decode(byte[] output, Encoding consoleEncoding)
     {

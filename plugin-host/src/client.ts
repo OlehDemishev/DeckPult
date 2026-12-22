@@ -74,7 +74,10 @@ export class PluginBridgeClient {
       }
     });
 
-    ws.addEventListener("close", () => {
+    let ended = false;
+    const onEnd = () => {
+      if (ended) return;
+      ended = true;
       if (this.ws === ws) this.ws = null;
       if (this.closed) return;
       this.failures += 1;
@@ -84,10 +87,9 @@ export class PluginBridgeClient {
         return;
       }
       this.retryTimer = setTimeout(() => this.connect(), this.opts.reconnectMs ?? 1500);
-    });
-
-    ws.addEventListener("error", () => {
-      // close event handles reconnect
-    });
+    };
+    ws.addEventListener("close", onEnd);
+    // Some versions of Node.js (seen: 22.23.5) send no "close" after a connection that failed. An error is always the end.
+    ws.addEventListener("error", onEnd);
   }
 }

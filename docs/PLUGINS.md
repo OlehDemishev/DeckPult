@@ -187,7 +187,8 @@ The plugin listens on `127.0.0.1:47832` (setting `hookPort`). The editor's Plugi
 `~/.claude/settings.json`; they post each hook's input with `curl`.
 
 On Windows, Claude Code runs a hook in Git Bash or, where that is not installed, in PowerShell. The editor's Windows snippet means
-the same in both: it calls `curl.exe`, quotes `"$HOME"` and ends with `; exit 0`. CI runs it in both shells on a real Windows
+the same in both: it goes to `"$HOME/.deckpult"` (Git's curl cannot open a path with letters outside the system's code page), calls
+`curl.exe` and ends with `; exit 0`. CI runs it in both shells on a real Windows
 (`plugin-host/test/windows-hook.test.ts`).
 
 - **Secret.** On every start the plugin writes a new random token to `~/.deckpult/claude-hook.header` (folder 0700, file 0600), or for a
