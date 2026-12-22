@@ -6,7 +6,7 @@
 **Updated:** 2026-12-22
 
 **Now:**
-- Firmware updates from the Mac app (pull/59): a good update and the return from a crashing one work on the ES3C35P; the pulled cable is next, with Oleh
+- Firmware updates from the Mac app (pull/59): good update, crashing firmware and pulled cable passed on the ES3C35P; waits for Oleh's word on the screen
 - Smart home from the deck (pull/50, pull/52): works on Oleh's lamp, also with the app built from `main` (0.0.1, installed on their Mac)
 - Mac first: Oleh wants the Mac side finished before Windows goes on (2026-12-22). The Windows work ends with pull/45–48;
   no further Windows stage without asking him
@@ -16,7 +16,7 @@
 - Hardware gates on the 7B and the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- 🔧 Pull the cable in the middle of an update, then watch one go through (pull/59)
+- 🔧 Say "на экране ок" for the firmware updates (pull/59), then it can be merged
 - Before the first release: make the release key for firmware and keep it (docs/FIRMWARE-UPDATE.md, "Signature")
 - Say which key of the full main page gives way to the "Smart home" tile
 - Smart home, not tried yet: long press, the timer to its end, the timer with the Mac asleep, a second lamp
@@ -57,8 +57,10 @@ second update the 20-second trial ended at once, so a bad firmware would have st
 cannot read, the update screen could stay for good, and the app could report success after a cable pulled during the trial.
 On the ES3C35P (2026-12-22, D-053 accepted by Oleh that day): its flash was copied, and the old firmware came back from the copy over USB.
 An update to 0.0.2 took 42 s and was kept after its trial; 0.0.3, built to crash after 12 s, gave way to 0.0.2 by itself, and the app
-code said so. The layout stayed. This ran the app's USB and update code without its window. The deck now runs the test build 0.0.2-dev.
-Left: 🔧 the pulled cable on the deck, and the button in the app's window. No release key exists, so normal builds take no updates.
+code said so. The layout stayed. Oleh pulled the cable 19 s into an update to 0.0.4: the deck came back with 0.0.2 and its layout, and the same update then went through
+(53 s). This ran the app's USB and update code without its window. The deck now runs the test build 0.0.4-dev, which takes updates
+signed with this Mac's test key.
+Left: 🔧 the button in the app's window on the deck; power lost during the 20-second trial; the other two boards. No release key exists, so normal builds take no updates.
 Windows does not offer updates.
 
 ## 2026-12-22 — Plan for firmware updates from the app (branch `feat/firmware-update`)

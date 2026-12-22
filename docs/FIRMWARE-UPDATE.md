@@ -1,4 +1,4 @@
-# Firmware update from the app (D-053, proposed)
+# Firmware update from the app (D-053)
 
 Mac app first; Windows only gets the generated protocol code. Built and tested on the computer (steps 1 to 5 below); not yet tried on a
 deck.
