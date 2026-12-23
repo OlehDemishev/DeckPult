@@ -762,7 +762,7 @@ static void month_delete(lv_event_t *e) { free(lv_obj_get_user_data(lv_event_get
 // Shows the month instead of the tile's other parts. False = no room (or no memory).
 static bool month_show(lv_obj_t *obj, const deck_calendar_day_t *day) {
     int32_t w = lv_obj_get_style_width(obj, 0), h = lv_obj_get_style_height(obj, 0), lh = lv_font_get_line_height(ui.m.text);
-    if (lv_obj_get_style_radius(obj, 0) == LV_RADIUS_CIRCLE || w < 8 * lh || h < 8 * lh) return false;
+    if (lv_obj_get_style_radius(obj, 0) == LV_RADIUS_CIRCLE || w < 9 * lh || h < 9 * lh) return false;
     lv_obj_t *o = lv_obj_get_child(obj, PART_MONTH);
     if (!o) {
         month_t *m = (month_t *)calloc(1, sizeof(*m));
