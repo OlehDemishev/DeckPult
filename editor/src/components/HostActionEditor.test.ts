@@ -6,7 +6,7 @@ import type { HostAction, InstalledAppInfo, PluginManifest } from "../lib/bridge
 import { commandHash } from "../lib/host/sha256";
 import { actionKind, setActionKind } from "../lib/model/commands";
 import { isEditable } from "../lib/model/doc";
-import type { Tile } from "../lib/model/types";
+import type { LayoutDoc, Tile } from "../lib/model/types";
 import { Editor } from "../lib/store/editor.svelte";
 import AppApproval from "./AppApproval.svelte";
 import HostActionEditor from "./HostActionEditor.svelte";
@@ -452,6 +452,27 @@ test("the lamp wizard gives orders and forgets the access data", async () => {
   expect(orders).toMatchObject([{ do: "search" }, { do: "fetch", accessId: "id", accessSecret: "secret", region: "eu" }]);
   expect(orders.every((o) => typeof o.n === "number")).toBe(true);
   expect(secret.value).toBe("");
+});
+
+test("a device's new name reaches its page on every deck, also on one that is not open", async () => {
+  const ed = new Editor();
+  await ed.init({ language: "en" });
+  const mock = ed.mock!;
+  const open = mock.decks.find((d) => d.device.deviceId === ed.deviceId)!;
+  const other = mock.decks.find((d) => d !== open)!;
+  await ed.addSmartHome();
+  await ed.flushSave();
+  // The other deck has the same pages, as after "Copy from another deck", and one page that only shares the name.
+  const twin = JSON.parse(JSON.stringify(ed.doc)) as LayoutDoc;
+  twin.pages.push({ pageId: "own", name: "Desk", tiles: [] });
+  other.doc = twin;
+  mock.hostActions.set(other.device.deviceId, JSON.parse(JSON.stringify(ed.hostActions)));
+  await ed.renameDevicePage("bf01", "Desk", "Kitchen");
+  const names = (doc: LayoutDoc) => doc.pages.map((p) => p.name);
+  expect(names(ed.doc!)).toContain("Kitchen");
+  expect(names(ed.doc!)).not.toContain("Desk");
+  expect(names(other.doc)).toContain("Kitchen");
+  expect(other.doc.pages.filter((p) => p.name === "Desk").map((p) => p.pageId)).toEqual(["own"]);
 });
 
 test("the smart home gets its page, and the main page a tile that opens it and shows how many lamps are on", async () => {
