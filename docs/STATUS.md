@@ -6,12 +6,13 @@
 **Updated:** 2026-12-23
 
 **Now:**
-- Editor preview in the deck's light colours and with the month (branch `feat/editor-preview-light`): not in the installed app yet
+- Live values in the editor preview (pull/78): in the installed app 0.0.10
+- Editor preview in the deck's light colours and with the month (pull/77, merged): in the installed app too
 - Light mode (pull/76, merged): on both of Oleh's decks with the app 0.0.8, confirmed by Oleh on 2026-12-23
 - Calendar and statistics page (pull/75, merged): on the ES3C35P with the app 0.0.7, confirmed by Oleh on 2026-12-23
 - Watch-like look: both parts are done and confirmed on the ES3C35P (pull/73, pull/74); on the 7B with pull/76
 - Claude's questions on the deck (pull/65, pull/66, merged): behind a setting that is off
-- Oleh's Mac runs the app 0.0.8, both decks the firmware from the same branch since 2026-12-23
+- Oleh's Mac runs the app 0.0.10 since 2026-12-23; both decks the firmware of pull/76
 - Night work without Oleh (2026-12-23), merged: pull/67 to pull/70, small fixes and German and Ukrainian in the app and on the decks
 - Waveshare 7B (pull/60, merged): 36 frames a second, Oleh's pages are on it, confirmed by Oleh
 - Firmware updates from the Mac app (pull/59, merged): good update, crashing firmware and pulled cable passed on the ES3C35P, confirmed by Oleh
@@ -20,7 +21,6 @@
   no further Windows stage without asking him
 
 **Next:**
-- The editor's preview with live values: clock, rings, levels
 - Mac app: the first release (`scripts/release-mac.sh`), once Oleh has the Apple credentials
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
@@ -55,6 +55,19 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-23 — Live values in the editor's preview (branch `feat/editor-live-values`)
+
+Done: the editor's preview shows what the computer shows on the deck: the clock, the rings of CPU, memory and SSD, levels as bars,
+live labels, icons, colours and the on state. The Mac app remembers the tile updates it sent to each connected deck and forgets
+them when the deck does; the editor asks with `tiles.get` and follows `tiles.changed` (docs/EDITOR.md). The protocol and the
+firmware did not change. The test `refusalsAndLostLinks` of the firmware update waited only 0.2 s for an answer and failed on
+GitHub's busy Macs, on `main` too; it now waits 2 s where the answer is missing.
+Checked: editor check, 251 tests and build; `swift test`; translations; the same three pages in the editor and in the simulator,
+as the 7B and as the ES3C35P in landscape, in light colours: rings, clock, bars and texts match.
+The app 0.0.10 with it runs on Oleh's Mac with both decks linked.
+Left: nobody looked at the preview in the installed app yet; portrait, dark colours and a round deck were not compared by picture. The
+Windows app sends no values, so its preview stays without them.
 
 ## 2026-12-23 — Editor preview in light colours, with the month (branch `feat/editor-preview-light`)
 

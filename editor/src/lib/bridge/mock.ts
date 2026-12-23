@@ -9,7 +9,7 @@ import { decodeIcon, encodeIcon, fromBase64, iconIdOf, toBase64 } from "../icons
 import { pickLocale } from "../i18n";
 import type { Transport } from "./client";
 import { deskLayout, deskOnDeck, roundLayout, studioLayout } from "./mock-data";
-import type { Device, Events, HostActionsConfig, InstalledAppInfo, LinkKind, PluginField, PluginManifest, Sync, SyncError } from "./types";
+import type { Device, Events, HostActionsConfig, InstalledAppInfo, LinkKind, LiveTile, PluginField, PluginManifest, Sync, SyncError } from "./types";
 
 interface MockDeck {
   device: Device;
@@ -64,6 +64,7 @@ export class MockApp implements Transport {
   private listener: (m: unknown) => void = () => {};
   readonly decks: MockDeck[] = [];
   readonly icons = new Map<string, Uint8Array>();
+  readonly tileValues = new Map<string, LiveTile[]>();
   readonly hostActions = new Map<string, HostActionsConfig>();
   readonly approvedHashes = new Set<string>();
   readonly approvedApps = new Set<string>();
@@ -285,6 +286,8 @@ export class MockApp implements Transport {
         if (!file) throw new MockError("not_found");
         return { data: toBase64(file) };
       }
+      case "tiles.get":
+        return { tiles: cloneJson(this.tileValues.get(this.deck(p.deviceId).device.deviceId) ?? []) };
       case "actions.get": {
         const d = this.deck(p.deviceId);
         const cfg = this.hostActions.get(d.device.deviceId) ?? { format: 1, bindings: {}, appRules: [], autoSwitchEnabled: true };
@@ -345,6 +348,12 @@ export class MockApp implements Transport {
       default:
         throw new MockError("unknown_method");
     }
+  }
+
+  /** Plays the computer's part: new live values on a deck's tiles. */
+  setTileValues(deviceId: string, tiles: LiveTile[]) {
+    this.tileValues.set(deviceId, tiles);
+    this.emit("tiles.changed", { deviceId, tiles: cloneJson(tiles) });
   }
 
   private setSync(d: MockDeck, s: Sync) {

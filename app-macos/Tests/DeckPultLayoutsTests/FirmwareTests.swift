@@ -136,7 +136,8 @@ private let testImage = Data((0..<10_000).map { UInt8(truncatingIfNeeded: $0 &* 
             (4, refused(.badImage), .notWritten), (0, nil, .interrupted), (3, nil, .interrupted), (4, nil, .interrupted),
         ]
         for (index, answer, problem) in answers {
-            let rig = Rig(timing: .init(answer: .milliseconds(200)))
+            // Short only where the answer is missing, and long enough for the next try on a busy computer.
+            let rig = Rig(timing: answer == nil ? .init(answer: .seconds(2)) : .init())
             defer { rig.close() }
             #expect(await rig.ready())
             rig.instead[index] = .some(answer)

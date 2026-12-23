@@ -125,6 +125,7 @@ A tile without `colSpan` or `rowSpan` takes one cell: the app fills in 1 whereve
 | `devices.list` | – | `{devices: [Device], selected: deviceId or null}` |
 | `device.rename` | `deviceId, name` (1 to 40 characters after trimming; empty = back to the default name) | `{}` |
 | `device.forget` | `deviceId` | `{}` — deletes document, name and Wi-Fi key; `busy` while the deck is connected |
+| `tiles.get` | `deviceId` | `{tiles: [LiveTile]}`; from then on `tiles.changed` comes for this deck only |
 | `layout.get` | `deviceId` | `{layout: document or null, sync: Sync}` |
 | `layout.save` | `deviceId, layout` | `{layout}` — stored, not sent. Unknown fields: `invalid_layout` |
 | `layout.send` | `deviceId` | `{}` — requested; progress comes as events. Not connected: sent on the next connection. `busy` during a conflict |
@@ -140,6 +141,7 @@ A tile without `colSpan` or `rowSpan` takes one cell: the app fills in 1 whereve
 | Event | Params |
 |---|---|
 | `devices.changed` | `{devices}` |
+| `tiles.changed` | `{deviceId, tiles}`: all live values of the deck, not only the changed ones; several changes in a row are one event |
 | `device.select` | `{deviceId}` — the user chose a deck in the app's menu |
 | `home.open` | `{}` — the user chose "Smart home" in the app (macOS) |
 | `layout.changed` | `{deviceId, layout}` — replaced by a pull |
@@ -152,6 +154,10 @@ Sync   {state: "none" | "draft" | "pending" | "sending" | "pulling" | "synced" |
         progress: 0..1 or null,
         error: null or "link" | "rejected" | "storage_full" | "timeout"}
 ```
+`LiveTile`: what the computer shows on a tile now, over the layout's own look: `{pageId, keyId, label?, valueText?, progress?,
+bgColor?, iconId?, on?}`; a missing field was never sent. The list is empty while the deck is not connected and after a new
+layout, until the values come again. An app without `tiles.get` (Windows) answers `unknown_method`: the preview shows no values.
+
 `light`: the deck shows light colours (D-058), the preview too; missing (Windows app) = dark. A change comes as `devices.changed`.
 The default name of a deck is "DeckPult " + the last 4 digits of its id in upper case. Icon uploads do not change `state`.
 `none`: no document and nothing to read yet. `draft`: stored here, not on the deck. `pending`: will be sent when the deck is
