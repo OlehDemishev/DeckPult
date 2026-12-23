@@ -229,9 +229,11 @@ textarea.input {
   background: var(--active);
 }
 .segmented button {
-  flex: 1;
+  /* A longer word gets more room than a short one, so that German and Ukrainian fit. */
+  flex: 1 1 auto;
   min-width: 0;
   height: 24px;
+  padding: 0 4px;
   border: 0;
   border-radius: 5px;
   background: transparent;

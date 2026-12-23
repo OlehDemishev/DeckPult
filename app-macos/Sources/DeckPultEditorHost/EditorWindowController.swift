@@ -145,7 +145,7 @@ public final class EditorWindowController: NSObject, NSWindowDelegate, WKNavigat
             contentRect: NSRect(x: 0, y: 0, width: 1100, height: 760),
             styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = title
-        window.minSize = NSSize(width: 720, height: 480)
+        window.contentMinSize = NSSize(width: 900, height: 560) // the page's own smallest size (editor/src/App.svelte)
         window.isReleasedWhenClosed = false
         window.contentView = webView
         window.center()

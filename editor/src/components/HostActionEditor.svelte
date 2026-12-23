@@ -446,6 +446,7 @@
     background: rgba(16, 185, 129, 0.08);
   }
   .allow-row {
+    flex-wrap: wrap;
     display: flex;
     align-items: center;
     justify-content: space-between;
