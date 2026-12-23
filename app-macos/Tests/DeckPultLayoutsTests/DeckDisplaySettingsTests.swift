@@ -70,6 +70,8 @@ struct DeckDisplaySettingsTests {
         func light() -> [Bool] {
             deck.received.compactMap { if case .settingsUpdate(let u) = $0.body, u.hasLight { u.light } else { nil } }
         }
+        var changes = 0
+        service.onAppearanceChange = { changes += 1 }
         _ = deck.connect(registry, kind: .usb)
         #expect(await eventually { registry.devices.count == 1 })
         service.macIsLight = true  // nothing chosen for this deck: it keeps its own colours
@@ -83,6 +85,9 @@ struct DeckDisplaySettingsTests {
         #expect(await eventually { light() == [false, true, false, true] })
         service.macIsLight = true
         #expect(light().count == 4)
+        #expect(service.isLight(deck.deviceId) && !service.isLight("dp-000000000000"))
+        // the Mac three times, the deck to "like the Mac" and to light
+        #expect(changes == 5)
         #expect(DeckDisplaySettingsService(root: root, registry: registry).settings(for: deck.deviceId).appearance == .light)
     }
 

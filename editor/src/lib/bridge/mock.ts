@@ -136,7 +136,7 @@ export class MockApp implements Transport {
     const studio = studioLayout(iconId);
     this.decks.push(
       {
-        device: this.device("dp-7b-5c2e91", "Studio", "waveshare-esp32-s3-touch-lcd-7b", 1024, 600, "rect", true, true, true, "usb", sync("synced")),
+        device: { ...this.device("dp-7b-5c2e91", "Studio", "waveshare-esp32-s3-touch-lcd-7b", 1024, 600, "rect", true, true, true, "usb", sync("synced")), light: true },
         doc: studio,
         onDeck: cloneJson(studio),
         syncedRevision: 7,

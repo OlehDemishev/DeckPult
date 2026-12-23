@@ -11,16 +11,19 @@ final class BridgeRig {
     var posted: [JSONValue] = []
     var forgottenKeys: [String] = []
     var nextId = 1
+    var light = false
 
     init(records: [DeckRecord] = [DeckRecord(deviceId: "dp-a1b2c3d4e5f6")]) {
         let rig = Rig(records: records)
         self.rig = rig
         var posted: (JSONValue) -> Void = { _ in }
         var forget: (String) -> Void = { _ in }
+        var isLight: () -> Bool = { false }
         bridge = EditorBridge(
             sync: rig.sync, info: .init(appVersion: "1.2.3", language: "de"),
-            forgetKey: { forget($0) }, post: { posted(try! JSONValue.parse($0)) })
+            isLight: { _ in isLight() }, forgetKey: { forget($0) }, post: { posted(try! JSONValue.parse($0)) })
         posted = { [unowned self] in self.posted.append($0) }
+        isLight = { [unowned self] in self.light }
         forget = { [unowned self] in self.forgottenKeys.append($0) }
     }
 
@@ -62,6 +65,19 @@ final class BridgeRig {
         #expect(b.events("devices.changed").count == 1)
     }
 
+    @Test func theEditorLearnsWhetherADeckIsLight() async throws {
+        let b = BridgeRig()
+        _ = await b.call("app.info")
+        func light(_ devices: JSONValue?) -> JSONValue? {
+            guard case .array(let decks) = devices else { return nil }
+            return decks.first?["light"]
+        }
+        #expect(light(await b.call("devices.list")["result"]?["devices"]) == false)
+        b.light = true
+        b.bridge.appearanceChanged()
+        #expect(light(b.events("devices.changed").last?["params"]?["devices"]) == true)
+    }
+
     @Test func smartHomeOpensOnceThePageIsThere() async throws {
         let b = BridgeRig()
         b.bridge.openSmartHome()
@@ -97,7 +113,7 @@ final class BridgeRig {
         #expect(desk == [
             "deviceId": "dp-a1b2c3d4e5f6", "name": "Desk", "boardId": "esp32-2424s012", "width": 240, "height": 240,
             "shape": "round", "usbHid": false, "ble": true, "wifi": false, "connected": false, "link": nil,
-            "firmwareVersion": "0.3.0", "firmwareMismatch": false,
+            "firmwareVersion": "0.3.0", "firmwareMismatch": false, "light": false,
             "sync": ["state": "none", "progress": nil, "error": nil],
         ])
     }

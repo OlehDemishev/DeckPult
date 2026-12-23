@@ -37,6 +37,8 @@ export interface Device {
   link: LinkKind | null;
   firmwareVersion: string;
   firmwareMismatch: boolean;
+  /** The deck shows light colours (D-058). An app without that setting leaves it out. */
+  light?: boolean;
   sync: Sync;
 }
 

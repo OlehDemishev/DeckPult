@@ -8,10 +8,12 @@ const f32 = Math.fround;
 const div = (a: number, b: number) => Math.trunc(a / b);
 
 export interface Metrics {
-  /** Line height of the symbol font (deck_icon_24 / 30 / 56). */
+  /** Line height of the symbol font (deck_icon_24 / 34 / 56). */
   iconLine: number;
   text: TextFontSize;
   title: TextFontSize;
+  /** Large values made of digits (deck_num_40 / 80). */
+  number: TextFontSize;
   /** Status bar symbol font: line height and advance of the USB, Bluetooth and Wi-Fi symbols (deck_icon_16 / 22). */
   status: { line: number; usb: number; bluetooth: number; wifi: number };
   pad: number;
@@ -23,9 +25,9 @@ export interface Metrics {
 export function metricsFor(screenClass: ScreenClass): Metrics {
   const status16 = { line: 16, usb: 16, bluetooth: 16, wifi: 16 };
   const status22 = { line: 21, usb: 22, bluetooth: 22, wifi: 22 };
-  if (screenClass === "large") return { iconLine: 53, text: 20, title: 28, status: status22, pad: 20, gap: 16, barH: 56 };
-  if (screenClass === "medium") return { iconLine: 29, text: 13, title: 20, status: status16, pad: 12, gap: 10, barH: 40 };
-  return { iconLine: 23, text: 16, title: 16, status: status16, pad: 8, gap: 6, barH: 32 };
+  if (screenClass === "large") return { iconLine: 53, text: 20, title: 28, number: 80, status: status22, pad: 20, gap: 16, barH: 56 };
+  if (screenClass === "medium") return { iconLine: 33, text: 13, title: 20, number: 40, status: status16, pad: 12, gap: 10, barH: 40 };
+  return { iconLine: 23, text: 16, title: 16, number: 40, status: status16, pad: 8, gap: 6, barH: 32 };
 }
 
 export interface Rect {
@@ -280,7 +282,7 @@ export interface TileContent {
   label: Rect | null;
   labelLines: string[];
   font: DeckFont;
-  titleFont: DeckFont;
+  valueFont: DeckFont;
 }
 
 /** icon_image(): the size of a picture in at most maxW x maxH. */
@@ -288,6 +290,12 @@ function pictureSize(w: number, h: number, maxW: number, maxH: number): { w: num
   if (maxW < 1 || maxH < 1) return null;
   if (w <= maxW && h <= maxH) return { w, h };
   return maxW * h <= maxH * w ? { w: maxW, h: Math.max(1, div(h * maxW, w)) } : { w: Math.max(1, div(w * maxH, h)), h: maxH };
+}
+
+/** value_font(): big digits if the value has nothing else and they fit, else the title font. */
+function valueFont(m: Metrics, value: string, w: number, h: number): DeckFont {
+  const digits = deckFont(m.number);
+  return /^[ %+-:°]*$/.test(value) && digits.textWidth(value) <= w && digits.lineHeight <= h ? digits : deckFont(m.title);
 }
 
 /** TILE_RADIUS() */
@@ -299,7 +307,7 @@ export function tileRadius(screen: Screen, side: number): number {
 export function tileContent(screen: Screen, box: Rect & { circle: boolean }, view: TileView): TileContent {
   const m = metricsFor(screen.screenClass);
   const font = deckFont(m.text);
-  const titleFont = deckFont(m.title);
+  let numbers = deckFont(m.title);
   const side = Math.min(box.w, box.h);
   const pad = box.circle ? div(side * 3, 20) : div(side, 12);
   const gap = div(pad, 2);
@@ -326,7 +334,8 @@ export function tileContent(screen: Screen, box: Rect & { circle: boolean }, vie
     let room = box.circle ? div(box.h * 7, 10) : box.h - 2 * pad;
     const textW = box.circle ? div(box.w * 7, 10) : box.w - 2 * padX;
     if (view.progress && !box.circle) room -= Math.max(4, div(side, 24)) + gap;
-    const valueH = titleFont.lineHeight + gap;
+    numbers = valueFont(m, view.valueText ?? "", textW, room - (hasLabel ? lineH + gap : 0) - (hasIcon ? (icon?.h ?? 0) + gap : 0));
+    const valueH = numbers.lineHeight + gap;
     showValue = hasValue && valueH - gap <= room;
     if (showValue) room -= valueH;
     showLabel = hasLabel && lineH <= room;
@@ -346,7 +355,7 @@ export function tileContent(screen: Screen, box: Rect & { circle: boolean }, vie
   const ch = box.h - 2 * pad;
   const parts: Array<["icon" | "value" | "label", number, number]> = [];
   if (showIcon && icon) parts.push(["icon", icon.w, icon.h]);
-  if (showValue) parts.push(["value", cw, titleFont.lineHeight]);
+  if (showValue) parts.push(["value", cw, numbers.lineHeight]);
   if (showLabel) parts.push(["label", cw, lines * lineH]);
   const total = parts.reduce((s, [, , h]) => s + h, 0) + Math.max(0, parts.length - 1) * gap;
   let y = pad + div(ch - total, 2);
@@ -369,7 +378,7 @@ export function tileContent(screen: Screen, box: Rect & { circle: boolean }, vie
     label: at.label ?? null,
     labelLines: showLabel ? labelLines(view.label, font, cw, lines * lineH) : [],
     font,
-    titleFont,
+    valueFont: numbers,
   };
 }
 

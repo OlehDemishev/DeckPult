@@ -66,8 +66,12 @@ public final class DeckDisplaySettingsService {
         didSet {
             guard macIsLight != oldValue else { return }
             for (deviceId, settings) in stored where settings.appearance == .system { send(to: deviceId) }
+            onAppearanceChange?()
         }
     }
+
+    /// Runs when `isLight` may answer differently for a deck.
+    @ObservationIgnored public var onAppearanceChange: (() -> Void)?
 
     /// `language` ("en", "de", "uk"): what the deck's own screens speak, such as the pairing code and an update.
     public init(root: URL, registry: DeviceRegistry, language: String? = nil) {
@@ -100,11 +104,18 @@ public final class DeckDisplaySettingsService {
         stored[deviceId] ?? .firmwareDefault
     }
 
+    /// Whether this Mac has the deck show light colours.
+    public func isLight(_ deviceId: String) -> Bool {
+        settings(for: deviceId).appearance.isLight(macIsLight: macIsLight)
+    }
+
     public func set(_ settings: DeckDisplaySettings, for deviceId: String) {
         guard stored[deviceId] != settings else { return }
+        let wasLight = isLight(deviceId)
         stored[deviceId] = settings
         save()
         send(to: deviceId)
+        if isLight(deviceId) != wasLight { onAppearanceChange?() }
     }
 
     /// Turns the deck's screen off now (as its own "screen off" key does) or wakes it. Nothing is kept: a touch on the

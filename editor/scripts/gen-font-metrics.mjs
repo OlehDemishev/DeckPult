@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Reads the deck's text fonts (firmware/src/ui/fonts/deck_font_<size>.c, made by lv_font_conv) and writes the numbers
+// Reads the deck's text fonts (firmware/src/ui/fonts/deck_font_<size>.c and the big digits, deck_num_<size>.c, made by lv_font_conv) and writes the numbers
 // LVGL uses to measure text: line height, advance width per character and the kerning classes. The editor cuts tile
 // labels with them at the same place as the deck (src/lib/geometry/text.ts). `--check` fails if the file is stale.
 import { readFileSync, writeFileSync } from "node:fs";
@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const fontsDir = join(here, "../../firmware/src/ui/fonts");
 const out = join(here, "../src/lib/geometry/font-metrics.json");
-export const SIZES = [13, 16, 20, 28];
+export const SIZES = [13, 16, 20, 28, 40, 80];
 
 const numbers = (body) => body.split(/[\s,]+/).filter(Boolean).map((n) => Number.parseInt(n, n.startsWith("0x") ? 16 : 10));
 function array(src, name) {
@@ -49,7 +49,7 @@ export function parseFont(src) {
 
 export function build() {
   const fonts = {};
-  for (const size of SIZES) fonts[size] = parseFont(readFileSync(join(fontsDir, `deck_font_${size}.c`), "utf8"));
+  for (const size of SIZES) fonts[size] = parseFont(readFileSync(join(fontsDir, `deck_${size < 40 ? "font" : "num"}_${size}.c`), "utf8"));
   return JSON.stringify(fonts) + "\n";
 }
 

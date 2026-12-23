@@ -6,8 +6,9 @@
 **Updated:** 2026-12-23
 
 **Now:**
-- Light mode (pull/76): on both of Oleh's decks with the app 0.0.8, confirmed by Oleh on 2026-12-23
-- Calendar and statistics page (pull/75): on the ES3C35P with the app 0.0.7, confirmed by Oleh on 2026-12-23
+- Editor preview in the deck's light colours and with the month (branch `feat/editor-preview-light`): not in the installed app yet
+- Light mode (pull/76, merged): on both of Oleh's decks with the app 0.0.8, confirmed by Oleh on 2026-12-23
+- Calendar and statistics page (pull/75, merged): on the ES3C35P with the app 0.0.7, confirmed by Oleh on 2026-12-23
 - Watch-like look: both parts are done and confirmed on the ES3C35P (pull/73, pull/74); on the 7B with pull/76
 - Claude's questions on the deck (pull/65, pull/66, merged): behind a setting that is off
 - Oleh's Mac runs the app 0.0.8, both decks the firmware from the same branch since 2026-12-23
@@ -19,7 +20,7 @@
   no further Windows stage without asking him
 
 **Next:**
-- The editor's preview in light colours, and the month in its calendar tile
+- The editor's preview with live values: clock, rings, levels
 - Mac app: the first release (`scripts/release-mac.sh`), once Oleh has the Apple credentials
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
@@ -54,6 +55,15 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-23 — Editor preview in light colours, with the month (branch `feat/editor-preview-light`)
+
+Done: the preview has the colours of the deck it shows, dark or light, and follows a change at once (`Device.light` in the bridge,
+from the Mac app's setting; missing = dark, as in the Windows app). A tile with the calendar shows this month, a page-wide one
+with year and arrows, a one-cell one the day over the month's name: ports of `deck_theme.c`, `deck_calendar.c` and `month_draw()`.
+Checked: editor check, 245 tests (colours compared with the firmware's source) and build; all Mac tests; virtual deck tests; the
+same pages in the editor and in the simulator side by side, 7B and ES3C35P, light and dark, with and without a wallpaper.
+Left: the clock and the rings are still empty in the preview, they need the live values. Not tried in the installed app.
 
 ## 2026-12-23 — Light mode (branch `feat/light-mode`)
 
