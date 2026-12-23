@@ -50,6 +50,13 @@
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
 
+## 2026-12-23 — Long Cyrillic text in a command widget reaches the deck (branch `fix/widget-text-bytes`)
+
+Done: the Mac app cut a widget's text after 31 characters, but the deck's field has 31 bytes and a Cyrillic letter takes two; the deck dropped the
+whole message and the tile stayed as it was. Now the text is cut by bytes, between characters, as in the Windows app.
+Checked: a new test with a Ukrainian line; all Mac app tests.
+Left: not seen on a deck.
+
 ## 2026-12-23 — A device's new name reaches its page on every deck (branch `fix/names-on-every-deck`)
 
 Done: a new name given to a lamp in the "Smart home" window renamed its page only on the deck open in the editor. Now all decks follow; the

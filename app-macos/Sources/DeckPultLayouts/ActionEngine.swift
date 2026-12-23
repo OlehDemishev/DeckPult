@@ -106,6 +106,8 @@ public final class ActionEngine {
     private let delaySleep: @Sendable (UInt32) async -> Void
 
     private static let log = Logger(subsystem: "org.deckpult.app", category: "actions")
+    /// `TileUpdate.value_text` has 32 bytes on the deck, with the closing zero.
+    private static let maxValueTextBytes = 31
 
     public init(
         store: HostActionStore,
@@ -593,7 +595,7 @@ public final class ActionEngine {
                let output = try? await executor.runShellOutput(command, workingDir: workingDir.isEmpty ? nil : workingDir) {
                 let firstLine = output.split(whereSeparator: \.isNewline).first.map(String.init)?
                     .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                reading = (String(firstLine.prefix(31)), nil)
+                reading = (firstLine.prefix(utf8Bytes: Self.maxValueTextBytes), nil)
             }
         } else if source == "volume" {
             reading = await executor.readVolume().map(volumeReading)
@@ -618,7 +620,7 @@ public final class ActionEngine {
         let msg = DPTileUpdate.with {
             $0.pageID = pageId
             $0.keyID = keyId
-            if let valueText { $0.valueText = String(valueText.prefix(31)) }
+            if let valueText { $0.valueText = valueText.prefix(utf8Bytes: Self.maxValueTextBytes) }
             if let progress { $0.progress = max(0, min(1, progress)) }
             if let toggleState { $0.toggleState = toggleState }
         }
