@@ -12,6 +12,7 @@ import {
   PLAYERS,
   RUNNING_PLAYERS_SCRIPT,
   usedMemoryPercent,
+  dateText,
 } from "../../plugins/system-media/index.js";
 import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -183,6 +184,47 @@ describe("System & Media plugin", () => {
     expect(sent.some((m) => m.event === "setTile" && m.keyId === "v" && m.valueText === "55%")).toBe(true);
     expect(mediaCalls).toEqual(["next"]);
     await runtime.stopAll();
+  });
+});
+
+describe("System & Media: clock and microphone", () => {
+  test("sends time and date once per change and switches the microphone", async () => {
+    const { runtime, sent } = harness();
+    let muted = false;
+    let now = new Date(2026, 11, 23, 9, 5);
+    runtime.register(
+      createSystemMediaPlugin(
+        {
+          cpuPercent: () => 0,
+          memoryPercent: () => 0,
+          getVolume: async () => ({ percent: 0, muted: false }),
+          setVolume: async (percent, m = false) => ({ percent, muted: m }),
+          getMicMuted: async () => muted,
+          setMicMuted: async (m) => {
+            muted = m;
+          },
+          nowPlaying: async () => "",
+          mediaControl: async () => {},
+        },
+        () => now,
+      ),
+    );
+    const key = (keyId: string, actionId: string) => ({ deviceId: "dp-1", pageId: "p1", keyId, pluginId: "system-media", actionId, params: {} });
+    await runtime.handleMessage({ event: "registered", devices: [], settings: {} });
+    await runtime.handleMessage({ event: "willAppear", ...key("t", "clock") });
+    await runtime.handleMessage({ event: "willAppear", ...key("mic", "mic_mute") });
+    await runtime.handleMessage({ event: "keyDown", ...key("mic", "mic_mute") });
+    const tiles = (id: string) => sent.filter((m) => m.event === "setTile" && m.keyId === id);
+    expect(tiles("t")).toMatchObject([{ valueText: "09:05", label: "Wed 23 Dec" }]);
+    expect(muted).toBe(true);
+    expect(tiles("mic").map((m) => (m as { toggleState?: boolean }).toggleState)).toEqual([false, true]);
+    await runtime.stopAll();
+  });
+
+  test("writes the date in the app's language", () => {
+    const day = new Date(2026, 11, 23);
+    expect(dateText(day, "de-DE")).toMatch(/^Mi\.? 23\. Dez/);
+    expect(dateText(day, "uk-UA")).toContain("23");
   });
 });
 

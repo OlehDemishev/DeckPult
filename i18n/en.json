@@ -997,5 +997,10 @@
   "wifi.state.searching": "Looking for this computer…",
   "wifi.state.wrong_password": "Wrong password",
   "wifi.title": "Wi-Fi for {name}",
-  "wifi.turn_off": "Turn off Wi-Fi on the deck"
+  "wifi.turn_off": "Turn off Wi-Fi on the deck",
+  "plugin.system-media.action.clock.name": "Clock",
+  "plugin.system-media.action.clock.desc": "Time, with the date below",
+  "plugin.system-media.action.mic_mute.name": "Mute microphone",
+  "plugin.system-media.action.mic_mute.desc": "Turns the microphone off and on; the tile is lit while it is off",
+  "plugin.system-media.tile.locale": "en-GB"
 }

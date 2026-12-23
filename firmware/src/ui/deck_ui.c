@@ -1,5 +1,7 @@
 #include "deck_ui.h"
 
+#include <src/core/lv_obj_event_private.h>  // lv_hit_test_info_t: public in name only
+
 #include <math.h>
 #include <pb_decode.h>
 #include <stdio.h>
@@ -24,6 +26,7 @@
 // Every colour of the deck's UI is here, in tile_colors() below and in link_ui.c; the editor's colors.ts has the same.
 #define COLOR_BG lv_color_hex(0x000000)
 #define COLOR_TILE 0x1F1F22
+#define COLOR_CAPTION 0xFF9F0A
 #define COLOR_TINT_BASE 0x0B0B0D  // what a tile's colour is mixed into while the tile is at rest
 #define COLOR_TEXT_LIGHT 0xFFFFFF
 #define COLOR_TEXT_DARK 0x000000
@@ -70,12 +73,12 @@ static metrics_t metrics_for(deck_screen_class_t screen_class) {
 #endif
 #ifdef UI_MEDIUM
     if (screen_class == DECK_SCREEN_MEDIUM)
-        return (metrics_t){&deck_icon_30, &deck_font_13, &deck_font_20, &deck_num_40, &deck_icon_16, 12, 10, 40, 3};
+        return (metrics_t){&deck_icon_34, &deck_font_13, &deck_font_20, &deck_num_40, &deck_icon_16, 12, 10, 40, 3};
 #endif
 #ifdef UI_SMALL
     return (metrics_t){&deck_icon_24, &deck_font_16, &deck_font_16, &deck_num_40, &deck_icon_16, 8, 6, 32, 2};
 #elif defined(UI_MEDIUM)
-    return (metrics_t){&deck_icon_30, &deck_font_13, &deck_font_20, &deck_num_40, &deck_icon_16, 12, 10, 40, 3};
+    return (metrics_t){&deck_icon_34, &deck_font_13, &deck_font_20, &deck_num_40, &deck_icon_16, 12, 10, 40, 3};
 #else
     return (metrics_t){&deck_icon_56, &deck_font_20, &deck_font_28, &deck_num_80, &deck_icon_22, 20, 16, 56, 4};
 #endif
@@ -104,6 +107,9 @@ static const struct {
     {"upload", LV_SYMBOL_UPLOAD},     {"usb", LV_SYMBOL_USB},             {"video", LV_SYMBOL_VIDEO},
     {"volume_max", LV_SYMBOL_VOLUME_MAX}, {"volume_mid", LV_SYMBOL_VOLUME_MID}, {"warning", LV_SYMBOL_WARNING},
     {"wifi", LV_SYMBOL_WIFI},
+    // Not LVGL's (firmware/scripts/gen-fonts.sh): U+F030, U+F0EB, U+F130, U+F131
+    {"camera", "\xEF\x80\xB0"},      {"lightbulb", "\xEF\x83\xAB"},
+    {"microphone", "\xEF\x84\xB0"},  {"microphone_off", "\xEF\x84\xB1"},
 };
 
 const char *deck_ui_symbol(const char *icon_id) {
@@ -675,7 +681,8 @@ static void tile_refresh_with(lv_obj_t *obj, const deckpult_v0_Tile *t, uint16_t
     uint32_t color = own_bg ? v.bg_color : k_accents[index % ACCENT_COUNT];
     bool widget = t->kind == deckpult_v0_TileKind_TILE_KIND_WIDGET;
     tile_colors_t c = tile_colors(color, v.on || (own_bg && v.live_color));
-    if (widget && !own_bg && v.progress < 0) c.bg = COLOR_TILE;  // a clock or a text: neutral
+    bool neutral = widget && !own_bg && v.progress < 0;
+    if (neutral) c.bg = COLOR_TILE;  // a clock or a text: neutral
     lv_color_t text = lv_color_hex(c.text), accent = lv_color_hex(c.accent);
     bool circle = lv_obj_get_style_radius(obj, 0) == LV_RADIUS_CIRCLE;
 
@@ -772,7 +779,8 @@ static void tile_refresh_with(lv_obj_t *obj, const deckpult_v0_Tile *t, uint16_t
     lv_label_set_text(value, value_str);
     lv_obj_set_style_text_color(value, text, 0);
     lv_label_set_text(name, v.label);
-    lv_obj_set_style_text_color(name, text, 0);
+    // Under the time or another text of a neutral widget the label is a caption, as on a watch.
+    lv_obj_set_style_text_color(name, neutral && show_value ? lv_color_hex(COLOR_CAPTION) : text, 0);
     lv_obj_set_height(name, label_lines * line_h);
 
     set_visible(progress, has_progress);
@@ -1124,7 +1132,11 @@ static void side_button_event(lv_event_t *e) {
 static void side_refresh(void);
 
 static const lv_font_t *side_icon_font(lv_obj_t *button) {
-    return lv_font_get_line_height(ui.m.icon) <= lv_obj_get_style_width(button, 0) ? ui.m.icon : ui.m.status;
+    // About half the circle, as on a watch.
+#ifndef DECK_UI_ONLY_SMALL  // no strips there, so no need to link the fonts
+    if (lv_obj_get_style_width(button, 0) * 6 / 10 >= lv_font_get_line_height(&deck_icon_34)) return &deck_icon_34;
+#endif
+    return lv_obj_get_style_width(button, 0) * 6 / 10 >= lv_font_get_line_height(&deck_icon_22) ? &deck_icon_22 : ui.m.status;
 }
 
 static void side_fill(lv_obj_t *fill, int32_t percent, bool muted) {
@@ -1190,9 +1202,24 @@ static lv_obj_t *side_box(lv_obj_t *root, int32_t x, int32_t y, int32_t w, int32
     return o;
 }
 
+// The room above and below the circle belongs to the button, the tiles beside it do not.
+static void side_hit_event(lv_event_t *e) {
+    lv_hit_test_info_t *info = lv_event_get_hit_test_info(e);
+    lv_obj_t *o = lv_event_get_target_obj(e);
+    int32_t ext = (int32_t)(intptr_t)lv_obj_get_user_data(o);
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    info->res = info->point->x >= a.x1 - ext && info->point->x <= a.x2 + ext;
+}
+
 static lv_obj_t *side_button(lv_obj_t *root, int32_t x, int32_t y, int32_t w, int32_t h, int32_t ext, int action,
-                             bool live) {
-    lv_obj_t *o = side_box(root, x, y, w, h, ext);
+                             lv_align_t align, bool live) {
+    // Drawn as a circle in the upper, middle or lower end of its cell; the whole cell takes the finger.
+    int32_t d = LV_MIN(w, h), above = align == LV_ALIGN_TOP_MID ? 0 : align == LV_ALIGN_CENTER ? (h - d) / 2 : h - d;
+    lv_obj_t *o = side_box(root, x, y + above, w, d, LV_MAX(above, h - d - above) + ext);
+    lv_obj_set_user_data(o, (void *)(intptr_t)ext);
+    lv_obj_set_adv_hittest(o, true);
+    lv_obj_add_event_cb(o, side_hit_event, LV_EVENT_HIT_TEST, NULL);
     lv_obj_set_style_bg_color(o, lv_color_lighten(lv_color_hex(COLOR_TILE), LV_OPA_20), LV_STATE_PRESSED);
     lv_obj_center(label(o, "", side_icon_font(o), lv_color_hex(COLOR_TEXT_LIGHT)));
     if (live) {
@@ -1231,7 +1258,7 @@ static void side_strips_in(lv_obj_t *root, int32_t room, int32_t y, int32_t h, b
     if (ui.cfg.round || w < SIDE_MIN_W) return;
     int32_t left = (room - w) / 2, right = ui.cfg.width - left - w, ext = gap / 2;
     int32_t cell = (h - 2 * gap) / 3;
-    lv_obj_t *track = side_box(root, left, y, w, 2 * cell + gap, ext);
+    lv_obj_t *track = side_box(root, left, y, w, h - w - gap, ext);  // down to the circle below
     lv_obj_set_style_clip_corner(track, true, 0);
     lv_obj_t *fill = plain_obj(track);
     lv_obj_set_width(fill, lv_pct(100));
@@ -1242,10 +1269,10 @@ static void side_strips_in(lv_obj_t *root, int32_t room, int32_t y, int32_t h, b
         lv_obj_add_event_cb(track, side_track_event, LV_EVENT_ALL, NULL);
     }
     int32_t last = y + h - cell;
-    lv_obj_t *mute = side_button(root, left, last, w, cell, ext, SIDE_MUTE, live);
-    lv_obj_t *top = side_button(root, right, y, w, cell, ext, SIDE_TOP, live);
-    lv_obj_t *middle = side_button(root, right, y + cell + gap, w, cell, ext, SIDE_MIDDLE, live);
-    lv_obj_t *off = side_button(root, right, last, w, cell, ext, SIDE_OFF, live);
+    lv_obj_t *mute = side_button(root, left, y + h - w, w, w, ext, SIDE_MUTE, LV_ALIGN_BOTTOM_MID, live);
+    lv_obj_t *top = side_button(root, right, y, w, cell, ext, SIDE_TOP, LV_ALIGN_TOP_MID, live);
+    lv_obj_t *middle = side_button(root, right, y + cell + gap, w, cell, ext, SIDE_MIDDLE, LV_ALIGN_CENTER, live);
+    lv_obj_t *off = side_button(root, right, last, w, cell, ext, SIDE_OFF, LV_ALIGN_BOTTOM_MID, live);
     lv_label_set_text(lv_obj_get_child(off, 0), SYMBOL_MOON);
     side_show(track, fill, mute, top, middle);
     if (live) {
@@ -3529,6 +3556,8 @@ void deck_ui_changed(deck_change_t what, const char *key_id) {
         case DECK_CHANGED_SIDE:  // on every page, so every picture is stale
             pic_drop_all();
             side_refresh();
+            for (size_t i = 0; i < MAX_TILES; i++)  // the play and mute keys show what they switch
+                if (ui.tiles[i] && !ui.rebuild_pending) tile_refresh(ui.tiles[i]);
             if (ui.trans_overlay) snaps_invalidate();
             else {
                 s_snaps[s_snap_cur].valid = false;

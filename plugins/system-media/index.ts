@@ -11,6 +11,9 @@ export interface SystemMediaDriver {
   memoryPercent(): number | Promise<number>;
   getVolume(): Promise<{ percent: number; muted: boolean }>;
   setVolume(percent: number, muted?: boolean): Promise<{ percent: number; muted: boolean }>;
+  /** Whether the microphone is off; null where the computer cannot say. */
+  getMicMuted?(): Promise<boolean | null>;
+  setMicMuted?(muted: boolean): Promise<void>;
   nowPlaying(): Promise<string>;
   mediaControl(action: "play_pause" | "next" | "prev"): Promise<void>;
 }
@@ -81,6 +84,9 @@ async function runningPlayers(): Promise<Player[]> {
   return PLAYERS.filter((p) => names.has(p));
 }
 
+/** What the microphone goes back to. macOS has no "input muted", only the level. */
+let micLevel = 75;
+
 let lastCpu: CpuTimes = cpuTimes();
 
 const defaultDriver: SystemMediaDriver = {
@@ -119,6 +125,20 @@ const defaultDriver: SystemMediaDriver = {
     }
     return { percent: clamped, muted };
   },
+  async getMicMuted() {
+    if (process.platform !== "darwin") return null;
+    // An input without a level of its own reports "missing value".
+    const level = /input volume:(\d+)/i.exec((await osascript("get volume settings")).stdout);
+    return level ? Number(level[1]) === 0 : null;
+  },
+  async setMicMuted(muted) {
+    if (process.platform !== "darwin") return;
+    if (muted) {
+      const level = Number(/input volume:(\d+)/i.exec((await osascript("get volume settings")).stdout)?.[1] ?? 0);
+      if (level > 0) micLevel = level;
+    }
+    await osascript(`set volume input volume ${muted ? 0 : micLevel}`);
+  },
   async nowPlaying() {
     if (process.platform !== "darwin") return "";
     try {
@@ -138,15 +158,22 @@ const defaultDriver: SystemMediaDriver = {
   },
 };
 
+/** "Wed 23 Dec", in the order and words of the language. */
+export function dateText(date: Date, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short" }).format(date).replaceAll(",", "");
+}
+
 export const SYSTEM_MEDIA_MANIFEST: PluginManifest = {
   id: "system-media",
   name: "plugin.system-media.name",
-  version: "0.5.0",
+  version: "0.6.0",
   description: "plugin.system-media.desc",
   actions: [
     { id: "cpu", name: "plugin.system-media.action.cpu.name", description: "plugin.system-media.action.cpu.desc", isWidget: true, params: [] },
     { id: "ram", name: "plugin.system-media.action.ram.name", description: "plugin.system-media.action.ram.desc", isWidget: true, params: [] },
     { id: "volume", name: "plugin.system-media.action.volume.name", description: "plugin.system-media.action.volume.desc", isWidget: true, supportsEncoder: true, params: [] },
+    { id: "mic_mute", name: "plugin.system-media.action.mic_mute.name", description: "plugin.system-media.action.mic_mute.desc", params: [] },
+    { id: "clock", name: "plugin.system-media.action.clock.name", description: "plugin.system-media.action.clock.desc", isWidget: true, params: [] },
     { id: "now_playing", name: "plugin.system-media.action.now_playing.name", description: "plugin.system-media.action.now_playing.desc", isWidget: true, params: [] },
     { id: "play_pause", name: "plugin.system-media.action.play_pause.name", description: "plugin.system-media.action.play_pause.desc", params: [] },
     { id: "next", name: "plugin.system-media.action.next.name", description: "plugin.system-media.action.next.desc", params: [] },
@@ -155,10 +182,20 @@ export const SYSTEM_MEDIA_MANIFEST: PluginManifest = {
   settings: [],
 };
 
-export function createSystemMediaPlugin(driver: SystemMediaDriver = defaultDriver): DeckPultPlugin {
+export function createSystemMediaPlugin(driver: SystemMediaDriver = defaultDriver, clockNow: () => Date = () => new Date()): DeckPultPlugin {
   const watched = new Map<string, KeyActionEvent>();
   let ctxRef: PluginContext | null = null;
   let timer: ReturnType<typeof setInterval> | undefined;
+  const shown = new Map<string, string>();
+  const keyOf = (ev: KeyActionEvent) => `${ev.deviceId}/${ev.pageId}/${ev.keyId}`;
+
+  /** Sends only what differs from the last time: these tiles change once a minute or less. */
+  function showChange(ev: KeyActionEvent, what: { valueText?: string; label?: string; toggleState?: boolean }) {
+    const text = JSON.stringify(what);
+    if (shown.get(keyOf(ev)) === text) return;
+    shown.set(keyOf(ev), text);
+    ctxRef?.setTile({ deviceId: ev.deviceId, pageId: ev.pageId, keyId: ev.keyId, ...what });
+  }
 
   async function updateTile(ev: KeyActionEvent) {
     if (!ctxRef) return;
@@ -176,6 +213,15 @@ export function createSystemMediaPlugin(driver: SystemMediaDriver = defaultDrive
         keyId: ev.keyId,
         valueText: v.muted ? ctxRef.t("plugin.system-media.tile.muted") : `${v.percent}%`,
         progress: v.muted ? 0 : v.percent / 100,
+      });
+    } else if (ev.actionId === "mic_mute") {
+      const muted = await driver.getMicMuted?.();
+      if (typeof muted === "boolean") showChange(ev, { toggleState: muted });
+    } else if (ev.actionId === "clock") {
+      const now = clockNow();
+      showChange(ev, {
+        valueText: `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`,
+        label: dateText(now, ctxRef.t("plugin.system-media.tile.locale")),
       });
     } else if (ev.actionId === "now_playing") {
       const title = await driver.nowPlaying();
@@ -195,16 +241,22 @@ export function createSystemMediaPlugin(driver: SystemMediaDriver = defaultDrive
       clearInterval(timer);
     },
     async onWillAppear(_ctx, ev) {
-      watched.set(`${ev.deviceId}/${ev.pageId}/${ev.keyId}`, ev);
+      watched.set(keyOf(ev), ev);
+      shown.delete(keyOf(ev));
       await updateTile(ev);
     },
     onWillDisappear(_ctx, ev) {
-      watched.delete(`${ev.deviceId}/${ev.pageId}/${ev.keyId}`);
+      watched.delete(keyOf(ev));
     },
     async onKeyDown(_ctx, ev) {
       if (ev.actionId === "volume") {
         const cur = await driver.getVolume();
         await driver.setVolume(cur.percent, !cur.muted);
+        await updateTile(ev);
+      } else if (ev.actionId === "mic_mute") {
+        const muted = await driver.getMicMuted?.();
+        if (typeof muted !== "boolean") return;
+        await driver.setMicMuted?.(!muted);
         await updateTile(ev);
       } else if (ev.actionId === "now_playing" || ev.actionId === "play_pause") {
         await driver.mediaControl("play_pause");

@@ -351,6 +351,38 @@ static void test_folder_back(void) {
     teardown(&e);
 }
 
+// A play key is on while the computer plays music, a mute key while its sound is off (D-051's messages).
+static void test_media_keys_follow(void) {
+    env_t e;
+    setup(&e, true);
+    deckpult_v0_HidAction media = deckpult_v0_HidAction_init_zero;
+    media.which_kind = deckpult_v0_HidAction_media_tag;
+    media.kind.media = deckpult_v0_MediaKey_MEDIA_KEY_PLAY_PAUSE;
+    deckpult_v0_Tile t = deckpult_v0_Tile_init_zero;
+    t.kind = deckpult_v0_TileKind_TILE_KIND_HID;
+    snprintf(t.key_id, sizeof t.key_id, "play");
+    snprintf(t.icon_id, sizeof t.icon_id, "sym:play");
+    t.hid_actions = &media;
+    t.hid_actions_count = 1;
+    CHECK(!deck_tile_view(e.deck, &t).on);
+    deckpult_v0_TileUpdate u = deckpult_v0_TileUpdate_init_zero;
+    snprintf(u.page_id, sizeof u.page_id, "%s", DECK_SIDE_PAGE);
+    snprintf(u.key_id, sizeof u.key_id, "media");
+    u.has_value_text = true;
+    snprintf(u.value_text, sizeof u.value_text, "playing");
+    CHECK(deck_tile_update(e.deck, &u, NULL));
+    CHECK(deck_tile_view(e.deck, &t).on);
+    CHECK_STR(deck_tile_view(e.deck, &t).icon_id, "sym:pause");
+    media.kind.media = deckpult_v0_MediaKey_MEDIA_KEY_MUTE;
+    CHECK(!deck_tile_view(e.deck, &t).on);
+    snprintf(u.key_id, sizeof u.key_id, "volume");
+    u.has_value_text = false;
+    u.has_toggle_state = u.toggle_state = true;
+    CHECK(deck_tile_update(e.deck, &u, NULL));
+    CHECK(deck_tile_view(e.deck, &t).on);
+    teardown(&e);
+}
+
 static void test_key_events(void) {
     env_t e;
     setup(&e, true);
@@ -898,6 +930,7 @@ int main(int argc, char **argv) {
     test_side_strips();
     test_panels();
     test_folder_back();
+    test_media_keys_follow();
     test_key_events();
     test_hid_tiles_run_on_device();
     test_hid_toggle();

@@ -18,7 +18,7 @@ LV_FONT_DECLARE(deck_num_80)
 LV_FONT_DECLARE(deck_icon_16)
 LV_FONT_DECLARE(deck_icon_22)
 LV_FONT_DECLARE(deck_icon_24)
-LV_FONT_DECLARE(deck_icon_30)
+LV_FONT_DECLARE(deck_icon_34)
 LV_FONT_DECLARE(deck_icon_56)
 
 #ifdef __cplusplus

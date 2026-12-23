@@ -37,12 +37,12 @@ static fonts_t fonts_for(deck_screen_class_t screen_class) {
     if (screen_class == DECK_SCREEN_LARGE) return (fonts_t){&deck_icon_56, &deck_font_28, &deck_font_20, &deck_num_80};
 #endif
 #ifdef UI_MEDIUM
-    if (screen_class == DECK_SCREEN_MEDIUM) return (fonts_t){&deck_icon_30, &deck_font_20, &deck_font_13, &deck_num_40};
+    if (screen_class == DECK_SCREEN_MEDIUM) return (fonts_t){&deck_icon_34, &deck_font_20, &deck_font_13, &deck_num_40};
 #endif
 #ifdef UI_SMALL
     return (fonts_t){&deck_icon_24, &deck_font_16, &deck_font_16, &deck_num_40};
 #elif defined(UI_MEDIUM)
-    return (fonts_t){&deck_icon_30, &deck_font_20, &deck_font_13, &deck_num_40};
+    return (fonts_t){&deck_icon_34, &deck_font_20, &deck_font_13, &deck_num_40};
 #else
     return (fonts_t){&deck_icon_56, &deck_font_28, &deck_font_20, &deck_num_80};
 #endif

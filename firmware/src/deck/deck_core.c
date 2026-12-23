@@ -1243,6 +1243,18 @@ deck_tile_view_t deck_tile_view_for_page(const deck_t *d, uint16_t page_index, c
         .on = on,
         .encoder_layer = live ? live->layer : 0,
     };
+    // A play or mute key shows what the computer says about its music and sound (D-051): it is on while music plays, or
+    // while the sound is off.
+    if (!live && d->side.host && t->kind == deckpult_v0_TileKind_TILE_KIND_HID && t->hid_actions_count == 1 &&
+        t->hid_actions[0].which_kind == deckpult_v0_HidAction_media_tag) {
+        deckpult_v0_MediaKey key = t->hid_actions[0].kind.media;
+        if (key == deckpult_v0_MediaKey_MEDIA_KEY_PLAY_PAUSE && d->side.media == DECK_MEDIA_PLAYING) {
+            v.on = true;
+            if (strcmp(v.icon_id, "sym:play") == 0) v.icon_id = "sym:pause";
+        } else if (key == deckpult_v0_MediaKey_MEDIA_KEY_MUTE && d->side.muted) {
+            v.on = true;
+        }
+    }
     return v;
 }
 
