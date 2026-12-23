@@ -1,0 +1,222 @@
+{
+  "layoutId": "calendar",
+  "revision": 1,
+  "startPageId": "home",
+  "pages": [
+    {
+      "cols": 4,
+      "name": "Desk",
+      "pageId": "home",
+      "rows": 3,
+      "tiles": [
+        {
+          "keyId": "cpu",
+          "col": 0,
+          "row": 0,
+          "colSpan": 1,
+          "rowSpan": 1,
+          "kind": "TILE_KIND_FOLDER",
+          "label": "CPU",
+          "bgColor": 3199320,
+          "targetPageId": "stats"
+        },
+        {
+          "keyId": "ram",
+          "col": 1,
+          "row": 0,
+          "colSpan": 1,
+          "rowSpan": 1,
+          "kind": "TILE_KIND_FOLDER",
+          "label": "Memory",
+          "bgColor": 16752394,
+          "targetPageId": "stats"
+        },
+        {
+          "col": 2,
+          "colSpan": 2,
+          "keyId": "clock",
+          "kind": "TILE_KIND_WIDGET",
+          "rowSpan": 1
+        },
+        {
+          "keyId": "disk",
+          "col": 0,
+          "row": 1,
+          "colSpan": 1,
+          "rowSpan": 1,
+          "kind": "TILE_KIND_FOLDER",
+          "label": "SSD",
+          "bgColor": 689407,
+          "targetPageId": "stats"
+        },
+        {
+          "bgColor": 16729402,
+          "col": 1,
+          "colSpan": 1,
+          "iconId": "sym:microphone_off",
+          "keyId": "mic",
+          "kind": "TILE_KIND_HOST",
+          "label": "Mute",
+          "row": 1,
+          "rowSpan": 1
+        },
+        {
+          "keyId": "cal",
+          "col": 2,
+          "row": 1,
+          "colSpan": 2,
+          "rowSpan": 2,
+          "kind": "TILE_KIND_FOLDER",
+          "targetPageId": "calendar"
+        },
+        {
+          "bgColor": 12540658,
+          "colSpan": 1,
+          "hidActions": [
+            {
+              "hotkey": {
+                "keycodes": [
+                  33
+                ],
+                "modifiers": 11
+              }
+            }
+          ],
+          "iconId": "sym:camera",
+          "keyId": "shot",
+          "kind": "TILE_KIND_HID",
+          "label": "Capture",
+          "row": 2,
+          "rowSpan": 1,
+          "col": 1
+        }
+      ]
+    },
+    {
+      "pageId": "stats",
+      "name": "Computer",
+      "cols": 5,
+      "rows": 3,
+      "tiles": [
+        {
+          "keyId": "cpu",
+          "col": 0,
+          "row": 0,
+          "colSpan": 1,
+          "rowSpan": 1,
+          "kind": "TILE_KIND_FOLDER",
+          "bgColor": 3199320,
+          "label": "CPU"
+        },
+        {
+          "keyId": "ram",
+          "col": 1,
+          "row": 0,
+          "colSpan": 1,
+          "rowSpan": 1,
+          "kind": "TILE_KIND_FOLDER",
+          "bgColor": 16752394,
+          "label": "Memory"
+        },
+        {
+          "keyId": "disk",
+          "col": 2,
+          "row": 0,
+          "colSpan": 1,
+          "rowSpan": 1,
+          "kind": "TILE_KIND_FOLDER",
+          "bgColor": 689407,
+          "label": "SSD"
+        },
+        {
+          "keyId": "gpu",
+          "col": 3,
+          "row": 0,
+          "colSpan": 1,
+          "rowSpan": 1,
+          "kind": "TILE_KIND_FOLDER",
+          "bgColor": 12540658,
+          "label": "Graphics"
+        },
+        {
+          "keyId": "down",
+          "col": 4,
+          "row": 0,
+          "colSpan": 1,
+          "rowSpan": 1,
+          "kind": "TILE_KIND_FOLDER",
+          "bgColor": 4245728
+        },
+        {
+          "keyId": "ram_gb",
+          "col": 0,
+          "row": 1,
+          "colSpan": 2,
+          "rowSpan": 1,
+          "kind": "TILE_KIND_FOLDER",
+          "bgColor": 16752394
+        },
+        {
+          "keyId": "disk_gb",
+          "col": 2,
+          "row": 1,
+          "colSpan": 2,
+          "rowSpan": 1,
+          "kind": "TILE_KIND_FOLDER",
+          "bgColor": 689407
+        },
+        {
+          "keyId": "up",
+          "col": 4,
+          "row": 1,
+          "colSpan": 1,
+          "rowSpan": 1,
+          "kind": "TILE_KIND_FOLDER",
+          "bgColor": 4245728
+        },
+        {
+          "keyId": "top",
+          "col": 0,
+          "row": 2,
+          "colSpan": 2,
+          "rowSpan": 1,
+          "kind": "TILE_KIND_FOLDER",
+          "bgColor": 16725855
+        },
+        {
+          "keyId": "uptime",
+          "col": 2,
+          "row": 2,
+          "colSpan": 2,
+          "rowSpan": 1,
+          "kind": "TILE_KIND_FOLDER",
+          "bgColor": 16766474
+        },
+        {
+          "keyId": "swap",
+          "col": 4,
+          "row": 2,
+          "colSpan": 1,
+          "rowSpan": 1,
+          "kind": "TILE_KIND_FOLDER",
+          "bgColor": 16752394
+        }
+      ]
+    },
+    {
+      "pageId": "calendar",
+      "name": "Calendar",
+      "mode": "PAGE_MODE_SINGLE_WIDGET",
+      "tiles": [
+        {
+          "keyId": "month",
+          "col": 0,
+          "row": 0,
+          "colSpan": 1,
+          "rowSpan": 1,
+          "kind": "TILE_KIND_FOLDER"
+        }
+      ]
+    }
+  ]
+}

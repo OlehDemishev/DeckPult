@@ -1,3 +1,4 @@
+#include "deck/deck_calendar.h"
 #include "deck_ui.h"
 
 #include <src/core/lv_obj_event_private.h>  // lv_hit_test_info_t: public in name only
@@ -366,6 +367,7 @@ static struct {
     int pres_old_slot, pres_new_slot;
     int32_t pres_new_page;        // page whose picture sits in pres_new_slot
     // A folder grows out of its tile and shrinks back into it.
+    uint32_t pic_late[PC_MAX_PAGES];  // when the picture became out of date and waits for a new one; 0 = it is right
     bool grow, grow_open;         // the page change being shown is one of those; opening or closing
     deck_pres_from_t grow_from;   // the tile
     bool grow_wait;               // the presenter holds the old page until LVGL has drawn the new one
@@ -562,7 +564,9 @@ static void press_feel(lv_obj_t *obj) {
 // along the bottom of rectangular tiles with the fill as its child, an arc around circular ones). Symbol and image
 // take the same place; at most one of them is shown. Rectangular tiles have a ring as well: it shows the level instead of
 // the bar where there is room for it (not on dials: their bar is what the finger moves).
-enum { PART_ICON, PART_IMAGE, PART_VALUE, PART_LABEL, PART_PROGRESS, PART_RING };
+enum { PART_ICON, PART_IMAGE, PART_VALUE, PART_LABEL, PART_PROGRESS, PART_RING, PART_MONTH };  // the last one only where it is needed
+
+static void pic_drop_shown(void);
 
 static const deckpult_v0_Tile *tile_of(lv_obj_t *obj) {
     uintptr_t index = (uintptr_t)lv_obj_get_user_data(obj);
@@ -679,6 +683,133 @@ static bool tile_ring(lv_obj_t *obj, const deck_tile_view_t *v, const deckpult_v
     return true;
 }
 
+// ---- Calendar (D-057) ---------------------------------------------------------------------------------------------------
+// A tile whose text is "month:<today>/<first weekday>" shows that month. One object draws it all: a label for each day
+// would cost some 50 objects on every page picture.
+typedef struct {
+    deck_calendar_day_t today;
+    int32_t year, month;  // shown
+    bool full;            // the tile fills the page: arrows lead to the other months
+} month_t;
+
+static int32_t month_head_h(const month_t *m, int32_t h) { return m->full ? h / 7 : lv_font_get_line_height(ui.m.text) + 2; }
+
+static void month_text(lv_layer_t *layer, const char *text, const lv_font_t *font, lv_color_t color, int32_t x, int32_t y, int32_t w,
+                       int32_t h, lv_text_align_t align) {
+    lv_draw_label_dsc_t dsc;
+    lv_draw_label_dsc_init(&dsc);
+    dsc.font = font;
+    dsc.color = color;
+    dsc.align = align;
+    dsc.text = text;
+    dsc.text_local = 1;
+    int32_t lh = lv_font_get_line_height(font), top = y + (h - lh) / 2;
+    lv_area_t a = {x, top, x + w - 1, top + lh - 1};
+    lv_draw_label(layer, &dsc, &a);
+}
+
+static void month_draw(lv_event_t *e) {
+    enum { RED = 0xFF453A };
+    lv_obj_t *obj = lv_event_get_target_obj(e);
+    const month_t *m = (const month_t *)lv_obj_get_user_data(obj);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t c;
+    lv_obj_get_coords(obj, &c);
+    int32_t w = lv_area_get_width(&c), h = lv_area_get_height(&c), head = month_head_h(m, h);
+    int32_t days = deck_calendar_days(m->year, m->month);
+    int32_t lead = (deck_calendar_wday(m->year, m->month, 1) - m->today.first_wday + 7) % 7;
+    int32_t weeks = LV_MAX(5, (lead + days + 6) / 7);
+    int32_t row = (h - head) / (weeks + 1), cell = w / 7, x0 = c.x1 + (w - 7 * cell) / 2;
+    const lv_font_t *font = m->full && lv_font_get_line_height(ui.m.title) <= row ? ui.m.title : ui.m.text;
+    lv_color_t light = lv_color_hex(COLOR_TEXT_LIGHT), red = lv_color_hex(RED);
+    bool now = m->year == m->today.year && m->month == m->today.month;
+
+    char name[24], text[40];
+    deck_calendar_name(m->month <= 6 ? DECK_STR_CALENDAR_MONTHS_1 : DECK_STR_CALENDAR_MONTHS_2, (m->month - 1) % 6, name, sizeof(name));
+    if (m->full) {
+        snprintf(text, sizeof(text), "%s %d", name, (int)m->year);
+        month_text(layer, text, ui.m.title, now ? red : light, c.x1, c.y1, w, head, LV_TEXT_ALIGN_CENTER);
+        month_text(layer, LV_SYMBOL_LEFT, ui.m.icon, COLOR_MUTED, x0, c.y1, cell, head, LV_TEXT_ALIGN_CENTER);
+        month_text(layer, LV_SYMBOL_RIGHT, ui.m.icon, COLOR_MUTED, x0 + 6 * cell, c.y1, cell, head, LV_TEXT_ALIGN_CENTER);
+    } else {
+        month_text(layer, name, ui.m.text, red, x0 + cell / 5, c.y1, w, head, LV_TEXT_ALIGN_LEFT);
+    }
+    for (int32_t i = 0; i < 7; i++) {
+        deck_calendar_name(DECK_STR_CALENDAR_WEEKDAYS, (i + m->today.first_wday) % 7, name, sizeof(name));
+        month_text(layer, name, ui.m.text, COLOR_MUTED, x0 + i * cell, c.y1 + head, cell, row, LV_TEXT_ALIGN_CENTER);
+    }
+    for (int32_t d = 1; d <= days; d++) {
+        int32_t at = lead + d - 1, x = x0 + at % 7 * cell, y = c.y1 + head + (at / 7 + 1) * row;
+        int32_t wday = (at + m->today.first_wday) % 7;
+        bool today = now && d == m->today.day;
+        if (today) {
+            int32_t s = LV_MIN(LV_MIN(cell, row + 4), lv_font_get_line_height(font) * 3 / 2);
+            lv_draw_rect_dsc_t dot;
+            lv_draw_rect_dsc_init(&dot);
+            dot.radius = LV_RADIUS_CIRCLE;
+            dot.bg_color = red;
+            lv_area_t a = {x + (cell - s) / 2, y + (row - s) / 2, 0, 0};
+            a.x2 = a.x1 + s - 1, a.y2 = a.y1 + s - 1;
+            lv_draw_rect(layer, &dot, &a);
+        }
+        snprintf(text, sizeof(text), "%d", (int)d);
+        month_text(layer, text, font, wday >= 5 && !today ? COLOR_MUTED : light, x, y, cell, row, LV_TEXT_ALIGN_CENTER);
+    }
+}
+
+static void month_delete(lv_event_t *e) { free(lv_obj_get_user_data(lv_event_get_target_obj(e))); }
+
+// Shows the month instead of the tile's other parts. False = no room (or no memory).
+static bool month_show(lv_obj_t *obj, const deck_calendar_day_t *day) {
+    int32_t w = lv_obj_get_style_width(obj, 0), h = lv_obj_get_style_height(obj, 0), lh = lv_font_get_line_height(ui.m.text);
+    if (lv_obj_get_style_radius(obj, 0) == LV_RADIUS_CIRCLE || w < 8 * lh || h < 8 * lh) return false;
+    lv_obj_t *o = lv_obj_get_child(obj, PART_MONTH);
+    if (!o) {
+        month_t *m = (month_t *)calloc(1, sizeof(*m));
+        if (!m) return false;
+        o = plain_obj(obj);
+        lv_obj_set_ignore_layout(o, true);
+        lv_obj_set_clickable(o, false);
+        lv_obj_set_user_data(o, m);
+        lv_obj_add_event_cb(o, month_draw, LV_EVENT_DRAW_MAIN, NULL);
+        lv_obj_add_event_cb(o, month_delete, LV_EVENT_DELETE, NULL);
+        m->full = w > ui.cfg.width * 3 / 4;
+        int32_t in = m->full ? LV_MIN(w, h) / 20 : LV_MIN(w, h) / 24;
+        lv_obj_set_size(o, w - 2 * in, h - 2 * in);
+        lv_obj_set_pos(o, in - lv_obj_get_style_pad_left(obj, 0), in - lv_obj_get_style_pad_top(obj, 0));
+    }
+    month_t *m = (month_t *)lv_obj_get_user_data(o);
+    if (memcmp(&m->today, day, sizeof(*day)) != 0) {
+        m->today = *day;
+        m->year = day->year;
+        m->month = day->month;
+        lv_obj_invalidate(o);
+    }
+    for (int i = 0; i < PART_MONTH; i++) set_visible(lv_obj_get_child(obj, i), false);
+    set_visible(o, true);
+    return true;
+}
+
+// A tap on the calendar's own page: the arrows, and the name between them for the way back to this month. True = done.
+static bool month_tap(lv_obj_t *obj) {
+    lv_obj_t *o = lv_obj_get_child(obj, PART_MONTH);
+    lv_indev_t *in = lv_indev_active();
+    if (!o || lv_obj_is_hidden(o) || !in) return false;
+    month_t *m = (month_t *)lv_obj_get_user_data(o);
+    lv_point_t p;
+    lv_area_t c;
+    lv_indev_get_point(in, &p);
+    lv_obj_get_coords(o, &c);
+    int32_t w = lv_area_get_width(&c);
+    if (!m->full || p.y > c.y1 + month_head_h(m, lv_area_get_height(&c)) * 5 / 4) return false;
+    if (p.x < c.x1 + w / 3) deck_calendar_shift(&m->year, &m->month, -1);
+    else if (p.x > c.x1 + w * 2 / 3) deck_calendar_shift(&m->year, &m->month, 1);
+    else m->year = m->today.year, m->month = m->today.month;
+    lv_obj_invalidate(o);
+    pic_drop_shown();
+    return true;
+}
+
 static void tile_refresh_with(lv_obj_t *obj, const deckpult_v0_Tile *t, uint16_t page_index, uintptr_t index) {
     if (!t) return;
     deck_tile_view_t v = deck_tile_view_for_page(ui.deck, page_index, t);
@@ -687,6 +818,9 @@ static void tile_refresh_with(lv_obj_t *obj, const deckpult_v0_Tile *t, uint16_t
     bool widget = t->kind == deckpult_v0_TileKind_TILE_KIND_WIDGET;
     tile_colors_t c = tile_colors(color, v.on || (own_bg && v.live_color));
     bool neutral = widget && !own_bg && v.progress < 0;
+    deck_calendar_day_t day;
+    bool calendar = deck_calendar_parse(v.value_text, &day);
+    if (calendar && !own_bg) neutral = true;
     if (neutral) c.bg = COLOR_TILE;  // a clock or a text: neutral
     lv_color_t text = lv_color_hex(c.text), accent = lv_color_hex(c.accent);
     bool circle = lv_obj_get_style_radius(obj, 0) == LV_RADIUS_CIRCLE;
@@ -701,6 +835,17 @@ static void tile_refresh_with(lv_obj_t *obj, const deckpult_v0_Tile *t, uint16_t
     lv_obj_t *name = lv_obj_get_child(obj, PART_LABEL);
     lv_obj_t *progress = lv_obj_get_child(obj, PART_PROGRESS);
 
+    char day_text[4], day_name[24];
+    if (calendar) {
+        if (month_show(obj, &day)) return;
+        snprintf(day_text, sizeof(day_text), "%d", (int)day.day);  // a small tile: only the day
+        deck_calendar_name(day.month <= 6 ? DECK_STR_CALENDAR_MONTHS_1 : DECK_STR_CALENDAR_MONTHS_2, (day.month - 1) % 6, day_name,
+                           sizeof(day_name));
+        v.value_text = day_text;
+        v.label = day_name;
+        v.icon_id = "";
+    }
+    if (lv_obj_get_child(obj, PART_MONTH)) set_visible(lv_obj_get_child(obj, PART_MONTH), false);
     if (!circle && tile_ring(obj, &v, t, c)) return;
     const char *symbol = deck_ui_symbol(v.icon_id);
     // An uploaded icon that is stored counts like a symbol; a missing one like no icon (the label shows meanwhile).
@@ -934,6 +1079,8 @@ static void tile_event(lv_event_t *e) {
         case LV_EVENT_RELEASED:
             if (ui.drag_active) {
                 swipe_end(false);
+            } else if (!ui.swipe_fired && !ui.long_fired && month_tap(lv_event_get_target_obj(e))) {
+                // another month, not a press of the tile
             } else if (!ui.deferred && !ui.swipe_fired && !ui.long_fired) {
                 deck_press(ui.deck, key, deckpult_v0_PressType_PRESS_TYPE_DOWN);
                 deck_press(ui.deck, key, deckpult_v0_PressType_PRESS_TYPE_UP);
@@ -2143,14 +2290,30 @@ static void prep_reset(void) {
 // page cache, so dropping the picture alone would let the two counts drift apart.
 static void pic_drop(int32_t page) {
     if (!ui.pres || page < 0) return;
+    if (page < PC_MAX_PAGES) ui.pic_late[page] = 0;
     if (ui.prep.page == page) prep_reset();
     pc_invalidate_page(&ui.pc, (int16_t)page);
+}
+
+// Another page's tile has a new value. A page of levels gets one every few seconds: without a pause its picture would
+// hardly ever be there when the folder opens. An old value in the animation is right again when it is over.
+static void pic_drop_later(int32_t page) {
+    if (!ui.pres || page < 0 || page >= PC_MAX_PAGES) return;
+    if (ui.prep.page == page || pc_get(&ui.pc, (int16_t)page) < 0) pic_drop(page);
+    else if (!ui.pic_late[page]) ui.pic_late[page] = LV_MAX(1u, lv_tick_get());
+}
+
+static void pic_drop_late(void) {
+    enum { LATE_MS = 15000 };
+    for (int32_t i = 0; i < PC_MAX_PAGES; i++)
+        if (ui.pic_late[i] && lv_tick_elaps(ui.pic_late[i]) >= LATE_MS) pic_drop(i);
 }
 
 static void pic_drop_all(void) {
     if (!ui.pres) return;
     prep_reset();
     pc_invalidate_all(&ui.pc);
+    memset(ui.pic_late, 0, sizeof(ui.pic_late));
 }
 
 static void pic_drop_shown(void) { pic_drop((int32_t)shown_index()); }
@@ -2353,6 +2516,7 @@ static void prep_timer_cb(lv_timer_t *t) {
     return;
 #endif
     if (!ui.pres || !pres_input_idle() || ui.rebuild_pending || lv_anim_count_running()) return;
+    pic_drop_late();
 #if DECKPULT_PERF
     feel_ready();
 #endif
@@ -2609,13 +2773,13 @@ static bool start_presenter_grow(void) {
 }
 
 // Starts the animation before the new page is built, as after a swipe: building and drawing it takes the time of several
-// frames, and drawing slows the presenter down. Only when both pictures are there.
+// frames, and drawing slows the presenter down. Only when its picture is there.
 static bool start_grow_early(deck_trans_dir_t dir, int folder) {
     int32_t cur = (int32_t)shown_index();
     deckpult_v0_PageTransition mode = deck_transition(ui.deck);
     if (!ui.pres || ui.pres_on || ui.built_page_idx < 0 || cur == ui.built_page_idx || ui.panel || ui.panel_dir != DECK_TRANS_NONE ||
         (mode != deckpult_v0_PageTransition_PAGE_TRANSITION_UNSPECIFIED && mode != deckpult_v0_PageTransition_PAGE_TRANSITION_SLIDE) ||
-        pc_get(&ui.pc, (int16_t)ui.built_page_idx) < 0 || pc_get(&ui.pc, (int16_t)cur) < 0)
+        pc_get(&ui.pc, (int16_t)cur) < 0)
         return false;
     if (dir == DECK_TRANS_DOWN) {
         if (folder < 0 || ui.grow_last.folder != ui.built_page_idx || ui.grow_last.page != cur || ui.grow_last.tile != folder) return false;
@@ -3584,7 +3748,7 @@ void deck_ui_changed(deck_change_t what, const char *key_id) {
         case DECK_CHANGED_OTHER_PAGE: {
             const deck_manifest_t *man = deck_manifest(ui.deck);
             for (uint16_t k = 0; k < man->page_count && k < PC_MAX_PAGES; k++)
-                if (key_id && strcmp(man->page_ids[k], key_id) == 0) pic_drop(k);
+                if (key_id && strcmp(man->page_ids[k], key_id) == 0) pic_drop_later(k);
             break;
         }
         case DECK_CHANGED_TILE:

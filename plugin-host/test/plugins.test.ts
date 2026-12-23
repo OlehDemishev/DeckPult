@@ -13,6 +13,10 @@ import {
   RUNNING_PLAYERS_SCRIPT,
   usedMemoryPercent,
   dateText,
+  busiestApp,
+  gpuBusyPercent,
+  networkTotals,
+  swapUsed,
 } from "../../plugins/system-media/index.js";
 import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -225,6 +229,63 @@ describe("System & Media: clock and microphone", () => {
     const day = new Date(2026, 11, 23);
     expect(dateText(day, "de-DE")).toMatch(/^Mi\.? 23\. Dez/);
     expect(dateText(day, "uk-UA")).toContain("23");
+  });
+});
+
+describe("System & Media: figures of the computer", () => {
+  test("fills the tiles of a statistics page and reads each figure once per round", async () => {
+    const { runtime, sent } = harness();
+    let now = new Date(2026, 11, 23, 9, 5).getTime();
+    let cpuReads = 0;
+    let bytes = 0;
+    runtime.register(
+      createSystemMediaPlugin(
+        {
+          cpuPercent: () => (cpuReads++, 21),
+          memoryPercent: () => 50,
+          getVolume: async () => ({ percent: 0, muted: false }),
+          setVolume: async (percent, m = false) => ({ percent, muted: m }),
+          disk: async () => ({ free: 87.4e9, total: 245e9 }),
+          gpuPercent: async () => 16,
+          networkBytes: async () => ({ received: (bytes += 5e6), sent: bytes / 10 }),
+          uptimeSeconds: () => 3 * 86400 + 4 * 3600 + 59,
+          topApp: async () => ({ name: "Xcode", percent: 180 }),
+          nowPlaying: async () => "",
+          mediaControl: async () => {},
+        },
+        () => new Date((now += 1000)),
+      ),
+    );
+    await runtime.handleMessage({ event: "registered", devices: [], settings: {} });
+    for (const [keyId, actionId] of [["a", "cpu"], ["b", "cpu"], ["d", "disk"], ["dd", "disk_detail"], ["g", "gpu"], ["n", "net_down"], ["u", "uptime"], ["t", "top_app"], ["c", "calendar"]] as const)
+      await runtime.handleMessage({ event: "willAppear", deviceId: "dp-1", pageId: "p1", keyId, pluginId: "system-media", actionId, params: {} });
+    const tile = (id: string) => sent.filter((m) => m.event === "setTile" && m.keyId === id);
+    expect(cpuReads).toBe(1);
+    expect(tile("b")).toMatchObject([{ valueText: "21%", progress: 0.21 }]);
+    expect(tile("d")).toMatchObject([{ valueText: "64%", label: "87 GB free" }]);
+    expect(tile("dd")).toMatchObject([{ valueText: "87 GB free", label: "of 245 GB" }]);
+    expect(tile("g")).toMatchObject([{ valueText: "16%" }]);
+    expect(tile("n")).toMatchObject([{ valueText: "0.0" }]);
+    expect(tile("u")).toMatchObject([{ valueText: "3d 4h" }]);
+    expect(tile("t")).toMatchObject([{ valueText: "180%", label: "Xcode" }]);
+    expect(tile("c")).toMatchObject([{ valueText: "month:2026-12-23/0" }]);
+    await runtime.stopAll();
+  });
+
+  test("reads what the Mac's commands print", () => {
+    expect(gpuBusyPercent('"PerformanceStatistics" = {"Device Utilization %"=16,"Renderer Utilization %"=9}')).toBe(16);
+    expect(gpuBusyPercent("")).toBeNull();
+    expect(swapUsed("total = 3072.00M  used = 2048.00M  free = 1024.00M  (encrypted)")).toBe(2 ** 31);
+    const netstat = [
+      "Name       Mtu   Network       Address            Ipkts Ierrs     Ibytes    Opkts Oerrs     Obytes  Coll",
+      "lo0        16384 <Link#1>                       4307976     0 3500045578  4307976     0 3500045578     0",
+      "en1        1500  <Link#13>   1c:f6:4c:00:00:01      100     0       5000       50     0        700     0",
+      "en1        1500  192.168.1     192.168.1.2          100     -       5000       50     -        700     -",
+      "utun4      1380  <Link#20>                           90     0       4000       40     0        600     0",
+    ].join("\n");
+    expect(networkTotals(netstat)).toEqual({ received: 5000, sent: 700 });
+    expect(busiestApp(" %CPU COMM\n 25,6 Claude Helper (Renderer)\n 3.0 x")).toEqual({ name: "Claude", percent: 26 });
+    expect(busiestApp("")).toBeNull();
   });
 });
 

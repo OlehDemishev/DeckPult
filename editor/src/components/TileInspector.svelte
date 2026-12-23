@@ -8,7 +8,9 @@
   import type { Editor } from "../lib/store/editor.svelte";
   import ColorField from "./ColorField.svelte";
   import HostActionEditor from "./HostActionEditor.svelte";
+  import { defaultParams } from "../lib/host/plugins";
   import IconPicker from "./IconPicker.svelte";
+  import PluginBinding from "./PluginBinding.svelte";
   import StepsEditor from "./StepsEditor.svelte";
   import TextField from "./TextField.svelte";
   import WidgetEncoderEditor from "./WidgetEncoderEditor.svelte";
@@ -58,6 +60,17 @@
         change((t) => setSteps(t, "off", [{ action: { hotkey: {} }, delayMs: 0 }]));
       }
     }
+  }
+  // A folder tile can show live values, such as a level or a calendar; the tap stays the folder's (D-057).
+  const live = $derived.by(() => {
+    const b = ed.hostBinding(pageId, key);
+    return b?.kind === "plugin" ? b : null;
+  });
+  function setLive(on: boolean) {
+    const plugin = (ed.plugins ?? []).find((p) => p.actions.some((a) => a.isWidget));
+    const action = plugin?.actions.find((a) => a.isWidget);
+    if (!on) ed.setHostBinding(pageId, key, null);
+    else if (plugin && action) ed.setHostBinding(pageId, key, { kind: "plugin", pluginId: plugin.id, actionId: action.id, params: defaultParams(action) });
   }
   const iconId = $derived(source.iconId);
   const glyph = $derived(symbolGlyph(iconId));
@@ -205,6 +218,17 @@
     <p class="hint">{ed.t("editor.action.none_hint")}</p>
   {/if}
 
+  {#if kind === "folder" || kind === "back"}
+    <label class="live">
+      <input type="checkbox" checked={live !== null} disabled={!live && !(ed.plugins ?? []).length} onchange={(e) => setLive((e.currentTarget as HTMLInputElement).checked)} />
+      {ed.t("editor.folder.live")}
+    </label>
+    <p class="hint">{ed.t("editor.folder.live_hint")}</p>
+    {#if live}
+      <PluginBinding {ed} binding={live} current={() => live!} onchange={(next) => ed.setHostBinding(pageId, key, next)} />
+    {/if}
+  {/if}
+
   <hr />
   <div class="actions">
     <button class="btn small" onclick={() => ed.duplicateSelected()}>{ed.t("editor.tile.duplicate")}</button>
@@ -231,6 +255,11 @@
 {/if}
 
 <style>
+  .live {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
   .icon-row {
     display: flex;
     gap: 10px;

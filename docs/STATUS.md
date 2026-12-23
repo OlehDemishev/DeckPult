@@ -6,6 +6,7 @@
 **Updated:** 2026-12-23
 
 **Now:**
+- Calendar and statistics page (branch `feat/calendar-and-stats`): waits for the check on Oleh's ES3C35P
 - Watch-like look: both parts are done and confirmed on the ES3C35P (pull/73, pull/74). The 7B still has the old firmware
 - Claude's questions on the deck (pull/65, pull/66, merged): behind a setting that is off
 - Oleh's Mac runs the app 0.0.5 and the ES3C35P the firmware from the same commit since 2026-12-23, confirmed by Oleh. The 7B still has
@@ -23,6 +24,7 @@
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- 🔧 Calendar and statistics: allow flashing the ES3C35P, the new Mac app and the new start page; then look at it
 - Decide on a light look: it needs a setting that reaches the deck, so a change to the frozen protocol or to the layout
 - Decide whether DeckPult may switch on Claude's accessibility mode by itself while a question waits (docs/CLAUDE-QUESTIONS.md)
 - Connect the 7B to the Mac by its USB connector for flashing; decide whether the app's unsent edit of its pages goes to it
@@ -54,6 +56,17 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-23 — Calendar and statistics of the computer (branch `feat/calendar-and-stats`)
+
+Done, at Oleh's request: folder tiles show live values (D-057). A calendar tile (2 x 2) opens a full page with arrows to the other
+months; CPU, memory and disk open a page with all figures. New in `system-media` 0.7.0: disk, graphics, swap, memory and disk in GB,
+network speed, uptime, busiest app, calendar; every figure is read once per round, and only changes are sent. The editor can switch
+live values on for a folder tile. A picture of a page whose values change keeps for 15 s, so that its folder still opens smoothly.
+Checked: simulator (145 tests, pictures on all boards), plugin host (typecheck, 106 tests), editor (check, 220 tests), the plugin's
+real readings on the Mac mini, firmware builds for all three boards.
+Left: not on a board yet. The editor's preview shows a calendar tile without the month. No appointments: that needs access to the
+Mac's calendar. Processor temperature needs administrator rights and is left out.
 
 ## 2026-12-23 — Folders grow, and the deck matches the mock-up (branch `feat/folder-grows`)
 
