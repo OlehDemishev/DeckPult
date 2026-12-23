@@ -9,6 +9,9 @@ import Testing
 private final class RecordingExecutor: HostActionExecutor, @unchecked Sendable {
     let calls = OSAllocatedUnfairLock(initialState: [String]())
     let vol = OSAllocatedUnfairLock(initialState: (percent: 50, muted: false))
+    let output: String
+
+    init(output: String = "42 ok\nsecond line") { self.output = output }
 
     func openApp(_ app: String, approved: Bool) async throws {
         if await appNeedsApproval(app), !approved { throw HostActionError.notApproved }
@@ -28,7 +31,7 @@ private final class RecordingExecutor: HostActionExecutor, @unchecked Sendable {
 
     func runShellOutput(_ command: String, workingDir: String?) async throws -> String {
         try await runShell(command, workingDir: workingDir)
-        return "42 ok\nsecond line"
+        return output
     }
 
     func adjustVolume(deltaSteps: Int) async throws -> (percent: Int, muted: Bool) {
@@ -254,6 +257,29 @@ struct ActionEngineTests {
         let testReply = replies.first { $0["id"] == .number(4) }
         #expect(testReply?["result"]?["ok"] == .bool(true))
         #expect(executor.recorded == ["url:https://example.com"])
+    }
+
+    /// The deck drops a message whose text is longer than its field, and counts in bytes: a Cyrillic letter takes two.
+    @Test @MainActor func aLongCyrillicWidgetTextIsCutToTheDecksField() async throws {
+        let root = scratchFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let registry = DeviceRegistry(identity: testIdentity, autoTick: false)
+        let deck = FakeDeck(deviceId: "dp-123456789abc")
+        _ = deck.connect(registry, kind: .usb)
+        #expect(await eventually { registry.devices.count == 1 })
+        let engine = ActionEngine(store: HostActionStore(root: root), registry: registry,
+                                  executor: RecordingExecutor(output: "Наступна зустріч о дев’ятій\n"))
+        engine.start()
+        defer { engine.stop() }
+        _ = try engine.approveCommand("next-meeting")
+        _ = try engine.saveConfig(HostActionsConfig(bindings: [
+            "home/w1": .widget(source: "shell", intervalSec: 5, command: "next-meeting", workingDir: ""),
+        ]), for: deck.deviceId)
+        func text() -> String? {
+            deck.received.compactMap { if case .tileUpdate(let u) = $0.body, u.keyID == "w1" { u.valueText } else { nil } }.last
+        }
+        #expect(await eventually { text() != nil })
+        #expect(text() == "Наступна зустріч")
     }
 
     @Test @MainActor func encoderWidgetAndHostToggleSendTileUpdates() async throws {
