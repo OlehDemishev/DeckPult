@@ -359,6 +359,16 @@ static struct {
     deckpult_v0_SwipeDirection pres_pending_dir;  // page switch decided by the swipe, applied once the settle is over
     int pres_old_slot, pres_new_slot;
     int32_t pres_new_page;        // page whose picture sits in pres_new_slot
+    // A folder grows out of its tile and shrinks back into it.
+    bool grow, grow_open;         // the page change being shown is one of those; opening or closing
+    deck_pres_from_t grow_from;   // the tile
+    bool grow_wait;               // the presenter holds the old page until LVGL has drawn the new one
+    uint32_t grow_wait_ms;
+    int32_t grow_shot;            // page whose picture was taken in passing, with the key still pressed; -1 = none
+    uint8_t *grow_px;             // composed frame of the overlay path
+    size_t grow_cap;
+    lv_draw_buf_t grow_buf;
+    deck_settle_t grow_curve;
     uint32_t pres_hold_ms;        // when the settle ended and we started waiting for LVGL
     bool pres_hold_wait;
     deck_pres_mode_t pres_mode;
@@ -854,9 +864,19 @@ static void swipe_begin(void);
 static void swipe_update(lv_obj_t *target);
 static void swipe_end(bool cancelled);
 
+static void pres_finish_now(void);
+
 static void page_swipe_event(lv_event_t *e) {
     switch (lv_event_get_code(e)) {
-        case LV_EVENT_PRESSED: swipe_begin(); break;
+        case LV_EVENT_PRESSED:
+            // A folder is still opening or closing, but the page behind the picture is drawn: the finger gets its tile now.
+            if (ui.pres_on && ui.pres_mode == DECK_PRES_GROW && !ui.rebuild_pending && ui.pres->screen_clean()) {
+                pres_finish_now();
+                lv_indev_reset(lv_indev_active(), NULL);  // looks again for what is under the finger
+                break;
+            }
+            swipe_begin();
+            break;
         case LV_EVENT_PRESSING: swipe_update(NULL); break;
         case LV_EVENT_RELEASED: {
             bool tap = ui.swipe_tracking && !ui.swipe_fired;
@@ -2059,6 +2079,7 @@ static void schedule_snap_capture(void) {
 enum { PREP_NONE, PREP_SCREEN, PREP_PREVIEW };
 #define PREP_BAND_ROWS 24
 #define PREP_SCREEN_PIECES 4
+enum { GROW_OPEN_MS = 340, GROW_CLOSE_MS = 300, GROW_WAIT_MS = 500 };
 #define PRES_IDLE_MS 150  // no touch for this long before pictures are prepared
 
 static void rebuild(void *arg);
@@ -2114,6 +2135,8 @@ static int prep_want(int16_t *want, int max) {
     int n = 0;
     int16_t cur = (int16_t)shown_index();
     want[n++] = cur;
+    int back = ui.panel ? -1 : deck_back_page(ui.deck);  // a folder is left by going back
+    if (back >= 0 && back != cur && back < PC_MAX_PAGES && n < max) want[n++] = (int16_t)back;
     for (int d = deckpult_v0_SwipeDirection_SWIPE_DIRECTION_LEFT; d <= deckpult_v0_SwipeDirection_SWIPE_DIRECTION_DOWN; d++) {
         int32_t t = -1;
         swipe_preview((deckpult_v0_SwipeDirection)d, &t);
@@ -2323,6 +2346,9 @@ static void pres_finish_now(void) {
     pres_apply_pending();
     ui.pres->finish();
     ui.pres_on = false;
+    ui.grow_wait = false;
+    if (ui.grow_shot >= 0) pic_drop(ui.grow_shot);
+    ui.grow_shot = -1;
     ui.pres_hold_wait = false;
     pres_block_enable(false);
     PERF_EVENT(PERF_EV_SETTLE_DONE);
@@ -2337,9 +2363,34 @@ static void pres_finish_now(void) {
     if (cur >= 0 && cur < PC_MAX_PAGES) ui.pc.retry_at_ms[cur] = 0;
 }
 
+static void pres_grow(int slot_new);
+
+// Copies the frame buffer into the picture of `page`. -1 = no slot.
+static int pic_shoot(int16_t page, const int16_t *keep, int nkeep) {
+    if (ui.prep.page >= 0) prep_reset();
+    int slot = pc_acquire(&ui.pc, page, keep, nkeep);
+    for (int i = 0; slot >= 0 && i < PREP_SCREEN_PIECES; i++) {
+        ui.pres->pic_from_screen(slot, i, PREP_SCREEN_PIECES);
+        pc_piece_done(&ui.pc, slot, PREP_SCREEN_PIECES, lv_tick_get());
+    }
+    return slot;
+}
+
 static void pres_timer_cb(lv_timer_t *t) {
     (void)t;
     if (!ui.pres_on) return;
+    if (ui.grow_wait) {
+        if (ui.pres->screen_clean()) {
+            int16_t keep[] = {(int16_t)shown_index(), (int16_t)ui.prev_page_idx};
+            int slot = pic_shoot(keep[0], keep, 2);
+            ui.grow_wait = false;
+            if (slot >= 0) pres_grow(slot);
+            else pres_finish_now();
+        } else if (lv_tick_elaps(ui.grow_wait_ms) > GROW_WAIT_MS) {
+            pres_finish_now();
+        }
+        return;
+    }
     int32_t off, vel;
     if (ui.pres->state(&off, &vel) != DECK_PRES_PHASE_HOLD) return;  // finger still on it, or still settling
     if (!ui.pres_hold_wait) {
@@ -2382,6 +2433,8 @@ static deck_pres_view_t pres_view(bool horiz, int32_t off, bool has_new) {
     v.off = off;
     v.has_new = has_new;
     v.turns = (int)lv_display_get_rotation(lv_obj_get_display(ui.screen));
+    v.from = ui.grow_from;
+    v.shrink = !ui.grow_open;
     return v;
 }
 
@@ -2449,6 +2502,70 @@ static void pres_push_view(int32_t offset) {
     bool has_new = ui.drag_target_page >= 0 && ui.pres_new_slot >= 0;
     deck_pres_view_t v = pres_view(ui.drag_horiz, offset, has_new);
     ui.pres->set_view(&v, has_new ? ui.pres_new_slot : -1);
+}
+
+// The tile a folder grows out of, or shrinks back into, where it lies on the screen now.
+static bool grow_from_tile(int index) {
+    if (index < 0 || index >= (int)MAX_TILES || !ui.tiles[index]) return false;
+    lv_obj_t *t = ui.tiles[index];
+    lv_obj_update_layout(t);
+    lv_area_t a;
+    lv_obj_get_coords(t, &a);
+    int32_t side = LV_MIN(lv_area_get_width(&a), lv_area_get_height(&a));
+    int32_t radius = LV_MIN(lv_obj_get_style_radius(t, 0), side / 2);
+    a.x1 = LV_MAX(a.x1, 0);  // a carousel may show only a part of it
+    a.y1 = LV_MAX(a.y1, 0);
+    a.x2 = LV_MIN(a.x2, ui.cfg.width - 1);
+    a.y2 = LV_MIN(a.y2, ui.cfg.height - 1);
+    if (lv_area_get_width(&a) < side / 2 || lv_area_get_height(&a) < side / 2) return false;
+    ui.grow_from = (deck_pres_from_t){a.x1, a.y1, lv_area_get_width(&a), lv_area_get_height(&a), radius};
+    return true;
+}
+
+static void grow_curve(deck_settle_t *c) {
+    int32_t from = ui.grow_open ? 0 : DECK_PRES_GROW_END, to = DECK_PRES_GROW_END - from;
+    uint32_t ms = ui.grow_open ? GROW_OPEN_MS : GROW_CLOSE_MS;
+    deck_settle_init(c, from, to, (to - from) * 2000 / (int32_t)ms, ms, ms);
+}
+
+// Both pictures are there (`slot_new`: the page that is shown now): start moving.
+static void pres_grow(int slot_new) {
+    deck_settle_t c;
+    grow_curve(&c);
+    ui.pres_mode = DECK_PRES_GROW;
+    ui.pres_new_slot = slot_new;
+    ui.pres_new_page = (int32_t)shown_index();
+    deck_pres_view_t v = pres_view(true, c.x0, true);
+    ui.pres->set_view(&v, slot_new);
+    ui.pres->settle(c.x1, (c.x1 - c.x0) * 2000 / (int32_t)c.dur_ms, c.dur_ms, c.dur_ms);
+}
+
+static bool start_presenter_grow(void) {
+    if (!ui.pres || ui.pres_on || ui.prev_page_idx < 0) return false;
+    int16_t keep[] = {(int16_t)shown_index(), (int16_t)ui.prev_page_idx};
+    if (keep[0] == keep[1]) return false;
+    int os = pc_get(&ui.pc, keep[1]);
+    if (os < 0) {  // the new page is built, but not drawn yet: the frame buffer still shows the old one
+        os = pic_shoot(keep[1], keep, 2);
+        if (os < 0) return false;
+        ui.grow_shot = keep[1];
+    }
+    ui.pres_mode = DECK_PRES_SLIDE;
+    ui.pres_old_slot = os;
+    ui.pres_new_slot = -1;
+    ui.pres_new_page = -1;
+    ui.pres_committing = false;
+    ui.drag_horiz = true;
+    deck_pres_view_t v = pres_view(true, 0, false);
+    ui.pres->start(os, &v);
+    ui.pres_on = true;
+    pres_block_enable(true);
+    pres_start_timer();
+    int ns = pc_get(&ui.pc, keep[0]);
+    ui.grow_wait = ns < 0;
+    ui.grow_wait_ms = lv_tick_get();
+    if (ns >= 0) pres_grow(ns);
+    return true;
 }
 
 // Programmatic page change (a tile opened a page, the host switched): move the pictures if both exist.
@@ -2547,6 +2664,19 @@ static void trans_overlay_anim_cb(void *arg, int32_t p) {
         lv_opa_t opa = (lv_opa_t)((p * 255) / 1024);
         lv_obj_set_style_image_opa(ui.trans_new_img, opa, 0);
     }
+}
+
+// Overlay path: the frame is composed as by the presenter and shown as one picture.
+static void grow_overlay_cb(void *arg, int32_t ms) {
+    (void)arg;
+    if (!ui.trans_old_img) return;
+    const page_snap_t *was = &s_snaps[s_snap_cur], *now = &s_snaps[1 - s_snap_cur];
+    deck_pres_view_t v = {DECK_PRES_GROW, true, deck_settle_pos(&ui.grow_curve, (uint32_t)ms), true, 0, ui.grow_from, !ui.grow_open};
+    deck_pres_frame_t f;
+    deck_pres_layout(&f, &v, ui.cfg.width, ui.cfg.height, (const uint16_t *)was->pixels, (const uint16_t *)now->pixels, 0);
+    f.native = was->buf.header.cf == LV_COLOR_FORMAT_RGB565;
+    deck_pres_compose(&f, (uint16_t *)ui.grow_px, 0, ui.cfg.height);
+    lv_obj_invalidate(ui.trans_old_img);
 }
 
 static void trans_overlay_done_cb(lv_anim_t *a) {
@@ -3002,6 +3132,14 @@ static bool start_snapshot_transition(deck_trans_dir_t dir, deckpult_v0_PageTran
     if (!old_snap->valid || old_snap->w != ui.cfg.width || old_snap->h != ui.cfg.height) return false;
     if (ui.prev_page_idx >= 0 && old_snap->page_idx != ui.prev_page_idx) return false;  // not the page we leave
     if (!snap_capture_screen(new_snap)) return false;
+    bool grow = ui.grow;
+    size_t bytes = (size_t)ui.cfg.width * ui.cfg.height * 2u;
+    if (grow && ui.grow_cap < bytes) {
+        free(ui.grow_px);
+        ui.grow_px = snap_alloc(bytes);
+        ui.grow_cap = ui.grow_px ? bytes : 0;
+        grow = ui.grow_px != NULL;
+    }
 
     ui.trans_dir = dir;
     ui.trans_mode = mode;
@@ -3018,28 +3156,43 @@ static bool start_snapshot_transition(deck_trans_dir_t dir, deckpult_v0_PageTran
     lv_obj_remove_style_all(ui.trans_old_img);
     lv_obj_set_clickable(ui.trans_old_img, false);
     lv_obj_set_size(ui.trans_old_img, ui.cfg.width, ui.cfg.height);
-    lv_image_set_src(ui.trans_old_img, &old_snap->buf);
-
-    ui.trans_new_img = lv_image_create(ui.trans_overlay);
-    lv_obj_remove_style_all(ui.trans_new_img);
-    lv_obj_set_clickable(ui.trans_new_img, false);
-    lv_obj_set_size(ui.trans_new_img, ui.cfg.width, ui.cfg.height);
-    lv_image_set_src(ui.trans_new_img, &new_snap->buf);
+    if (grow) {
+        lv_image_cache_drop(&ui.grow_buf);
+        lv_draw_buf_init(&ui.grow_buf, (uint32_t)ui.cfg.width, (uint32_t)ui.cfg.height, old_snap->buf.header.cf,
+                         (uint32_t)ui.cfg.width * 2u, ui.grow_px, (uint32_t)ui.grow_cap);
+        lv_image_set_src(ui.trans_old_img, &ui.grow_buf);
+        grow_curve(&ui.grow_curve);
+    } else {
+        lv_image_set_src(ui.trans_old_img, &old_snap->buf);
+        ui.trans_new_img = lv_image_create(ui.trans_overlay);
+        lv_obj_remove_style_all(ui.trans_new_img);
+        lv_obj_set_clickable(ui.trans_new_img, false);
+        lv_obj_set_size(ui.trans_new_img, ui.cfg.width, ui.cfg.height);
+        lv_image_set_src(ui.trans_new_img, &new_snap->buf);
+    }
 
     // Hide live layers during the transition so LVGL only blits the two flat images.
     if (ui.wallpaper_layer) lv_obj_set_hidden(ui.wallpaper_layer, true);
     if (ui.page_root) lv_obj_set_hidden(ui.page_root, true);
 
-    trans_overlay_anim_cb(NULL, 0);
     lv_anim_t a;
     lv_anim_init(&a);
     lv_anim_set_var(&a, ui.trans_overlay);
+    lv_anim_set_completed_cb(&a, trans_overlay_done_cb);
+    if (grow) {
+        grow_overlay_cb(NULL, 0);
+        lv_anim_set_exec_cb(&a, grow_overlay_cb);
+        lv_anim_set_values(&a, 0, (int32_t)ui.grow_curve.dur_ms);
+        lv_anim_set_duration(&a, ui.grow_curve.dur_ms);
+        lv_anim_start(&a);
+        return true;
+    }
+    trans_overlay_anim_cb(NULL, 0);
     lv_anim_set_exec_cb(&a, trans_overlay_anim_cb);
     lv_anim_set_values(&a, 0, 1024);
     uint32_t dur = mode == deckpult_v0_PageTransition_PAGE_TRANSITION_FADE ? 210 : 250;
     lv_anim_set_duration(&a, dur);
     lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
-    lv_anim_set_completed_cb(&a, trans_overlay_done_cb);
     lv_anim_start(&a);
     return true;
 }
@@ -3057,8 +3210,10 @@ static void animate_page_in(deck_trans_dir_t dir) {
     }
     if (mode == deckpult_v0_PageTransition_PAGE_TRANSITION_UNSPECIFIED)
         mode = deckpult_v0_PageTransition_PAGE_TRANSITION_SLIDE;
+    if (mode != deckpult_v0_PageTransition_PAGE_TRANSITION_SLIDE) ui.grow = false;  // the layout asks for another effect
 
     if (ui.pres) {
+        if (ui.grow && start_presenter_grow()) return;
         if (start_presenter_transition(dir, mode)) return;
         return;  // pictures missing: switch without animation rather than stall for a snapshot
     }
@@ -3163,7 +3318,10 @@ static void build_page_impl(void) {
         snaps_invalidate();
         pic_drop_all();
     }
+    int folder = deck_trans_tile(ui.deck);
     deck_trans_dir_t trans_dir = deck_take_trans_dir(ui.deck);
+    ui.grow_open = trans_dir == DECK_TRANS_UP;
+    ui.grow = ui.grow_open && !resized && grow_from_tile(folder);  // the old page's tiles are still there
     if (ui.panel_dir != DECK_TRANS_NONE) trans_dir = ui.panel_dir;
     ui.panel_dir = DECK_TRANS_NONE;
     // Capture the departing page only if the idle capture has not already taken it (0 ms in the common case).
@@ -3225,6 +3383,7 @@ static void build_page_impl(void) {
         if (ui.page_root) lv_obj_set_hidden(ui.page_root, true);
         lv_obj_move_foreground(ui.trans_overlay);
     } else {
+        if (trans_dir == DECK_TRANS_DOWN && !resized) ui.grow = grow_from_tile(folder);
         animate_page_in(trans_dir);
     }
 }
@@ -3304,6 +3463,7 @@ void deck_ui_build(lv_obj_t *screen, const deck_ui_config_t *cfg, deck_t *deck, 
     ui.prep.slot = -1;
     ui.built_page_idx = ui.prev_page_idx = -1;
     ui.moving_picture = -1;
+    ui.grow_shot = -1;
     ui.pres = s_pres_ops;
     ui.screen = screen;
     ui.cfg = *cfg;

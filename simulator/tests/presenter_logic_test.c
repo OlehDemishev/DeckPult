@@ -193,7 +193,7 @@ static void test_compose(void) {
                 for (int has_new = 0; has_new < 2; has_new++) {
                     int32_t dim = horiz ? lw : lh;
                     for (int32_t off = -dim; off <= dim; off += 5) {
-                        deck_pres_view_t v = {(deck_pres_mode_t)mode, horiz != 0, off, has_new != 0, turns};
+                        deck_pres_view_t v = {(deck_pres_mode_t)mode, horiz != 0, off, has_new != 0, turns, {0}, false};
                         deck_pres_frame_t f;
                         deck_pres_layout(&f, &v, PW, PH, old_pic, new_pic, BG);
                         compose_all(&f, out);
@@ -230,10 +230,82 @@ static void test_compose(void) {
     }
 }
 
+// A folder that grows out of its tile: nothing at the start, the whole page at the end, in between a window of the right
+// size at the right place, however the deck is turned.
+static void test_grow(void) {
+    for (int turns = 0; turns < 4; turns++) {
+        uint16_t *old_pic = make_pic(0, turns), *new_pic = make_pic(1, turns);
+        int lw = (turns & 1) ? PH : PW, lh = (turns & 1) ? PW : PH;
+        uint16_t *out = malloc((size_t)PW * PH * 2);
+        deck_pres_view_t v = {DECK_PRES_GROW, true, 0, true, turns, {4, 6, 12, 10, 3}, false};
+        deck_pres_frame_t f;
+        deck_pres_layout(&f, &v, PW, PH, old_pic, new_pic, BG);
+        compose_all(&f, out);
+        CHECK(!memcmp(out, old_pic, (size_t)PW * PH * 2));
+        v.off = DECK_PRES_GROW_END;
+        deck_pres_layout(&f, &v, PW, PH, old_pic, new_pic, BG);
+        compose_all(&f, out);
+        CHECK(!memcmp(out, new_pic, (size_t)PW * PH * 2));
+
+        v.shrink = true;  // the way back: the old page is the window, and gone at the end
+        deck_pres_layout(&f, &v, PW, PH, new_pic, old_pic, BG);
+        compose_all(&f, out);
+        CHECK(!memcmp(out, new_pic, (size_t)PW * PH * 2));
+        v.off = 0;
+        deck_pres_layout(&f, &v, PW, PH, new_pic, old_pic, BG);
+        compose_all(&f, out);
+        CHECK(!memcmp(out, old_pic, (size_t)PW * PH * 2));
+        v.shrink = false;
+
+        for (v.off = DECK_PRES_GROW_END / 4; v.off <= DECK_PRES_GROW_END; v.off += 97) {
+            deck_pres_layout(&f, &v, PW, PH, old_pic, new_pic, BG);
+            CHECK(f.alpha1 == 255);
+            compose_all(&f, out);
+            // The window as it should lie on the logical screen, turned to the panel; corners apart.
+            int x0 = 4 - 4 * v.off / DECK_PRES_GROW_END, y0 = 6 - 6 * v.off / DECK_PRES_GROW_END;
+            int x1 = 16 + (lw - 16) * v.off / DECK_PRES_GROW_END, y1 = 16 + (lh - 16) * v.off / DECK_PRES_GROW_END;
+            deck_area_t a = deck_turn_area((deck_area_t){x0, y0, x1 - 1, y1 - 1}, PW, PH, turns);
+            for (int y = 0; y < PH; y++) {
+                for (int x = 0; x < PW; x++) {
+                    bool in = x > a.x1 && x < a.x2 && y > a.y1 && y < a.y2, near = x >= a.x1 - 1 && x <= a.x2 + 1 && y >= a.y1 - 1 && y <= a.y2 + 1;
+                    bool corner = (x < a.x1 + 4 || x > a.x2 - 4) && (y < a.y1 + 4 || y > a.y2 - 4);
+                    uint16_t p = out[y * PW + x], was = old_pic[y * PW + x];
+                    // Byte order swapped: green's upper bits and red are in the low byte. Dimmed = no channel brighter.
+                    int g_now = (p & 7) << 3 | p >> 13, g_was = (was & 7) << 3 | was >> 13;
+                    bool dimmed = g_now <= g_was && ((p >> 3) & 31) <= ((was >> 3) & 31) && ((p >> 8) & 31) <= ((was >> 8) & 31);
+                    if (in && !corner) {
+                        // The pixel of the new page that belongs here.
+                        int sx = (x - f.wx) * PW / f.ww, sy = (y - f.wy) * PH / f.wh;
+                        CHECK(p == new_pic[sy * PW + sx]);
+                    }
+                    if (!near) CHECK(dimmed);
+                }
+            }
+            // Copying rows, for the RGB panels: the same window, the page where it belongs.
+            deck_pres_window_plain(&f);
+            compose_all(&f, out);
+            for (int y = 0; y < PH; y++) {
+                deck_pres_piece_t piece[DECK_PRES_PIECES];
+                uint16_t row[PW];
+                int n = deck_pres_pieces(&f, y, piece), x = 0;
+                for (int i = 0; i < n; i++) {
+                    CHECK(x % 2 == 0 && piece[i].px > 0);
+                    for (int k = 0; k < piece[i].px && x < PW; k++) row[x++] = piece[i].src ? piece[i].src[k] : f.bg;
+                }
+                CHECK(x == PW && !memcmp(row, out + y * PW, sizeof row));
+                for (x = 0; x < PW; x++) CHECK(row[x] == old_pic[y * PW + x] || row[x] == new_pic[y * PW + x]);
+            }
+        }
+        free(out);
+        free(old_pic);
+        free(new_pic);
+    }
+}
+
 static void test_fade(void) {
     uint16_t *a = malloc((size_t)PW * PH * 2), *b = malloc((size_t)PW * PH * 2), *out = malloc((size_t)PW * PH * 2);
     for (int i = 0; i < PW * PH; i++) a[i] = 0, b[i] = 0xFFFF;
-    deck_pres_view_t v = {DECK_PRES_FADE, true, 0, true, 0};
+    deck_pres_view_t v = {DECK_PRES_FADE, true, 0, true, 0, {0}, false};
     deck_pres_frame_t f;
     deck_pres_layout(&f, &v, PW, PH, a, b, BG);
     CHECK(f.alpha1 == 0);
@@ -260,6 +332,7 @@ int main(void) {
     test_curve();
     test_pagecache();
     test_compose();
+    test_grow();
     test_fade();
     if (failures) {
         printf("%d failure(s)\n", failures);

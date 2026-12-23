@@ -323,10 +323,26 @@ static void test_bad_layouts(void) {
 static void test_folder_back(void) {
     env_t e;
     setup(&e, true);
+    CHECK(deck_trans_tile(e.deck) == -1 && deck_back_page(e.deck) == -1);
+    int main_page = deck_current_page_index(e.deck), folder = -1;
+    for (int i = 0; i < (int)deck_current_page(e.deck)->tiles_count; i++)
+        if (strcmp(deck_current_page(e.deck)->tiles[i].key_id, "k4") == 0) folder = i;
     tap(&e, "k4");  // main -> claude
     CHECK_STR(current(&e), "claude");
+    CHECK(folder >= 0 && deck_trans_tile(e.deck) == folder && deck_back_page(e.deck) == main_page);
+    CHECK(deck_take_trans_dir(e.deck) == DECK_TRANS_UP && deck_trans_tile(e.deck) == -1);
     tap(&e, "back");
     CHECK_STR(current(&e), "main");
+    CHECK(deck_trans_tile(e.deck) == folder && deck_back_page(e.deck) == -1);  // back into the same tile
+    CHECK(deck_take_trans_dir(e.deck) == DECK_TRANS_DOWN);
+    tap(&e, "k4");
+    deck_take_trans_dir(e.deck);
+    deck_side_home(e.deck);  // home closes the folder as well
+    CHECK_STR(current(&e), "main");
+    CHECK(deck_trans_tile(e.deck) == folder);
+    CHECK(active_page(&e, "claude"));
+    CHECK(deck_trans_tile(e.deck) == -1);
+    CHECK(active_page(&e, "main"));
     CHECK(active_page(&e, "claude"));
     CHECK_STR(current(&e), "claude");
     tap(&e, "back");  // nowhere to go back to

@@ -52,8 +52,10 @@ struct deck {
     uint16_t current;
     deckpult_v0_Page page;  // the current page, the only one decoded
     uint16_t back[BACK_DEPTH];
+    int16_t back_tile[BACK_DEPTH];  // the folder tile on that page, -1 = opened another way
     uint8_t back_count;
     deck_trans_dir_t trans_dir;  // direction of the last page switch (consumed by UI)
+    int16_t trans_tile;          // deck_trans_tile()
 
     live_t *live;
     uint16_t live_count, live_cap;
@@ -145,6 +147,7 @@ static void open_page(deck_t *d, uint16_t index) {
     pb_release(deckpult_v0_Page_fields, &d->page);
     memset(&d->page, 0, sizeof(d->page));
     d->current = index;
+    d->trans_tile = -1;  // the caller knows better if a folder was opened or closed
     if (load_page(d, index, &d->page)) return;
     if (!d->use_default) {
         deck_log("deck: cannot load page %u; switching to the default layout", index);
@@ -860,11 +863,20 @@ static void send_key_event(deck_t *d, deckpult_v0_PressType press) {
     if (d->sinks.send_key_event) d->sinks.send_key_event(d->sinks.ctx, &d->press.event);
 }
 
-static void open_folder(deck_t *d, const char *target) {
+static int tile_index(const deckpult_v0_Page *page, const char *key_id) {
+    for (pb_size_t i = 0; key_id && i < page->tiles_count; i++)
+        if (strcmp(page->tiles[i].key_id, key_id) == 0) return (int)i;
+    return -1;
+}
+
+// `key_id`: the tile that was tapped, NULL = opened by a swipe.
+static void open_folder(deck_t *d, const char *target, const char *key_id) {
     if (!target[0]) {  // back to the page this one was opened from; nowhere to go = stay
         if (d->back_count == 0) return;
         d->trans_dir = DECK_TRANS_DOWN;
-        open_page(d, d->back[--d->back_count]);
+        d->back_count--;
+        open_page(d, d->back[d->back_count]);
+        d->trans_tile = d->back_tile[d->back_count];
         notify(d, DECK_CHANGED_PAGE, NULL);
         return;
     }
@@ -873,10 +885,17 @@ static void open_folder(deck_t *d, const char *target) {
         deck_log("deck: folder points to unknown page %s", target);
         return;
     }
-    if (d->back_count == BACK_DEPTH) memmove(d->back, d->back + 1, sizeof(d->back[0]) * --d->back_count);
-    d->back[d->back_count++] = d->current;
+    if (d->back_count == BACK_DEPTH) {
+        d->back_count--;
+        memmove(d->back, d->back + 1, sizeof(d->back[0]) * d->back_count);
+        memmove(d->back_tile, d->back_tile + 1, sizeof(d->back_tile[0]) * d->back_count);
+    }
     d->trans_dir = DECK_TRANS_UP;
+    int16_t tile = (int16_t)tile_index(deck_current_page(d), key_id);
+    d->back_tile[d->back_count] = tile;
+    d->back[d->back_count++] = d->current;
     open_page(d, (uint16_t)page);
+    d->trans_tile = tile;
     notify(d, DECK_CHANGED_PAGE, NULL);
 }
 
@@ -924,7 +943,7 @@ bool deck_press(deck_t *d, const char *key_id, deckpult_v0_PressType press) {
     if (press != deckpult_v0_PressType_PRESS_TYPE_UP) return false;
     d->press.active = false;
     if (d->press.host) send_key_event(d, press);
-    if (d->press.folder) open_folder(d, d->press.target);
+    if (d->press.folder) open_folder(d, d->press.target, d->press.event.key_id);
     return true;
 }
 
@@ -1010,10 +1029,12 @@ void deck_side_media(deck_t *d, deckpult_v0_MediaKey key) {
 
 void deck_side_home(deck_t *d) {
     int start = find_page(d, manifest(d)->start_page_id);
+    int tile = d->back_count && d->back[0] == start ? d->back_tile[0] : -1;  // home closes the folder as well
     d->back_count = 0;
     if (start < 0 || start == d->current) return;
     d->trans_dir = DECK_TRANS_DOWN;
     open_page(d, (uint16_t)start);
+    d->trans_tile = (int16_t)tile;
     notify(d, DECK_CHANGED_PAGE, NULL);
 }
 
@@ -1086,7 +1107,7 @@ bool deck_swipe(deck_t *d, deckpult_v0_SwipeDirection dir) {
         case deckpult_v0_SwipeAction_SWIPE_ACTION_BACK:
             if (d->back_count > 0) {
                 deck_press_cancel(d);
-                open_folder(d, "");
+                open_folder(d, "", NULL);
                 return true;
             }
             if (count > 1) {
@@ -1105,7 +1126,7 @@ bool deck_swipe(deck_t *d, deckpult_v0_SwipeDirection dir) {
             int target = find_page(d, b->target_page_id);
             if (target < 0 || (uint16_t)target == d->current) return false;
             deck_press_cancel(d);
-            open_folder(d, b->target_page_id);
+            open_folder(d, b->target_page_id, NULL);
             if (dir == deckpult_v0_SwipeDirection_SWIPE_DIRECTION_LEFT) d->trans_dir = DECK_TRANS_LEFT;
             else if (dir == deckpult_v0_SwipeDirection_SWIPE_DIRECTION_RIGHT) d->trans_dir = DECK_TRANS_RIGHT;
             else if (dir == deckpult_v0_SwipeDirection_SWIPE_DIRECTION_DOWN) d->trans_dir = DECK_TRANS_DOWN;
@@ -1195,9 +1216,14 @@ const char *deck_wallpaper(const deck_t *d) { return manifest(d)->wallpaper; }
 deckpult_v0_PageTransition deck_transition(const deck_t *d) {
     return (deckpult_v0_PageTransition)manifest(d)->transition;
 }
+int deck_trans_tile(const deck_t *d) { return d->trans_dir == DECK_TRANS_NONE ? -1 : d->trans_tile; }
+
+int deck_back_page(const deck_t *d) { return d->back_count ? d->back[d->back_count - 1] : -1; }
+
 deck_trans_dir_t deck_take_trans_dir(deck_t *d) {
     deck_trans_dir_t dir = d->trans_dir;
     d->trans_dir = DECK_TRANS_NONE;
+    d->trans_tile = -1;
     return dir;
 }
 bool deck_is_default_layout(const deck_t *d) { return d->use_default; }

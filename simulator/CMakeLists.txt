@@ -333,6 +333,15 @@ endforeach()
 add_test(NAME script_panels_presenter
     COMMAND deckpult-sim --board lcdwiki-es3c35p --presenter --layout "${SCRIPTS}/../layouts/showcase.json"
             --script "${SCRIPTS}/panels.json" --screenshot "${SHOTS}/panels-presenter.png")
+# A folder grows out of its tile and shrinks back; also interrupted by the host and by the next tap.
+foreach(board lcdwiki-es3c35p waveshare-esp32-s3-touch-lcd-7b esp32-2424s012)
+    add_test(NAME script_folder_grows_${board}
+        COMMAND deckpult-sim --board ${board} --layout "${SCRIPTS}/../layouts/folder.json"
+                --script "${SCRIPTS}/folder_grows.json" --screenshot "${SHOTS}/folder-grows-${board}.png")
+endforeach()
+add_test(NAME script_folder_grows_presenter
+    COMMAND deckpult-sim --board lcdwiki-es3c35p --presenter --layout "${SCRIPTS}/../layouts/folder.json"
+            --script "${SCRIPTS}/folder_grows.json" --screenshot "${SHOTS}/folder-grows-presenter.png")
 # The host's question (D-071): opens by itself only on its pages, answers once, closes with "back", its end and the link.
 foreach(board lcdwiki-es3c35p waveshare-esp32-s3-touch-lcd-7b esp32-2424s012)
     add_test(NAME script_question_${board}
