@@ -78,7 +78,7 @@
      "shape": "rect",
      "icon": null,
      "label": {
-      "rect": {"x": 41, "y": 80, "w": 42, "h": 21},
+      "rect": {"x": 38, "y": 81, "w": 48, "h": 20},
       "lines": 1
      }
     },
@@ -86,7 +86,7 @@
      "keyId": "icon",
      "rect": {"x": 94, "y": 65, "w": 52, "h": 52},
      "shape": "rect",
-     "icon": {"x": 108, "y": 80, "w": 23, "h": 22},
+     "icon": {"x": 108, "y": 79, "w": 24, "h": 23},
      "label": null
     },
     {
@@ -95,7 +95,7 @@
      "shape": "rect",
      "icon": null,
      "label": {
-      "rect": {"x": 157, "y": 70, "w": 42, "h": 42},
+      "rect": {"x": 154, "y": 71, "w": 48, "h": 40},
       "lines": 2
      }
     },
@@ -105,7 +105,7 @@
      "shape": "rect",
      "icon": null,
      "label": {
-      "rect": {"x": 41, "y": 128, "w": 42, "h": 42},
+      "rect": {"x": 38, "y": 129, "w": 48, "h": 40},
       "lines": 2
      }
     },
@@ -115,7 +115,7 @@
      "shape": "rect",
      "icon": null,
      "label": {
-      "rect": {"x": 99, "y": 128, "w": 42, "h": 42},
+      "rect": {"x": 96, "y": 129, "w": 48, "h": 40},
       "lines": 2
      }
     },
@@ -125,7 +125,7 @@
      "shape": "rect",
      "icon": null,
      "label": {
-      "rect": {"x": 157, "y": 128, "w": 42, "h": 42},
+      "rect": {"x": 154, "y": 129, "w": 48, "h": 40},
       "lines": 2
      }
     }

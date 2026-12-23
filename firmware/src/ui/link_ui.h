@@ -22,6 +22,9 @@ void link_ui_on_change(void (*changed)(void));
 // The deck was turned: the code is laid out again, a hint goes. Nothing happens if the size is the same.
 void link_ui_resized(int32_t width, int32_t height);
 
+// A computer is connected over any link.
+bool link_ui_connected(void);
+
 // Status icons in a row: USB, Bluetooth, Wi-Fi. Dim = not connected, bright = connected. USB is bright while a
 // computer uses the deck as a USB keyboard or the app talks to it over USB. Wi-Fi: dim = off, blue = joining the
 // network or looking for the computer, bright = connected to the app, amber = wrong password or network not found.

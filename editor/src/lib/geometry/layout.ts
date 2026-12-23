@@ -8,25 +8,24 @@ const f32 = Math.fround;
 const div = (a: number, b: number) => Math.trunc(a / b);
 
 export interface Metrics {
-  /** Line height of the symbol font (LVGL Montserrat 20 / 28 / 48). */
+  /** Line height of the symbol font (deck_icon_24 / 30 / 56). */
   iconLine: number;
   text: TextFontSize;
   title: TextFontSize;
-  /** Status bar symbol font: line height and advance of the USB, Bluetooth and Wi-Fi symbols (Montserrat 14 / 20). */
+  /** Status bar symbol font: line height and advance of the USB, Bluetooth and Wi-Fi symbols (deck_icon_16 / 22). */
   status: { line: number; usb: number; bluetooth: number; wifi: number };
   pad: number;
   gap: number;
   barH: number;
-  outline: number;
 }
 
 /** metrics_for() */
 export function metricsFor(screenClass: ScreenClass): Metrics {
-  const status14 = { line: 16, usb: 18, bluetooth: 12, wifi: 18 };
-  const status20 = { line: 22, usb: 25, bluetooth: 18, wifi: 25 };
-  if (screenClass === "large") return { iconLine: 52, text: 20, title: 28, status: status20, pad: 20, gap: 16, barH: 56, outline: 4 };
-  if (screenClass === "medium") return { iconLine: 30, text: 14, title: 20, status: status14, pad: 12, gap: 10, barH: 40, outline: 3 };
-  return { iconLine: 22, text: 16, title: 16, status: status14, pad: 8, gap: 6, barH: 32, outline: 2 };
+  const status16 = { line: 16, usb: 16, bluetooth: 16, wifi: 16 };
+  const status22 = { line: 21, usb: 22, bluetooth: 22, wifi: 22 };
+  if (screenClass === "large") return { iconLine: 53, text: 20, title: 28, status: status22, pad: 20, gap: 16, barH: 56 };
+  if (screenClass === "medium") return { iconLine: 29, text: 13, title: 20, status: status16, pad: 12, gap: 10, barH: 40 };
+  return { iconLine: 23, text: 16, title: 16, status: status16, pad: 8, gap: 6, barH: 32 };
 }
 
 export interface Rect {
@@ -240,6 +239,22 @@ function lroundf(v: number): number {
   return v < 0 ? -Math.round(-v) : Math.round(v);
 }
 
+/** status_bar_in(): one dot per page in the middle of the bar, none where the page name needs the room. */
+export function pageDots(screen: Screen, name: string, bar: StatusBar, page: number, count: number): Array<Rect & { current: boolean }> {
+  const m = metricsFor(screen.screenClass);
+  const dot = Math.max(4, div(m.barH, 7));
+  const step = div(dot * 9, 5);
+  const wide = div(dot * 5, 2);
+  let x = div(screen.width - ((count - 1) * step + wide), 2);
+  if (count < 2 || page < 0 || page >= count || bar.title.x + unwrappedWidth(name, deckFont(m.title)) + m.gap > x) return [];
+  return Array.from({ length: count }, (_, i) => {
+    const current = i === page;
+    const r = { x, y: div(m.barH, 2) - div(dot, 2), w: current ? wide : dot, h: dot, current };
+    x += current ? step + div(dot * 3, 2) : step;
+    return r;
+  });
+}
+
 // ---- Tile contents ------------------------------------------------------------------------------------------------
 
 export interface TileView {
@@ -249,15 +264,12 @@ export interface TileView {
    * (`picture`: scaled down here to the room the tile has, never up); null = none.
    */
   icon: { w: number; h: number; picture?: boolean } | null;
-  /** The tile has its own background colour (then it has no border). */
-  ownBg: boolean;
   valueText?: string;
   progress?: boolean;
 }
 
 export interface TileContent {
   pad: number;
-  border: number;
   radius: number;
   showIcon: boolean;
   showValue: boolean;
@@ -278,6 +290,11 @@ function pictureSize(w: number, h: number, maxW: number, maxH: number): { w: num
   return maxW * h <= maxH * w ? { w: maxW, h: Math.max(1, div(h * maxW, w)) } : { w: Math.max(1, div(w * maxH, h)), h: maxH };
 }
 
+/** TILE_RADIUS() */
+export function tileRadius(screen: Screen, side: number): number {
+  return Math.min(div(side * 27, 100), div(Math.min(screen.width, screen.height), 12));
+}
+
 /** tile_create() + tile_refresh(): what a tile shows and where (relative to the tile). */
 export function tileContent(screen: Screen, box: Rect & { circle: boolean }, view: TileView): TileContent {
   const m = metricsFor(screen.screenClass);
@@ -286,8 +303,8 @@ export function tileContent(screen: Screen, box: Rect & { circle: boolean }, vie
   const side = Math.min(box.w, box.h);
   const pad = box.circle ? div(side * 3, 20) : div(side, 12);
   const gap = div(pad, 2);
-  const border = view.ownBg ? 0 : 1;
-  const radius = box.circle ? div(side, 2) : div(side, 8);
+  const padX = box.circle ? pad : div(side, 20);
+  const radius = box.circle ? div(side, 2) : tileRadius(screen, side);
   const hasValue = !!view.valueText;
   const hasLabel = view.label.length > 0;
   const hasIcon = !!view.icon;
@@ -307,8 +324,8 @@ export function tileContent(screen: Screen, box: Rect & { circle: boolean }, vie
   } else {
     // What fits, in this order of priority: value, label, icon; then a second label line if there is room.
     let room = box.circle ? div(box.h * 7, 10) : box.h - 2 * pad;
-    const textW = box.circle ? div(box.w * 7, 10) : box.w - 2 * pad;
-    if (view.progress && !box.circle) room -= Math.max(4, div(side, 24));
+    const textW = box.circle ? div(box.w * 7, 10) : box.w - 2 * padX;
+    if (view.progress && !box.circle) room -= Math.max(4, div(side, 24)) + gap;
     const valueH = titleFont.lineHeight + gap;
     showValue = hasValue && valueH - gap <= room;
     if (showValue) room -= valueH;
@@ -324,19 +341,18 @@ export function tileContent(screen: Screen, box: Rect & { circle: boolean }, vie
     }
     if (showLabel && unwrappedWidth(view.label, font) > textW && room >= lineH) lines = 2;
   }
-  // Flex column, centred, inside the content box (padding and border).
-  const inset = pad + border;
-  const cw = box.w - 2 * inset;
-  const ch = box.h - 2 * inset;
+  // Flex column, centred, inside the content box.
+  const cw = box.w - 2 * padX;
+  const ch = box.h - 2 * pad;
   const parts: Array<["icon" | "value" | "label", number, number]> = [];
   if (showIcon && icon) parts.push(["icon", icon.w, icon.h]);
   if (showValue) parts.push(["value", cw, titleFont.lineHeight]);
   if (showLabel) parts.push(["label", cw, lines * lineH]);
   const total = parts.reduce((s, [, , h]) => s + h, 0) + Math.max(0, parts.length - 1) * gap;
-  let y = inset + div(ch - total, 2);
+  let y = pad + div(ch - total, 2);
   // lv_flex.c: the track is as wide as its widest item and centred; items are centred in it, its width rounded up to even.
   const trackW = Math.max(0, ...parts.map(([, w]) => w));
-  const trackX = inset + div(cw - trackW, 2);
+  const trackX = padX + div(cw - trackW, 2);
   const at: Record<string, Rect | null> = { icon: null, value: null, label: null };
   for (const [part, w, h] of parts) {
     at[part] = { x: trackX + div(((trackW + 1) & ~1) - w, 2), y, w, h };
@@ -344,7 +360,6 @@ export function tileContent(screen: Screen, box: Rect & { circle: boolean }, vie
   }
   return {
     pad,
-    border,
     radius,
     showIcon,
     showValue,

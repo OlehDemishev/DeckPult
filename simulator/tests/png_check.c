@@ -2,6 +2,7 @@
 // Reads a PNG written by deckpult-sim (8-bit RGB, stored deflate blocks), checks its size and that it is not blank.
 // For round screens it also checks that the corners are masked black. With test-screen it checks the hardware test
 // screen: pure red, green and blue areas, and a white outline on the outermost pixels.
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -95,9 +96,11 @@ int main(int argc, char **argv) {
 
     if (round) {
         const uint8_t *corner = raw + 1;  // pixel (0, 0)
-        const uint8_t *centre = raw + (h / 2) * row + 1 + (w / 2) * 3;
+        bool drawn = false;  // the background is black too, so look for the page name around the middle
+        for (uint32_t y = h / 3; y < h * 2 / 3; y++)
+            for (uint32_t i = w / 3 * 3; i < w * 2 / 3 * 3; i++) drawn |= raw[y * row + 1 + i] != 0;
         if (corner[0] | corner[1] | corner[2]) return fail("round screen: corner is not masked");
-        if (!test_screen && !(centre[0] | centre[1] | centre[2])) return fail("round screen: centre is black");
+        if (!test_screen && !drawn) return fail("round screen: nothing drawn in the middle");
     }
     if (test_screen) {
         // Each primary must cover a real area (at least 2 % of the screen), in exactly 255/0/0, 0/255/0, 0/0/255.

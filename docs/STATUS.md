@@ -6,6 +6,8 @@
 **Updated:** 2026-12-23
 
 **Now:**
+- A look like a watch for the deck and the editor's preview (pull/73, merged): on Oleh's ES3C35P since 2026-12-23,
+  confirmed by Oleh. The 7B still has the old look
 - Claude's questions on the deck (pull/65, pull/66, merged): behind a setting that is off
 - Oleh's Mac runs the app 0.0.5 and the ES3C35P the firmware from the same commit since 2026-12-23, confirmed by Oleh. The 7B still has
   its old firmware: approved, waits for a data cable to the Mac
@@ -17,10 +19,12 @@
   no further Windows stage without asking him
 
 **Next:**
+- Watch-like look: let a folder grow out of its tile; a light look as a separate step
 - Mac app: the first release (`scripts/release-mac.sh`), once Oleh has the Apple credentials
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- Decide on a light look: it needs a setting that reaches the deck, so a change to the frozen protocol or to the layout
 - Decide whether DeckPult may switch on Claude's accessibility mode by itself while a question waits (docs/CLAUDE-QUESTIONS.md)
 - Connect the 7B to the Mac by its USB connector for flashing; decide whether the app's unsent edit of its pages goes to it
 - Say which key of the main page gives way to the Claude tile
@@ -51,6 +55,25 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-23 — A look like a watch (branch `feat/watch-look`)
+
+Done: the firmware UI and the editor's preview follow the mock-up Oleh approved (D-054). Black background, large corners,
+tiles in a dark tint of their colour and in the full colour while on; levels as rings with the number inside; large digits;
+page dots in the status bar; link icons only while no computer is connected; side strips as pills. A key shrinks under the
+finger and springs back. Inter (OFL-1.1) and Phosphor (MIT) replace Montserrat and Font Awesome in the firmware and the editor.
+Checked: simulator pictures of all three boards (3.5" upright and on its side), panels, a question, a dial; ctest 137 of 137
+(geometry files regenerated; the round picture check now looks for the page name, as the background is black); editor check,
+220 tests and build, preview looked at in a browser for the three mock decks; firmware builds for all three boards;
+translations and board profiles. macOS and Windows apps are unchanged, their tests were not run here.
+On the ES3C35P (flashed with Oleh's yes, only the active app slot, whole flash copied first): boots, keeps its layout (revision 42), links
+over USB and Bluetooth. Measured with `es3c35p-perf`, which now taps a key too: page swipes about 16.2 ms a frame (61 a second) with
+a few frames lost in the first swipe; one frame of a key press takes about 14 ms of work. A press shows only some 12 frames, on average 35 ms
+apart: the key moves 3 pixels a side, so probably there is often no new picture to draw.
+Oleh confirmed the look on the screen ("на экране ок", 2026-12-23). GitHub ran no checks for this PR; all of them except the Windows tests ran on the Mac.
+Left: the rings' animation was not measured. After a restart the board twice did not come back
+through a USB hub ("persistent enumeration failures" in the Mac's log) until the cable was plugged in again. Folders do not grow out of their tile yet. No
+light look. The mock-up showed the time in the status bar; the deck has no clock, so the bar has none.
 
 ## 2026-12-23 — App 0.0.5 installed, ES3C35P flashed (branch `docs/small-deck-confirmed`)
 

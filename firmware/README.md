@@ -371,7 +371,7 @@ A key's HID actions (hotkey, text, media key, with delays) become keyboard and c
 - **Link:** USB when a computer has configured the USB device (and is not suspended while a computer is connected over
   Bluetooth), else Bluetooth when a bonded computer is connected and
   encrypted, else nothing: the press is dropped and the screen shows "No computer connected" (at most once per 5 s in
-  the log). The status bar's USB / Bluetooth icons are bright while that link is up (USB also while the app has a USB
+  the log). The status bar shows its link icons only while no computer is connected. The USB / Bluetooth icons are bright while that link is up (USB also while the app has a USB
   session); the Wi-Fi icon shows the Wi-Fi state (see "Host link").
 - **Reports:** a hotkey sends modifiers, modifiers + keys, modifiers, all up; text sends each character down and up; a
   media key sends the usage and 0. Delays wait on the loop task's clock, never blocking it.

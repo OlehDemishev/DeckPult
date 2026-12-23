@@ -68,8 +68,8 @@ conflict) and makes the next send fail.
 - Content Security Policy (`index.html`): only the editor's own origin; images also from `blob:` and `data:`; no
   network, no frames, no forms. The dev server works with it.
 - Strings: every UI text is in `../i18n/*.json` under `editor.`; the language comes from `app.info`.
-- Fonts: the preview uses Montserrat (the deck's font, bundled via @fontsource) and Font Awesome 5 Free for the deck's
-  LVGL symbols, so tiles look like the device. Licences are in `public/licenses/` and are shipped in `dist/licenses/`.
+- Fonts: the preview uses Inter SemiBold and Phosphor Fill, the deck's own fonts (firmware/src/ui/fonts), so tiles look
+  like the device. Licences are in `public/licenses/` and are shipped in `dist/licenses/`.
 - `dist/` must be served from an origin (WebView2 `SetVirtualHostNameToFolderMapping`, WKWebView `WKURLSchemeHandler`);
   Chromium refuses module scripts from `file://`.
 
@@ -85,7 +85,7 @@ conflict) and makes the next send fail.
 | typescript | 6.0.3 | Apache-2.0 |
 | vitest | 5.1.2 | MIT |
 | lucide-static | 1.94.0 | ISC (parts from Feather: MIT) — shipped: icon data |
-| @fontsource/montserrat | 5.3.1 | OFL-1.1 — shipped: 3 woff2 files |
-| @fortawesome/fontawesome-free | 5.15.4 | fonts OFL-1.1, icons CC BY 4.0, code MIT — shipped: 2 woff2 files |
+| @fontsource/inter | 5.3.2 | OFL-1.1 — shipped: 3 woff2 files |
+| @phosphor-icons/web | 2.1.1 | MIT — shipped: 1 woff2 file |
 
 All are GPL-3.0 compatible.

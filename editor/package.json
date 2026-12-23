@@ -17,8 +17,8 @@
     "gen:fonts": "node scripts/gen-font-metrics.mjs"
   },
   "devDependencies": {
-    "@fontsource/montserrat": "5.3.1",
-    "@fortawesome/fontawesome-free": "5.15.4",
+    "@fontsource/inter": "5.3.2",
+    "@phosphor-icons/web": "2.1.1",
     "@sveltejs/vite-plugin-svelte": "7.3.3",
     "@tsconfig/svelte": "5.0.9",
     "happy-dom": "21.0.4",

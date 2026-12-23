@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const fontsDir = join(here, "../../firmware/src/ui/fonts");
 const out = join(here, "../src/lib/geometry/font-metrics.json");
-export const SIZES = [14, 16, 20, 28];
+export const SIZES = [13, 16, 20, 28];
 
 const numbers = (body) => body.split(/[\s,]+/).filter(Boolean).map((n) => Number.parseInt(n, n.startsWith("0x") ? 16 : 10));
 function array(src, name) {

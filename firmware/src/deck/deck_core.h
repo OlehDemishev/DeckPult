@@ -52,6 +52,7 @@ typedef struct {
     const char *label;
     const char *icon_id;
     uint32_t bg_color;       // 0 = default tile colour
+    bool live_color;         // the host sent bg_color with a TileUpdate; it is not the layout's
     const char *value_text;  // "" = none
     float progress;          // < 0 = hidden
     bool on;                 // toggle state
