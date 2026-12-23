@@ -2,6 +2,10 @@
 
 #include <string.h>
 
+#if defined(ESP_PLATFORM) && !defined(__clang__)
+#pragma GCC optimize("O2")  // the loops over the pixels of a frame; the rest of the firmware is built for size
+#endif
+
 static int32_t clampi(int32_t v, int32_t lo, int32_t hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
 int32_t deck_pres_rubber(int32_t off, int32_t dim) {
@@ -155,7 +159,21 @@ COMPOSE_ATTR static void compose_window_row(const deck_pres_frame_t *f, uint16_t
         for (int32_t x = a; x < b; x++, sx += (uint32_t)f->step_x) d[x] = s[sx >> 16];
     } else {
         uint32_t al = ((uint32_t)f->alpha1 * 32u + 127u) / 255u;
-        for (int32_t x = a; x < b; x++, sx += (uint32_t)f->step_x) d[x] = blend565(d[x], s[sx >> 16], al, f->native);
+        uint32_t last = UINT32_MAX;  // most neighbours are alike: no need to blend the same two colours again
+        uint16_t out = 0;
+        for (int32_t x = a; x < b; x++, sx += (uint32_t)f->step_x) {
+            uint32_t both = (uint32_t)d[x] << 16 | s[sx >> 16];
+            if (both != last || both == UINT32_MAX) last = both, out = blend565(d[x], (uint16_t)both, al, f->native);
+            d[x] = out;
+        }
+    }
+}
+
+static inline __attribute__((always_inline)) void darken(uint16_t *d, const uint16_t *s, int32_t n, uint32_t dim, bool native) {
+    uint16_t last = 0, out = 0;  // black stays black
+    for (int32_t x = 0; x < n; x++) {
+        if (s[x] != last) last = s[x], out = blend565(last, 0, dim, native);
+        d[x] = out;
     }
 }
 
@@ -168,8 +186,8 @@ COMPOSE_ATTR static void old_page_row(const deck_pres_frame_t *f, uint16_t *d, i
     }
     int32_t a = f->w, b = f->w, sy;
     if (!f->src[1] || f->alpha1 != 255 || !window_row(f, y, &a, &b, &sy)) a = b = f->w;
-    for (int32_t x = 0; x < a; x++) d[x] = s[x] ? blend565(s[x], 0, f->dim, f->native) : 0;
-    for (int32_t x = b; x < f->w; x++) d[x] = s[x] ? blend565(s[x], 0, f->dim, f->native) : 0;
+    darken(d, s, a, f->dim, f->native);
+    darken(d + b, s + b, f->w - b, f->dim, f->native);
 }
 
 COMPOSE_ATTR void deck_pres_compose(const deck_pres_frame_t *f, uint16_t *dst, int32_t y0, int32_t rows) {

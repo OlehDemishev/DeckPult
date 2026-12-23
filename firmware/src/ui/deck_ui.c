@@ -370,6 +370,11 @@ static struct {
     deck_pres_from_t grow_from;   // the tile
     bool grow_wait;               // the presenter holds the old page until LVGL has drawn the new one
     uint32_t grow_wait_ms;
+    bool grow_early;              // it already moves, the new page is built when it is over (rebuild_pending is set)
+    struct {                      // the folder opened last: closing it can start before its tile is built again
+        int32_t folder, page, tile;
+        deck_pres_from_t from;
+    } grow_last;
     int32_t grow_shot;            // page whose picture was taken in passing, with the key still pressed; -1 = none
     uint8_t *grow_px;             // composed frame of the overlay path
     size_t grow_cap;
@@ -877,8 +882,9 @@ static void pres_finish_now(void);
 static void page_swipe_event(lv_event_t *e) {
     switch (lv_event_get_code(e)) {
         case LV_EVENT_PRESSED:
-            // A folder is still opening or closing, but the page behind the picture is drawn: the finger gets its tile now.
-            if (ui.pres_on && ui.pres_mode == DECK_PRES_GROW && !ui.rebuild_pending && ui.pres->screen_clean()) {
+            // A folder is still opening or closing: the finger ends that and gets its tile now.
+            if (ui.pres_on && ui.pres_mode == DECK_PRES_GROW &&
+                (ui.grow_early || (!ui.rebuild_pending && ui.pres->screen_clean()))) {
                 pres_finish_now();
                 lv_indev_reset(lv_indev_active(), NULL);  // looks again for what is under the finger
                 break;
@@ -2365,12 +2371,19 @@ static void pres_block_enable(bool on) {
     if (ui.pres_block) lv_obj_set_clickable(ui.pres_block, on);
 }
 
+static void build_page(void);
+
 static void pres_finish_now(void) {
     if (!ui.pres_on) return;
 #if DECKPULT_PERF
     feel_shown();
 #endif
     pres_apply_pending();
+    if (ui.grow_early) {  // the picture stays until the real page is drawn
+        deck_press_cancel(ui.deck);
+        build_page();
+        lv_refr_now(lv_obj_get_display(ui.screen));
+    }
     ui.pres->finish();
     ui.pres_on = false;
     ui.grow_wait = false;
@@ -2592,6 +2605,27 @@ static bool start_presenter_grow(void) {
     ui.grow_wait = ns < 0;
     ui.grow_wait_ms = lv_tick_get();
     if (ns >= 0) pres_grow(ns);
+    return true;
+}
+
+// Starts the animation before the new page is built, as after a swipe: building and drawing it takes the time of several
+// frames, and drawing slows the presenter down. Only when both pictures are there.
+static bool start_grow_early(deck_trans_dir_t dir, int folder) {
+    int32_t cur = (int32_t)shown_index();
+    deckpult_v0_PageTransition mode = deck_transition(ui.deck);
+    if (!ui.pres || ui.pres_on || ui.built_page_idx < 0 || cur == ui.built_page_idx || ui.panel || ui.panel_dir != DECK_TRANS_NONE ||
+        (mode != deckpult_v0_PageTransition_PAGE_TRANSITION_UNSPECIFIED && mode != deckpult_v0_PageTransition_PAGE_TRANSITION_SLIDE) ||
+        pc_get(&ui.pc, (int16_t)ui.built_page_idx) < 0 || pc_get(&ui.pc, (int16_t)cur) < 0)
+        return false;
+    if (dir == DECK_TRANS_DOWN) {
+        if (folder < 0 || ui.grow_last.folder != ui.built_page_idx || ui.grow_last.page != cur || ui.grow_last.tile != folder) return false;
+        ui.grow_from = ui.grow_last.from;
+    } else if (dir != DECK_TRANS_UP || !ui.grow) {
+        return false;
+    }
+    ui.prev_page_idx = ui.built_page_idx;
+    if (!start_presenter_grow()) return false;
+    ui.grow_early = ui.rebuild_pending = true;
     return true;
 }
 
@@ -3328,6 +3362,10 @@ static void build_page_impl(void) {
         lv_timer_delete(ui.snap_timer);
         ui.snap_timer = NULL;
     }
+    if (ui.grow_early) {
+        ui.grow_early = ui.rebuild_pending = false;
+        ui.suppress_next_anim = true;
+    }
     bool quiet_under_pres = ui.suppress_next_anim && ui.pres_on;
     bool quiet_under_overlay = ui.suppress_next_anim && ui.trans_overlay != NULL;
     ui.suppress_next_anim = false;
@@ -3344,11 +3382,19 @@ static void build_page_impl(void) {
         quiet_under_overlay = false;
         snaps_invalidate();
         pic_drop_all();
+        ui.grow_last.folder = -1;
     }
     int folder = deck_trans_tile(ui.deck);
     deck_trans_dir_t trans_dir = deck_take_trans_dir(ui.deck);
     ui.grow_open = trans_dir == DECK_TRANS_UP;
     ui.grow = ui.grow_open && !resized && grow_from_tile(folder);  // the old page's tiles are still there
+    if (ui.grow) {
+        ui.grow_last.folder = (int32_t)shown_index();
+        ui.grow_last.page = ui.built_page_idx;
+        ui.grow_last.tile = folder;
+        ui.grow_last.from = ui.grow_from;
+    }
+    if (!quiet_under_pres && !resized && start_grow_early(trans_dir, folder)) return;
     if (ui.panel_dir != DECK_TRANS_NONE) trans_dir = ui.panel_dir;
     ui.panel_dir = DECK_TRANS_NONE;
     // Capture the departing page only if the idle capture has not already taken it (0 ms in the common case).
@@ -3372,6 +3418,7 @@ static void build_page_impl(void) {
             quiet_under_overlay = false;
             snaps_invalidate();
             pic_drop_all();
+            ui.grow_last.folder = -1;
         }
     }
     snprintf(ui.built_layout_id, sizeof(ui.built_layout_id), "%s", man->layout_id);
@@ -3489,6 +3536,7 @@ void deck_ui_build(lv_obj_t *screen, const deck_ui_config_t *cfg, deck_t *deck, 
     ui.prep.page = -1;
     ui.prep.slot = -1;
     ui.built_page_idx = ui.prev_page_idx = -1;
+    ui.grow_last.folder = -1;
     ui.moving_picture = -1;
     ui.grow_shot = -1;
     ui.pres = s_pres_ops;
@@ -3542,7 +3590,7 @@ void deck_ui_changed(deck_change_t what, const char *key_id) {
         case DECK_CHANGED_TILE:
             pic_drop((int32_t)deck_current_page_index(ui.deck));  // also while a panel lies over it
             if (ui.panel) snaps_invalidate();
-            for (size_t i = 0; i < MAX_TILES; i++) {
+            for (size_t i = 0; i < MAX_TILES && !ui.rebuild_pending; i++) {  // else these are the last page's
                 const deckpult_v0_Tile *t = ui.tiles[i] ? tile_of(ui.tiles[i]) : NULL;
                 if (t && strcmp(t->key_id, key_id) == 0) tile_refresh(ui.tiles[i]);
             }
@@ -3608,6 +3656,15 @@ void deck_ui_changed(deck_change_t what, const char *key_id) {
 }
 
 bool deck_ui_tile_center(const char *key_id, int32_t *x, int32_t *y) {
+    if (ui.grow_early && !ui.grow_open) {  // the tiles are not built yet; the folder's is where its page shrinks to
+        const deckpult_v0_Page *page = deck_current_page(ui.deck);
+        int32_t i = ui.grow_last.tile;
+        if (i < (int32_t)page->tiles_count && strcmp(page->tiles[i].key_id, key_id) == 0) {
+            *x = ui.grow_from.x + ui.grow_from.w / 2;
+            *y = ui.grow_from.y + ui.grow_from.h / 2;
+            return true;
+        }
+    }
     settle_page_anim();
     lv_obj_update_layout(ui.screen);
     for (size_t i = 0; i < MAX_TILES; i++) {
@@ -3676,3 +3733,21 @@ bool deck_ui_ring_centre(deck_ui_rect_t *centre) {
     *centre = rect_of(ui.ring_centre);
     return true;
 }
+
+#if DECKPULT_PERF
+void deck_ui_perf_folder(bool open) {  // for the measuring script (perf/perf.c)
+    if (!open) {
+        deck_side_home(ui.deck);
+        return;
+    }
+    const deckpult_v0_Page *page = deck_current_page(ui.deck);
+    for (pb_size_t i = 0; i < page->tiles_count; i++) {
+        if (page->tiles[i].kind != deckpult_v0_TileKind_TILE_KIND_FOLDER || !page->tiles[i].target_page_id[0]) continue;
+        char key[DECK_ID_SIZE];
+        snprintf(key, sizeof(key), "%s", page->tiles[i].key_id);
+        deck_press(ui.deck, key, deckpult_v0_PressType_PRESS_TYPE_DOWN);
+        deck_press(ui.deck, key, deckpult_v0_PressType_PRESS_TYPE_UP);
+        return;
+    }
+}
+#endif
