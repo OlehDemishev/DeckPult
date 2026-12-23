@@ -6,8 +6,7 @@
 **Updated:** 2026-12-23
 
 **Now:**
-- Folders grow out of their tile, and the deck matches the mock-up more closely (branch `feat/folder-grows`): waits for the check on
-  Oleh's ES3C35P. The first part of the watch look (pull/73) is merged and confirmed. The 7B still has the old look
+- Watch-like look: both parts are done and confirmed on the ES3C35P (pull/73, pull/74). The 7B still has the old firmware
 - Claude's questions on the deck (pull/65, pull/66, merged): behind a setting that is off
 - Oleh's Mac runs the app 0.0.5 and the ES3C35P the firmware from the same commit since 2026-12-23, confirmed by Oleh. The 7B still has
   its old firmware: approved, waits for a data cable to the Mac
@@ -24,7 +23,6 @@
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- 🔧 Watch-like look, second part (pull/74): look at it on the ES3C35P, which has it since 2026-12-23, and write «на экране ок»
 - Decide on a light look: it needs a setting that reaches the deck, so a change to the frozen protocol or to the layout
 - Decide whether DeckPult may switch on Claude's accessibility mode by itself while a question waits (docs/CLAUDE-QUESTIONS.md)
 - Connect the 7B to the Mac by its USB connector for flashing; decide whether the app's unsent edit of its pages goes to it
@@ -66,14 +64,15 @@ and mute keys that light up (D-056). In `system-media`: a clock with the date an
 the wallpaper "graphite" shows through the tiles, and the start page has neither levels nor a clock. A start page "Desk" as in the
 mock-up is prepared outside the repository.
 Checked: simulator tests (141), editor (check, 220 tests, build), plugin host (typecheck, 104 tests), pictures of the animation and of
-the page on all boards in both orientations, firmware builds for all three boards. GitHub runs no checks for this repository's pull
-requests at the moment.
+the page on all boards in both orientations, firmware builds for all three boards. GitHub runs checks
+for pull requests again.
 On the ES3C35P, with the measuring firmware: at first the page grew at 33 frames/s, because the new page was built and drawn
 meanwhile. Now the animation starts from the pictures and the page is built afterwards; colours are blended once per run of equal
 pixels. Result: about 54 frames/s (3-4 dropped of some 20), first frame after 36-70 ms, 130 ms right after a restart. Swipes as before (61).
 Then the normal firmware, app 0.0.6 and the page "Desk" went to Oleh's ES3C35P; the app sent the layout (revision 43).
-Left: Oleh's look at it. The 7B is not flashed; there the page is uncovered, not scaled.
-The microphone key was tested with a stand-in only. The ESP32-C3 keeps its old page change.
+Oleh, 2026-12-23: «На экране ок».
+Left: the 7B is not flashed; there the page is uncovered, not scaled.
+The microphone key was not confirmed separately on a real microphone. The ESP32-C3 keeps its old page change.
 
 ## 2026-12-23 — A look like a watch (branch `feat/watch-look`)
 
