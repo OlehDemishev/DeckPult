@@ -552,7 +552,7 @@
   }
   @media (max-width: 960px) {
     .body {
-      grid-template-columns: 184px minmax(0, 1fr) 264px;
+      grid-template-columns: 200px minmax(0, 1fr) 264px;
     }
   }
 </style>

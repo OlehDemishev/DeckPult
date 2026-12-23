@@ -100,7 +100,7 @@
               <span class="shape" class:round={d.shape === "round"} class:portrait={d.deviceId === ed.deviceId && ed.screen ? ed.screen.height > ed.screen.width : d.height > d.width} aria-hidden="true"></span>
               <span class="text">
                 <span class="name">{d.name}</span>
-                <span class="sub">
+                <span class="sub" class:linked={d.connected}>
                   <span class="dot" class:on={d.connected}></span>
                   <span class="state">{linkText(d)}</span>{#if board && d.connected}<span class="board"> · {board.display.size_in}″</span>{/if}
                 </span>
@@ -350,6 +350,7 @@
     white-space: nowrap;
   }
   .state {
+    white-space: normal; /* two words go on two lines in a narrow window instead of being cut */
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -362,6 +363,12 @@
     color: var(--muted);
     white-space: nowrap;
     overflow: hidden;
+  }
+  /* If the size does not fit behind the connection, it goes to a second line, which is hidden. */
+  .sub.linked {
+    flex-wrap: wrap;
+    line-height: 1.5;
+    height: 1.5em;
   }
   .board {
     color: var(--faint);
