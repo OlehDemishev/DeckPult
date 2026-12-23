@@ -102,7 +102,7 @@
                 <span class="name">{d.name}</span>
                 <span class="sub">
                   <span class="dot" class:on={d.connected}></span>
-                  {linkText(d)}{#if board}<span class="board"> · {board.display.size_in}″</span>{/if}
+                  <span class="state">{linkText(d)}</span>{#if board && d.connected}<span class="board"> · {board.display.size_in}″</span>{/if}
                 </span>
               </span>
               <SyncBadge {ed} sync={d.sync} compact />
@@ -348,6 +348,11 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .state {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .sub {
     display: flex;

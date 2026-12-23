@@ -50,6 +50,17 @@
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
 
+## 2026-12-23 — German and Ukrainian texts read through (branch `fix/german-ukrainian-texts`)
+
+Done: all 999 texts read in both languages. Ukrainian: one word for the deck ("пульт", used in 72 texts; "дек" in 24 is gone) and one for a session
+("сеанс"), Apple's names for the macOS settings ("Доступність", "Автозапуск"), one apostrophe. German: the direct form of address everywhere,
+a space before "…". In all languages: the text that said the app cannot update the deck's firmware. Cut-off words in the editor, the menu bar
+panel and the Wi-Fi window: shorter words or a layout that gives way. The editor window can no longer be made smaller than its page (900 × 560).
+Checked: the editor in a browser in both languages at 1100 and 900 points with a script that looks for cut texts; the Mac windows by measuring
+the texts, not by eye; editor, plugin host and Mac app tests.
+Left: at the smallest window "not connected" in the deck list is still cut. Matters of taste are listed in the pull request. The firmware's own
+screens are always English (next branch).
+
 ## 2026-12-23 — Long Cyrillic text in a command widget reaches the deck (branch `fix/widget-text-bytes`)
 
 Done: the Mac app cut a widget's text after 31 characters, but the deck's field has 31 bytes and a Cyrillic letter takes two; the deck dropped the

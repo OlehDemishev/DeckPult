@@ -313,7 +313,8 @@
     flex: none;
     height: 48px;
     display: grid;
-    grid-template-columns: 1fr auto 1fr;
+    /* The state and the send button keep their words; the deck's name gives way. */
+    grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
     align-items: center;
     gap: 12px;
     padding: 0 12px 0 16px;
@@ -381,6 +382,7 @@
     text-overflow: ellipsis;
   }
   .board {
+    flex-shrink: 1000; /* goes before the deck's own name */
     color: var(--faint);
     font-size: 12px;
     white-space: nowrap;

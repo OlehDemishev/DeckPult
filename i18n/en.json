@@ -900,7 +900,7 @@
   "settings.general.show_data": "Show DeckPult's data in Finder",
   "settings.general.up_to_date": "You have the newest DeckPult (newest release: {version}).",
   "settings.general.updates": "Updates",
-  "settings.general.updates.explain": "DeckPult asks GitHub for the newest release only when you press the button. The deck's firmware is not updated from the app yet.",
+  "settings.general.updates.explain": "DeckPult asks GitHub for the newest release only when you press the button. New firmware for the deck comes with the app.",
   "settings.general.version": "Version",
   "settings.group.extensions": "Extensions",
   "settings.group.safety": "Safety",

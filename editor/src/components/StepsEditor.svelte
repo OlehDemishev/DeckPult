@@ -197,6 +197,7 @@
   }
   .head .segmented {
     flex: 1;
+    min-width: 0;
   }
   .n {
     font-size: 11px;
