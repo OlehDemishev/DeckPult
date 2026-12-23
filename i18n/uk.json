@@ -997,5 +997,10 @@
   "wifi.state.searching": "Пошук цього комп’ютера…",
   "wifi.state.wrong_password": "Неправильний пароль",
   "wifi.title": "Wi-Fi для {name}",
-  "wifi.turn_off": "Вимкнути Wi-Fi"
+  "wifi.turn_off": "Вимкнути Wi-Fi",
+  "plugin.system-media.action.clock.name": "Годинник",
+  "plugin.system-media.action.clock.desc": "Час, а під ним дата",
+  "plugin.system-media.action.mic_mute.name": "Вимкнути мікрофон",
+  "plugin.system-media.action.mic_mute.desc": "Вимикає і вмикає мікрофон; плитка світиться, поки він вимкнений",
+  "plugin.system-media.tile.locale": "uk-UA"
 }

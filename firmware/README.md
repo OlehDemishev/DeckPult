@@ -128,7 +128,7 @@ swipe can reach (`ui/deck_pagecache.c`: LRU of 5 slots, 300 KB each in PSRAM, pa
 made one small piece per timer pass (24 rows of a hidden copy of the page, or a quarter of the frame buffer for the shown
 page) only while nothing is touched, so a drag never renders. During a drag and the settle animation the `present` task
 of `hw/display_spi.cpp` (core 0, priority 22, 2.3 KB stack) composes each 20-row strip straight from the pictures into
-half of `draw_buf[1]` while the other half is on its way to the panel, once per TE pulse (`ui/deck_present.c`: slide, zoom,
+half of `draw_buf[1]` while the other half is on its way to the panel, once per TE pulse (`ui/deck_present.c`: slide, zoom, grow,
 fade, rubber band). The settle runs on the task's clock (`ui/deck_curve.c`: starts with the finger's speed, no overshoot).
 Ownership: from `start()` to `finish()` `flush_cb` only writes `panel_fb`; `finish()` sends `panel_fb` whole. The page
 switch itself (flash read, rebuild, redraw) happens after the animation, because a flash read stops the other core's cache.

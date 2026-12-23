@@ -3,7 +3,7 @@
 #   deck_font_<size>.c  Inter SemiBold with Latin-1, the German letters, Ukrainian Cyrillic and some typographic
 #                       punctuation: tile labels and page names are user data (DE umlauts, UK letters).
 #   deck_num_<size>.c   Inter SemiBold, only what numbers and times are made of, for large values and the pairing code.
-#   deck_icon_<size>.c  Phosphor Fill under the code points of LVGL's LV_SYMBOL_* (and two of our own), so the UI code
+#   deck_icon_<size>.c  Phosphor Fill under the code points of LVGL's LV_SYMBOL_* (and some of our own), so the UI code
 #                       keeps using LV_SYMBOL_*.
 #
 # Inputs (npm, installed by `npm ci` in editor/): @fontsource/inter 5.3.2 (OFL-1.1), @phosphor-icons/web 2.1.1 (MIT).
@@ -25,7 +25,8 @@ LATIN_EXT=0x1E9E
 CYRILLIC=0x404,0x406,0x407,0x410-0x44F,0x454,0x456,0x457,0x490,0x491,0x2116
 NUMBERS=0x20,0x25,0x2B-0x3A,0xB0
 
-# Phosphor code point => LVGL symbol (lv_symbol_def.h). 0xF023 (lock) and 0xF186 (moon) are not in LVGL.
+# Phosphor code point => LVGL symbol (lv_symbol_def.h). Not in LVGL: 0xF023 lock, 0xF186 moon, 0xF030 camera, 0xF0EB light bulb,
+# 0xF130 microphone, 0xF131 microphone off.
 SYMBOLS="
 0xE340=>0xF001 0xE792=>0xF008 0xE2F0=>0xF00B 0xE182=>0xF00C 0xE4F6=>0xF00D 0xE3DA=>0xF011 0xE270=>0xF013
 0xE2C2=>0xF015 0xE20C=>0xF019 0xE036=>0xF021 0xE2FA=>0xF023 0xE45C=>0xF026 0xE44C=>0xF027 0xE44A=>0xF028
@@ -34,7 +35,7 @@ SYMBOLS="
 0xE422=>0xF074 0xE13C=>0xF077 0xE136=>0xF078 0xE3F6=>0xF079 0xE24A=>0xF07B 0xE4C0=>0xF093 0xE3B8=>0xF095
 0xEAE0=>0xF0C4 0xE1CA=>0xF0C5 0xE248=>0xF0C7 0xE218=>0xF0E0 0xE2DE=>0xF0E7 0xE198=>0xF0EA 0xE0CE=>0xF0F3
 0xE2D8=>0xF11C 0xEADE=>0xF124 0xE230=>0xF15B 0xE330=>0xF186 0xE4EA=>0xF1EB 0xE956=>0xF287 0xE0DA=>0xF293
-0xE4A6=>0xF2ED 0xE3B4=>0xF304"
+0xE4A6=>0xF2ED 0xE3B4=>0xF304 0xE10E=>0xF030 0xE2DC=>0xF0EB 0xE326=>0xF130 0xE328=>0xF131"
 SYMBOLS=$(echo $SYMBOLS | tr ' ' ',')
 
 conv() {  # name, size, then the fonts and ranges
@@ -71,6 +72,6 @@ done
 for size in 40 80; do
     conv deck_num_$size $size --font "$INTER/inter-latin-600-normal.woff" -r "$NUMBERS"
 done
-for size in 16 22 24 30 56; do
+for size in 16 22 24 34 56; do
     conv deck_icon_$size $size --font "$ICONS" -r "$SYMBOLS"
 done

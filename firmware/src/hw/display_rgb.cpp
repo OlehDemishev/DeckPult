@@ -644,7 +644,7 @@ void inval_cb(lv_event_t *e) { fb_pending = lv_event_get_code(e) == LV_EVENT_INV
 constexpr int kPicSlots = 3;  // 1.2 MB each: this page and the ones a swipe to either side opens
 constexpr UBaseType_t kPresPriority = 22;  // below WiFi (23), as on the SPI boards
 constexpr uint32_t kPresStack = 2560;
-constexpr uint16_t kBackground = 0x0862;  // COLOR_BG of deck_ui.c, 0x0D0F12
+constexpr uint16_t kBackground = 0x0000;  // COLOR_BG of deck_ui.c
 constexpr uint32_t kLoggedMoves = DECKPULT_PERF ? UINT32_MAX : 30;
 
 uint16_t *pic[kPicSlots];
@@ -681,6 +681,10 @@ void pres_step() {
     deck_pres_frame_t f;
     deck_pres_layout(&f, &now.view, kW, kH, now.old_slot >= 0 ? pic[now.old_slot] : nullptr,
                      now.new_slot >= 0 ? pic[now.new_slot] : nullptr, kBackground);
+    if (f.window) {  // the page is uncovered instead of growing: copying rows is all the interrupt can do
+        deck_pres_window_plain(&f);
+        f.alpha1 = 255;
+    }
     if (f.alpha1 != 255) {
         if (f.alpha1 < 128) f.src[1] = nullptr;
         f.alpha1 = 255;

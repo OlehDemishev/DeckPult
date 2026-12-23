@@ -245,9 +245,7 @@ struct PresShared {
 inline uint32_t now_us() { return (uint32_t)esp_timer_get_time(); }
 
 uint16_t pres_bg() {
-    // COLOR_BG of deck_ui.c is 0x0D0F12 -> RGB565 0x0862; in panel byte order
-    uint16_t c = 0x0862;
-    return DECKPULT_LCD_SWAP_BYTES ? (uint16_t)((c >> 8) | (c << 8)) : c;
+    return 0x0000;  // COLOR_BG of deck_ui.c: black, the same in either byte order
 }
 
 void pres_wait_te() {

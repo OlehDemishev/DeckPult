@@ -329,8 +329,13 @@ typedef struct {
     uint16_t gap_ms;  // pause after this gesture
 } script_gesture_t;
 
+// Not a touch: the first folder of the start page opens, and closes with "home" (lines with some 20 frames).
+void deck_ui_perf_folder(bool open);
+static const wp_t g_open[] = {{0, 0}}, g_close[] = {{0, 0}};
+
 #define G(a, gap) {a, (uint8_t)(sizeof(a) / sizeof(a[0])), gap}
 static const script_gesture_t k_script[] = {
+    G(g_close, 1500), G(g_open, 1500), G(g_close, 1500),
     G(g_tap, 450), G(g_tap, 450), G(g_tap, 450), G(g_slow, 1500), G(g_flick, 1500), G(g_cancel, 1500), G(g_reverse, 1500), G(g_dbl_a, 120), G(g_dbl_b, 2500),
 };
 #define SCRIPT_LEN (sizeof(k_script) / sizeof(k_script[0]))
@@ -360,6 +365,16 @@ int perf_touch_script(int rot_turns, int raw_w, int raw_h, int32_t *x, int32_t *
         s_t0_ms = now_ms;
     }
     const script_gesture_t *g = &k_script[s_idx];
+    if (g->wp == g_open || g->wp == g_close) {
+        s_running = false;
+        s_gap_until_ms = now_ms + g->gap_ms;
+        s_idx = (uint8_t)((s_idx + 1) % SCRIPT_LEN);
+        perf_event(PERF_EV_TOUCH_PRESS);
+        perf_event(PERF_EV_DRAG_START);  // counts the presenter's frames
+        deck_ui_perf_folder(g->wp == g_open);
+        perf_event(PERF_EV_RELEASE);
+        return 0;
+    }
     uint32_t t = now_ms - s_t0_ms;
     uint32_t end = g->wp[g->n - 1].t_ms;
     if (t > end) {  // lift the finger, then pause

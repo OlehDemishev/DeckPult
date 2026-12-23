@@ -7,6 +7,7 @@ export const SYMBOLS = {
   bell: 0xe0ce,
   bluetooth: 0xe0da,
   call: 0xe3b8,
+  camera: 0xe10e,
   charge: 0xe2de,
   close: 0xe4f6,
   copy: 0xe1ca,
@@ -25,8 +26,11 @@ export const SYMBOLS = {
   image: 0xe2ca,
   keyboard: 0xe2d8,
   left: 0xe138,
+  lightbulb: 0xe2dc,
   list: 0xe2f0,
   loop: 0xe3f6,
+  microphone: 0xe326,
+  microphone_off: 0xe328,
   minus: 0xe32a,
   mute: 0xe45c,
   next: 0xe5a6,
@@ -57,10 +61,10 @@ export const SYMBOLS = {
 export type SymbolName = keyof typeof SYMBOLS;
 export const SYMBOL_NAMES = Object.keys(SYMBOLS) as SymbolName[];
 
-/** Pixel size (also every glyph's advance) and line height of the symbol font by screen class: deck_icon_24 / 30 / 56. */
+/** Pixel size (also every glyph's advance) and line height of the symbol font by screen class: deck_icon_24 / 34 / 56. */
 export const SYMBOL_FONT: Record<ScreenClass, { size: number; line: number }> = {
   small: { size: 24, line: 23 },
-  medium: { size: 30, line: 29 },
+  medium: { size: 34, line: 33 },
   large: { size: 56, line: 53 },
 };
 

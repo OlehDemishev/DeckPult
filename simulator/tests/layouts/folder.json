@@ -1,0 +1,120 @@
+{
+ "layoutId": "folder",
+ "revision": 1,
+ "startPageId": "home",
+ "pages": [
+  {
+   "pageId": "home",
+   "name": "Home",
+   "cols": 3,
+   "rows": 3,
+   "tiles": [
+    {
+     "keyId": "a",
+     "col": 0,
+     "row": 0,
+     "kind": "TILE_KIND_HOST",
+     "label": "Play",
+     "iconId": "sym:play"
+    },
+    {
+     "keyId": "b",
+     "col": 1,
+     "row": 0,
+     "kind": "TILE_KIND_HOST",
+     "label": "Next",
+     "iconId": "sym:next"
+    },
+    {
+     "keyId": "c",
+     "col": 2,
+     "row": 0,
+     "kind": "TILE_KIND_HOST",
+     "label": "Sound",
+     "iconId": "sym:audio"
+    },
+    {
+     "keyId": "d",
+     "col": 0,
+     "row": 1,
+     "kind": "TILE_KIND_HOST",
+     "label": "Power",
+     "iconId": "sym:charge"
+    },
+    {
+     "keyId": "lights",
+     "col": 2,
+     "row": 1,
+     "kind": "TILE_KIND_FOLDER",
+     "label": "Lights",
+     "iconId": "sym:directory",
+     "targetPageId": "lights"
+    },
+    {
+     "keyId": "e",
+     "col": 0,
+     "row": 2,
+     "kind": "TILE_KIND_HOST",
+     "label": "Mute",
+     "iconId": "sym:mute"
+    },
+    {
+     "keyId": "f",
+     "col": 1,
+     "row": 2,
+     "kind": "TILE_KIND_HOST",
+     "label": "House",
+     "iconId": "sym:home"
+    }
+   ]
+  },
+  {
+   "pageId": "lights",
+   "name": "Lights",
+   "cols": 3,
+   "rows": 3,
+   "tiles": [
+    {
+     "keyId": "back",
+     "col": 0,
+     "row": 0,
+     "kind": "TILE_KIND_FOLDER",
+     "label": "Back",
+     "iconId": "sym:left"
+    },
+    {
+     "keyId": "desk",
+     "col": 1,
+     "row": 0,
+     "kind": "TILE_KIND_HOST",
+     "label": "Desk",
+     "iconId": "sym:charge"
+    },
+    {
+     "keyId": "shelf",
+     "col": 2,
+     "row": 0,
+     "kind": "TILE_KIND_HOST",
+     "label": "Shelf",
+     "iconId": "sym:charge"
+    },
+    {
+     "keyId": "bed",
+     "col": 0,
+     "row": 1,
+     "kind": "TILE_KIND_HOST",
+     "label": "Bed",
+     "iconId": "sym:charge"
+    },
+    {
+     "keyId": "all",
+     "col": 1,
+     "row": 1,
+     "kind": "TILE_KIND_HOST",
+     "label": "All off",
+     "iconId": "sym:mute"
+    }
+   ]
+  }
+ ]
+}

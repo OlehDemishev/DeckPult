@@ -997,5 +997,10 @@
   "wifi.state.searching": "Dieser Computer wird gesucht …",
   "wifi.state.wrong_password": "Falsches Passwort",
   "wifi.title": "WLAN für {name}",
-  "wifi.turn_off": "WLAN ausschalten"
+  "wifi.turn_off": "WLAN ausschalten",
+  "plugin.system-media.action.clock.name": "Uhr",
+  "plugin.system-media.action.clock.desc": "Uhrzeit, darunter das Datum",
+  "plugin.system-media.action.mic_mute.name": "Mikrofon stummschalten",
+  "plugin.system-media.action.mic_mute.desc": "Schaltet das Mikrofon aus und ein; die Kachel leuchtet, solange es aus ist",
+  "plugin.system-media.tile.locale": "de-DE"
 }

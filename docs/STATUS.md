@@ -6,8 +6,7 @@
 **Updated:** 2026-12-23
 
 **Now:**
-- A look like a watch for the deck and the editor's preview (pull/73, merged): on Oleh's ES3C35P since 2026-12-23,
-  confirmed by Oleh. The 7B still has the old look
+- Watch-like look: both parts are done and confirmed on the ES3C35P (pull/73, pull/74). The 7B still has the old firmware
 - Claude's questions on the deck (pull/65, pull/66, merged): behind a setting that is off
 - Oleh's Mac runs the app 0.0.5 and the ES3C35P the firmware from the same commit since 2026-12-23, confirmed by Oleh. The 7B still has
   its old firmware: approved, waits for a data cable to the Mac
@@ -19,7 +18,7 @@
   no further Windows stage without asking him
 
 **Next:**
-- Watch-like look: let a folder grow out of its tile; a light look as a separate step
+- Watch-like look: a light look as a separate step
 - Mac app: the first release (`scripts/release-mac.sh`), once Oleh has the Apple credentials
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
@@ -55,6 +54,25 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-23 — Folders grow, and the deck matches the mock-up (branch `feat/folder-grows`)
+
+Done: a folder's page grows out of its tile and shrinks back (D-055), with the page behind darkened; a touch meanwhile is not lost.
+Oleh asked why the deck did not look like the mock-up. In the firmware: larger icons on the 3.5" screen, new icons `camera`,
+`lightbulb`, `microphone`, `microphone_off`, round side buttons with a longer volume track, the date under a clock in orange, play
+and mute keys that light up (D-056). In `system-media`: a clock with the date and a microphone key. The rest is Oleh's own layout:
+the wallpaper "graphite" shows through the tiles, and the start page has neither levels nor a clock. A start page "Desk" as in the
+mock-up is prepared outside the repository.
+Checked: simulator tests (141), editor (check, 220 tests, build), plugin host (typecheck, 104 tests), pictures of the animation and of
+the page on all boards in both orientations, firmware builds for all three boards. GitHub runs checks
+for pull requests again.
+On the ES3C35P, with the measuring firmware: at first the page grew at 33 frames/s, because the new page was built and drawn
+meanwhile. Now the animation starts from the pictures and the page is built afterwards; colours are blended once per run of equal
+pixels. Result: about 54 frames/s (3-4 dropped of some 20), first frame after 36-70 ms, 130 ms right after a restart. Swipes as before (61).
+Then the normal firmware, app 0.0.6 and the page "Desk" went to Oleh's ES3C35P; the app sent the layout (revision 43).
+Oleh, 2026-12-23: «На экране ок».
+Left: the 7B is not flashed; there the page is uncovered, not scaled.
+The microphone key was not confirmed separately on a real microphone. The ESP32-C3 keeps its old page change.
 
 ## 2026-12-23 — A look like a watch (branch `feat/watch-look`)
 

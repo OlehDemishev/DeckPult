@@ -198,6 +198,11 @@ uint16_t deck_rotation(const deck_t *deck);
 const char *deck_wallpaper(const deck_t *deck);
 deckpult_v0_PageTransition deck_transition(const deck_t *deck);
 deck_trans_dir_t deck_take_trans_dir(deck_t *deck);
+// The folder tile behind the last page switch, as an index into the tiles of the page it is on (the one that was left for
+// DECK_TRANS_UP, the one shown now for DECK_TRANS_DOWN). -1 = none. Valid until the direction is taken.
+int deck_trans_tile(const deck_t *deck);
+// Page that "back" leads to, -1 = none.
+int deck_back_page(const deck_t *deck);
 bool deck_is_default_layout(const deck_t *deck);
 // Page mode and grid after automatic choices and clamping (3x2 ... 8x5 per docs/SPEC.md).
 deckpult_v0_PageMode deck_page_mode(const deck_t *deck, const deckpult_v0_Page *page);
