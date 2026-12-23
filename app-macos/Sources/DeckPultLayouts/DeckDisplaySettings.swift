@@ -4,26 +4,46 @@ import Foundation
 import Observation
 import os
 
-/// What the Settings window sets on a deck's screen. The firmware applies these two (`SettingsUpdate`); the deck does not
+/// Dark or light colours on a deck; `system` follows this Mac.
+public enum DeckAppearance: String, Sendable, Codable, CaseIterable {
+    case dark, light, system
+
+    func isLight(macIsLight: Bool) -> Bool { self == .light || (self == .system && macIsLight) }
+}
+
+/// What the Settings window sets on a deck's screen. The firmware applies these (`SettingsUpdate`); the deck does not
 /// report them back, so this Mac keeps what it last set and sends it again whenever the deck connects.
 public struct DeckDisplaySettings: Sendable, Equatable, Codable {
     /// 5…100: a deck at 0 would look switched off.
     public var brightness: Int
     /// 0 means never.
     public var sleepAfterSeconds: Int
+    public var appearance: DeckAppearance
 
     public static let firmwareDefault = DeckDisplaySettings(brightness: 100, sleepAfterSeconds: 0)
     public static let sleepChoices = [0, 60, 300, 600, 1800, 3600]
 
-    public init(brightness: Int, sleepAfterSeconds: Int) {
+    public init(brightness: Int, sleepAfterSeconds: Int, appearance: DeckAppearance = .dark) {
+        self.appearance = appearance
         self.brightness = min(100, max(5, brightness))
         self.sleepAfterSeconds = min(24 * 3600, max(0, sleepAfterSeconds))
     }
 
-    var update: DPSettingsUpdate {
+    /// A file from before the appearance could be chosen has none: dark, as the decks were. So is one this version does
+    /// not know.
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let appearance = try values.decodeIfPresent(String.self, forKey: .appearance)
+        self.init(brightness: try values.decode(Int.self, forKey: .brightness),
+                  sleepAfterSeconds: try values.decode(Int.self, forKey: .sleepAfterSeconds),
+                  appearance: appearance.flatMap(DeckAppearance.init) ?? .dark)
+    }
+
+    func update(macIsLight: Bool) -> DPSettingsUpdate {
         .with {
             $0.brightness = UInt32(brightness)
             $0.sleepAfterS = UInt32(sleepAfterSeconds)
+            $0.light = appearance.isLight(macIsLight: macIsLight)
         }
     }
 }
@@ -41,6 +61,13 @@ public final class DeckDisplaySettingsService {
     @ObservationIgnored private let language: String?
     @ObservationIgnored private var task: Task<Void, Never>?
     public private(set) var stored: [String: DeckDisplaySettings] = [:]
+    /// Whether this Mac shows light colours. The app keeps it current; decks set to `system` follow at once.
+    @ObservationIgnored public var macIsLight = false {
+        didSet {
+            guard macIsLight != oldValue else { return }
+            for (deviceId, settings) in stored where settings.appearance == .system { send(to: deviceId) }
+        }
+    }
 
     /// `language` ("en", "de", "uk"): what the deck's own screens speak, such as the pairing code and an update.
     public init(root: URL, registry: DeviceRegistry, language: String? = nil) {
@@ -93,7 +120,7 @@ public final class DeckDisplaySettingsService {
 
     /// A deck this Mac never set anything on keeps its own values and only learns the app's language.
     private func send(to deviceId: String) {
-        var update = stored[deviceId]?.update ?? DPSettingsUpdate()
+        var update = stored[deviceId]?.update(macIsLight: macIsLight) ?? DPSettingsUpdate()
         if let language { update.language = language }
         guard stored[deviceId] != nil || language != nil,
               registry.devices.contains(where: { $0.id == deviceId && !$0.firmwareMismatch })
@@ -118,7 +145,6 @@ public final class DeckDisplaySettingsService {
         }
         return content.decks
             .filter { SessionMachine.isValidDeviceId($0.key) }
-            .mapValues { DeckDisplaySettings(brightness: $0.brightness, sleepAfterSeconds: $0.sleepAfterSeconds) }
     }
 
     private func save() {

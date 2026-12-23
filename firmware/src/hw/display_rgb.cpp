@@ -40,6 +40,7 @@
 #include "ui/deck_curve.h"
 #include "ui/deck_present.h"
 #include "ui/deck_presenter.h"
+#include "ui/deck_theme.h"
 
 namespace hw {
 namespace {
@@ -644,7 +645,6 @@ void inval_cb(lv_event_t *e) { fb_pending = lv_event_get_code(e) == LV_EVENT_INV
 constexpr int kPicSlots = 3;  // 1.2 MB each: this page and the ones a swipe to either side opens
 constexpr UBaseType_t kPresPriority = 22;  // below WiFi (23), as on the SPI boards
 constexpr uint32_t kPresStack = 2560;
-constexpr uint16_t kBackground = 0x0000;  // COLOR_BG of deck_ui.c
 constexpr uint32_t kLoggedMoves = DECKPULT_PERF ? UINT32_MAX : 30;
 
 uint16_t *pic[kPicSlots];
@@ -680,7 +680,7 @@ void pres_step() {
     }
     deck_pres_frame_t f;
     deck_pres_layout(&f, &now.view, kW, kH, now.old_slot >= 0 ? pic[now.old_slot] : nullptr,
-                     now.new_slot >= 0 ? pic[now.new_slot] : nullptr, kBackground);
+                     now.new_slot >= 0 ? pic[now.new_slot] : nullptr, deck_theme_bg565());
     if (f.window) {  // the page is uncovered instead of growing: copying rows is all the interrupt can do
         deck_pres_window_plain(&f);
         f.alpha1 = 255;
@@ -781,8 +781,15 @@ void log_later(lv_timer_t *) {
 #endif
 }
 
+// The row that is copied where neither page is, in the colour of the theme.
+void fill_background() {
+    for (int32_t x = 0; x < kW; x++) dma.background[x] = deck_theme_bg565();
+    write_back(dma.background, kW * 2);
+}
+
 void pres_start(int old_slot, const deck_pres_view_t *view) {
     if (ps.active) return;
+    if (dma.background && dma.background[0] != deck_theme_bg565()) fill_background();  // nothing reads it now
     move_frame0 = frames;
     move_t0_us = esp_timer_get_time();
     portENTER_CRITICAL(&mux);
@@ -942,8 +949,7 @@ esp_err_t panel_create() {
     cbs.on_vsync = on_vsync;
     HW_TRY(esp_lcd_rgb_panel_register_event_callbacks(panel, &cbs, nullptr), "display: RGB callbacks");
     if (dma_create() == ESP_OK) {
-        for (int32_t x = 0; x < kW; x++) dma.background[x] = kBackground;
-        write_back(dma.background, kW * 2);
+        fill_background();
         for (uint16_t *f : frame) write_back(f, kFrameBytes);
 #if DECKPULT_PERF
         copy_bench();

@@ -352,6 +352,7 @@ message SettingsUpdate {
   optional string screensaver = 3;         // "clock" | "claude_status" | "photo" | "off"
   optional string host_switch_mode = 4;    // "tile" | "shade" | "auto"
   optional string language = 5;            // "en" | "de" | "uk"
+  optional bool light = 6;                 // light instead of dark colours; older firmware ignores it (D-058)
 }
 
 // host -> device: switch page (e.g. per-app profile)

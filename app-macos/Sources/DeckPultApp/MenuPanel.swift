@@ -144,7 +144,8 @@ struct MenuPanel: View {
             Slider(value: Binding(get: { brightness ?? Double(current.brightness) }, set: { brightness = $0 }), in: 5...100) { editing in
                 guard !editing, let value = brightness else { return }
                 model.displaySettings.set(
-                    DeckDisplaySettings(brightness: Int((value / 5).rounded() * 5), sleepAfterSeconds: current.sleepAfterSeconds),
+                    DeckDisplaySettings(brightness: Int((value / 5).rounded() * 5), sleepAfterSeconds: current.sleepAfterSeconds,
+                                        appearance: current.appearance),
                     for: deviceId)
                 brightness = nil
             }

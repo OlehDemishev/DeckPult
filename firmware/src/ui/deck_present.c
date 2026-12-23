@@ -1,5 +1,7 @@
 #include "deck_present.h"
 
+#include "deck_theme.h"
+
 #include <string.h>
 
 #if defined(ESP_PLATFORM) && !defined(__clang__)
@@ -60,7 +62,7 @@ static void layout_window(deck_pres_frame_t *f, const deck_pres_view_t *v) {
     f->step_y = (((int32_t)h << 16) + f->wh - 1) / f->wh;
     // Round for most of the way, or the window looks like a cut-out; the screen's own corners are square.
     set_corners(f, v->from.radius * clampi((DECK_PRES_GROW_END - p) * 4, 0, DECK_PRES_GROW_END) / DECK_PRES_GROW_END);
-    f->dim = (uint8_t)(p * 20 / DECK_PRES_GROW_END);  // sets the window off from the page behind it
+    f->dim = (uint8_t)(p * (deck_theme->light ? 8 : 20) / DECK_PRES_GROW_END);  // sets the window off from the page behind it
     f->alpha1 = (uint8_t)clampi(p * 255 * 4 / DECK_PRES_GROW_END, 0, 255);  // there after a quarter of the way
 }
 

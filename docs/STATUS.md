@@ -6,6 +6,7 @@
 **Updated:** 2026-12-23
 
 **Now:**
+- Light mode (branch `feat/light-mode`): waits for the check on both of Oleh's decks
 - Calendar and statistics page (pull/75): on the ES3C35P with the app 0.0.7, confirmed by Oleh on 2026-12-23
 - Watch-like look: both parts are done and confirmed on the ES3C35P (pull/73, pull/74). The 7B still has the old firmware
 - Claude's questions on the deck (pull/65, pull/66, merged): behind a setting that is off
@@ -24,6 +25,7 @@
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- 🔧 Light mode: look at it on the ES3C35P and the Waveshare 7B
 - Decide whether the calendar shows appointments: the app then needs access to the Mac's calendar
 - Decide on a light look: it needs a setting that reaches the deck, so a change to the frozen protocol or to the layout
 - Decide whether DeckPult may switch on Claude's accessibility mode by itself while a question waits (docs/CLAUDE-QUESTIONS.md)
@@ -56,6 +58,15 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-23 — Light mode (branch `feat/light-mode`)
+
+Done, at Oleh's request: the deck has light colours (D-058) on every screen: tiles, calendar, weather, overview, questions, pairing,
+update. The Mac app's settings offer dark, light, or the same as the Mac for each deck, and follow the Mac when it changes.
+Protocol: one optional field, `SettingsUpdate.light`; generated code and fixtures updated.
+Checked: simulator (148 tests; pictures on all boards, changed while a question is open), Mac app (256 tests), virtual deck,
+generated code, translations, firmware builds for all three boards.
+Left: not on a board yet. The editor's preview stays dark, and the Windows app has no switch for it.
 
 ## 2026-12-23 — Calendar and statistics of the computer (branch `feat/calendar-and-stats`)
 

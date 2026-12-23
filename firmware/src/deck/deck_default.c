@@ -137,4 +137,6 @@ void deck_default_settings(deckpult_v0_SettingsUpdate *out) {
     COPY(out->host_switch_mode, "tile");
     out->has_language = true;
     COPY(out->language, "en");
+    out->has_light = true;
+    out->light = false;
 }

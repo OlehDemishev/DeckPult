@@ -61,6 +61,39 @@ struct DeckDisplaySettingsTests {
         #expect(await eventually { updates().last?.brightness == 40 && updates().last?.language == "uk" })
     }
 
+    @Test @MainActor func aDeckCanFollowTheMacsAppearance() async throws {
+        let root = scratchFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let registry = DeviceRegistry(identity: testIdentity, autoTick: false)
+        let service = DeckDisplaySettingsService(root: root, registry: registry)
+        let deck = FakeDeck(layout: .init(layoutId: "l", revision: 1, startPageId: "home", pages: [page("home")]))
+        func light() -> [Bool] {
+            deck.received.compactMap { if case .settingsUpdate(let u) = $0.body, u.hasLight { u.light } else { nil } }
+        }
+        _ = deck.connect(registry, kind: .usb)
+        #expect(await eventually { registry.devices.count == 1 })
+        service.macIsLight = true  // nothing chosen for this deck: it keeps its own colours
+        service.set(DeckDisplaySettings(brightness: 40, sleepAfterSeconds: 0), for: deck.deviceId)
+        #expect(await eventually { light() == [false] })
+        service.set(DeckDisplaySettings(brightness: 40, sleepAfterSeconds: 0, appearance: .system), for: deck.deviceId)
+        #expect(await eventually { light() == [false, true] })
+        service.macIsLight = false
+        #expect(await eventually { light() == [false, true, false] })
+        service.set(DeckDisplaySettings(brightness: 40, sleepAfterSeconds: 0, appearance: .light), for: deck.deviceId)
+        #expect(await eventually { light() == [false, true, false, true] })
+        service.macIsLight = true
+        #expect(light().count == 4)
+        #expect(DeckDisplaySettingsService(root: root, registry: registry).settings(for: deck.deviceId).appearance == .light)
+    }
+
+    @Test func aFileWithoutAnAppearanceMeansDark() throws {
+        let old = try JSONDecoder().decode(DeckDisplaySettings.self, from: Data(#"{"brightness": 70, "sleepAfterSeconds": 60}"#.utf8))
+        #expect(old == DeckDisplaySettings(brightness: 70, sleepAfterSeconds: 60, appearance: .dark))
+        let newer = try JSONDecoder().decode(DeckDisplaySettings.self,
+                                             from: Data(#"{"brightness": 70, "sleepAfterSeconds": 60, "appearance": "sepia"}"#.utf8))
+        #expect(newer.appearance == .dark)
+    }
+
     @Test @MainActor func theScreenGoesOffAndOnAtOnceAndNothingIsKept() async throws {
         let root = scratchFolder()
         defer { try? FileManager.default.removeItem(at: root) }

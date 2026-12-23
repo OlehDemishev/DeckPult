@@ -132,7 +132,7 @@ file(GLOB DECK_FONTS CONFIGURE_DEPENDS "${FIRMWARE_SRC}/ui/fonts/*.c")
 set(HID_SOURCES "${FIRMWARE_SRC}/hid/hid_engine.c")
 add_executable(deckpult-sim src/main.cpp src/json_proto.cpp src/png_write.c src/sim_link.cpp ${DECK_SOURCES}
     ${DECK_FONTS} ${HID_SOURCES} ${LINK_SOURCES}
-    "${FIRMWARE_SRC}/hid/hid_link.c" "${FIRMWARE_SRC}/ui/deck_ui.c" "${FIRMWARE_SRC}/ui/deck_wallpaper.c" "${FIRMWARE_SRC}/ui/link_ui.c"
+    "${FIRMWARE_SRC}/hid/hid_link.c" "${FIRMWARE_SRC}/ui/deck_ui.c" "${FIRMWARE_SRC}/ui/deck_theme.c" "${FIRMWARE_SRC}/ui/deck_wallpaper.c" "${FIRMWARE_SRC}/ui/link_ui.c"
     "${FIRMWARE_SRC}/ui/test_screen.c" "${FIRMWARE_SRC}/hw/hw_logic.c"
     "${FIRMWARE_SRC}/ui/deck_curve.c" "${FIRMWARE_SRC}/ui/deck_pagecache.c" "${FIRMWARE_SRC}/ui/deck_present.c")
 target_include_directories(deckpult-sim PRIVATE ${DECK_INCLUDES} "${nlohmann_json_SOURCE_DIR}/single_include")
@@ -176,7 +176,8 @@ add_test(NAME hw_logic COMMAND hw_logic_test)
 
 # Page presenter, pure parts (firmware/src/ui): settle curve, page-picture cache, geometry and row composition.
 add_executable(presenter_logic_test tests/presenter_logic_test.c "${FIRMWARE_SRC}/hw/hw_logic.c"
-    "${FIRMWARE_SRC}/ui/deck_curve.c" "${FIRMWARE_SRC}/ui/deck_pagecache.c" "${FIRMWARE_SRC}/ui/deck_present.c")
+    "${FIRMWARE_SRC}/ui/deck_curve.c" "${FIRMWARE_SRC}/ui/deck_pagecache.c" "${FIRMWARE_SRC}/ui/deck_present.c"
+    "${FIRMWARE_SRC}/ui/deck_theme.c")
 target_include_directories(presenter_logic_test PRIVATE "${FIRMWARE_SRC}/hw" "${FIRMWARE_SRC}/ui")
 if(NOT MSVC)
     target_link_libraries(presenter_logic_test PRIVATE m)
@@ -357,6 +358,12 @@ foreach(board lcdwiki-es3c35p waveshare-esp32-s3-touch-lcd-7b esp32-2424s012)
     add_test(NAME script_question_${board}
         COMMAND deckpult-sim --board ${board} --layout "${SCRIPTS}/../layouts/showcase.json"
                 --script "${SCRIPTS}/question.json" --screenshot "${SHOTS}/question-${board}.png")
+endforeach()
+# Light and dark colours, changed while the question is open (D-058).
+foreach(board lcdwiki-es3c35p waveshare-esp32-s3-touch-lcd-7b esp32-2424s012)
+    add_test(NAME script_light_mode_${board}
+        COMMAND deckpult-sim --board ${board} --layout "${SCRIPTS}/../layouts/showcase.json"
+                --script "${SCRIPTS}/light_mode.json" --screenshot "${SHOTS}/light-mode-${board}.png")
 endforeach()
 # Link choice and stuck-key safety with the deck: USB before BLE, hint without a computer, link lost mid-text.
 add_test(NAME script_hid_links_usb

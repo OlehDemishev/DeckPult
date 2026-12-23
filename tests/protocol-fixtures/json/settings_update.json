@@ -5,6 +5,7 @@
     "sleepAfterS": 300,
     "screensaver": "clock",
     "hostSwitchMode": "shade",
-    "language": "uk"
+    "language": "uk",
+    "light": true
   }
 }

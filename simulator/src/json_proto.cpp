@@ -249,6 +249,7 @@ void body(const json &j, deckpult_v0_Envelope *e) {
         str(s, "screensaver", o->screensaver, &o->has_screensaver);
         str(s, "hostSwitchMode", o->host_switch_mode, &o->has_host_switch_mode);
         str(s, "language", o->language, &o->has_language);
+        if (s.contains("light")) o->has_light = true, o->light = s["light"].get<bool>();
     } else if (j.contains("activePage")) {
         e->which_body = deckpult_v0_Envelope_active_page_tag;
         str(j["activePage"], "pageId", e->body.active_page.page_id);
