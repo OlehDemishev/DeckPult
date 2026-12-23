@@ -101,6 +101,7 @@ set(NANOPB_SOURCES
 set(DECK_SOURCES ${NANOPB_SOURCES}
     "${FIRMWARE_SRC}/deck/deck_core.c"
     "${FIRMWARE_SRC}/deck/deck_text.c"
+    "${FIRMWARE_SRC}/deck/deck_calendar.c"
     "${FIRMWARE_SRC}/deck/deck_store.c"
     "${FIRMWARE_SRC}/deck/deck_fs_posix.c"
     "${FIRMWARE_SRC}/deck/deck_default.c"
@@ -342,6 +343,15 @@ endforeach()
 add_test(NAME script_folder_grows_presenter
     COMMAND deckpult-sim --board lcdwiki-es3c35p --presenter --layout "${SCRIPTS}/../layouts/folder.json"
             --script "${SCRIPTS}/folder_grows.json" --screenshot "${SHOTS}/folder-grows-presenter.png")
+# Folder tiles that show live values: a calendar, small and on its own page, and a level (D-057).
+foreach(board lcdwiki-es3c35p waveshare-esp32-s3-touch-lcd-7b esp32-2424s012)
+    add_test(NAME script_calendar_${board}
+        COMMAND deckpult-sim --board ${board} --layout "${SCRIPTS}/../layouts/calendar.json"
+                --script "${SCRIPTS}/calendar.json" --screenshot "${SHOTS}/calendar-${board}.png")
+endforeach()
+add_test(NAME script_calendar_presenter
+    COMMAND deckpult-sim --board lcdwiki-es3c35p --presenter --layout "${SCRIPTS}/../layouts/calendar.json"
+            --script "${SCRIPTS}/calendar.json" --screenshot "${SHOTS}/calendar-presenter.png")
 # The host's question (D-071): opens by itself only on its pages, answers once, closes with "back", its end and the link.
 foreach(board lcdwiki-es3c35p waveshare-esp32-s3-touch-lcd-7b esp32-2424s012)
     add_test(NAME script_question_${board}

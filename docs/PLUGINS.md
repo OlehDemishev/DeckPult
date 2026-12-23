@@ -99,7 +99,7 @@ catalogs with each other.
 1. **`claude-code`** — session status, Confirm / Cancel / Stop when Claude Code asks for permission (`D-069`), optional AI Hub Bar limits (`D-062`); see below.
 2. **`gemini`** — Gemini CLI status from a JSON file, and the generic quick AI prompt action (`D-063`). Nothing writes that file yet:
    Gemini CLI does not, so the tile shows Ready until a hook or script does.
-3. **`system-media`** — CPU, RAM, volume, clock with the date, microphone off/on (macOS), now playing, and playback controls. CPU is the busy share of time between two readings;
+3. **`system-media`** — CPU, RAM, disk, graphics, swap, network speed, uptime, busiest app, volume, clock with the date, calendar (the deck draws the month, D-057), microphone off/on (macOS), now playing, and playback controls. CPU is the busy share of time between two readings;
    RAM on macOS counts app memory, wired and compressed from `vm_stat`, as Activity Monitor does. Spotify and Music each get a script of
    their own, asked only while running: a script that names an application that is not installed does not compile. Browsers are not asked.
 4. **`window-management`** — halves, thirds, maximize, next display, minimize all, cycle app windows (`D-065`). On macOS a window is placed

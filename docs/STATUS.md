@@ -6,9 +6,10 @@
 **Updated:** 2026-12-23
 
 **Now:**
+- Calendar and statistics page (pull/75): on the ES3C35P with the app 0.0.7, confirmed by Oleh on 2026-12-23
 - Watch-like look: both parts are done and confirmed on the ES3C35P (pull/73, pull/74). The 7B still has the old firmware
 - Claude's questions on the deck (pull/65, pull/66, merged): behind a setting that is off
-- Oleh's Mac runs the app 0.0.5 and the ES3C35P the firmware from the same commit since 2026-12-23, confirmed by Oleh. The 7B still has
+- Oleh's Mac runs the app 0.0.7 and the ES3C35P the firmware from the same branch since 2026-12-23. The 7B still has
   its old firmware: approved, waits for a data cable to the Mac
 - Night work without Oleh (2026-12-23), merged: pull/67 to pull/70, small fixes and German and Ukrainian in the app and on the decks
 - Waveshare 7B (pull/60, merged): 36 frames a second, Oleh's pages are on it, confirmed by Oleh
@@ -23,6 +24,7 @@
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- Decide whether the calendar shows appointments: the app then needs access to the Mac's calendar
 - Decide on a light look: it needs a setting that reaches the deck, so a change to the frozen protocol or to the layout
 - Decide whether DeckPult may switch on Claude's accessibility mode by itself while a question waits (docs/CLAUDE-QUESTIONS.md)
 - Connect the 7B to the Mac by its USB connector for flashing; decide whether the app's unsent edit of its pages goes to it
@@ -54,6 +56,20 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-23 — Calendar and statistics of the computer (branch `feat/calendar-and-stats`)
+
+Done, at Oleh's request: folder tiles show live values (D-057). A calendar tile (2 x 2) opens a full page with arrows to the other
+months; CPU, memory and disk open a page with all figures. New in `system-media` 0.7.0: disk, graphics, swap, memory and disk in GB,
+network speed, uptime, busiest app, calendar; every figure is read once per round, and only changes are sent. The editor can switch
+live values on for a folder tile. A picture of a page whose values change keeps for 15 s, so that its folder still opens smoothly.
+Checked: simulator (145 tests, pictures on all boards), plugin host (typecheck, 106 tests), editor (check, 220 tests), the plugin's
+real readings on the Mac mini, firmware builds for all three boards.
+Oleh, 2026-12-23, on the ES3C35P: «На экране ок».
+Left: the 7B still has the old firmware. Right after a restart of the deck the first sending of the pages was refused ("LayoutPage
+without LayoutBegin", while Bluetooth connected); the second one, after a restart of the app, went through. Cause not looked into.
+The editor's preview shows a calendar tile without the month. No appointments: that needs access to the
+Mac's calendar. Processor temperature needs administrator rights and is left out.
 
 ## 2026-12-23 — Folders grow, and the deck matches the mock-up (branch `feat/folder-grows`)
 

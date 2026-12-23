@@ -1,6 +1,7 @@
 // Deck core (firmware/src/deck/deck_core.c) against the cases of tools/virtual-deck/test/session.test.ts, plus what
 // only the device has: flash, the default layout, presses that outlive a page change.
 // Usage: deck_core_test <tests/protocol-fixtures/pb>
+#include "deck/deck_calendar.h"
 #include "deck/deck_core.h"
 #include "deck_strings.h"
 
@@ -381,6 +382,25 @@ static void test_media_keys_follow(void) {
     CHECK(deck_tile_update(e.deck, &u, NULL));
     CHECK(deck_tile_view(e.deck, &t).on);
     teardown(&e);
+}
+
+static void test_calendar(void) {
+    deck_calendar_day_t d;
+    CHECK(deck_calendar_parse("month:2026-12-23/0", &d) && d.year == 2026 && d.month == 12 && d.day == 23 && d.first_wday == 0);
+    CHECK(!deck_calendar_parse("10:09", &d) && !deck_calendar_parse("", &d) && !deck_calendar_parse("month:2026-02-29/0", &d));
+    CHECK(!deck_calendar_parse("month:2026-12-23/7", &d) && !deck_calendar_parse("month:2026-12-23/0x", &d));
+    CHECK(deck_calendar_days(2024, 2) == 29 && deck_calendar_days(2100, 2) == 28 && deck_calendar_days(2026, 12) == 31);
+    CHECK(deck_calendar_wday(2026, 12, 23) == 2 && deck_calendar_wday(2024, 2, 29) == 3 && deck_calendar_wday(2027, 1, 1) == 4);
+    int32_t y = 2026, m = 12;
+    deck_calendar_shift(&y, &m, 1);
+    CHECK(y == 2027 && m == 1);
+    deck_calendar_shift(&y, &m, -13);
+    CHECK(y == 2025 && m == 12);
+    char name[8];
+    deck_calendar_name("one,two,three", 1, name, sizeof(name));
+    CHECK_STR(name, "two");
+    deck_calendar_name("one,two,three", 5, name, sizeof(name));
+    CHECK_STR(name, "");
 }
 
 static void test_key_events(void) {
@@ -931,6 +951,7 @@ int main(int argc, char **argv) {
     test_panels();
     test_folder_back();
     test_media_keys_follow();
+    test_calendar();
     test_key_events();
     test_hid_tiles_run_on_device();
     test_hid_toggle();
