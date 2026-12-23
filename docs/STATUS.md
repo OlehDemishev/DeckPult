@@ -6,12 +6,11 @@
 **Updated:** 2026-12-23
 
 **Now:**
-- Light mode (branch `feat/light-mode`): waits for the check on both of Oleh's decks
+- Light mode (pull/76): on both of Oleh's decks with the app 0.0.8, waits for their check
 - Calendar and statistics page (pull/75): on the ES3C35P with the app 0.0.7, confirmed by Oleh on 2026-12-23
-- Watch-like look: both parts are done and confirmed on the ES3C35P (pull/73, pull/74). The 7B still has the old firmware
+- Watch-like look: both parts are done and confirmed on the ES3C35P (pull/73, pull/74); on the 7B with pull/76
 - Claude's questions on the deck (pull/65, pull/66, merged): behind a setting that is off
-- Oleh's Mac runs the app 0.0.7 and the ES3C35P the firmware from the same branch since 2026-12-23. The 7B still has
-  its old firmware: approved, waits for a data cable to the Mac
+- Oleh's Mac runs the app 0.0.8, both decks the firmware from the same branch since 2026-12-23
 - Night work without Oleh (2026-12-23), merged: pull/67 to pull/70, small fixes and German and Ukrainian in the app and on the decks
 - Waveshare 7B (pull/60, merged): 36 frames a second, Oleh's pages are on it, confirmed by Oleh
 - Firmware updates from the Mac app (pull/59, merged): good update, crashing firmware and pulled cable passed on the ES3C35P, confirmed by Oleh
@@ -20,16 +19,14 @@
   no further Windows stage without asking him
 
 **Next:**
-- Watch-like look: a light look as a separate step
+- The editor's preview in light colours, and the month in its calendar tile
 - Mac app: the first release (`scripts/release-mac.sh`), once Oleh has the Apple credentials
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
 - 🔧 Light mode: look at it on the ES3C35P and the Waveshare 7B
 - Decide whether the calendar shows appointments: the app then needs access to the Mac's calendar
-- Decide on a light look: it needs a setting that reaches the deck, so a change to the frozen protocol or to the layout
 - Decide whether DeckPult may switch on Claude's accessibility mode by itself while a question waits (docs/CLAUDE-QUESTIONS.md)
-- Connect the 7B to the Mac by its USB connector for flashing; decide whether the app's unsent edit of its pages goes to it
 - Say which key of the main page gives way to the Claude tile
 - 🔧 Try the update button in the app's own window on the ES3C35P, once an installed app brings firmware
 - Before the first release: make the release key for firmware and keep it (docs/FIRMWARE-UPDATE.md, "Signature")
@@ -66,7 +63,9 @@ update. The Mac app's settings offer dark, light, or the same as the Mac for eac
 Protocol: one optional field, `SettingsUpdate.light`; generated code and fixtures updated.
 Checked: simulator (148 tests; pictures on all boards, changed while a question is open), Mac app (256 tests), virtual deck,
 generated code, translations, firmware builds for all three boards.
-Left: not on a board yet. The editor's preview stays dark, and the Windows app has no switch for it.
+On 2026-12-23 both decks were flashed (whole flash copied first, writing verified) and set to light; the 7B also got the pages Desk,
+Computer and Calendar, and with them the app's unsent edit, an empty key "123" on the Claude page. Both link again.
+Left: not confirmed by Oleh yet; speed on the 7B with this look not measured. The editor's preview stays dark, and the Windows app has no switch for it.
 
 ## 2026-12-23 — Calendar and statistics of the computer (branch `feat/calendar-and-stats`)
 
