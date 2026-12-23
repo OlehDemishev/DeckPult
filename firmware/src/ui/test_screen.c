@@ -65,8 +65,8 @@ static void touch_event(lv_event_t *e) {
 
 void deck_test_screen_build(lv_obj_t *screen, const deck_ui_config_t *cfg, bool touch_ok, void (*send_hotkey)(void)) {
     const int32_t w = cfg->width, h = cfg->height, d = LV_MIN(w, h);
-    const lv_font_t *big = cfg->screen_class == DECK_SCREEN_SMALL ? &lv_font_montserrat_28 : &lv_font_montserrat_48;
-    const lv_font_t *mid = cfg->screen_class == DECK_SCREEN_LARGE ? &lv_font_montserrat_28 : &lv_font_montserrat_20;
+    const lv_font_t *big = cfg->screen_class == DECK_SCREEN_SMALL ? &deck_font_20 : &deck_font_28;
+    const lv_font_t *mid = cfg->screen_class == DECK_SCREEN_LARGE ? &deck_font_28 : &deck_font_20;
     s_touch_ok = touch_ok;
     s_send_hotkey = send_hotkey;
 
@@ -106,8 +106,9 @@ void deck_test_screen_build(lv_obj_t *screen, const deck_ui_config_t *cfg, bool 
     lv_obj_set_flex_align(title, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(title, lv_font_get_line_height(mid) / 2, 0);
     text(title, cfg->app_name, mid, lv_color_white());
-    link_ui_status_icons(title, mid);
+    link_ui_status_icons(title, &deck_icon_22);
     s_coords = text(info, touch_ok ? "X -  Y -" : LV_SYMBOL_WARNING, mid, touch_ok ? lv_color_white() : COLOR_MARKER);
+    if (!touch_ok) lv_obj_set_style_text_font(s_coords, &deck_icon_22, 0);
 
     const lv_font_t *bf = button_font(cfg->screen_class);
     int32_t bpad = lv_font_get_line_height(bf) / 3;

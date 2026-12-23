@@ -6,12 +6,12 @@
 #include "fonts/deck_fonts.h"
 #include "proto/deckpult.pb.h"  // WifiState
 
-#define COLOR_BG lv_color_hex(0x0D0F12)
-#define COLOR_TEXT lv_color_hex(0xE6EBF0)
-#define COLOR_MUTED lv_color_hex(0x7D8994)
-#define COLOR_ACCENT lv_color_hex(0x4C9AFF)
-#define COLOR_HINT_BG lv_color_hex(0x242B36)
-#define COLOR_WARN lv_color_hex(0xFFB020)
+#define COLOR_BG lv_color_hex(0x000000)
+#define COLOR_TEXT lv_color_hex(0xFFFFFF)
+#define COLOR_MUTED lv_color_hex(0x8E8E93)
+#define COLOR_ACCENT lv_color_hex(0x0A84FF)
+#define COLOR_HINT_BG lv_color_hex(0x2C2C2E)
+#define COLOR_WARN lv_color_hex(0xFF9F0A)
 #define HINT_MS 2000
 
 // Same screen-class selection as deck_ui.c: the firmware links the fonts of its own class only.
@@ -28,24 +28,23 @@
 #endif
 
 typedef struct {
-    const lv_font_t *icon, *title, *text;
+    const lv_font_t *icon, *title, *text, *number;
 } fonts_t;
 
-// The code itself is LVGL's Montserrat 48 on every screen (digits only are used).
 static fonts_t fonts_for(deck_screen_class_t screen_class) {
     (void)screen_class;
 #ifdef UI_LARGE
-    if (screen_class == DECK_SCREEN_LARGE) return (fonts_t){&lv_font_montserrat_48, &deck_font_28, &deck_font_20};
+    if (screen_class == DECK_SCREEN_LARGE) return (fonts_t){&deck_icon_56, &deck_font_28, &deck_font_20, &deck_num_80};
 #endif
 #ifdef UI_MEDIUM
-    if (screen_class == DECK_SCREEN_MEDIUM) return (fonts_t){&lv_font_montserrat_28, &deck_font_20, &deck_font_14};
+    if (screen_class == DECK_SCREEN_MEDIUM) return (fonts_t){&deck_icon_30, &deck_font_20, &deck_font_13, &deck_num_40};
 #endif
 #ifdef UI_SMALL
-    return (fonts_t){&lv_font_montserrat_20, &deck_font_16, &deck_font_16};
+    return (fonts_t){&deck_icon_24, &deck_font_16, &deck_font_16, &deck_num_40};
 #elif defined(UI_MEDIUM)
-    return (fonts_t){&lv_font_montserrat_28, &deck_font_20, &deck_font_14};
+    return (fonts_t){&deck_icon_30, &deck_font_20, &deck_font_13, &deck_num_40};
 #else
-    return (fonts_t){&lv_font_montserrat_48, &deck_font_28, &deck_font_20};
+    return (fonts_t){&deck_icon_56, &deck_font_28, &deck_font_20, &deck_num_80};
 #endif
 }
 
@@ -177,6 +176,10 @@ lv_obj_t *link_ui_status_icons_preview(lv_obj_t *parent, const lv_font_t *font) 
     return build_status_icons(parent, font, false);
 }
 
+bool link_ui_connected(void) {
+    return s.usb || s.usb_data || s.ble || s.wifi == deckpult_v0_WifiState_WIFI_STATE_CONNECTED;
+}
+
 void link_ui_set_links(bool usb, bool ble) {
     if (usb == s.usb && ble == s.ble) return;
     s.usb = usb;
@@ -282,7 +285,7 @@ void link_ui_pairing_show(uint32_t code) {
     // Two groups of three digits read back more easily than six in a row.
     char digits[8];
     snprintf(digits, sizeof(digits), "%03lu %03lu", (unsigned long)(code / 1000 % 1000), (unsigned long)(code % 1000));
-    lv_obj_t *code_label = text(s.pairing, digits, &lv_font_montserrat_48, COLOR_TEXT);
+    lv_obj_t *code_label = text(s.pairing, digits, s.f.number, COLOR_TEXT);
     lv_obj_set_style_text_letter_space(code_label, s.cfg.round ? 0 : 4, 0);  // round: keep clear of the edge
 
     lv_obj_t *hint = text(s.pairing, DECK_STR_PAIRING_ENTER_CODE, s.f.text, COLOR_MUTED);

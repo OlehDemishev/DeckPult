@@ -1,13 +1,12 @@
 // Colours of the deck's UI (firmware/src/ui/deck_ui.c).
-export const DECK_BG = 0x0d0f12;
-export const TILE_BG = 0x1a1f27;
-export const TILE_BORDER = 0x2d3542;
-export const TEXT_LIGHT = 0xe8edf2;
-export const TEXT_DARK = 0x14181d;
-export const MUTED = 0x7d8794;
-export const ON_OUTLINE = 0x4c9aff;
+export const DECK_BG = 0x000000;
+export const TILE_BG = 0x1f1f22;
+const TINT_BASE = 0x0b0b0d;
+export const TEXT_LIGHT = 0xffffff;
+export const TEXT_DARK = 0x000000;
+export const MUTED = 0x8e8e93;
 /** Icon colours of tiles without their own background, by tile index. */
-export const ACCENTS = [0x4c9aff, 0x2ec4b6, 0xffb547, 0xff6b6b, 0x9b7bff];
+export const ACCENTS = [0x0a84ff, 0x40c8e0, 0xff9f0a, 0xff375f, 0xbf5af2];
 
 /** Text that stays readable on any tile colour (perceived brightness, ITU-R BT.601 weights). */
 export function isLight(rgb: number): boolean {
@@ -33,12 +32,32 @@ export interface TileColors {
   ownBg: boolean;
 }
 
-/** tile_refresh(): background, text and icon colour of the tile at `index`. */
-export function tileColors(bgColor: number | undefined, index: number): TileColors {
+/** mix() of deck_ui.c: `percentA` of a, the rest of b, per channel. */
+function mix(a: number, b: number, percentA: number): number {
+  let out = 0;
+  for (const shift of [0, 8, 16])
+    out |= Math.trunc((((a >> shift) & 0xff) * percentA + ((b >> shift) & 0xff) * (100 - percentA)) / 100) << shift;
+  return out;
+}
+
+/**
+ * tile_colors(): a tile at rest is a dark tint of its colour with the icon in the colour itself; one that is on is
+ * filled with the colour. `neutral`: a widget without a colour of its own (a clock, a text).
+ */
+export function tileColors(bgColor: number | undefined, index: number, on = false, neutral = false): TileColors {
   const ownBg = !!bgColor;
-  const bg = ownBg ? bgColor! : TILE_BG;
-  const text = isLight(bg) ? TEXT_DARK : TEXT_LIGHT;
-  return { bg, text, accent: ownBg ? text : ACCENTS[index % ACCENTS.length]!, ownBg };
+  const color = ownBg ? bgColor! : ACCENTS[index % ACCENTS.length]!;
+  if (on) {
+    const text = isLight(color) ? TEXT_DARK : TEXT_LIGHT;
+    return { bg: color, text, accent: text, ownBg };
+  }
+  let accent = color;
+  for (let i = 0; i < 4; i++) {
+    const [r, g, b] = [(accent >> 16) & 0xff, (accent >> 8) & 0xff, accent & 0xff];
+    if (r * 299 + g * 587 + b * 114 >= 90 * 1000) break;
+    accent = mix(accent, 0xffffff, 75);
+  }
+  return { bg: neutral && !ownBg ? TILE_BG : mix(color, TINT_BASE, 20), text: TEXT_LIGHT, accent, ownBg };
 }
 
 /** Tile colours offered in the inspector. Pure black would read as "no colour" (bg_color 0), so it is left out. */

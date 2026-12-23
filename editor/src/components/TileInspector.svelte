@@ -4,7 +4,7 @@
   import { type ActionKind, type LookTarget, actionKind, setActionKind, setLook, setSteps, updateTile } from "../lib/model/commands";
   import { MAX_TEXT_BYTES, findPage, placeOf, stepsOf, setField, tileKind } from "../lib/model/doc";
   import { KIND, type Tile } from "../lib/model/types";
-  import { symbolGlyph, BRAND_SYMBOLS } from "../lib/icons/symbols";
+  import { symbolGlyph } from "../lib/icons/symbols";
   import type { Editor } from "../lib/store/editor.svelte";
   import ColorField from "./ColorField.svelte";
   import HostActionEditor from "./HostActionEditor.svelte";
@@ -128,7 +128,7 @@
     >
       <button class="icon-well" onclick={() => (picking = true)} aria-label={ed.t("editor.icon.change")}>
         {#if glyph}
-          <span class="glyph" class:brand={BRAND_SYMBOLS.has(iconId?.slice(4) ?? "")}>{glyph}</span>
+          <span class="glyph">{glyph}</span>
         {:else if iconId}
           <img src={ed.iconUrl(iconId)} alt="" />
         {:else}
@@ -263,12 +263,8 @@
   }
   .glyph {
     font-family: "Deck Symbols";
-    font-weight: 900;
-    font-size: 24px;
-  }
-  .glyph.brand {
-    font-family: "Deck Brands";
     font-weight: 400;
+    font-size: 24px;
   }
   .none {
     font-size: 10px;

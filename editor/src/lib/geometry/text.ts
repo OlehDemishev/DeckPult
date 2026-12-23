@@ -3,7 +3,7 @@
 // (font-metrics.json, written by scripts/gen-font-metrics.mjs from firmware/src/ui/fonts).
 import metrics from "./font-metrics.json";
 
-export type TextFontSize = 14 | 16 | 20 | 28;
+export type TextFontSize = 13 | 16 | 20 | 28;
 
 interface FontData {
   lineHeight: number;

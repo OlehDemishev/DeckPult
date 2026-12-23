@@ -3,7 +3,7 @@
   // drag the corner to resize, click an empty cell to add, double-click a folder to open it. Keyboard: arrows move the
   // focus, Alt+arrows move the tile, Alt+Shift+arrows resize it, Enter opens a folder, Delete removes.
   import { css, DECK_BG, MUTED, TEXT_LIGHT } from "../lib/geometry/colors";
-  import { type Link, type PageGeometry, type TileBox, layoutPage, metricsFor, titleLine } from "../lib/geometry/layout";
+  import { type PageGeometry, type TileBox, layoutPage, metricsFor, pageDots, tileRadius, titleLine } from "../lib/geometry/layout";
   import { dropKind } from "../lib/model/commands";
   import { actionKind } from "../lib/model/commands";
   import { pageMode, placeOf } from "../lib/model/doc";
@@ -30,17 +30,8 @@
   const screen = $derived(ed.screen!);
   const page = $derived(ed.page!);
   const tiles = $derived<Tile[]>(page.tiles ?? []);
-  const links = $derived.by<Link[]>(() => {
-    const d = ed.device;
-    if (!d) return [];
-    const out: Link[] = [];
-    if (d.usbHid || d.link === "usb") out.push("usb");
-    if (d.ble) out.push("bluetooth");
-    if (d.wifi) out.push("wifi");
-    return out;
-  });
   const geo = $derived<PageGeometry>(
-    layoutPage(screen, { mode: pageMode(page), cols: page.cols ?? 0, rows: page.rows ?? 0, tiles: tiles.map(placeOf) }, { ringPage: ed.ringPage, links }),
+    layoutPage(screen, { mode: pageMode(page), cols: page.cols ?? 0, rows: page.rows ?? 0, tiles: tiles.map(placeOf) }, { ringPage: ed.ringPage }),
   );
   const m = $derived(metricsFor(screen.screenClass));
   const bezel = $derived(Math.max(14, Math.round(Math.min(stageW, stageH) * 0.035)));
@@ -273,12 +264,6 @@
     e.preventDefault();
     focusNeighbour({ col, row, colSpan: 1, rowSpan: 1 } as Tile, dir);
   }
-
-  const statusSymbols: Record<Link, { glyph: string; brand: boolean }> = {
-    usb: { glyph: "\uf287", brand: true },
-    bluetooth: { glyph: "\uf293", brand: true },
-    wifi: { glyph: "\uf1eb", brand: false },
-  };
 </script>
 
 <div class="stage" bind:clientWidth={stageW} bind:clientHeight={stageH}>
@@ -324,18 +309,16 @@
           >
             {titleLine(screen, page.name ?? "", sb.title.w)}
           </div>
-          <div class="status-icons" style:left="{sb.icons.x}px" style:top="{sb.icons.y}px" style:gap="{Math.trunc(m.status.line / 2)}px">
-            {#each links as l (l)}
-              <span
-                class="sym"
-                class:brand={statusSymbols[l].brand}
-                style:font-size="{m.status.line === 16 ? 14 : 20}px"
-                style:line-height="{m.status.line}px"
-                style:width="{m.status[l]}px"
-                style:color={css(TEXT_LIGHT)}>{statusSymbols[l].glyph}</span
-              >
-            {/each}
-          </div>
+          {#each pageDots(screen, page.name ?? "", sb, ed.pageIndex, ed.doc?.pages.length ?? 0) as d (d.x)}
+            <span
+              class="page-dot"
+              style:left="{d.x}px"
+              style:top="{d.y}px"
+              style:width="{d.w}px"
+              style:height="{d.h}px"
+              style:background={css(d.current ? TEXT_LIGHT : 0x5a5a5f)}
+            ></span>
+          {/each}
         {/if}
 
         {#if geo.ring}
@@ -374,7 +357,7 @@
             style:top="{c.y}px"
             style:width="{c.size}px"
             style:height="{c.size}px"
-            style:border-radius="{Math.trunc(c.size / 8)}px"
+            style:border-radius="{tileRadius(screen, c.size)}px"
             aria-label={ed.t("editor.preview.add_at", { col: c.col + 1, row: c.row + 1 })}
             onclick={() => ed.addTile({ col: c.col, row: c.row, colSpan: 1, rowSpan: 1 })}
             onkeydown={(e) => onCellKey(e, c.col, c.row)}
@@ -392,7 +375,7 @@
             style:top="{dropPreview.y}px"
             style:width="{dropPreview.w}px"
             style:height="{dropPreview.h}px"
-            style:border-radius="{Math.trunc(Math.min(dropPreview.w, dropPreview.h) / 8)}px"
+            style:border-radius="{tileRadius(screen, Math.min(dropPreview.w, dropPreview.h))}px"
           ></div>
         {/if}
 
@@ -418,7 +401,7 @@
               style:top="{bx.y}px"
               style:width="{bx.w}px"
               style:height="{bx.h}px"
-              style:border-radius={b.circle ? "50%" : `${Math.trunc(Math.min(bx.w, bx.h) / 8)}px`}
+              style:border-radius={b.circle ? "50%" : `${tileRadius(screen, Math.min(bx.w, bx.h))}px`}
               aria-label={tileName(t, b)}
               aria-pressed={selected}
               onpointerdown={(e) => startDrag(e, t.keyId ?? "", "move")}
@@ -598,23 +581,14 @@
   }
   .title {
     position: absolute;
-    font-family: "Deck Montserrat";
-    font-weight: 500;
+    font-family: "Deck Text";
+    font-weight: 600;
     white-space: pre;
     overflow: hidden;
   }
-  .status-icons {
+  .page-dot {
     position: absolute;
-    display: flex;
-  }
-  .sym {
-    font-family: "Deck Symbols";
-    font-weight: 900;
-    text-align: center;
-  }
-  .sym.brand {
-    font-family: "Deck Brands";
-    font-weight: 400;
+    border-radius: 999px;
   }
   .ring-centre {
     position: absolute;

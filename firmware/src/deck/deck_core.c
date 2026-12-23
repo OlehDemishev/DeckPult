@@ -1211,6 +1211,7 @@ deck_tile_view_t deck_tile_view_for_page(const deck_t *d, uint16_t page_index, c
         .label = live && live->has_label ? live->label : alt ? alt->label : t->label,
         .icon_id = live && live->has_icon_id ? live->icon_id : alt ? alt->icon_id : t->icon_id,
         .bg_color = live && live->has_bg_color ? live->bg_color : alt ? alt->bg_color : t->bg_color,
+        .live_color = live && live->has_bg_color,
         .value_text = live && live->has_value_text ? live->value_text : "",
         .progress = live && live->has_progress ? live->progress : -1.0f,
         .on = on,
