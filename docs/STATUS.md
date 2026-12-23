@@ -6,8 +6,9 @@
 **Updated:** 2026-12-23
 
 **Now:**
-- Claude's questions on the deck (pull/65, pull/66, merged): behind a setting that is off. The app 0.0.5 and the firmware for both decks,
-  with the night's fixes, wait in `.claude/builds/` for Oleh's yes; nothing is installed (Oleh's Mac runs 0.0.2)
+- Claude's questions on the deck (pull/65, pull/66, merged): behind a setting that is off
+- Oleh's Mac runs the app 0.0.5 and the ES3C35P the firmware from the same commit since 2026-12-23, confirmed by Oleh. The 7B still has
+  its old firmware: approved, waits for a data cable to the Mac
 - Night work without Oleh (2026-12-23), merged: pull/67 to pull/70, small fixes and German and Ukrainian in the app and on the decks
 - Waveshare 7B (pull/60, merged): 36 frames a second, Oleh's pages are on it, confirmed by Oleh
 - Firmware updates from the Mac app (pull/59, merged): good update, crashing firmware and pulled cable passed on the ES3C35P, confirmed by Oleh
@@ -21,7 +22,8 @@
 
 **Needs Oleh:**
 - Decide whether DeckPult may switch on Claude's accessibility mode by itself while a question waits (docs/CLAUDE-QUESTIONS.md)
-- Say yes to installing the app and flashing both decks; say which key of the main page gives way to the Claude tile
+- Connect the 7B to the Mac by its USB connector for flashing; decide whether the app's unsent edit of its pages goes to it
+- Say which key of the main page gives way to the Claude tile
 - 🔧 Try the update button in the app's own window on the ES3C35P, once an installed app brings firmware
 - Before the first release: make the release key for firmware and keep it (docs/FIRMWARE-UPDATE.md, "Signature")
 - Say which key of the full main page gives way to the "Smart home" tile
@@ -49,6 +51,15 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-23 — App 0.0.5 installed, ES3C35P flashed (branch `docs/small-deck-confirmed`)
+
+Done: with Oleh's yes, 0.0.5 replaced 0.0.2 on Oleh's Mac, and the ES3C35P got the firmware of the same build (`aa0da3a`). Only the active
+app slot was written, so pairing, settings and layout stayed. App, its data and the deck's whole flash were copied first.
+Checked: the flash was verified after writing; the deck links over USB and Bluetooth without new pairing and accepted its layout again
+(revision 42); the app's data was unchanged after its first start. Oleh confirmed that the deck works.
+Left: the 7B is not flashed, no data cable. This firmware has no update key, so the ES3C35P takes updates over the cable only, not from the
+app. The setting for Claude's questions stays off.
 
 ## 2026-12-23 — "Not connected" readable in the smallest editor window (branch `fix/deck-list-not-connected`)
 
