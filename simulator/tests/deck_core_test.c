@@ -2,6 +2,7 @@
 // only the device has: flash, the default layout, presses that outlive a page change.
 // Usage: deck_core_test <tests/protocol-fixtures/pb>
 #include "deck/deck_core.h"
+#include "deck_strings.h"
 
 #include "test_util.h"
 
@@ -558,6 +559,20 @@ static void test_settings_merge(void) {
     e.deck = deck_create(&e.store, &k_round, &k_sinks);
     CHECK(deck_settings(e.deck)->brightness == 100);
     CHECK_STR(deck_settings(e.deck)->language, "uk");
+    CHECK(strstr(DECK_STR_PAIRING_TITLE, "Bluetooth") != NULL);
+
+    // The firmware's own texts follow the language, also after the reboot; one it does not have means English.
+    char uk[200], de[200];
+    snprintf(uk, sizeof(uk), "%s", DECK_STR_UPDATE_TITLE);
+    s = (deckpult_v0_SettingsUpdate)deckpult_v0_SettingsUpdate_init_zero;
+    s.has_language = true;
+    strcpy(s.language, "de");
+    CHECK(deck_settings_update(e.deck, &s, &e.error));
+    snprintf(de, sizeof(de), "%s", DECK_STR_UPDATE_TITLE);
+    strcpy(s.language, "xx");
+    CHECK(deck_settings_update(e.deck, &s, &e.error));
+    CHECK(strcmp(uk, de) != 0 && strcmp(uk, DECK_STR_UPDATE_TITLE) != 0 && strcmp(de, DECK_STR_UPDATE_TITLE) != 0);
+    CHECK_STR(DECK_STR_UPDATE_TITLE, "Updating");
     teardown(&e);
 }
 

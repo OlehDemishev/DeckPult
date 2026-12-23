@@ -10,9 +10,9 @@ PlatformIO + Arduino core 3.x (pioarduino) + LVGL. Owner: Opus.
   `"TODO"`, an unknown driver or a chip that does not match the env stops the build with the profile path and field.
   It also sets the source filter so only this board's drivers are compiled, defines `DECK_UI_ONLY_<CLASS>` (the UI and
   fonts of the board's screen class only) and runs `scripts/gen_strings.py`.
-- `scripts/gen_strings.py` — generates `deck_strings.h` (labels of the default layout, pairing screen and hint texts)
-  from `i18n/en.json`. A missing
-  key stops the build with its name. `DECKPULT_I18N_DIR=<dir>` builds against another catalog.
+- `scripts/gen_strings.py` — generates `deck_strings.h` from `i18n/en.json`, `de.json` and `uk.json`: the texts of the
+  firmware's own screens (pairing, update, hints) in all three languages, and the labels of the default layout, which stay
+  English. The computer names the language in `SettingsUpdate`; the deck keeps it. Until then it is English. A missing key stops the build with its name. `DECKPULT_I18N_DIR=<dir>` builds against another catalog.
 - `scripts/gen-fonts.sh` — regenerates `src/ui/fonts/` (see `src/ui/fonts/README.md`, licences there).
 - `partitions/esp32-2424s012.csv` — the C3's 4 MB table (below). The S3 boards use the core's `default_16MB.csv`.
 - `include/lv_conf.h` — LVGL config, shared with `simulator/`.

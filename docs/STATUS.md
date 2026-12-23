@@ -50,6 +50,17 @@
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
 
+## 2026-12-23 — The firmware's own screens in German and Ukrainian (branch `feat/firmware-languages`)
+
+Done: pairing code, "pairing failed", "no computer", firmware update and "no weather yet" are built into the firmware in English, German and Ukrainian.
+The Mac app tells every deck its language when it connects (`SettingsUpdate.language`, a field the protocol already had); the deck keeps it. On
+the round screen a long "no weather" text ran over its icon: then the icon is left out.
+Checked: simulator on all three screens in both languages (new test, fails on a letter the font lacks) and by eye on the screenshots; 137 simulator
+tests, 254 Mac app tests; all three boards build. Image size before and after, bytes: 7B 2,022,912 and 2,023,856; ES3C35P 2,009,840 and
+2,010,768; ESP32-2424S012 1,336,416 and 1,337,424 (72 percent of its slot).
+Left: not flashed to a deck. A new deck pairs in English until it has met the app once. The labels of the default layout stay English. The Windows
+app does not send the language yet.
+
 ## 2026-12-23 — German and Ukrainian texts read through (branch `fix/german-ukrainian-texts`)
 
 Done: all 999 texts read in both languages. Ukrainian: one word for the deck ("пульт", used in 72 texts; "дек" in 24 is gone) and one for a session

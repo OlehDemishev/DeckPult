@@ -88,8 +88,9 @@ set(GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
 add_custom_command(OUTPUT "${GEN_DIR}/deck_strings.h"
     COMMAND Python3::Interpreter "${REPO_DIR}/firmware/scripts/gen_strings.py" "${DECKPULT_I18N_DIR}"
             "${GEN_DIR}/deck_strings.h"
-    DEPENDS "${DECKPULT_I18N_DIR}/en.json" "${REPO_DIR}/firmware/scripts/gen_strings.py"
-    COMMENT "Generating deck_strings.h from ${DECKPULT_I18N_DIR}/en.json")
+    DEPENDS "${DECKPULT_I18N_DIR}/en.json" "${DECKPULT_I18N_DIR}/de.json" "${DECKPULT_I18N_DIR}/uk.json"
+            "${REPO_DIR}/firmware/scripts/gen_strings.py"
+    COMMENT "Generating deck_strings.h from ${DECKPULT_I18N_DIR}")
 
 # --- Deck core (firmware/src/deck) + nanopb: plain C, shared by the simulator and the unit tests --------------------
 set(NANOPB_SOURCES
@@ -99,6 +100,7 @@ set(NANOPB_SOURCES
     "${FIRMWARE_SRC}/proto/nanopb/pb_encode.c")
 set(DECK_SOURCES ${NANOPB_SOURCES}
     "${FIRMWARE_SRC}/deck/deck_core.c"
+    "${FIRMWARE_SRC}/deck/deck_text.c"
     "${FIRMWARE_SRC}/deck/deck_store.c"
     "${FIRMWARE_SRC}/deck/deck_fs_posix.c"
     "${FIRMWARE_SRC}/deck/deck_default.c"
@@ -290,6 +292,13 @@ foreach(profile ${BOARD_PROFILES})
     add_test(NAME script_pairing_${board}
         COMMAND deckpult-sim --board ${board} --script "${SCRIPTS}/pairing.json"
                 --screenshot "${SHOTS}/pairing-${board}.png")
+    # The firmware's own screens in the other languages the computer can name.
+    foreach(lang de uk)
+        add_test(NAME script_language_${lang}_${board}
+            COMMAND deckpult-sim --board ${board} --script "${SCRIPTS}/language_${lang}.json"
+                    --screenshot "${SHOTS}/language-${lang}-${board}.png")
+        set_tests_properties(script_language_${lang}_${board} PROPERTIES FAIL_REGULAR_EXPRESSION "glyph")  # a letter the font lacks
+    endforeach()
     # Test screen: the Cmd+Space button goes through the chosen link; no link shows the hint.
     add_test(NAME script_test_screen_hotkey_${board}
         COMMAND deckpult-sim --board ${board} --test-screen --script "${SCRIPTS}/test_screen_hotkey.json"

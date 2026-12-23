@@ -1303,6 +1303,13 @@ static void build_weather(lv_obj_t *root, int32_t x, int32_t y, int32_t w, int32
         lv_obj_set_width(l, w - 4 * gap);
         lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_align(l, LV_ALIGN_CENTER, 0, h / 8);
+        // A long text on a small round screen would run over the icon: then it stands alone in the middle.
+        lv_obj_t *icon = lv_obj_get_child(card, 0);
+        lv_obj_update_layout(card);
+        if (lv_obj_get_y(l) < lv_obj_get_y(icon) + lv_obj_get_height(icon)) {
+            lv_obj_set_hidden(icon, true);
+            lv_obj_center(l);
+        }
         return;
     }
     bool small = w < 260 || h < 200;  // a round screen: no hours, no time
@@ -3196,6 +3203,7 @@ void deck_ui_changed(deck_change_t what, const char *key_id) {
         case DECK_CHANGED_SETTINGS:
             pic_drop_all();
             if (!ui.sleeping) set_backlight((uint8_t)deck_settings(ui.deck)->brightness);
+            if (ui.panel == PANEL_WEATHER) panel_set(ui.panel, DECK_TRANS_NONE);  // its text may have a new language
             break;
         case DECK_CHANGED_ICON:  // tiles that waited for this icon draw it now
             pic_drop_all();
