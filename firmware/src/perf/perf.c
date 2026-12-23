@@ -1,6 +1,7 @@
 // Swipe/animation performance instrumentation: see perf.h. Compiles to nothing unless DECKPULT_PERF=1.
 //
-// One log line per gesture (press ... until the settle animation ends, or 800 ms after release):
+// One log line per gesture (press ... until the settle animation ends, or 800 ms after release; a tap, drag=0, until the
+// next touch):
 //   PERF g=<n> rot=<turns> drag=<0|1> fr=<frames> per=<avg>/<p95>/<max> miss=<vsyncs> stall50=<n>
 //        lat=<first moved sample -> first frame shown>/<drag recognised -> first frame shown> (ms)
 //        rnd=<avg>/<max> cpy=<avg>/<max> te=<avg>/<max> xf=<avg>/<max>   (per frame, ms)
@@ -226,7 +227,8 @@ static void pres_drain(void) {
 }
 
 static void frame_finish(uint32_t t_ready) {
-    if (!g_active || !g_drag || g_presenting) return;  // only drag/settle frames; presenter frames come from the ring
+    if (!g_active || g_presenting) return;  // presenter frames come from the ring
+    if (!g_drag && !f_xf_us) return;        // a tap: only refreshes that reached the panel
     if (nframes < MAX_FRAMES) frames[nframes++] = f_shown;
     uint32_t total = t_ready - f_refr_start;
     uint32_t inner = f_te_us + f_xf_us;
@@ -319,6 +321,8 @@ static const wp_t g_reverse[] = {{0, 500}, {30, 500}, {430, 250}, {930, 750}};  
 static const wp_t g_dbl_a[] = {{0, 700}, {20, 700}, {120, 300}};                    // two quick swipes in a row ...
 static const wp_t g_dbl_b[] = {{0, 300}, {20, 300}, {120, 700}};                    // ... 120 ms after the first lifts
 
+static const wp_t g_tap[] = {{0, 400}, {60, 400}};  // a key's press and spring-back (drag=0); the next touch ends the line
+
 typedef struct {
     const wp_t *wp;
     uint8_t n;
@@ -327,7 +331,7 @@ typedef struct {
 
 #define G(a, gap) {a, (uint8_t)(sizeof(a) / sizeof(a[0])), gap}
 static const script_gesture_t k_script[] = {
-    G(g_slow, 1500), G(g_flick, 1500), G(g_cancel, 1500), G(g_reverse, 1500), G(g_dbl_a, 120), G(g_dbl_b, 2500),
+    G(g_tap, 450), G(g_tap, 450), G(g_tap, 450), G(g_slow, 1500), G(g_flick, 1500), G(g_cancel, 1500), G(g_reverse, 1500), G(g_dbl_a, 120), G(g_dbl_b, 2500),
 };
 #define SCRIPT_LEN (sizeof(k_script) / sizeof(k_script[0]))
 
