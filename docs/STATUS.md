@@ -6,9 +6,9 @@
 **Updated:** 2026-12-23
 
 **Now:**
-- Claude's questions on the deck (pull/65, pull/66, merged): behind a setting that is off. The app 0.0.4 and the firmware for both decks are
-  built from 0aef5bf and wait for Oleh's yes; nothing is installed (Oleh's Mac runs 0.0.2)
-- Night work without Oleh (2026-12-23): small Mac fixes and the German and Ukrainian texts
+- Claude's questions on the deck (pull/65, pull/66, merged): behind a setting that is off. The app 0.0.5 and the firmware for both decks,
+  with the night's fixes, wait in `.claude/builds/` for Oleh's yes; nothing is installed (Oleh's Mac runs 0.0.2)
+- Night work without Oleh (2026-12-23), merged: pull/67 to pull/70, small fixes and German and Ukrainian in the app and on the decks
 - Waveshare 7B (pull/60, merged): 36 frames a second, Oleh's pages are on it, confirmed by Oleh
 - Firmware updates from the Mac app (pull/59, merged): good update, crashing firmware and pulled cable passed on the ES3C35P, confirmed by Oleh
 - Smart home from the deck (pull/50, pull/52): works on Oleh's lamp, also with the app built from `main` (0.0.1, installed on their Mac)
@@ -49,6 +49,12 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-23 — "Not connected" readable in the smallest editor window (branch `fix/deck-list-not-connected`)
+
+Done: in a narrow window the list of decks is 16 points wider, "not connected" takes two lines, and the screen size goes when "Bluetooth" needs the room.
+Checked: in a browser at 900 × 560 and 1100 × 760 in Ukrainian, at 900 × 560 in German; editor tests.
+Left: nothing.
 
 ## 2026-12-23 — The firmware's own screens in German and Ukrainian (branch `feat/firmware-languages`)
 
