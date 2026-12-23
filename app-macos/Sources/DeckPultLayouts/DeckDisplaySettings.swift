@@ -38,10 +38,13 @@ public final class DeckDisplaySettingsService {
 
     @ObservationIgnored private let file: URL
     @ObservationIgnored private let registry: DeviceRegistry
+    @ObservationIgnored private let language: String?
     @ObservationIgnored private var task: Task<Void, Never>?
     public private(set) var stored: [String: DeckDisplaySettings] = [:]
 
-    public init(root: URL, registry: DeviceRegistry) {
+    /// `language` ("en", "de", "uk"): what the deck's own screens speak, such as the pairing code and an update.
+    public init(root: URL, registry: DeviceRegistry, language: String? = nil) {
+        self.language = language
         file = root.appending(path: "deck-settings.json", directoryHint: .notDirectory)
         self.registry = registry
         stored = Self.load(from: file)
@@ -88,13 +91,15 @@ public final class DeckDisplaySettingsService {
         }
     }
 
-    /// A deck this Mac never set anything on keeps its own values.
+    /// A deck this Mac never set anything on keeps its own values and only learns the app's language.
     private func send(to deviceId: String) {
-        guard let settings = stored[deviceId],
+        var update = stored[deviceId]?.update ?? DPSettingsUpdate()
+        if let language { update.language = language }
+        guard stored[deviceId] != nil || language != nil,
               registry.devices.contains(where: { $0.id == deviceId && !$0.firmwareMismatch })
         else { return }
         do {
-            try registry.send(.settingsUpdate(settings.update), to: deviceId)
+            try registry.send(.settingsUpdate(update), to: deviceId)
         } catch {
             Self.log.debug("cannot send settings to \(deviceId, privacy: .public): \(String(describing: error), privacy: .public)")
         }

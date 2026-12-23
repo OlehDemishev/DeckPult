@@ -43,6 +43,24 @@ struct DeckDisplaySettingsTests {
         #expect(await eventually { updates().count >= sent + 1 })
     }
 
+    @Test @MainActor func everyDeckLearnsTheAppsLanguageAndNothingElse() async throws {
+        let root = scratchFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let registry = DeviceRegistry(identity: testIdentity, autoTick: false)
+        let service = DeckDisplaySettingsService(root: root, registry: registry, language: "uk")
+        service.start()
+        defer { service.stop() }
+        let deck = FakeDeck(layout: .init(layoutId: "l", revision: 1, startPageId: "home", pages: [page("home")]))
+        func updates() -> [DPSettingsUpdate] {
+            deck.received.compactMap { if case .settingsUpdate(let u) = $0.body { u } else { nil } }
+        }
+        _ = deck.connect(registry, kind: .usb)
+        #expect(await eventually { updates().last?.language == "uk" })
+        #expect(updates().allSatisfy { !$0.hasBrightness && !$0.hasSleepAfterS })
+        service.set(DeckDisplaySettings(brightness: 40, sleepAfterSeconds: 600), for: deck.deviceId)
+        #expect(await eventually { updates().last?.brightness == 40 && updates().last?.language == "uk" })
+    }
+
     @Test @MainActor func theScreenGoesOffAndOnAtOnceAndNothingIsKept() async throws {
         let root = scratchFolder()
         defer { try? FileManager.default.removeItem(at: root) }

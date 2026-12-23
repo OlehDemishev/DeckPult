@@ -227,7 +227,7 @@ final class AppModel {
         }
         engine.side = side
         weather = WeatherService(root: root, language: strings.language) { strings[$0, $1] }
-        displaySettings = DeckDisplaySettingsService(root: root, registry: links.registry)
+        displaySettings = DeckDisplaySettingsService(root: root, registry: links.registry, language: strings.language)
         firmware = FirmwareUpdater(registry: links.registry, library: FirmwareLibrary(folder: Self.firmwareFolder))
         engine.weather = weather
         actions = engine

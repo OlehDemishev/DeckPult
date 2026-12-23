@@ -1,4 +1,5 @@
 #include "deck_core.h"
+#include "deck_text.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -312,6 +313,7 @@ deck_t *deck_create(deck_store_t *store, const deck_screen_t *screen, const deck
     deckpult_v0_SettingsUpdate stored;
     // Merged, so a file written by an older firmware with fewer fields still leaves every field set.
     if (deck_store_load_settings(store, &stored)) merge_settings(&d->settings, &stored);
+    deck_text_set_language(d->settings.language);
     d->use_default = store->gen == 0;
     if (d->use_default) deck_log("deck: no stored layout; using the default layout");
     open_start_page(d);
@@ -745,6 +747,7 @@ bool deck_settings_update(deck_t *d, const deckpult_v0_SettingsUpdate *s, deckpu
     merge_settings(&next, s);
     if (settings_equal(&next, &d->settings)) return true;  // no flash write, no redraw
     d->settings = next;
+    deck_text_set_language(next.language);
     if (!deck_store_save_settings(d->store, &next)) deck_log("deck: cannot save settings; they last until reboot");
     notify(d, DECK_CHANGED_SETTINGS, NULL);
     return true;
