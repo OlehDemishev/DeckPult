@@ -393,7 +393,7 @@
             class:target={orderDrop === b.index}
             style:transform={dragging && drag ? `translate(${drag.dx}px, ${drag.dy}px)` : "none"}
           >
-            <TileFace {ed} {screen} box={bx} tile={t} {theme} calendar={isCalendar(ed.hostBinding(page.pageId ?? "", t.keyId ?? ""))} on={selected && ed.showOnState} {hasWallpaper} />
+            <TileFace {ed} {screen} box={bx} tile={t} {theme} calendar={isCalendar(ed.hostBinding(page.pageId ?? "", t.keyId ?? ""))} live={ed.liveTile(page.pageId ?? "", t.keyId ?? "")} held={selected && !!t.toggleOn} on={selected && ed.showOnState} {hasWallpaper} />
             <button
               class="hit"
               class:selected

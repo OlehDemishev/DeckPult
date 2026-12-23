@@ -53,7 +53,7 @@ export interface TileColors {
 }
 
 /** mix() of deck_ui.c: `percentA` of a, the rest of b, per channel. */
-function mix(a: number, b: number, percentA: number): number {
+export function mix(a: number, b: number, percentA: number): number {
   let out = 0;
   for (const shift of [0, 8, 16])
     out |= Math.trunc((((a >> shift) & 0xff) * percentA + ((b >> shift) & 0xff) * (100 - percentA)) / 100) << shift;

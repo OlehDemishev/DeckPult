@@ -268,6 +268,8 @@ export interface TileView {
   icon: { w: number; h: number; picture?: boolean } | null;
   valueText?: string;
   progress?: boolean;
+  /** A dial: its bar is what the finger moves. */
+  dial?: boolean;
 }
 
 export interface TileContent {
@@ -281,6 +283,8 @@ export interface TileContent {
   value: Rect | null;
   label: Rect | null;
   labelLines: string[];
+  /** The bar of a level, along the bottom. */
+  bar: Rect | null;
   font: DeckFont;
   valueFont: DeckFont;
 }
@@ -296,6 +300,46 @@ function pictureSize(w: number, h: number, maxW: number, maxH: number): { w: num
 function valueFont(m: Metrics, value: string, w: number, h: number): DeckFont {
   const digits = deckFont(m.number);
   return /^[ %+-:°]*$/.test(value) && digits.textWidth(value) <= w && digits.lineHeight <= h ? digits : deckFont(m.title);
+}
+
+export interface RingContent {
+  ring: Rect;
+  stroke: number;
+  value: Rect & { text: string; font: DeckFont };
+  label: Rect | null;
+  labelLine: string;
+}
+
+/** tile_ring(): the level as a ring around its number, the label below; null if there is no room (then: the bar). */
+export function ringContent(screen: Screen, box: Rect & { circle: boolean }, valueText: string, label: string): RingContent | null {
+  const m = metricsFor(screen.screenClass);
+  const small = deckFont(m.text);
+  const pad = div(Math.min(box.w, box.h), 12);
+  const lineH = label ? small.lineHeight : 0;
+  const d = Math.min(box.w - 2 * pad, box.h - 2 * pad - lineH);
+  if (box.circle || d < 2 * small.lineHeight) return null;
+  const stroke = Math.max(4, Math.min(24, div(d, 8)));
+  const text = valueText.replace(/%$/, "");
+  const inner = d - 2 * stroke - 4;
+  const font = [valueFont(m, text, div(inner * 3, 4), inner), deckFont(m.title), small].find((f) => f.textWidth(text) <= inner && f.lineHeight <= inner);
+  if (!font || new TextEncoder().encode(text).length > 11) return null;
+  const top = div(box.h - d - lineH, 2);
+  const padX = div(Math.min(box.w, box.h), 20);
+  const cw = box.w - 2 * padX;
+  return {
+    ring: { x: div(box.w - d, 2), y: top, w: d, h: d },
+    stroke,
+    value: { x: 0, y: top + div(d - font.lineHeight, 2), w: box.w, h: font.lineHeight, text, font },
+    label: label ? { x: padX, y: top + d, w: cw, h: lineH } : null,
+    labelLine: label ? (labelLines(label, small, cw, lineH)[0] ?? "") : "",
+  };
+}
+
+/** The number on a ring button: its rim says that it is a percentage. */
+export function ringButtonValue(screen: Screen, width: number, value: string, progress: boolean): { text: string; font: DeckFont } {
+  const text = progress && value.length > 1 && value.endsWith("%") ? value.slice(0, -1) : value;
+  const title = deckFont(metricsFor(screen.screenClass).title);
+  return { text, font: title.textWidth(text) <= div(width * 7, 10) ? title : deckFont(13) };
 }
 
 /** TILE_RADIUS() */
@@ -323,9 +367,12 @@ export function tileContent(screen: Screen, box: Rect & { circle: boolean }, vie
   let showValue: boolean;
   let showLabel: boolean;
   let lines = 1;
+  const barH = view.dial ? Math.max(8, div(side, 6)) : Math.max(4, div(side, 24));
+  const barRoom = view.progress && !box.circle ? barH + gap : 0;
   if (box.circle && box.w < div(screen.width, 2)) {
     // A ring button has room for one thing: value, else icon, else the label.
     showValue = hasValue;
+    numbers = ringButtonValue(screen, box.w, view.valueText ?? "", !!view.progress).font;
     showIcon = !hasValue && hasIcon;
     showLabel = !hasValue && !hasIcon && hasLabel;
     if (picture) icon = pictureSize(picture.w, picture.h, div(box.w * 7, 10), div(box.w * 7, 10));
@@ -333,7 +380,7 @@ export function tileContent(screen: Screen, box: Rect & { circle: boolean }, vie
     // What fits, in this order of priority: value, label, icon; then a second label line if there is room.
     let room = box.circle ? div(box.h * 7, 10) : box.h - 2 * pad;
     const textW = box.circle ? div(box.w * 7, 10) : box.w - 2 * padX;
-    if (view.progress && !box.circle) room -= Math.max(4, div(side, 24)) + gap;
+    room -= barRoom;
     numbers = valueFont(m, view.valueText ?? "", textW, room - (hasLabel ? lineH + gap : 0) - (hasIcon ? (icon?.h ?? 0) + gap : 0));
     const valueH = numbers.lineHeight + gap;
     showValue = hasValue && valueH - gap <= room;
@@ -352,7 +399,7 @@ export function tileContent(screen: Screen, box: Rect & { circle: boolean }, vie
   }
   // Flex column, centred, inside the content box.
   const cw = box.w - 2 * padX;
-  const ch = box.h - 2 * pad;
+  const ch = box.h - 2 * pad - barRoom;
   const parts: Array<["icon" | "value" | "label", number, number]> = [];
   if (showIcon && icon) parts.push(["icon", icon.w, icon.h]);
   if (showValue) parts.push(["value", cw, numbers.lineHeight]);
@@ -377,6 +424,7 @@ export function tileContent(screen: Screen, box: Rect & { circle: boolean }, vie
     value: at.value ?? null,
     label: at.label ?? null,
     labelLines: showLabel ? labelLines(view.label, font, cw, lines * lineH) : [],
+    bar: barRoom ? { x: Math.max(div(side, 9), div(barH, 2)), y: box.h - pad - barH, w: box.w - 2 * Math.max(div(side, 9), div(barH, 2)), h: barH } : null,
     font,
     valueFont: numbers,
   };

@@ -290,16 +290,19 @@ final class AppModel {
         let plugins = plugins
         let wifi = links.wifi
         let display = displaySettings
+        let registry = links.registry
         let info = EditorBridge.AppInfo(appVersion: Self.appVersion, language: strings.language)
         let controller = EditorWindowController(
             files: files, devServer: devServer, title: strings["shell.editor.title"],
             makeBridge: { post in
                 EditorBridge(sync: layouts, actions: actions, plugins: plugins, listApps: { InstalledApps.list() }, info: info,
                              isLight: { display.isLight($0) },
+                             tiles: { Array((registry.tileValues[$0] ?? [:]).values) },
                              forgetKey: { deviceId in try await wifi.forget(deviceId: deviceId) }, post: post)
             })
         controller.onClose = { [weak self] in self?.editor = nil }
         editor = controller
+        registry.onTileValues = { [weak self] in self?.editor?.bridge.tilesChanged($0) }
         display.onAppearanceChange = { [weak self] in self?.editor?.bridge.appearanceChanged() }
         controller.show(selecting: deviceId)
     }

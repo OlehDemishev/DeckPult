@@ -14,7 +14,7 @@ import {
   type Device,
   type HostAction,
   type HostActionsConfig,
-  type InstalledAppInfo,
+  type InstalledAppInfo, type LiveTile,
   type PluginManifest,
   type PluginProblem,
   type Sync,
@@ -109,6 +109,8 @@ export class Editor {
   iconUrls = $state<Record<string, string>>({});
   hostActions = $state<HostActionsConfig>({ format: 1, bindings: {}, appRules: [], autoSwitchEnabled: true });
   approvedHashes = $state<string[]>([]);
+  /** Live values of the shown deck's tiles, by "page/key". Empty while it is not connected. */
+  private live = $state.raw<ReadonlyMap<string, LiveTile>>(new Map());
   installedApps = $state<InstalledAppInfo[]>([]);
   plugins = $state<PluginManifest[]>([]);
   pluginsConnected = $state(false);
@@ -160,6 +162,7 @@ export class Editor {
       this.bridge = new Bridge(this.mock);
     }
     this.bridge.on("devices.changed", ({ devices }) => this.devicesChanged(devices));
+    this.bridge.on("tiles.changed", ({ deviceId, tiles }) => this.tilesChanged(deviceId, tiles));
     this.bridge.on("device.select", ({ deviceId }) => void this.selectDevice(deviceId));
     this.bridge.on("home.open", () => (this.smartHomeOpen = true));
     this.bridge.on("layout.changed", ({ deviceId, layout }) => this.layoutChanged(deviceId, layout));
@@ -209,6 +212,15 @@ export class Editor {
     }
   }
 
+  private tilesChanged(deviceId: string, tiles: LiveTile[]) {
+    if (deviceId === this.deviceId) this.live = new Map(tiles.map((t) => [`${t.pageId}/${t.keyId}`, t]));
+  }
+
+  /** What the computer shows on a tile now; null for a tile without an action that does so. */
+  liveTile(pageId: string, keyId: string): LiveTile | null {
+    return this.hostBinding(pageId, keyId) ? (this.live.get(`${pageId}/${keyId}`) ?? null) : null;
+  }
+
   async selectDevice(deviceId: string) {
     if (deviceId === this.deviceId && this.doc) return;
     await this.flushSave();
@@ -223,6 +235,7 @@ export class Editor {
     this.ringPage = 0;
     this.saveError = null;
     this.loading = true;
+    this.live = new Map();
     this.hostActions = { format: 1, bindings: {}, appRules: [], autoSwitchEnabled: true };
     clearTimeout(this.hostSaveTimer);
     this.saver = this.makeSaver(deviceId);
@@ -231,6 +244,10 @@ export class Editor {
       if (this.deviceId !== deviceId) return;
       this.sync = sync;
       this.setDocument(layout);
+      void this.bridge
+        .request("tiles.get", { deviceId })
+        .then(({ tiles }) => this.tilesChanged(deviceId, tiles))
+        .catch(() => {}); // an app without live values
       void this.bridge
         .request("actions.get", { deviceId })
         .then(({ config, approvedHashes }) => {
