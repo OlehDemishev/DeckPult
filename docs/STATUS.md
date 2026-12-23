@@ -6,7 +6,7 @@
 **Updated:** 2026-12-23
 
 **Now:**
-- Light mode (pull/76): on both of Oleh's decks with the app 0.0.8, waits for their check
+- Light mode (pull/76): on both of Oleh's decks with the app 0.0.8, confirmed by Oleh on 2026-12-23
 - Calendar and statistics page (pull/75): on the ES3C35P with the app 0.0.7, confirmed by Oleh on 2026-12-23
 - Watch-like look: both parts are done and confirmed on the ES3C35P (pull/73, pull/74); on the 7B with pull/76
 - Claude's questions on the deck (pull/65, pull/66, merged): behind a setting that is off
@@ -24,7 +24,6 @@
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- 🔧 Light mode: look at it on the ES3C35P and the Waveshare 7B
 - Decide whether the calendar shows appointments: the app then needs access to the Mac's calendar
 - Decide whether DeckPult may switch on Claude's accessibility mode by itself while a question waits (docs/CLAUDE-QUESTIONS.md)
 - Say which key of the main page gives way to the Claude tile
@@ -65,7 +64,8 @@ Checked: simulator (148 tests; pictures on all boards, changed while a question 
 generated code, translations, firmware builds for all three boards.
 On 2026-12-23 both decks were flashed (whole flash copied first, writing verified) and set to light; the 7B also got the pages Desk,
 Computer and Calendar, and with them the app's unsent edit, an empty key "123" on the Claude page. Both link again.
-Left: not confirmed by Oleh yet; speed on the 7B with this look not measured. The editor's preview stays dark, and the Windows app has no switch for it.
+Oleh, 2026-12-23, on both decks: «На экране ок».
+Left: speed on the 7B with this look not measured. The editor's preview stays dark, and the Windows app has no switch for it.
 
 ## 2026-12-23 — Calendar and statistics of the computer (branch `feat/calendar-and-stats`)
 
