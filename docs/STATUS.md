@@ -3,10 +3,12 @@
 <!-- summary:start -->
 **Stage:** Phases 0–5 merged into `main`; the Mac app has Settings and a menu bar panel. ES3C35P checked on the device; the
 7B runs at 36 frames a second since 2026-12-22 (pull/60); the ESP32-2424S012 never ran yet
-**Updated:** 2026-12-22
+**Updated:** 2026-12-23
 
 **Now:**
-- Claude's questions on the deck (pull/65, `feat/claude-window`): built, behind a setting that is off; not installed
+- Claude's questions on the deck (pull/65, pull/66, merged): behind a setting that is off. The app 0.0.4 and the firmware for both decks are
+  built from 0aef5bf and wait for Oleh's yes; nothing is installed (Oleh's Mac runs 0.0.2)
+- Night work without Oleh (2026-12-23): small Mac fixes and the German and Ukrainian texts
 - Waveshare 7B (pull/60, merged): 36 frames a second, Oleh's pages are on it, confirmed by Oleh
 - Firmware updates from the Mac app (pull/59, merged): good update, crashing firmware and pulled cable passed on the ES3C35P, confirmed by Oleh
 - Smart home from the deck (pull/50, pull/52): works on Oleh's lamp, also with the app built from `main` (0.0.1, installed on their Mac)
@@ -18,7 +20,8 @@
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- Decide whether DeckPult may switch on Claude's accessibility mode by itself while a question waits; then install and flash (docs/CLAUDE-QUESTIONS.md)
+- Decide whether DeckPult may switch on Claude's accessibility mode by itself while a question waits (docs/CLAUDE-QUESTIONS.md)
+- Say yes to installing the app and flashing both decks; say which key of the main page gives way to the Claude tile
 - 🔧 Try the update button in the app's own window on the ES3C35P, once an installed app brings firmware
 - Before the first release: make the release key for firmware and keep it (docs/FIRMWARE-UPDATE.md, "Signature")
 - Say which key of the full main page gives way to the "Smart home" tile
@@ -46,6 +49,14 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-23 — A device's new name reaches its page on every deck (branch `fix/names-on-every-deck`)
+
+Done: a new name given to a lamp in the "Smart home" window renamed its page only on the deck open in the editor. Now all decks follow; the
+others are saved in the app and wait for "Send to deck". This was the second cause of the trouble of 2026-12-22, when a name stayed on the
+big deck only; the first, a refused save because of tiles without a size, was fixed in pull/64 (not in the installed 0.0.2 yet).
+Checked: a new test that fails with the old code; editor check, all editor tests and build.
+Left: not tried in the running app or on a deck.
 
 ## 2026-12-22 — Answer Claude's questions through its window (branch `feat/claude-window`)
 

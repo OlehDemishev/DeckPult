@@ -98,7 +98,7 @@
               onchange={(e) => {
                 const name = e.currentTarget.value;
                 give({ do: "rename", id: lamp.value, name });
-                ed.renameDevicePage(lamp.value, lamp.label, name);
+                void ed.renameDevicePage(lamp.value, lamp.label, name);
               }}
             />
             <span class="state" class:ok={lamp.state === "online"}>{ed.t(`editor.lamps.state.${lamp.state}` as MessageKey)}</span>

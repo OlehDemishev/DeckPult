@@ -599,18 +599,42 @@ export class Editor {
     return "extended";
   }
 
-  /** The name a device's page has from the device follows a new one. Its tiles are renamed by the plugin. */
-  renameDevicePage(id: string, from: string, to: string) {
+  /**
+   * The name a device's page has from the device follows a new one, on every deck. Its tiles are renamed by the plugin.
+   * On the open deck this is an undo step; the other decks are changed in the app and wait for "Send to deck" like any edit.
+   */
+  async renameDevicePage(id: string, from: string, to: string): Promise<void> {
     const name = cutToBytes(to.trim(), MAX_TEXT_BYTES);
     const old = cutToBytes(from, MAX_TEXT_BYTES);
-    const its = (p: Page) =>
-      p.name === old &&
-      (p.tiles ?? []).some((t) => {
-        const a = this.hostBinding(p.pageId ?? "", t.keyId ?? "");
-        return a?.kind === "plugin" && a.pluginId === LAMP_PLUGIN && a.actionId !== "lamp_open" && a.params.deviceId === id;
-      });
-    if (!name || name === old || !this.doc?.pages.some(its)) return;
-    this.apply((doc) => ({ ...doc, pages: doc.pages.map((p) => (its(p) ? { ...p, name } : p)) }));
+    if (!name || name === old) return;
+    const renamed = (doc: LayoutDoc, bindings: Record<string, HostAction>): LayoutDoc | null => {
+      const its = (p: Page) =>
+        p.name === old &&
+        (p.tiles ?? []).some((t) => {
+          const a = bindings[`${p.pageId ?? ""}/${t.keyId ?? ""}`];
+          return a?.kind === "plugin" && a.pluginId === LAMP_PLUGIN && a.actionId !== "lamp_open" && a.params.deviceId === id;
+        });
+      return doc.pages.some(its) ? { ...doc, pages: doc.pages.map((p) => (its(p) ? { ...p, name } : p)) } : null;
+    };
+    const here = () => {
+      if (this.doc && renamed(this.doc, this.hostActions.bindings)) this.apply((doc) => renamed(doc, this.hostActions.bindings) ?? doc);
+    };
+    const open = this.deviceId;
+    here();
+    for (const { deviceId } of this.devices.filter((d) => d.deviceId !== open)) {
+      try {
+        const { layout } = await this.bridge.request("layout.get", { deviceId });
+        if (!layout || layout.format !== 1) continue;
+        const { config } = await this.bridge.request("actions.get", { deviceId });
+        const next = renamed(layout, config.bindings);
+        if (!next) continue;
+        // Opened here meanwhile: then it is edited like the open deck, so that no older copy is saved over it.
+        if (this.deviceId === deviceId) here();
+        else await this.bridge.request("layout.save", { deviceId, layout: next });
+      } catch (e) {
+        this.toast(this.errorText(e), "error");
+      }
+    }
   }
 
   /** The page made by `addSmartHome`: it has the key for all lamps and a device's tile. One still waiting for a device does not count. */
