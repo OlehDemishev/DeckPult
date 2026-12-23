@@ -118,81 +118,82 @@ namespace DeckPult.Protocol {
             "Bl9sYWJlbEINCgtfdmFsdWVfdGV4dEILCglfcHJvZ3Jlc3NCCwoJX2JnX2Nv",
             "bG9yQgoKCF9pY29uX2lkQg8KDV90b2dnbGVfc3RhdGUiTgoJSWNvbkNodW5r",
             "Eg8KB2ljb25faWQYASABKAkSDgoGb2Zmc2V0GAIgASgNEhIKCnRvdGFsX3Np",
-            "emUYAyABKA0SDAoEZGF0YRgEIAEoDCLoAQoOU2V0dGluZ3NVcGRhdGUSFwoK",
+            "emUYAyABKA0SDAoEZGF0YRgEIAEoDCKGAgoOU2V0dGluZ3NVcGRhdGUSFwoK",
             "YnJpZ2h0bmVzcxgBIAEoDUgAiAEBEhoKDXNsZWVwX2FmdGVyX3MYAiABKA1I",
             "AYgBARIYCgtzY3JlZW5zYXZlchgDIAEoCUgCiAEBEh0KEGhvc3Rfc3dpdGNo",
-            "X21vZGUYBCABKAlIA4gBARIVCghsYW5ndWFnZRgFIAEoCUgEiAEBQg0KC19i",
-            "cmlnaHRuZXNzQhAKDl9zbGVlcF9hZnRlcl9zQg4KDF9zY3JlZW5zYXZlckIT",
-            "ChFfaG9zdF9zd2l0Y2hfbW9kZUILCglfbGFuZ3VhZ2UiHQoKQWN0aXZlUGFn",
-            "ZRIPCgdwYWdlX2lkGAEgASgJIhkKC1NjcmVlblBvd2VyEgoKAm9uGAEgASgI",
-            "Ip4BCghRdWVzdGlvbhIKCgJpZBgBIAEoCRINCgV0aXRsZRgCIAEoCRIOCgZz",
-            "b3VyY2UYAyABKAkSDAoEdGV4dBgEIAEoCRIPCgdhbnN3ZXJzGAUgAygJEgwK",
-            "BG9wZW4YBiABKAkSDAoEbmV4dBgHIAEoCRIMCgRiYWNrGAggASgJEgwKBHNo",
-            "b3cYCSABKAgSEAoIcGFnZV9pZHMYCiADKAkiSQoOUXVlc3Rpb25BbnN3ZXIS",
-            "CgoCaWQYASABKAkSKwoGYWN0aW9uGAIgASgOMhsuZGVja3B1bHQudjAuUXVl",
-            "c3Rpb25BY3Rpb24iHwoNRmlybXdhcmVCZWdpbhIOCgZoZWFkZXIYASABKAwi",
-            "LQoNRmlybXdhcmVDaHVuaxIOCgZvZmZzZXQYASABKA0SDAoEZGF0YRgCIAEo",
-            "DCIQCg5GaXJtd2FyZUZpbmlzaCJ7Cg5GaXJtd2FyZVN0YXR1cxIpCgVzdGF0",
-            "ZRgBIAEoDjIaLmRlY2twdWx0LnYwLkZpcm13YXJlU3RhdGUSDwoHd3JpdHRl",
-            "bhgCIAEoDRItCgdwcm9ibGVtGAMgASgOMhwuZGVja3B1bHQudjAuRmlybXdh",
-            "cmVQcm9ibGVtIlMKBUVycm9yEiQKBGNvZGUYASABKA4yFi5kZWNrcHVsdC52",
-            "MC5FcnJvckNvZGUSDwoHbWVzc2FnZRgCIAEoCRITCgtpbl9yZXBseV90bxgD",
-            "IAEoDSpRCg9Qcm90b2NvbFZlcnNpb24SIAocUFJPVE9DT0xfVkVSU0lPTl9V",
-            "TlNQRUNJRklFRBAAEhwKGFBST1RPQ09MX1ZFUlNJT05fQ1VSUkVOVBABKmAK",
-            "CVRyYW5zcG9ydBIZChVUUkFOU1BPUlRfVU5TUEVDSUZJRUQQABIRCg1UUkFO",
-            "U1BPUlRfVVNCEAESEQoNVFJBTlNQT1JUX0JMRRACEhIKDlRSQU5TUE9SVF9X",
-            "SUZJEAMqWgoLU2NyZWVuU2hhcGUSHAoYU0NSRUVOX1NIQVBFX1VOU1BFQ0lG",
-            "SUVEEAASFQoRU0NSRUVOX1NIQVBFX1JFQ1QQARIWChJTQ1JFRU5fU0hBUEVf",
-            "Uk9VTkQQAirQAQoJV2lmaVN0YXRlEhoKFldJRklfU1RBVEVfVU5TUEVDSUZJ",
-            "RUQQABISCg5XSUZJX1NUQVRFX09GRhABEhkKFVdJRklfU1RBVEVfQ09OTkVD",
-            "VElORxACEh0KGVdJRklfU1RBVEVfV1JPTkdfUEFTU1dPUkQQAxIgChxXSUZJ",
-            "X1NUQVRFX05FVFdPUktfTk9UX0ZPVU5EEAQSHQoZV0lGSV9TVEFURV9TRUFS",
-            "Q0hJTkdfSE9TVBAFEhgKFFdJRklfU1RBVEVfQ09OTkVDVEVEEAYqZAoJUHJl",
-            "c3NUeXBlEhoKFlBSRVNTX1RZUEVfVU5TUEVDSUZJRUQQABITCg9QUkVTU19U",
-            "WVBFX0RPV04QARIRCg1QUkVTU19UWVBFX1VQEAISEwoPUFJFU1NfVFlQRV9M",
-            "T05HEAMqrwEKCE1lZGlhS2V5EhkKFU1FRElBX0tFWV9VTlNQRUNJRklFRBAA",
-            "EhgKFE1FRElBX0tFWV9QTEFZX1BBVVNFEAESEgoOTUVESUFfS0VZX05FWFQQ",
-            "AhISCg5NRURJQV9LRVlfUFJFVhADEhcKE01FRElBX0tFWV9WT0xVTUVfVVAQ",
-            "BBIZChVNRURJQV9LRVlfVk9MVU1FX0RPV04QBRISCg5NRURJQV9LRVlfTVVU",
-            "RRAGKqUBCghUaWxlS2luZBIZChVUSUxFX0tJTkRfVU5TUEVDSUZJRUQQABIR",
-            "Cg1USUxFX0tJTkRfSElEEAESEgoOVElMRV9LSU5EX0hPU1QQAhIUChBUSUxF",
-            "X0tJTkRfRk9MREVSEAMSFAoQVElMRV9LSU5EX1RPR0dMRRAEEhQKEFRJTEVf",
-            "S0lORF9XSURHRVQQBRIVChFUSUxFX0tJTkRfRU5DT0RFUhAGKoIBCghQYWdl",
-            "TW9kZRIZChVQQUdFX01PREVfVU5TUEVDSUZJRUQQABISCg5QQUdFX01PREVf",
-            "R1JJRBABEhIKDlBBR0VfTU9ERV9SSU5HEAISFgoSUEFHRV9NT0RFX0NBUk9V",
-            "U0VMEAMSGwoXUEFHRV9NT0RFX1NJTkdMRV9XSURHRVQQBCqYAQoOU3dpcGVE",
-            "aXJlY3Rpb24SHwobU1dJUEVfRElSRUNUSU9OX1VOU1BFQ0lGSUVEEAASGAoU",
-            "U1dJUEVfRElSRUNUSU9OX0xFRlQQARIZChVTV0lQRV9ESVJFQ1RJT05fUklH",
-            "SFQQAhIWChJTV0lQRV9ESVJFQ1RJT05fVVAQAxIYChRTV0lQRV9ESVJFQ1RJ",
-            "T05fRE9XThAEKsMBCgtTd2lwZUFjdGlvbhIcChhTV0lQRV9BQ1RJT05fVU5T",
-            "UEVDSUZJRUQQABIVChFTV0lQRV9BQ1RJT05fTk9ORRABEhoKFlNXSVBFX0FD",
-            "VElPTl9ORVhUX1BBR0UQAhIaChZTV0lQRV9BQ1RJT05fUFJFVl9QQUdFEAMS",
-            "FQoRU1dJUEVfQUNUSU9OX0JBQ0sQBBIaChZTV0lQRV9BQ1RJT05fT1BFTl9Q",
-            "QUdFEAUSFAoQU1dJUEVfQUNUSU9OX0hJRBAGKpoBCg5QYWdlVHJhbnNpdGlv",
-            "bhIfChtQQUdFX1RSQU5TSVRJT05fVU5TUEVDSUZJRUQQABIZChVQQUdFX1RS",
-            "QU5TSVRJT05fU0xJREUQARIYChRQQUdFX1RSQU5TSVRJT05fRkFERRACEhgK",
-            "FFBBR0VfVFJBTlNJVElPTl9aT09NEAMSGAoUUEFHRV9UUkFOU0lUSU9OX05P",
-            "TkUQBCq3AQoOUXVlc3Rpb25BY3Rpb24SHwobUVVFU1RJT05fQUNUSU9OX1VO",
-            "U1BFQ0lGSUVEEAASGQoVUVVFU1RJT05fQUNUSU9OX0ZJUlNUEAESGgoWUVVF",
-            "U1RJT05fQUNUSU9OX1NFQ09ORBACEhgKFFFVRVNUSU9OX0FDVElPTl9PUEVO",
-            "EAMSGAoUUVVFU1RJT05fQUNUSU9OX05FWFQQBBIZChVRVUVTVElPTl9BQ1RJ",
-            "T05fQ0xPU0UQBSqIAQoNRmlybXdhcmVTdGF0ZRIeChpGSVJNV0FSRV9TVEFU",
-            "RV9VTlNQRUNJRklFRBAAEhwKGEZJUk1XQVJFX1NUQVRFX1JFQ0VJVklORxAB",
-            "Eh0KGUZJUk1XQVJFX1NUQVRFX1JFU1RBUlRJTkcQAhIaChZGSVJNV0FSRV9T",
-            "VEFURV9SRUZVU0VEEAMqswIKD0Zpcm13YXJlUHJvYmxlbRIgChxGSVJNV0FS",
-            "RV9QUk9CTEVNX1VOU1BFQ0lGSUVEEAASHwobRklSTVdBUkVfUFJPQkxFTV9V",
-            "TkVYUEVDVEVEEAESHwobRklSTVdBUkVfUFJPQkxFTV9CQURfSEVBREVSEAIS",
-            "IgoeRklSTVdBUkVfUFJPQkxFTV9CQURfU0lHTkFUVVJFEAMSIAocRklSTVdB",
-            "UkVfUFJPQkxFTV9XUk9OR19CT0FSRBAEEhoKFkZJUk1XQVJFX1BST0JMRU1f",
-            "T0xERVIQBRIeChpGSVJNV0FSRV9QUk9CTEVNX1RPT19MQVJHRRAGEh4KGkZJ",
-            "Uk1XQVJFX1BST0JMRU1fQkFEX0lNQUdFEAcSGgoWRklSTVdBUkVfUFJPQkxF",
-            "TV9GTEFTSBAIKvgBCglFcnJvckNvZGUSGgoWRVJST1JfQ09ERV9VTlNQRUNJ",
-            "RklFRBAAEiEKHUVSUk9SX0NPREVfVU5FWFBFQ1RFRF9NRVNTQUdFEAESGwoX",
-            "RVJST1JfQ09ERV9VTktOT1dOX1BBR0UQAhIbChdFUlJPUl9DT0RFX1VOS05P",
-            "V05fVElMRRADEh0KGUVSUk9SX0NPREVfQkFEX0lDT05fQ0hVTksQBBIZChVF",
-            "UlJPUl9DT0RFX0JBRF9MQVlPVVQQBRIbChdFUlJPUl9DT0RFX1NUT1JBR0Vf",
-            "RlVMTBAGEhsKF0VSUk9SX0NPREVfVU5LTk9XTl9JQ09OEAdCGaoCEURlY2tQ",
-            "dWx0LlByb3RvY29sugICRFBiBnByb3RvMw=="));
+            "X21vZGUYBCABKAlIA4gBARIVCghsYW5ndWFnZRgFIAEoCUgEiAEBEhIKBWxp",
+            "Z2h0GAYgASgISAWIAQFCDQoLX2JyaWdodG5lc3NCEAoOX3NsZWVwX2FmdGVy",
+            "X3NCDgoMX3NjcmVlbnNhdmVyQhMKEV9ob3N0X3N3aXRjaF9tb2RlQgsKCV9s",
+            "YW5ndWFnZUIICgZfbGlnaHQiHQoKQWN0aXZlUGFnZRIPCgdwYWdlX2lkGAEg",
+            "ASgJIhkKC1NjcmVlblBvd2VyEgoKAm9uGAEgASgIIp4BCghRdWVzdGlvbhIK",
+            "CgJpZBgBIAEoCRINCgV0aXRsZRgCIAEoCRIOCgZzb3VyY2UYAyABKAkSDAoE",
+            "dGV4dBgEIAEoCRIPCgdhbnN3ZXJzGAUgAygJEgwKBG9wZW4YBiABKAkSDAoE",
+            "bmV4dBgHIAEoCRIMCgRiYWNrGAggASgJEgwKBHNob3cYCSABKAgSEAoIcGFn",
+            "ZV9pZHMYCiADKAkiSQoOUXVlc3Rpb25BbnN3ZXISCgoCaWQYASABKAkSKwoG",
+            "YWN0aW9uGAIgASgOMhsuZGVja3B1bHQudjAuUXVlc3Rpb25BY3Rpb24iHwoN",
+            "RmlybXdhcmVCZWdpbhIOCgZoZWFkZXIYASABKAwiLQoNRmlybXdhcmVDaHVu",
+            "axIOCgZvZmZzZXQYASABKA0SDAoEZGF0YRgCIAEoDCIQCg5GaXJtd2FyZUZp",
+            "bmlzaCJ7Cg5GaXJtd2FyZVN0YXR1cxIpCgVzdGF0ZRgBIAEoDjIaLmRlY2tw",
+            "dWx0LnYwLkZpcm13YXJlU3RhdGUSDwoHd3JpdHRlbhgCIAEoDRItCgdwcm9i",
+            "bGVtGAMgASgOMhwuZGVja3B1bHQudjAuRmlybXdhcmVQcm9ibGVtIlMKBUVy",
+            "cm9yEiQKBGNvZGUYASABKA4yFi5kZWNrcHVsdC52MC5FcnJvckNvZGUSDwoH",
+            "bWVzc2FnZRgCIAEoCRITCgtpbl9yZXBseV90bxgDIAEoDSpRCg9Qcm90b2Nv",
+            "bFZlcnNpb24SIAocUFJPVE9DT0xfVkVSU0lPTl9VTlNQRUNJRklFRBAAEhwK",
+            "GFBST1RPQ09MX1ZFUlNJT05fQ1VSUkVOVBABKmAKCVRyYW5zcG9ydBIZChVU",
+            "UkFOU1BPUlRfVU5TUEVDSUZJRUQQABIRCg1UUkFOU1BPUlRfVVNCEAESEQoN",
+            "VFJBTlNQT1JUX0JMRRACEhIKDlRSQU5TUE9SVF9XSUZJEAMqWgoLU2NyZWVu",
+            "U2hhcGUSHAoYU0NSRUVOX1NIQVBFX1VOU1BFQ0lGSUVEEAASFQoRU0NSRUVO",
+            "X1NIQVBFX1JFQ1QQARIWChJTQ1JFRU5fU0hBUEVfUk9VTkQQAirQAQoJV2lm",
+            "aVN0YXRlEhoKFldJRklfU1RBVEVfVU5TUEVDSUZJRUQQABISCg5XSUZJX1NU",
+            "QVRFX09GRhABEhkKFVdJRklfU1RBVEVfQ09OTkVDVElORxACEh0KGVdJRklf",
+            "U1RBVEVfV1JPTkdfUEFTU1dPUkQQAxIgChxXSUZJX1NUQVRFX05FVFdPUktf",
+            "Tk9UX0ZPVU5EEAQSHQoZV0lGSV9TVEFURV9TRUFSQ0hJTkdfSE9TVBAFEhgK",
+            "FFdJRklfU1RBVEVfQ09OTkVDVEVEEAYqZAoJUHJlc3NUeXBlEhoKFlBSRVNT",
+            "X1RZUEVfVU5TUEVDSUZJRUQQABITCg9QUkVTU19UWVBFX0RPV04QARIRCg1Q",
+            "UkVTU19UWVBFX1VQEAISEwoPUFJFU1NfVFlQRV9MT05HEAMqrwEKCE1lZGlh",
+            "S2V5EhkKFU1FRElBX0tFWV9VTlNQRUNJRklFRBAAEhgKFE1FRElBX0tFWV9Q",
+            "TEFZX1BBVVNFEAESEgoOTUVESUFfS0VZX05FWFQQAhISCg5NRURJQV9LRVlf",
+            "UFJFVhADEhcKE01FRElBX0tFWV9WT0xVTUVfVVAQBBIZChVNRURJQV9LRVlf",
+            "Vk9MVU1FX0RPV04QBRISCg5NRURJQV9LRVlfTVVURRAGKqUBCghUaWxlS2lu",
+            "ZBIZChVUSUxFX0tJTkRfVU5TUEVDSUZJRUQQABIRCg1USUxFX0tJTkRfSElE",
+            "EAESEgoOVElMRV9LSU5EX0hPU1QQAhIUChBUSUxFX0tJTkRfRk9MREVSEAMS",
+            "FAoQVElMRV9LSU5EX1RPR0dMRRAEEhQKEFRJTEVfS0lORF9XSURHRVQQBRIV",
+            "ChFUSUxFX0tJTkRfRU5DT0RFUhAGKoIBCghQYWdlTW9kZRIZChVQQUdFX01P",
+            "REVfVU5TUEVDSUZJRUQQABISCg5QQUdFX01PREVfR1JJRBABEhIKDlBBR0Vf",
+            "TU9ERV9SSU5HEAISFgoSUEFHRV9NT0RFX0NBUk9VU0VMEAMSGwoXUEFHRV9N",
+            "T0RFX1NJTkdMRV9XSURHRVQQBCqYAQoOU3dpcGVEaXJlY3Rpb24SHwobU1dJ",
+            "UEVfRElSRUNUSU9OX1VOU1BFQ0lGSUVEEAASGAoUU1dJUEVfRElSRUNUSU9O",
+            "X0xFRlQQARIZChVTV0lQRV9ESVJFQ1RJT05fUklHSFQQAhIWChJTV0lQRV9E",
+            "SVJFQ1RJT05fVVAQAxIYChRTV0lQRV9ESVJFQ1RJT05fRE9XThAEKsMBCgtT",
+            "d2lwZUFjdGlvbhIcChhTV0lQRV9BQ1RJT05fVU5TUEVDSUZJRUQQABIVChFT",
+            "V0lQRV9BQ1RJT05fTk9ORRABEhoKFlNXSVBFX0FDVElPTl9ORVhUX1BBR0UQ",
+            "AhIaChZTV0lQRV9BQ1RJT05fUFJFVl9QQUdFEAMSFQoRU1dJUEVfQUNUSU9O",
+            "X0JBQ0sQBBIaChZTV0lQRV9BQ1RJT05fT1BFTl9QQUdFEAUSFAoQU1dJUEVf",
+            "QUNUSU9OX0hJRBAGKpoBCg5QYWdlVHJhbnNpdGlvbhIfChtQQUdFX1RSQU5T",
+            "SVRJT05fVU5TUEVDSUZJRUQQABIZChVQQUdFX1RSQU5TSVRJT05fU0xJREUQ",
+            "ARIYChRQQUdFX1RSQU5TSVRJT05fRkFERRACEhgKFFBBR0VfVFJBTlNJVElP",
+            "Tl9aT09NEAMSGAoUUEFHRV9UUkFOU0lUSU9OX05PTkUQBCq3AQoOUXVlc3Rp",
+            "b25BY3Rpb24SHwobUVVFU1RJT05fQUNUSU9OX1VOU1BFQ0lGSUVEEAASGQoV",
+            "UVVFU1RJT05fQUNUSU9OX0ZJUlNUEAESGgoWUVVFU1RJT05fQUNUSU9OX1NF",
+            "Q09ORBACEhgKFFFVRVNUSU9OX0FDVElPTl9PUEVOEAMSGAoUUVVFU1RJT05f",
+            "QUNUSU9OX05FWFQQBBIZChVRVUVTVElPTl9BQ1RJT05fQ0xPU0UQBSqIAQoN",
+            "RmlybXdhcmVTdGF0ZRIeChpGSVJNV0FSRV9TVEFURV9VTlNQRUNJRklFRBAA",
+            "EhwKGEZJUk1XQVJFX1NUQVRFX1JFQ0VJVklORxABEh0KGUZJUk1XQVJFX1NU",
+            "QVRFX1JFU1RBUlRJTkcQAhIaChZGSVJNV0FSRV9TVEFURV9SRUZVU0VEEAMq",
+            "swIKD0Zpcm13YXJlUHJvYmxlbRIgChxGSVJNV0FSRV9QUk9CTEVNX1VOU1BF",
+            "Q0lGSUVEEAASHwobRklSTVdBUkVfUFJPQkxFTV9VTkVYUEVDVEVEEAESHwob",
+            "RklSTVdBUkVfUFJPQkxFTV9CQURfSEVBREVSEAISIgoeRklSTVdBUkVfUFJP",
+            "QkxFTV9CQURfU0lHTkFUVVJFEAMSIAocRklSTVdBUkVfUFJPQkxFTV9XUk9O",
+            "R19CT0FSRBAEEhoKFkZJUk1XQVJFX1BST0JMRU1fT0xERVIQBRIeChpGSVJN",
+            "V0FSRV9QUk9CTEVNX1RPT19MQVJHRRAGEh4KGkZJUk1XQVJFX1BST0JMRU1f",
+            "QkFEX0lNQUdFEAcSGgoWRklSTVdBUkVfUFJPQkxFTV9GTEFTSBAIKvgBCglF",
+            "cnJvckNvZGUSGgoWRVJST1JfQ09ERV9VTlNQRUNJRklFRBAAEiEKHUVSUk9S",
+            "X0NPREVfVU5FWFBFQ1RFRF9NRVNTQUdFEAESGwoXRVJST1JfQ09ERV9VTktO",
+            "T1dOX1BBR0UQAhIbChdFUlJPUl9DT0RFX1VOS05PV05fVElMRRADEh0KGUVS",
+            "Uk9SX0NPREVfQkFEX0lDT05fQ0hVTksQBBIZChVFUlJPUl9DT0RFX0JBRF9M",
+            "QVlPVVQQBRIbChdFUlJPUl9DT0RFX1NUT1JBR0VfRlVMTBAGEhsKF0VSUk9S",
+            "X0NPREVfVU5LTk9XTl9JQ09OEAdCGaoCEURlY2tQdWx0LlByb3RvY29sugIC",
+            "RFBiBnByb3RvMw=="));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { },
           new pbr::GeneratedClrTypeInfo(new[] {typeof(global::DeckPult.Protocol.ProtocolVersion), typeof(global::DeckPult.Protocol.Transport), typeof(global::DeckPult.Protocol.ScreenShape), typeof(global::DeckPult.Protocol.WifiState), typeof(global::DeckPult.Protocol.PressType), typeof(global::DeckPult.Protocol.MediaKey), typeof(global::DeckPult.Protocol.TileKind), typeof(global::DeckPult.Protocol.PageMode), typeof(global::DeckPult.Protocol.SwipeDirection), typeof(global::DeckPult.Protocol.SwipeAction), typeof(global::DeckPult.Protocol.PageTransition), typeof(global::DeckPult.Protocol.QuestionAction), typeof(global::DeckPult.Protocol.FirmwareState), typeof(global::DeckPult.Protocol.FirmwareProblem), typeof(global::DeckPult.Protocol.ErrorCode), }, null, new pbr::GeneratedClrTypeInfo[] {
@@ -220,7 +221,7 @@ namespace DeckPult.Protocol {
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.IconRequest), global::DeckPult.Protocol.IconRequest.Parser, new[]{ "IconId", "Offset" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.TileUpdate), global::DeckPult.Protocol.TileUpdate.Parser, new[]{ "PageId", "KeyId", "Label", "ValueText", "Progress", "BgColor", "IconId", "ToggleState" }, new[]{ "Label", "ValueText", "Progress", "BgColor", "IconId", "ToggleState" }, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.IconChunk), global::DeckPult.Protocol.IconChunk.Parser, new[]{ "IconId", "Offset", "TotalSize", "Data" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.SettingsUpdate), global::DeckPult.Protocol.SettingsUpdate.Parser, new[]{ "Brightness", "SleepAfterS", "Screensaver", "HostSwitchMode", "Language" }, new[]{ "Brightness", "SleepAfterS", "Screensaver", "HostSwitchMode", "Language" }, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.SettingsUpdate), global::DeckPult.Protocol.SettingsUpdate.Parser, new[]{ "Brightness", "SleepAfterS", "Screensaver", "HostSwitchMode", "Language", "Light" }, new[]{ "Brightness", "SleepAfterS", "Screensaver", "HostSwitchMode", "Language", "Light" }, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.ActivePage), global::DeckPult.Protocol.ActivePage.Parser, new[]{ "PageId" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.ScreenPower), global::DeckPult.Protocol.ScreenPower.Parser, new[]{ "On" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Question), global::DeckPult.Protocol.Question.Parser, new[]{ "Id", "Title", "Source", "Text", "Answers", "Open", "Next", "Back", "Show", "PageIds" }, null, null, null, null),
@@ -10416,6 +10417,7 @@ namespace DeckPult.Protocol {
       screensaver_ = other.screensaver_;
       hostSwitchMode_ = other.hostSwitchMode_;
       language_ = other.language_;
+      light_ = other.light_;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -10577,6 +10579,38 @@ namespace DeckPult.Protocol {
       language_ = null;
     }
 
+    /// <summary>Field number for the "light" field.</summary>
+    public const int LightFieldNumber = 6;
+    private readonly static bool LightDefaultValue = false;
+
+    private bool light_;
+    /**
+     * <summary>
+     *  light instead of dark colours; older firmware ignores it (D-058)
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Light {
+      get { if ((_hasBits0 & 4) != 0) { return light_; } else { return LightDefaultValue; } }
+      set {
+        _hasBits0 |= 4;
+        light_ = value;
+      }
+    }
+    /// <summary>Gets whether the "light" field is set</summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool HasLight {
+      get { return (_hasBits0 & 4) != 0; }
+    }
+    /// <summary>Clears the value of the "light" field</summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void ClearLight() {
+      _hasBits0 &= ~4;
+    }
+
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override bool Equals(object other) {
@@ -10597,6 +10631,7 @@ namespace DeckPult.Protocol {
       if (Screensaver != other.Screensaver) return false;
       if (HostSwitchMode != other.HostSwitchMode) return false;
       if (Language != other.Language) return false;
+      if (Light != other.Light) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -10609,6 +10644,7 @@ namespace DeckPult.Protocol {
       if (HasScreensaver) hash ^= Screensaver.GetHashCode();
       if (HasHostSwitchMode) hash ^= HostSwitchMode.GetHashCode();
       if (HasLanguage) hash ^= Language.GetHashCode();
+      if (HasLight) hash ^= Light.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -10647,6 +10683,10 @@ namespace DeckPult.Protocol {
         output.WriteRawTag(42);
         output.WriteString(Language);
       }
+      if (HasLight) {
+        output.WriteRawTag(48);
+        output.WriteBool(Light);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -10677,6 +10717,10 @@ namespace DeckPult.Protocol {
         output.WriteRawTag(42);
         output.WriteString(Language);
       }
+      if (HasLight) {
+        output.WriteRawTag(48);
+        output.WriteBool(Light);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -10701,6 +10745,9 @@ namespace DeckPult.Protocol {
       }
       if (HasLanguage) {
         size += 1 + pb::CodedOutputStream.ComputeStringSize(Language);
+      }
+      if (HasLight) {
+        size += 1 + 1;
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -10728,6 +10775,9 @@ namespace DeckPult.Protocol {
       }
       if (other.HasLanguage) {
         Language = other.Language;
+      }
+      if (other.HasLight) {
+        Light = other.Light;
       }
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
@@ -10768,6 +10818,10 @@ namespace DeckPult.Protocol {
             Language = input.ReadString();
             break;
           }
+          case 48: {
+            Light = input.ReadBool();
+            break;
+          }
         }
       }
     #endif
@@ -10805,6 +10859,10 @@ namespace DeckPult.Protocol {
           }
           case 42: {
             Language = input.ReadString();
+            break;
+          }
+          case 48: {
+            Light = input.ReadBool();
             break;
           }
         }

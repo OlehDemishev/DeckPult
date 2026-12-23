@@ -598,6 +598,8 @@ static void test_settings_merge(void) {
     strcpy(s.screensaver, "clock");
     s.has_language = true;
     strcpy(s.language, "uk");
+    s.has_light = s.light = true;
+    CHECK(!deck_settings(e.deck)->light);  // default: dark
     CHECK(deck_settings_update(e.deck, &s, &e.error));
     s = (deckpult_v0_SettingsUpdate)deckpult_v0_SettingsUpdate_init_zero;
     s.has_brightness = true;
@@ -627,6 +629,7 @@ static void test_settings_merge(void) {
     e.deck = deck_create(&e.store, &k_round, &k_sinks);
     CHECK(deck_settings(e.deck)->brightness == 100);
     CHECK_STR(deck_settings(e.deck)->language, "uk");
+    CHECK(deck_settings(e.deck)->light);
     CHECK(strstr(DECK_STR_PAIRING_TITLE, "Bluetooth") != NULL);
 
     // The firmware's own texts follow the language, also after the reboot; one it does not have means English.

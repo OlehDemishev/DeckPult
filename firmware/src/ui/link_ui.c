@@ -3,15 +3,16 @@
 #include <stdio.h>
 
 #include "deck_strings.h"  // generated from i18n/en.json (scripts/gen_strings.py)
+#include "deck_theme.h"
 #include "fonts/deck_fonts.h"
 #include "proto/deckpult.pb.h"  // WifiState
 
-#define COLOR_BG lv_color_hex(0x000000)
-#define COLOR_TEXT lv_color_hex(0xFFFFFF)
-#define COLOR_MUTED lv_color_hex(0x8E8E93)
-#define COLOR_ACCENT lv_color_hex(0x0A84FF)
-#define COLOR_HINT_BG lv_color_hex(0x2C2C2E)
-#define COLOR_WARN lv_color_hex(0xFF9F0A)
+#define COLOR_BG lv_color_hex(deck_theme->bg)
+#define COLOR_TEXT lv_color_hex(deck_theme->text)
+#define COLOR_MUTED lv_color_hex(deck_theme->muted)
+#define COLOR_ACCENT lv_color_hex(deck_theme->accent)
+#define COLOR_HINT_BG lv_color_hex(deck_theme->box)
+#define COLOR_WARN lv_color_hex(deck_theme->warn)
 #define HINT_MS 2000
 
 // Same screen-class selection as deck_ui.c: the firmware links the fonts of its own class only.
@@ -107,6 +108,10 @@ void link_ui_resized(int32_t width, int32_t height) {
     if (width == s.cfg.width && height == s.cfg.height) return;
     s.cfg.width = width;
     s.cfg.height = height;
+    link_ui_restyle();
+}
+
+void link_ui_restyle(void) {
     if (s.hint) hint_hide(NULL);
     if (s.pairing) link_ui_pairing_show(s.code);  // the code stays readable
     if (s.update) {

@@ -72,6 +72,7 @@ struct DeckPultApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model: AppModel
     private var openSettingsObserver: NSObjectProtocol?
+    private var appearanceObserver: NSKeyValueObservation?
 
     override init() {
         do {
@@ -96,6 +97,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.layouts.start()
         model.side.start()
         model.weather.start()
+        // Decks that follow this Mac's appearance; also when it changes by itself in the evening.
+        appearanceObserver = NSApp.observe(\.effectiveAppearance, options: [.initial]) { [weak self] app, _ in
+            MainActor.assumeIsolated {
+                self?.model.displaySettings.macIsLight = app.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) != .darkAqua
+            }
+        }
         model.displaySettings.start()
         model.firmware.start()
         model.actions.start()

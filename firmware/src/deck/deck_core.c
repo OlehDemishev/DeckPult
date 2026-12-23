@@ -300,6 +300,7 @@ static void merge_settings(deckpult_v0_SettingsUpdate *into, const deckpult_v0_S
     if (s->has_screensaver) COPY(into->screensaver, s->screensaver);
     if (s->has_host_switch_mode) COPY(into->host_switch_mode, s->host_switch_mode);
     if (s->has_language) COPY(into->language, s->language);
+    if (s->has_light) into->light = s->light;
 }
 
 // ---- Create / destroy ----------------------------------------------------------------------------------------------
@@ -741,7 +742,7 @@ bool deck_tile_update(deck_t *d, const deckpult_v0_TileUpdate *u, deckpult_v0_Er
 static bool settings_equal(const deckpult_v0_SettingsUpdate *a, const deckpult_v0_SettingsUpdate *b) {
     return a->brightness == b->brightness && a->sleep_after_s == b->sleep_after_s &&
            strcmp(a->screensaver, b->screensaver) == 0 && strcmp(a->host_switch_mode, b->host_switch_mode) == 0 &&
-           strcmp(a->language, b->language) == 0;
+           strcmp(a->language, b->language) == 0 && a->light == b->light;
 }
 
 bool deck_settings_update(deck_t *d, const deckpult_v0_SettingsUpdate *s, deckpult_v0_Error *error) {

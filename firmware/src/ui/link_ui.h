@@ -21,6 +21,8 @@ void link_ui_init(const deck_ui_config_t *cfg, void (*wake)(void));
 void link_ui_on_change(void (*changed)(void));
 // The deck was turned: the code is laid out again, a hint goes. Nothing happens if the size is the same.
 void link_ui_resized(int32_t width, int32_t height);
+// The colours changed (deck_theme.h): the same.
+void link_ui_restyle(void);
 
 // A computer is connected over any link.
 bool link_ui_connected(void);

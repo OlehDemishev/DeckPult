@@ -259,16 +259,26 @@ private struct DeckSettings: View {
                                    in: 5...100) { editing in
                                 guard !editing, let value = brightness else { return }
                                 set(DeckDisplaySettings(brightness: Int((value / 5).rounded() * 5),
-                                                        sleepAfterSeconds: current.sleepAfterSeconds), deck)
+                                                        sleepAfterSeconds: current.sleepAfterSeconds,
+                                                        appearance: current.appearance), deck)
                                 brightness = nil
                             }
                             Text("\(Int(((brightness ?? Double(current.brightness)) / 5).rounded() * 5)) %")
                                 .monospacedDigit().frame(width: 44, alignment: .trailing)
                         }
                     }
+                    Picker(strings["settings.decks.appearance"], selection: Binding(
+                        get: { current.appearance },
+                        set: { set(DeckDisplaySettings(brightness: current.brightness, sleepAfterSeconds: current.sleepAfterSeconds,
+                                                       appearance: $0), deck) })) {
+                        ForEach(DeckAppearance.allCases, id: \.self) {
+                            Text(strings["settings.decks.appearance.\($0.rawValue)"]).tag($0)
+                        }
+                    }
                     Picker(strings["settings.decks.sleep"], selection: Binding(
                         get: { current.sleepAfterSeconds },
-                        set: { set(DeckDisplaySettings(brightness: current.brightness, sleepAfterSeconds: $0), deck) })) {
+                        set: { set(DeckDisplaySettings(brightness: current.brightness, sleepAfterSeconds: $0,
+                                                       appearance: current.appearance), deck) })) {
                         ForEach(sleepChoices(including: current.sleepAfterSeconds), id: \.self) { Text(sleepTitle($0)).tag($0) }
                     }
                     if deck.connected {

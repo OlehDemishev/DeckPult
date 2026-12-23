@@ -25,6 +25,7 @@
 #include "ui/deck_curve.h"
 #include "ui/deck_present.h"
 #include "ui/deck_presenter.h"
+#include "ui/deck_theme.h"
 
 #if DECKPULT_LCD_GC9A01
 #include "esp_lcd_gc9a01.h"
@@ -245,7 +246,8 @@ struct PresShared {
 inline uint32_t now_us() { return (uint32_t)esp_timer_get_time(); }
 
 uint16_t pres_bg() {
-    return 0x0000;  // COLOR_BG of deck_ui.c: black, the same in either byte order
+    uint16_t c = deck_theme_bg565();
+    return DECKPULT_LCD_SWAP_BYTES ? static_cast<uint16_t>(c << 8 | c >> 8) : c;  // panel byte order
 }
 
 void pres_wait_te() {

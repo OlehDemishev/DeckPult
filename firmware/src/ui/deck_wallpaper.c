@@ -1,5 +1,7 @@
 #include "deck_wallpaper.h"
 
+#include "deck_theme.h"
+
 #include <stdlib.h>
 #include <string.h>
 
@@ -343,6 +345,12 @@ bool deck_wallpaper_build(lv_obj_t *layer, const char *id, int32_t w, int32_t h)
         }
     }
     if (!wp) return false;
+    wp_def_t bright;
+    if (deck_theme->light) {  // the same shapes on a light ground
+        bright = *wp;
+        bright.bg = deck_theme->bg;
+        wp = &bright;
+    }
     if (build_cached_image(layer, wp, w, h)) {
         lv_obj_set_style_bg_opa(layer, LV_OPA_TRANSP, 0);
         return true;
