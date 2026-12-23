@@ -1,5 +1,5 @@
 // The colours of the deck's own UI, dark or light (D-058). Tiles mix theirs from these in deck_ui.c. The editor's
-// colors.ts has the dark ones.
+// colors.ts has those its preview needs (colors.test.ts compares them).
 #pragma once
 
 #include <stdbool.h>

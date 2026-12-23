@@ -147,11 +147,12 @@ A tile without `colSpan` or `rowSpan` takes one cell: the app fills in 1 whereve
 
 ```
 Device {deviceId, name, boardId, width, height, shape: "rect" or "round", usbHid, ble, wifi, connected,
-        link: "usb" or "bluetooth" or "wifi" or null, firmwareVersion, firmwareMismatch, sync: Sync}
+        link: "usb" or "bluetooth" or "wifi" or null, firmwareVersion, firmwareMismatch, light, sync: Sync}
 Sync   {state: "none" | "draft" | "pending" | "sending" | "pulling" | "synced" | "conflict" | "failed",
         progress: 0..1 or null,
         error: null or "link" | "rejected" | "storage_full" | "timeout"}
 ```
+`light`: the deck shows light colours (D-058), the preview too; missing (Windows app) = dark. A change comes as `devices.changed`.
 The default name of a deck is "DeckPult " + the last 4 digits of its id in upper case. Icon uploads do not change `state`.
 `none`: no document and nothing to read yet. `draft`: stored here, not on the deck. `pending`: will be sent when the deck is
 connected. `failed`: the last send or pull failed (`error` says why) and waits for a reconnect or the user.

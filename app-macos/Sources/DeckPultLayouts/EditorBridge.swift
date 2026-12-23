@@ -51,6 +51,7 @@ public final class EditorBridge {
     private let plugins: PluginHub?
     private let listApps: @MainActor () -> [InstalledAppInfo]
     private let info: AppInfo
+    private let isLight: @MainActor (String) -> Bool
     private let forgetKey: @MainActor (String) async throws -> Void
     private let post: @MainActor (String) -> Void
     private var observer: UUID?
@@ -63,17 +64,20 @@ public final class EditorBridge {
     static let log = Logger(subsystem: "org.deckpult.app", category: "bridge")
 
     /// - Parameters:
+    ///   - isLight: whether a deck shows light colours; call `appearanceChanged()` when an answer changes.
     ///   - forgetKey: deletes the deck's Wi-Fi key (`device.forget`).
     ///   - post: sends one text message to the editor.
     public init(sync: LayoutSync, actions: ActionEngine? = nil, plugins: PluginHub? = nil,
                 listApps: @escaping @MainActor () -> [InstalledAppInfo] = { [] },
-                info: AppInfo, forgetKey: @escaping @MainActor (String) async throws -> Void,
+                info: AppInfo, isLight: @escaping @MainActor (String) -> Bool = { _ in false },
+                forgetKey: @escaping @MainActor (String) async throws -> Void,
                 post: @escaping @MainActor (String) -> Void) {
         self.sync = sync
         self.actions = actions
         self.plugins = plugins
         self.listApps = listApps
         self.info = info
+        self.isLight = isLight
         self.forgetKey = forgetKey
         self.post = post
         observer = sync.observe { [weak self] event in self?.forward(event) }
@@ -99,6 +103,11 @@ public final class EditorBridge {
     public func select(_ deviceId: String?) {
         selected = deviceId
         if let deviceId, ready { send(event: "device.select", ["deviceId": .string(deviceId)]) }
+    }
+
+    /// A deck changed between dark and light: the preview follows.
+    public func appearanceChanged() {
+        send(event: "devices.changed", ["devices": devicesJSON()])
     }
 
     // MARK: - Requests
@@ -462,7 +471,11 @@ public final class EditorBridge {
     // MARK: - Output
 
     private func devicesJSON() -> JSONValue {
-        .array(sync.decks.map { $0.json() })
+        .array(sync.decks.map { deck in
+            guard case .object(var fields) = deck.json() else { return deck.json() }
+            fields["light"] = .bool(isLight(deck.deviceId))
+            return .object(fields)
+        })
     }
 
     private func respond(_ id: JSONValue, result: JSONValue) {

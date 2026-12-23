@@ -2,8 +2,9 @@
   // The deck as it will look, in its true shape and proportions, and the place to arrange tiles: select, drag to move,
   // drag the corner to resize, click an empty cell to add, double-click a folder to open it. Keyboard: arrows move the
   // focus, Alt+arrows move the tile, Alt+Shift+arrows resize it, Enter opens a folder, Delete removes.
-  import { css, DECK_BG, MUTED, TEXT_LIGHT } from "../lib/geometry/colors";
+  import { css, themeOf } from "../lib/geometry/colors";
   import { type PageGeometry, type TileBox, layoutPage, metricsFor, pageDots, tileRadius, titleLine } from "../lib/geometry/layout";
+  import { isCalendar } from "../lib/geometry/calendar";
   import { dropKind } from "../lib/model/commands";
   import { actionKind } from "../lib/model/commands";
   import { pageMode, placeOf } from "../lib/model/doc";
@@ -15,6 +16,7 @@
 
   let { ed }: { ed: Editor } = $props();
 
+  const theme = $derived(themeOf(ed.device?.light));
   const hasWallpaper = $derived(!!wallpaperById(ed.wallpaper));
   const animClass = $derived.by(() => {
     if (ed.navDir === "none" || ed.transition === "none") return "";
@@ -276,11 +278,12 @@
     <div
       class="screen"
       class:round={screen.round}
+      style:--deck-bg={css(theme.bg)}
       style:width="{screen.width * scale}px"
       style:height="{screen.height * scale}px"
-      style:background={css(DECK_BG)}
+      style:background={css(theme.bg)}
     >
-      <WallpaperLayer wallpaper={ed.wallpaper} width={screen.width} height={screen.height} />
+      <WallpaperLayer wallpaper={ed.wallpaper} width={screen.width} height={screen.height} ground={theme.light ? theme.bg : undefined} />
       <div
         class="canvas"
         bind:this={root}
@@ -305,7 +308,7 @@
             style:height="{sb.title.h}px"
             style:font-size="{m.title}px"
             style:line-height="{sb.title.h}px"
-            style:color={css(TEXT_LIGHT)}
+            style:color={css(theme.text)}
           >
             {titleLine(screen, page.name ?? "", sb.title.w)}
           </div>
@@ -316,7 +319,7 @@
               style:top="{d.y}px"
               style:width="{d.w}px"
               style:height="{d.h}px"
-              style:background={css(d.current ? TEXT_LIGHT : 0x5a5a5f)}
+              style:background={css(d.current ? theme.text : theme.dot)}
             ></span>
           {/each}
         {/if}
@@ -324,7 +327,7 @@
         {#if geo.ring}
           {@const r = geo.ring}
           <div class="ring-centre" style:left="{r.centre.x}px" style:top="{r.centre.y}px" style:width="{r.centre.w}px" style:height="{r.centre.h}px" style:gap="{m.gap}px">
-            <div class="title" style:position="static" style:width="{r.nameWidth}px" style:font-size="{m.title}px" style:color={css(TEXT_LIGHT)} style:text-align="center">
+            <div class="title" style:position="static" style:width="{r.nameWidth}px" style:font-size="{m.title}px" style:color={css(theme.text)} style:text-align="center">
               {titleLine(screen, page.name ?? "", r.nameWidth)}
             </div>
             {#if r.rings > 1}
@@ -334,7 +337,7 @@
                     class="dot"
                     style:width="{m.gap}px"
                     style:height="{m.gap}px"
-                    style:background={css(i === r.ringPage ? TEXT_LIGHT : MUTED)}
+                    style:background={css(i === r.ringPage ? theme.text : theme.muted)}
                     aria-label={ed.t("editor.preview.ring_page", { n: i + 1, count: r.rings })}
                     aria-current={i === r.ringPage}
                     onclick={() => (ed.ringPage = i)}
@@ -390,7 +393,7 @@
             class:target={orderDrop === b.index}
             style:transform={dragging && drag ? `translate(${drag.dx}px, ${drag.dy}px)` : "none"}
           >
-            <TileFace {ed} {screen} box={bx} tile={t} on={selected && ed.showOnState} {hasWallpaper} />
+            <TileFace {ed} {screen} box={bx} tile={t} {theme} calendar={isCalendar(ed.hostBinding(page.pageId ?? "", t.keyId ?? ""))} on={selected && ed.showOnState} {hasWallpaper} />
             <button
               class="hit"
               class:selected
@@ -666,7 +669,7 @@
   }
   .hit.selected {
     box-shadow:
-      0 0 0 3px #0d0f12,
+      0 0 0 3px var(--deck-bg),
       0 0 0 6px #4c9aff;
   }
   .lock {
