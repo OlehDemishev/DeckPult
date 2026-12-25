@@ -114,14 +114,18 @@ struct DeckDisplaySettingsTests {
         #expect(await eventually { registry.devices.count == 1 && deck.bestLink != nil })
         service.set(DeckDisplaySettings(brightness: 40, sleepAfterSeconds: 0, appearance: .schedule,
                                         lightHours: LightHours(lightFrom: 8 * 60, darkFrom: 19 * 60 + 30)), for: id)
-        #expect(await eventually { light().last == true })  // maybe twice: also when the deck reports its layout
+        #expect(await eventually { light().last == true })
+        // Counted here and not on the deck: it gets the same colours again when it reports its layout.
+        var changes = 0
+        service.onAppearanceChange = { changes += 1 }
         minute = 19 * 60 + 29
         service.checkSchedules()
+        #expect(changes == 0)
         minute = 19 * 60 + 30
         service.checkSchedules()
         service.checkSchedules()
+        #expect(changes == 1)
         #expect(await eventually { light().last == false })
-        #expect(light().filter { !$0 }.count == 1)
 
         // The key on the deck: light in the evening, also after a restart of the app, until the morning.
         try press("light")
