@@ -3,9 +3,10 @@
 <!-- summary:start -->
 **Stage:** Phases 0–5 merged into `main`; the Mac app has Settings and a menu bar panel. ES3C35P checked on the device; the
 7B runs at 36 frames a second since 2026-12-22 (pull/60); the ESP32-2424S012 never ran yet
-**Updated:** 2026-12-23
+**Updated:** 2026-12-25
 
 **Now:**
+- Set up a new board from the Mac app (`feat/flash-new-board`): built, not tried on a real board yet
 - Live values in the editor preview (pull/78): in the installed app 0.0.10
 - Editor preview in the deck's light colours and with the month (pull/77, merged): in the installed app too
 - Light mode (pull/76, merged): on both of Oleh's decks with the app 0.0.8, confirmed by Oleh on 2026-12-23
@@ -21,10 +22,12 @@
   no further Windows stage without asking him
 
 **Next:**
+- First run step by step (D-043), then three computers for one deck
 - Mac app: the first release (`scripts/release-mac.sh`), once Oleh has the Apple credentials
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- 🔧 Set up a board from the app: allow the download of esptool for the app build and say which board may be erased
 - Decide whether the calendar shows appointments: the app then needs access to the Mac's calendar
 - Decide whether DeckPult may switch on Claude's accessibility mode by itself while a question waits (docs/CLAUDE-QUESTIONS.md)
 - Say which key of the main page gives way to the Claude tile
@@ -55,6 +58,18 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-25 — Set up a new board from the Mac app (branch `feat/flash-new-board`)
+
+Done: Settings > Decks > "Set Up a New Board…" installs DeckPult on a board: choose the board and the port, see what is erased,
+follow the progress (D-072). The app checks chip and flash size first, asks again before it erases a deck it knows, and says how
+to use BOOT and RESET when the board does not answer. `scripts/build-board-images.sh` makes the complete images;
+`scripts/release-mac.sh` puts them and esptool 5.7.0 into the app.
+Checked: `swift test` (all passed), with a script in place of esptool for success, wrong chip, small flash, no answer, damaged
+image, known deck and interrupted write; ports are free for another program meanwhile (pseudo terminal). The images of all three
+boards were built, and esptool finds them valid. i18n and board profiles ok.
+Left: 🔧 no real board was flashed this way. The release script's new part (download, signing and start of the bundled esptool)
+has not run yet, and CI builds the app without it, as it has no PlatformIO. The window was not looked at on screen.
 
 ## 2026-12-23 — Live values in the editor's preview (branch `feat/editor-live-values`)
 

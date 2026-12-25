@@ -306,6 +306,9 @@ private struct DeckSettings: View {
             } else {
                 Text(strings["settings.decks.none"]).foregroundStyle(.secondary)
             }
+            if !model.flasher.boards.isEmpty {
+                Section { Button(strings["board.menu"]) { model.openBoardSetup() } }
+            }
         }
         .onChange(of: deck?.deviceId, initial: true) { _, _ in name = deck?.customName ?? "" }
     }

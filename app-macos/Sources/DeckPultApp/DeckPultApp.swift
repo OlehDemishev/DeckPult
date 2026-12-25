@@ -42,8 +42,10 @@ extension Launcher {
             ("node", PluginHostProcess.findNode() != nil),
             ("plugin host", PluginHostProcess.findScript() != nil),
         ]
+        let images = BoardImages(folder: AppModel.boardImagesFolder)
         print("DeckPult \(AppModel.appVersion)")
         print("  firmware for: \(FirmwareLibrary(folder: AppModel.firmwareFolder).boards.joined(separator: ", "))")
+        print("  sets up new boards: \(BoardFlasher.findEsptool() == nil ? "" : images.boards.map(\.id).joined(separator: ", "))")
         for (name, found) in parts { print("  \(name): \(found ? "ok" : "MISSING")") }
         return parts.allSatisfy(\.1)
     }
@@ -162,7 +164,10 @@ final class AppModel {
     let weather: WeatherService
     let displaySettings: DeckDisplaySettingsService
     let firmware: FirmwareUpdater
+    let flasher: BoardFlasher
     private var settingsWindow: NSWindow?
+    private var boardWindow: NSWindow?
+    private var boardWindowHandler: WindowCloseHandler?
     private var editor: EditorWindowController?
     private var wifiWindows: [String: NSWindow] = [:]
     private var closeHandlers: [String: WindowCloseHandler] = [:]
@@ -191,6 +196,16 @@ final class AppModel {
             }
         #endif
         return Bundle.main.resourceURL?.appending(path: "Firmware", directoryHint: .isDirectory)
+    }
+
+    /// The complete images for new boards. Developer setting (debug builds only): another folder.
+    static var boardImagesFolder: URL? {
+        #if DEBUG
+            if let path = ProcessInfo.processInfo.environment["DECKPULT_BOARDS_DIR"], !path.isEmpty {
+                return URL(filePath: path, directoryHint: .isDirectory)
+            }
+        #endif
+        return Bundle.main.resourceURL?.appending(path: "Boards", directoryHint: .isDirectory)
     }
 
     /// Notes that this app has Claude's accessibility mode on (`ClaudeAppWindow`).
@@ -236,6 +251,11 @@ final class AppModel {
         weather = WeatherService(root: root, language: strings.language) { strings[$0, $1] }
         displaySettings = DeckDisplaySettingsService(root: root, registry: links.registry, language: strings.language)
         firmware = FirmwareUpdater(registry: links.registry, library: FirmwareLibrary(folder: Self.firmwareFolder))
+        flasher = BoardFlasher(images: BoardImages(folder: Self.boardImagesFolder), esptool: BoardFlasher.findEsptool(),
+                               hold: { [links] in $0 ? links.holdUSB() : links.releaseUSB() },
+                               isKnown: { [layouts, links] id in
+                                   layouts.deck(id) != nil || links.registry.devices.contains { $0.id == id }
+                               })
         engine.weather = weather
         actions = engine
         plugins = hub
@@ -331,6 +351,29 @@ final class AppModel {
             settingsWindow = window
         }
         settingsWindow?.makeKeyAndOrderFront(nil)
+        NSApplication.shared.activate()
+    }
+
+    /// Installs DeckPult on a new board. Closing the window does not stop an installation; opening it shows it again.
+    func openBoardSetup() {
+        if boardWindow == nil {
+            flasher.reset()
+            let view = BoardSetupView(model: self) { [weak self] in self?.boardWindow?.close() }
+            let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+            window.title = strings["board.title"]
+            window.styleMask = [.titled, .closable]
+            window.isReleasedWhenClosed = false
+            window.center()
+            let handler = WindowCloseHandler { [weak self] in
+                self?.boardWindow?.contentViewController = nil
+                self?.boardWindow = nil
+                self?.boardWindowHandler = nil
+            }
+            window.delegate = handler
+            boardWindowHandler = handler
+            boardWindow = window
+        }
+        boardWindow?.makeKeyAndOrderFront(nil)
         NSApplication.shared.activate()
     }
 

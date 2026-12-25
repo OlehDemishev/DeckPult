@@ -74,6 +74,11 @@ public final class LinkCoordinator {
         registry.closeAll()
     }
 
+    /// For a flashing tool (`USBManager.hold`).
+    public func holdUSB() { usb.hold() }
+    public func releaseUSB() { usb.release() }
+    public func hasDeck(onPath path: String) -> Bool { usb.hasDeck(onPath: path) }
+
     public func systemDidWake() {
         usb.systemDidWake()
         bluetoothManager.systemDidWake()
