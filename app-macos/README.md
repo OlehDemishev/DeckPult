@@ -242,6 +242,7 @@ plus Node 22.13 or newer. Macs with Apple silicon only.
   release key. This needs PlatformIO. Without the key the script says WITHOUT FIRMWARE, and that app cannot update decks.
 - **New boards** (D-072). With PlatformIO installed the script also builds the complete images for new boards
   (`scripts/build-board-images.sh`) and downloads esptool from Espressif's GitHub release, version and SHA-256 pinned like Node's.
+  It keeps Espressif's own signature, which is checked.
   No key is needed. Without `pio` the script says WITHOUT NEW BOARDS, and that app does not offer to set up a board.
 - **Licences** of what is inside are in `Contents/Resources/Licenses`, those of fonts, symbols and matter.js next to their files.
 

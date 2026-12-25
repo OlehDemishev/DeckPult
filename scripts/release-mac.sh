@@ -20,6 +20,7 @@ NODE_TEAM=HX7739G8FX # Node.js Foundation
 # esptool writes DeckPult to new boards (D-043). To update: change the version and take the digest that GitHub shows for
 # esptool-v…-macos-arm64.tar.gz at https://github.com/espressif/esptool/releases.
 ESPTOOL_VERSION=5.7.0
+ESPTOOL_TEAM=QWXF6GB4AV # Espressif
 ESPTOOL_SHA256=91ed98320f1f591ba9c2895bf3b85bdda1a64542447fc314547dbd67cd43623c
 
 fail() { echo "error: $*" >&2; exit 1; }
@@ -135,6 +136,10 @@ if command -v pio >/dev/null; then
   tar -xf "$ESPTOOL_ARCHIVE" -C "$WORK/esptool"
   cp "$(find "$WORK/esptool" -type f -name esptool)" "$CONTENTS/Helpers/esptool"
   chmod 755 "$CONTENTS/Helpers/esptool"
+  # It keeps Espressif's signature: hardened runtime, no extra rights. It unpacks its own Python at every start, and macOS
+  # loads that only into a program signed by the same team.
+  codesign --verify --strict -R="anchor apple generic and certificate leaf[subject.OU] = $ESPTOOL_TEAM" "$CONTENTS/Helpers/esptool" ||
+    fail "esptool is not signed by Espressif"
   cp "$(find "$WORK/esptool" -type f -name LICENSE)" "$LICENSES/esptool.txt"
 fi
 if grep -rlF "$HOME/" "$APP"; then fail "these files name this computer's home folder"; fi
@@ -145,8 +150,6 @@ sign() { codesign --force --sign "${IDENTITY:--}" "$TIMESTAMP" "$@"; } # "-" = n
 chmod -R u+w "$APP"
 xattr -cr "$APP"
 sign --options runtime --identifier org.deckpult.node --entitlements "$MAC/Support/Node.entitlements" "$CONTENTS/Helpers/node"
-[[ -z $BOARDS ]] ||
-  sign --options runtime --identifier org.deckpult.esptool --entitlements "$MAC/Support/Esptool.entitlements" "$CONTENTS/Helpers/esptool"
 sign --options runtime --entitlements "$MAC/Support/DeckPult.entitlements" "$APP"
 codesign --verify --strict --deep "$APP"
 
@@ -175,7 +178,9 @@ SHIPPED=$MOUNT/DeckPult.app
 SECONDS=0
 [[ $("$SHIPPED/Contents/Helpers/node" --version) == "v$NODE_VERSION" ]] || fail "the Node.js in the app does not start"
 echo "  first start of Node.js: $SECONDS s"
-[[ -z $BOARDS ]] || "$SHIPPED/Contents/Helpers/esptool" version | grep -qF "$ESPTOOL_VERSION" || fail "the esptool in the app does not start"
+if [[ -n $BOARDS ]]; then
+  [[ $("$SHIPPED/Contents/Helpers/esptool" version) == *"$ESPTOOL_VERSION"* ]] || fail "the esptool in the app does not start"
+fi
 (cd plugin-host && DECKPULT_TEST_NODE="$SHIPPED/Contents/Helpers/node" \
   DECKPULT_TEST_DIST="$SHIPPED/Contents/Resources/plugin-host/dist" npx vitest run test/built-host.test.ts)
 [[ -z $NOTARY ]] || spctl --assess --type execute "$SHIPPED"

@@ -27,7 +27,7 @@
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- 🔧 Set up a board from the app: allow the download of esptool for the app build and say which board may be erased
+- 🔧 Set up a board from the app: say which board may be erased
 - Decide whether the calendar shows appointments: the app then needs access to the Mac's calendar
 - Decide whether DeckPult may switch on Claude's accessibility mode by itself while a question waits (docs/CLAUDE-QUESTIONS.md)
 - Say which key of the main page gives way to the Claude tile
@@ -68,8 +68,10 @@ to use BOOT and RESET when the board does not answer. `scripts/build-board-image
 Checked: `swift test` (all passed), with a script in place of esptool for success, wrong chip, small flash, no answer, damaged
 image, known deck and interrupted write; ports are free for another program meanwhile (pseudo terminal). The images of all three
 boards were built, and esptool finds them valid. i18n and board profiles ok.
-Left: 🔧 no real board was flashed this way. The release script's new part (download, signing and start of the bundled esptool)
-has not run yet, and CI builds the app without it, as it has no PlatformIO. The window was not looked at on screen.
+`scripts/release-mac.sh 0.0.12` builds the app with esptool (Espressif's signature kept and checked), which starts from the
+finished image. The first run found the builder's home folder in the firmware; both firmware scripts now leave it out.
+Left: 🔧 no real board was flashed this way. CI builds the app without esptool and images, as it has no PlatformIO. The window was
+not looked at on screen.
 
 ## 2026-12-23 — Live values in the editor's preview (branch `feat/editor-live-values`)
 

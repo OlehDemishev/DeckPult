@@ -12,7 +12,8 @@ VERSION=${1:-} OUT=${2:-}
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 cd "$(dirname "$0")/.."
-export PLATFORMIO_BUILD_FLAGS="-D DECKPULT_FIRMWARE_NUMBER='\"$VERSION\"'"
+# Messages of the Arduino core name its source files: without the builder's home folder.
+export PLATFORMIO_BUILD_FLAGS="-D DECKPULT_FIRMWARE_NUMBER='\"$VERSION\"' -ffile-prefix-map=$HOME/=/"
 pio run -s -d firmware -e waveshare-7b -e es3c35p -e esp32-2424s012
 python3 - "$OUT" <<'PY'
 import hashlib, json, pathlib, re, sys
