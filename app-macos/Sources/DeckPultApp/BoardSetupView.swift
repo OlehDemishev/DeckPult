@@ -54,7 +54,7 @@ struct BoardSetupView: View {
                 text(strings["board.waiting"])
             }
             // Some makers' programs show no port at all until then.
-            text(strings["board.boot_button"]).foregroundStyle(.secondary)
+            text(strings["board.not_found"]).foregroundStyle(.secondary)
         } else {
             Picker(strings["board.port"], selection: $port) {
                 ForEach(ports, id: \.self) { Text($0.replacing("/dev/cu.", with: "")).tag($0) }

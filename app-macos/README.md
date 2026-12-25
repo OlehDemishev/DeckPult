@@ -166,6 +166,8 @@ Design notes:
 - `DECKPULT_OPEN_SETTINGS=1` opens the Settings window at launch; a section name (`decks`, `pagesByApp`, `plugins`, `weather`,
   `commands`, `permissions`) opens that section.
 - `DECKPULT_FIRMWARE_DIR=<folder>` offers decks the update files in it (docs/FIRMWARE-UPDATE.md, "Trying it in development").
+- `DECKPULT_WINDOW_PICTURES=<folder>` writes the setup guide and the new-board window as PNG files and quits. With an empty
+  `DECKPULT_DATA_DIR` Bluetooth stays off, so such a copy does not touch a real deck.
 - `DECKPULT_SHOW_MENU_PANEL=1` shows the menu bar panel in an ordinary window, so it can be captured.
 
 ## Developer setting: extra serial path
@@ -192,6 +194,13 @@ swift run   --package-path app-macos DeckPult         # start the menu-bar app (
 
 `scripts/gen-proto.sh` also builds `protoc-gen-swift` from this package (`--product protoc-gen-swift`), so the
 `swift-protobuf` version in `Package.swift` is pinned exactly and pins the generated code too.
+
+## Setup guide
+
+`GuideView`, the first run of D-043: a deck on the cable (with the way to "New boards" below), Bluetooth, ready-made pages in the
+editor (`presets.open`), what macOS asks for. It opens by itself while no deck is known and it was never closed
+(`AppPreferences.wantsGuide`); later from Settings > General or the empty menu bar panel. When it opens at launch, the app starts
+Bluetooth only on "Use Bluetooth", so macOS asks after the explanation. Without that click it asks at the next launch.
 
 ## New boards
 

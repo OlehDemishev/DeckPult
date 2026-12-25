@@ -21,12 +21,18 @@ public struct AppPreferences: Codable, Equatable, Sendable {
     public var menuBarIcon: MenuBarIcon
     /// Claude's questions on the decks. It reads Claude's window while a question waits, so it is off until switched on.
     public var claudeQuestions: Bool
+    /// The setup guide was finished or closed: it does not open by itself again.
+    public var guideSeen: Bool
 
-    public init(language: String? = nil, menuBarIcon: MenuBarIcon = .status, claudeQuestions: Bool = false) {
+    public init(language: String? = nil, menuBarIcon: MenuBarIcon = .status, claudeQuestions: Bool = false, guideSeen: Bool = false) {
         self.language = language
         self.menuBarIcon = menuBarIcon
         self.claudeQuestions = claudeQuestions
+        self.guideSeen = guideSeen
     }
+
+    /// Whether the app starts with the setup guide. Someone who already has decks does not need it.
+    public func wantsGuide(hasDecks: Bool) -> Bool { !guideSeen && !hasDecks }
 
     /// The order to pick the app's language in: the chosen one first, then macOS's.
     public func preferredLanguages(system: [String]) -> [String] {
@@ -39,7 +45,7 @@ public struct AppPreferences: Codable, Equatable, Sendable {
         else { return AppPreferences() }
         let language = file.language.flatMap { $0.range(of: #"^[a-z]{2,3}$"#, options: .regularExpression) == nil ? nil : $0 }
         return AppPreferences(language: language, menuBarIcon: file.menuBarIcon.flatMap(MenuBarIcon.init(rawValue:)) ?? .status,
-                              claudeQuestions: file.claudeQuestions ?? false)
+                              claudeQuestions: file.claudeQuestions ?? false, guideSeen: file.guideSeen ?? false)
     }
 
     public func save(to root: URL) throws {
@@ -47,7 +53,7 @@ public struct AppPreferences: Codable, Equatable, Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let file = File(format: Self.format, language: language, menuBarIcon: menuBarIcon.rawValue,
-                        claudeQuestions: claudeQuestions)
+                        claudeQuestions: claudeQuestions, guideSeen: guideSeen)
         try encoder.encode(file).write(to: root.appending(path: Self.fileName, directoryHint: .notDirectory), options: .atomic)
     }
 
@@ -57,5 +63,6 @@ public struct AppPreferences: Codable, Equatable, Sendable {
         var language: String?
         var menuBarIcon: String?
         var claudeQuestions: Bool?
+        var guideSeen: Bool?
     }
 }

@@ -103,6 +103,7 @@ export class Editor {
   showOnState = $state(false);
   conflictOpen = $state(false);
   smartHomeOpen = $state(false);
+  presetsOpen = $state(false);
   /** What the user's keyboard layout prints on each key position, where the web view tells (labels only). */
   layoutMap = $state<ReadonlyMap<string, string> | null>(null);
   toasts = $state<Toast[]>([]);
@@ -165,6 +166,7 @@ export class Editor {
     this.bridge.on("tiles.changed", ({ deviceId, tiles }) => this.tilesChanged(deviceId, tiles));
     this.bridge.on("device.select", ({ deviceId }) => void this.selectDevice(deviceId));
     this.bridge.on("home.open", () => (this.smartHomeOpen = true));
+    this.bridge.on("presets.open", () => (this.presetsOpen = true));
     this.bridge.on("layout.changed", ({ deviceId, layout }) => this.layoutChanged(deviceId, layout));
     this.bridge.on("sync.changed", ({ deviceId, sync }) => this.syncChanged(deviceId, sync));
     const kb = (navigator as Navigator & { keyboard?: { getLayoutMap?: () => Promise<ReadonlyMap<string, string>> } }).keyboard;

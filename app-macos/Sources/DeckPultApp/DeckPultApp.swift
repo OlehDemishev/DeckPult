@@ -110,10 +110,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.actions.start()
         model.appWatcher.start()
         model.startPlugins()
-        Task { await model.links.start() }
+        // The guide says what Bluetooth is for before macOS asks.
+        let guide = model.preferences.value.wantsGuide(hasDecks: !model.layouts.decks.isEmpty)
+        Task { await model.links.start(bluetooth: !guide) }
+        if guide { model.openGuide() }
         #if DEBUG
             // Developer setting: open the editor window at launch.
             if ProcessInfo.processInfo.environment["DECKPULT_OPEN_EDITOR"] == "1" { model.openEditor() }
+            if let folder = ProcessInfo.processInfo.environment["DECKPULT_WINDOW_PICTURES"], !folder.isEmpty {
+                Task { await WindowPictures.write(model: model, to: URL(filePath: folder, directoryHint: .isDirectory)) }
+            }
             // Developer setting: open the Settings window at launch.
             // "1" or a section such as "decks".
             // Developer setting: the menu bar panel in a window of its own, for screenshots.
@@ -168,6 +174,8 @@ final class AppModel {
     private var settingsWindow: NSWindow?
     private var boardWindow: NSWindow?
     private var boardWindowHandler: WindowCloseHandler?
+    private var guideWindow: NSWindow?
+    private var guideWindowHandler: WindowCloseHandler?
     private var editor: EditorWindowController?
     private var wifiWindows: [String: NSWindow] = [:]
     private var closeHandlers: [String: WindowCloseHandler] = [:]
@@ -331,6 +339,35 @@ final class AppModel {
     func openSmartHome() {
         openEditor()
         editor?.bridge.openSmartHome()
+    }
+
+    /// The editor with its ready-made pages, for a deck.
+    func openPresets(for deviceId: String) {
+        openEditor(selecting: deviceId)
+        editor?.bridge.openPresets()
+    }
+
+    /// The setup guide. Once closed it does not open by itself again.
+    func openGuide() {
+        if guideWindow == nil {
+            let view = GuideView(model: self) { [weak self] in self?.guideWindow?.close() }
+            let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+            window.title = strings["guide.title"]
+            window.styleMask = [.titled, .closable]
+            window.isReleasedWhenClosed = false
+            window.center()
+            let handler = WindowCloseHandler { [weak self] in
+                self?.preferences.change { $0.guideSeen = true }
+                self?.guideWindow?.contentViewController = nil
+                self?.guideWindow = nil
+                self?.guideWindowHandler = nil
+            }
+            window.delegate = handler
+            guideWindowHandler = handler
+            guideWindow = window
+        }
+        guideWindow?.makeKeyAndOrderFront(nil)
+        NSApplication.shared.activate()
     }
 
     func closeEditor() {

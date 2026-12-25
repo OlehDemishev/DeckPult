@@ -6,7 +6,8 @@
 **Updated:** 2026-12-25
 
 **Now:**
-- Set up a new board from the Mac app (`feat/flash-new-board`): built, not tried on a real board yet
+- Setup guide for the first run (`feat/first-run`, on top of pull/80): built, waits for a look
+- Set up a new board from the Mac app (pull/80): in the installed app 0.0.12, not tried on a real board yet
 - Key for dark and light colours in the side strip, and a schedule in the Mac app (pull/79): on the ES3C35P with the
   app 0.0.11, confirmed by Oleh on 2026-12-25; the 7B still needs the firmware
 - Phase 6 in order, at Oleh's request (2026-12-25): flashing a new board from the Mac app, first run, three computers for one deck
@@ -16,7 +17,7 @@
 - Calendar and statistics page (pull/75, merged): on the ES3C35P with the app 0.0.7, confirmed by Oleh on 2026-12-23
 - Watch-like look: both parts are done and confirmed on the ES3C35P (pull/73, pull/74); on the 7B with pull/76
 - Claude's questions on the deck (pull/65, pull/66, merged): behind a setting that is off
-- Oleh's Mac runs the app 0.0.11 since 2026-12-25; the ES3C35P the firmware of pull/79, the 7B that of pull/76
+- Oleh's Mac runs the app 0.0.12 since 2026-12-25; the ES3C35P the firmware of pull/79, the 7B that of pull/76
 - Night work without Oleh (2026-12-23), merged: pull/67 to pull/70, small fixes and German and Ukrainian in the app and on the decks
 - Waveshare 7B (pull/60, merged): 36 frames a second, Oleh's pages are on it, confirmed by Oleh
 - Firmware updates from the Mac app (pull/59, merged): good update, crashing firmware and pulled cable passed on the ES3C35P, confirmed by Oleh
@@ -25,7 +26,7 @@
   no further Windows stage without asking him
 
 **Next:**
-- First run step by step (D-043), then three computers for one deck
+- Three computers for one deck
 - Mac app: the first release (`scripts/release-mac.sh`), once Oleh has the Apple credentials
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
@@ -62,6 +63,15 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-25 — Setup guide for the first run (branch `feat/first-run`)
+
+Done: a new user of the Mac app gets a guide in four steps (D-043): connect a deck or install DeckPult on a new board, Bluetooth with
+the six-digit code, ready-made pages in the editor, what macOS asks for and why. Bluetooth starts only after its explanation. No step
+is forced. People who already have decks do not see it by itself; it is in Settings > General and in the empty menu bar panel.
+Checked: `swift test` and the editor tests, all passed; pictures of every step in English, German and Ukrainian, with and without a
+virtual deck on a pseudo terminal; these also show the new-board window of pull/80 for the first time.
+Left: not clicked through on a Mac that never had DeckPult; the Bluetooth step was not tried with a deck. The Windows app has no guide.
 
 ## 2026-12-25 — Set up a new board from the Mac app (branch `feat/flash-new-board`)
 
