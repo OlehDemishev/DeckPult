@@ -182,7 +182,7 @@ void world_init(World &w) {
     info.capabilities.psram = true;
     link_manager_io_t io = {&w,           io_send,       io_drop,           io_deck_message,  io_deck_link_lost, io_wifi_config,
                             nullptr,      io_send_owned, io_deck_state,     io_deck_read_page, io_deck_read_icon,
-                            io_firmware,  io_firmware_link_lost};
+                            io_firmware,  io_firmware_link_lost, nullptr};
     link_manager_init(&w.m, &info, &io);
     link_frame_decoder_init(&w.host_rx, nullptr, LINK_MAX_ENVELOPE);
     link_frame_decoder_init(&w.deck_rx, nullptr, LINK_MAX_ENVELOPE);
@@ -956,6 +956,52 @@ void firmware_messages() {
 
 }  // namespace
 
+void choosing_a_computer() {
+    std::printf("choosing the active computer\n");
+    World w;
+    world_init(w);
+    open_usb(w);
+    open_wifi(w, "host-b");
+    link_host_t hosts[LINK_COUNT];
+    CHECK_EQ(link_manager_hosts(&w.m, hosts), 2);
+    CHECK(hosts[0].active && !hosts[1].active && std::string(hosts[1].id) == "host-b");
+    std::string a = hosts[0].id;
+    CHECK(link_manager_hid_allowed(&w.m, LINK_USB) && link_manager_hid_allowed(&w.m, LINK_BLE));
+
+    // B is chosen: it learns the layout and is heard, A is refused, and no keystroke goes to A or to a computer nobody
+    // knows. What A had sent for itself is dropped.
+    int lost = w.lost_calls;
+    clear_out(w);
+    link_manager_choose(&w.m, "host-b");
+    CHECK_EQ(link_manager_best(&w.m), (int)LINK_WIFI);
+    CHECK_EQ(w.lost_calls, lost + 1);
+    CHECK_EQ(count(w, LINK_WIFI, deckpult_v0_Envelope_layout_state_tag), 1);
+    CHECK(!link_manager_hid_allowed(&w.m, LINK_USB) && !link_manager_hid_allowed(&w.m, LINK_BLE));
+    host_send(w, LINK_USB, active_page("home"));
+    CHECK(last(w, deckpult_v0_Envelope_error_tag) && last(w, deckpult_v0_Envelope_error_tag)->link == LINK_USB);
+    clear_out(w);
+    host_send(w, LINK_WIFI, active_page("home"));
+    CHECK(last(w, deckpult_v0_Envelope_error_tag) == nullptr);
+
+    // B goes: A takes over by itself. B comes back: it is still the choice.
+    link_manager_down(&w.m, LINK_WIFI);
+    CHECK_EQ(link_manager_best(&w.m), (int)LINK_USB);
+    CHECK(link_manager_hid_allowed(&w.m, LINK_USB));
+    CHECK_EQ(w.lost_calls, lost + 2);
+    CHECK_EQ(link_manager_hosts(&w.m, hosts), 1);
+    open_wifi(w, "host-b");
+    CHECK_EQ(link_manager_best(&w.m), (int)LINK_WIFI);
+    CHECK_EQ(count(w, LINK_WIFI, deckpult_v0_Envelope_layout_state_tag), 1);
+
+    // One computer on two links is one computer, and its best link is used.
+    link_manager_down(&w.m, LINK_WIFI);
+    link_manager_choose(&w.m, a.c_str());
+    open_wifi(w, a.c_str());
+    CHECK_EQ(link_manager_hosts(&w.m, hosts), 1);
+    CHECK_EQ(link_manager_best(&w.m), (int)LINK_USB);
+    world_free(w);
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) {
         std::printf("usage: link_manager_test <tests/icons>\n");
@@ -968,6 +1014,7 @@ int main(int argc, char **argv) {
     failover();
     interrupted_upload();
     wifi_config_rules();
+    choosing_a_computer();
     editor_answers();
     firmware_messages();
     return test_summary("link_manager");

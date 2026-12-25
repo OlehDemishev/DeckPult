@@ -132,7 +132,7 @@ file(GLOB DECK_FONTS CONFIGURE_DEPENDS "${FIRMWARE_SRC}/ui/fonts/*.c")
 set(HID_SOURCES "${FIRMWARE_SRC}/hid/hid_engine.c")
 add_executable(deckpult-sim src/main.cpp src/json_proto.cpp src/png_write.c src/sim_link.cpp ${DECK_SOURCES}
     ${DECK_FONTS} ${HID_SOURCES} ${LINK_SOURCES}
-    "${FIRMWARE_SRC}/hid/hid_link.c" "${FIRMWARE_SRC}/ui/deck_ui.c" "${FIRMWARE_SRC}/ui/deck_theme.c" "${FIRMWARE_SRC}/ui/deck_wallpaper.c" "${FIRMWARE_SRC}/ui/link_ui.c"
+    "${FIRMWARE_SRC}/hid/hid_link.c" "${FIRMWARE_SRC}/ui/deck_ui.c" "${FIRMWARE_SRC}/ui/deck_theme.c" "${FIRMWARE_SRC}/ui/deck_wallpaper.c" "${FIRMWARE_SRC}/ui/link_ui.c" "${FIRMWARE_SRC}/ui/computers.c"
     "${FIRMWARE_SRC}/ui/test_screen.c" "${FIRMWARE_SRC}/hw/hw_logic.c"
     "${FIRMWARE_SRC}/ui/deck_curve.c" "${FIRMWARE_SRC}/ui/deck_pagecache.c" "${FIRMWARE_SRC}/ui/deck_present.c")
 target_include_directories(deckpult-sim PRIVATE ${DECK_INCLUDES} "${nlohmann_json_SOURCE_DIR}/single_include")
@@ -425,6 +425,12 @@ add_test(NAME wifi_logic COMMAND wifi_logic_test)
 add_test(NAME script_link_sessions
     COMMAND deckpult-sim --board lcdwiki-es3c35p --layout "${SHOWCASE}" --script "${SCRIPTS}/link_sessions.json"
             --screenshot "${SHOTS}/link-sessions.png")
+# Two computers at once: the choice on the pages panel moves key events and keyboard reports, and falls back by itself.
+foreach(board lcdwiki-es3c35p waveshare-esp32-s3-touch-lcd-7b)
+    add_test(NAME script_computers_${board}
+        COMMAND deckpult-sim --board ${board} --layout "${SHOWCASE}" --script "${SCRIPTS}/computers.json"
+                --screenshot "${SHOTS}/computers-${board}.png")
+endforeach()
 # Bluetooth data in the simulator: opening with seq 1 at MTU 23, a broken piece, a busy stack, WifiConfig over
 # Bluetooth, failover USB -> Bluetooth -> Wi-Fi, a fast reconnect, the 15 s timeout.
 add_test(NAME script_link_ble

@@ -11,6 +11,7 @@
 static struct {
     hid_engine_t *engine;
     bool usb, ble;
+    bool no_usb, no_ble;  // the link leads to a computer that is not the active one
     bool usb_asleep;  // suspended: the computer sleeps, or the cable is out and the board has other power
     bool logged_no_link;
     uint32_t no_link_logged_at;
@@ -18,7 +19,7 @@ static struct {
 
 void hid_link_init(hid_engine_t *engine) {
     s.engine = engine;
-    s.usb = s.ble = s.usb_asleep = false;
+    s.usb = s.ble = s.usb_asleep = s.no_usb = s.no_ble = false;
     s.logged_no_link = false;
 }
 
@@ -38,8 +39,16 @@ static const char *ble_note_text(ble_note_t note) {
 
 static void links_changed(void) {
     // A sleeping USB host gets presses (they wake it) only while no computer is awake on Bluetooth.
-    hid_engine_set_links(s.engine, s.usb && !(s.usb_asleep && s.ble), s.ble);
+    bool usb = s.usb && !s.no_usb, ble = s.ble && !s.no_ble;
+    hid_engine_set_links(s.engine, usb && !(s.usb_asleep && ble), ble);
     link_ui_set_links(s.usb, s.ble);
+}
+
+void hid_link_allow(bool usb, bool ble) {
+    if (s.no_usb == !usb && s.no_ble == !ble) return;
+    s.no_usb = !usb;
+    s.no_ble = !ble;
+    links_changed();
 }
 
 void hid_link_event(const link_event_t *ev) {

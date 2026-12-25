@@ -64,6 +64,9 @@ The opposite swipe closes it, as does a tap (on the pages panel: next to the
 buttons, or on the current page). Opening a page there clears the way back. Any page switch by the host closes a panel.
 A page that binds up or down itself (`Page.swipes`) keeps its binding and has no panel in that direction.
 
+While apps of two or three computers are connected, the pages panel has a key for each along its bottom and the status bar
+names the active one (D-073; round screens have no status bar). A tap chooses the computer; the deck remembers it.
+
 The overview works on the device alone. The weather report comes from the host as `TileUpdate`s of the reserved page id
 `@weather`, with ready-made texts in the user's language and units:
 

@@ -26,6 +26,8 @@ void link_manager_init(link_manager_t *m, const link_device_info_t *info, const 
 }
 
 int link_manager_best(const link_manager_t *m) {
+    for (int i = 0; m->chosen[0] && i < LINK_COUNT; i++)
+        if (link_session_ready(&m->links[i]) && strcmp(m->links[i].host_id, m->chosen) == 0) return i;
     for (int i = 0; i < LINK_COUNT; i++)
         if (link_session_ready(&m->links[i])) return i;
     return -1;
@@ -39,10 +41,15 @@ static void send_layout_state(link_manager_t *m, link_session_t *s, bool due_onl
 
 // The best link was lost or restarted: the next best one gets a LayoutState, so a host app that was waiting on the old
 // link starts again there (docs/EDITOR.md "Only one send or pull per deck runs at a time").
+static bool follow_active(link_manager_t *m);
+static void send_wifi_status(link_session_t *s, const deckpult_v0_WifiStatus *status);
+
 static void follow_best(link_manager_t *m) {
+    bool other = follow_active(m);
     int best = link_manager_best(m);
     if (best == m->state_link) return;
     m->state_link = best;
+    if (other && m->wifi_capable) send_wifi_status(&m->links[best], &m->wifi_status);
     if (best >= 0) send_layout_state(m, &m->links[best], false);
 }
 
@@ -53,6 +60,48 @@ static void upload_lost_on(link_manager_t *m, link_id_t link) {
     m->upload_link = -1;
     deck_log("link %s: layout upload interrupted; staged pages discarded", link_name(link));
     if (m->io.deck_link_lost) m->io.deck_link_lost(m->io.ctx);
+}
+
+// True if another computer is active than before: nothing the last one sent for itself (volume, music, a half-sent layout) stays.
+static bool follow_active(link_manager_t *m) {
+    int best = link_manager_best(m);
+    if (best < 0 || strcmp(m->active, m->links[best].host_id) == 0) return false;
+    bool first = !m->active[0];
+    snprintf(m->active, sizeof(m->active), "%s", m->links[best].host_id);
+    if (first) return false;
+    deck_log("links: '%s' is the active computer now", m->links[best].host_name);
+    m->upload_link = -1;
+    if (m->io.deck_link_lost) m->io.deck_link_lost(m->io.ctx);
+    if (m->io.active_changed) m->io.active_changed(m->io.ctx);
+    return true;
+}
+
+int link_manager_hosts(const link_manager_t *m, link_host_t out[LINK_COUNT]) {
+    int n = 0, best = link_manager_best(m);
+    for (int i = 0; i < LINK_COUNT; i++) {
+        const link_session_t *s = &m->links[i];
+        bool known = !link_session_ready(s) || !s->host_id[0];
+        for (int k = 0; k < n && !known; k++) known = strcmp(out[k].id, s->host_id) == 0;
+        if (known) continue;
+        snprintf(out[n].id, sizeof(out[n].id), "%s", s->host_id);
+        snprintf(out[n].name, sizeof(out[n].name), "%s", s->host_name);
+        out[n++].active = strcmp(m->links[best].host_id, s->host_id) == 0;
+    }
+    return n;
+}
+
+void link_manager_choose(link_manager_t *m, const char *host_id) {
+    snprintf(m->chosen, sizeof(m->chosen), "%s", host_id ? host_id : "");
+    follow_best(m);
+    changed(m);
+}
+
+bool link_manager_hid_allowed(const link_manager_t *m, link_id_t link) {
+    int best = link_manager_best(m);
+    if (best < 0) return true;
+    const link_session_t *s = &m->links[link];
+    if (link_session_ready(s)) return strcmp(s->host_id, m->links[best].host_id) == 0;
+    return !m->chosen[0] || strcmp(m->chosen, m->links[best].host_id) != 0;
 }
 
 void link_manager_up(link_manager_t *m, link_id_t link, uint32_t now_ms) {
@@ -278,6 +327,7 @@ void link_manager_receive(link_manager_t *m, link_id_t link, const uint8_t *data
     link_session_state_t before = s->state;
     uint32_t r = link_session_receive(s, &msg, now_ms);
     if (r & LINK_RX_RESTARTED) upload_lost_on(m, link);
+    if (r & LINK_RX_READY) follow_active(m);
     // WifiStatus goes out on the best link, after its HelloAck (docs/LINK.md rule 6).
     if ((r & LINK_RX_READY) && link_session_ready(s) && link_manager_best(m) == (int)link) {
         if (m->wifi_capable) send_wifi_status(s, &m->wifi_status);

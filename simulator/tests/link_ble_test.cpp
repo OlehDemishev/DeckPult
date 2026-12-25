@@ -648,7 +648,7 @@ void manager_over_ble() {
     link_device_id(mac, info.device_id, sizeof(info.device_id));
     info.capabilities.ble = info.capabilities.wifi = info.capabilities.usb_hid = true;
     link_manager_io_t io = {&w, io_send, nullptr, io_deck_message, io_deck_link_lost, io_wifi_config, nullptr, nullptr, nullptr, nullptr, nullptr,
-                            nullptr, nullptr};
+                            nullptr, nullptr, nullptr};
     link_manager_init(&w.m, &info, &io);
 
     // Bluetooth opens like USB: subscribed = listening; Ping seq 1 -> Hello (not Pong), HelloAck -> WifiStatus.

@@ -6,7 +6,8 @@
 **Updated:** 2026-12-25
 
 **Now:**
-- Setup guide for the first run (`feat/first-run`, on top of pull/80): built, waits for a look
+- Choosing between computers on the deck (`feat/choose-computer`, on top of pull/81): built, not on a deck yet
+- Setup guide for the first run (pull/81, on top of pull/80): pictures approved by Oleh, not installed yet
 - Set up a new board from the Mac app (pull/80): in the installed app 0.0.12, not tried on a real board yet
 - Key for dark and light colours in the side strip, and a schedule in the Mac app (pull/79): on the ES3C35P with the
   app 0.0.11, confirmed by Oleh on 2026-12-25; the 7B still needs the firmware
@@ -26,7 +27,7 @@
   no further Windows stage without asking him
 
 **Next:**
-- Three computers for one deck
+- Several computers over Bluetooth at once (second part of "three computers for one deck")
 - Mac app: the first release (`scripts/release-mac.sh`), once Oleh has the Apple credentials
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
@@ -63,6 +64,17 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-25 — Choose the active computer on the deck (branch `feat/choose-computer`)
+
+Done: when the apps of two or three computers are connected over different links (USB, Bluetooth, Wi-Fi), the pages panel has a key
+for each and the status bar names the active one. Key events and keystrokes go to the chosen computer only. The deck remembers the
+choice, uses the best other link while that computer is away, and returns to it by itself (D-073, proposed).
+Checked: all 150 simulator tests, among them the new `script_computers_*` for the ES3C35P and the 7B and new checks in `link_manager`;
+the firmware builds for all three boards; pictures of both rectangular boards.
+Left: 🔧 not on a deck yet, and the Bluetooth side needs a second real computer. The deck still holds one Bluetooth connection at a
+time, so two computers cannot both be on Bluetooth: next step. The round board's panel was not looked at. No switching tile and no
+automatic mode yet. The Mac app does not show that another computer is active.
 
 ## 2026-12-25 — Setup guide for the first run (branch `feat/first-run`)
 

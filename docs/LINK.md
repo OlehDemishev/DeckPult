@@ -24,9 +24,12 @@ The Bluetooth part is provisional until risk test R1 has been passed on a board.
 A deck is identified by `Hello.device_id` (`dp-` + the chip's MAC in 12 lowercase hex digits), a host by
 `HelloAck.host_id` (random UUID, created once per installation). The same deck may have several links to one host at
 once. It is shown once, and both sides send on the best live link: USB, then Bluetooth, then Wi-Fi. When that link dies
-they continue on the next one. Messages are never sent twice. If links lead to different hosts, the deck talks to the
-host behind its best link (host slots, D-022, come later) and answers messages
-from the others, except those of rule 2, with `Error` `UNEXPECTED_MESSAGE`.
+they continue on the next one. Messages are never sent twice.
+
+If links lead to different hosts, one of them is active: the one the user chose on the deck while it is connected, else the
+one behind the best link. The deck talks to the active host and answers messages from the others, except those of rule 2,
+with `Error` `UNEXPECTED_MESSAGE`. A host that becomes active gets `WifiStatus` and `LayoutState` and sends its values again.
+Keyboard reports never go out on a link whose session belongs to another host than the active one.
 
 ## USB
 The deck's native USB port carries a CDC serial port: next to USB HID on the S3 boards, the built-in USB Serial/JTAG on
