@@ -116,6 +116,8 @@ checked by SHA-256; Apache-2.0, GPL-3.0-compatible):
   that envelope only, the limits (4 waiting, 33 024 bytes, not connected) and a disconnect while one is being sent.
 - `wifi_logic` — back-off, disconnect reasons, wrong password after two handshake failures, host search retries,
   WifiConfig checks.
+- `script_computers_*` — two computers at once: a tap on the pages panel moves key events and keyboard reports to the other
+  one, and back when it goes.
 - `script_link_sessions` — the same link code inside the simulator, driven by a script; `script_link_ble` — Bluetooth
   in the simulator: opening at MTU 23, a broken piece, a busy stack, WifiConfig, failover USB → Bluetooth → Wi-Fi, a
   fast reconnect, the 15 s timeout, a LayoutPage answer at MTU 23 and two errors; `pty_session` — `--pty` with

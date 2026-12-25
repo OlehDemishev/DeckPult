@@ -47,6 +47,12 @@ const char *deck_ui_panel(void);
 bool deck_ui_panel_center(const char *page_id, int32_t *x, int32_t *y);
 // A key of the host's question (D-071): "first", "second", "open", "next" or "back". deck_ui_panel() is "question" then.
 bool deck_ui_question_center(const char *key, int32_t *x, int32_t *y);
+// The computers with an app on this deck (link_manager_hosts). From two on, the status bar names the active one and the
+// pages panel has a key for each; a tap calls `choose` with its place in the list. Call on every change.
+#define DECK_UI_COMPUTERS 3
+void deck_ui_set_computers(const char *const *names, int count, int active);
+void deck_ui_on_choose_computer(void (*choose)(int index));
+bool deck_ui_computer_center(int index, int32_t *x, int32_t *y);  // its key on the pages panel
 bool deck_ui_sleeping(void);
 // Turns a sleeping screen on (pairing code). No-op when awake, apart from restarting the sleep countdown.
 void deck_ui_wake(void);
