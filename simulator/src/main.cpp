@@ -615,7 +615,7 @@ int check(const json &want) {
         float volume = deck_side(g_deck)->volume;
         expect("volume", volume < 0 ? -1 : (int)std::lround(volume * 100));
         json side = json::array();  // the side controls on screen
-        for (const char *name : {"volume", "mute", "top", "middle", "off"}) {
+        for (const char *name : {"volume", "mute", "top", "middle", "theme", "off"}) {
             int32_t x, y;
             if (deck_ui_side_center(name, &x, &y)) side.push_back(name);
         }

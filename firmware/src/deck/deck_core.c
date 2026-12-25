@@ -1016,6 +1016,14 @@ static void side_key(deck_t *d, const char *key) {
 
 void deck_side_lock(deck_t *d) { side_key(d, "lock"); }
 
+void deck_side_light(deck_t *d, bool light) {
+    deckpult_v0_SettingsUpdate s = deckpult_v0_SettingsUpdate_init_zero;
+    s.has_light = true;
+    s.light = light;
+    deck_settings_update(d, &s, NULL);
+    side_key(d, light ? "light" : "dark");
+}
+
 void deck_side_media(deck_t *d, deckpult_v0_MediaKey key) {
     if (d->side.media_host) {
         side_key(d, key == deckpult_v0_MediaKey_MEDIA_KEY_NEXT ? "next" : "play");

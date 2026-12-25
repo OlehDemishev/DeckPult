@@ -258,27 +258,17 @@ private struct DeckSettings: View {
                             Slider(value: Binding(get: { brightness ?? Double(current.brightness) }, set: { brightness = $0 }),
                                    in: 5...100) { editing in
                                 guard !editing, let value = brightness else { return }
-                                set(DeckDisplaySettings(brightness: Int((value / 5).rounded() * 5),
-                                                        sleepAfterSeconds: current.sleepAfterSeconds,
-                                                        appearance: current.appearance), deck)
+                                change(deck) { $0.brightness = Int((value / 5).rounded() * 5) }
                                 brightness = nil
                             }
                             Text("\(Int(((brightness ?? Double(current.brightness)) / 5).rounded() * 5)) %")
                                 .monospacedDigit().frame(width: 44, alignment: .trailing)
                         }
                     }
-                    Picker(strings["settings.decks.appearance"], selection: Binding(
-                        get: { current.appearance },
-                        set: { set(DeckDisplaySettings(brightness: current.brightness, sleepAfterSeconds: current.sleepAfterSeconds,
-                                                       appearance: $0), deck) })) {
-                        ForEach(DeckAppearance.allCases, id: \.self) {
-                            Text(strings["settings.decks.appearance.\($0.rawValue)"]).tag($0)
-                        }
-                    }
+                    appearance(deck, current)
                     Picker(strings["settings.decks.sleep"], selection: Binding(
                         get: { current.sleepAfterSeconds },
-                        set: { set(DeckDisplaySettings(brightness: current.brightness, sleepAfterSeconds: $0,
-                                                       appearance: current.appearance), deck) })) {
+                        set: { seconds in change(deck) { $0.sleepAfterSeconds = seconds } })) {
                         ForEach(sleepChoices(including: current.sleepAfterSeconds), id: \.self) { Text(sleepTitle($0)).tag($0) }
                     }
                     if deck.connected {
@@ -333,8 +323,60 @@ private struct DeckSettings: View {
         try? model.layouts.rename(deck.deviceId, to: trimmed.isEmpty ? nil : trimmed)
     }
 
-    private func set(_ settings: DeckDisplaySettings, _ deck: KnownDeck) {
+    private func change(_ deck: KnownDeck, _ edit: (inout DeckDisplaySettings) -> Void) {
+        var settings = model.displaySettings.settings(for: deck.deviceId)
+        edit(&settings)
         model.displaySettings.set(settings, for: deck.deviceId)
+    }
+
+    /// Like the Mac, by hand, or by the clock; below it what the choice needs.
+    @ViewBuilder
+    private func appearance(_ deck: KnownDeck, _ current: DeckDisplaySettings) -> some View {
+        let manual = !current.appearance.isAutomatic
+        // By hand starts with the colours the deck shows now.
+        let byHand: DeckAppearance = model.displaySettings.isLight(deck.deviceId) ? .light : .dark
+        Picker(strings["settings.decks.appearance"], selection: appearanceBinding(deck, current)) {
+            Text(strings["settings.decks.appearance.system"]).tag(DeckAppearance.system)
+            Text(strings["settings.decks.appearance.manual"]).tag(byHand)
+            Text(strings["settings.decks.appearance.schedule"]).tag(DeckAppearance.schedule)
+        }
+        if manual {
+            Picker(strings["settings.decks.appearance.colors"], selection: appearanceBinding(deck, current)) {
+                Text(strings["settings.decks.appearance.light"]).tag(DeckAppearance.light)
+                Text(strings["settings.decks.appearance.dark"]).tag(DeckAppearance.dark)
+            }
+            .pickerStyle(.segmented)
+        }
+        if current.appearance == .schedule {
+            time("settings.decks.appearance.light_from", deck, \.lightFrom)
+            time("settings.decks.appearance.dark_from", deck, \.darkFrom)
+        }
+        if current.appearance.isAutomatic, current.switchedFrom != nil {
+            Text(strings["settings.decks.appearance.switched"]).font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    private func appearanceBinding(_ deck: KnownDeck, _ current: DeckDisplaySettings) -> Binding<DeckAppearance> {
+        Binding(get: { current.appearance }, set: { value in
+            change(deck) {
+                $0.appearance = value
+                $0.switchedFrom = nil
+            }
+        })
+    }
+
+    private func time(_ title: String, _ deck: KnownDeck, _ part: WritableKeyPath<LightHours, Int>) -> some View {
+        let calendar = Calendar.current
+        let minute = model.displaySettings.settings(for: deck.deviceId).lightHours[keyPath: part]
+        return DatePicker(strings[title], selection: Binding(
+            get: { calendar.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: Date()) ?? Date() },
+            set: { date in
+                let time = calendar.dateComponents([.hour, .minute], from: date)
+                change(deck) {
+                    $0.lightHours[keyPath: part] = (time.hour ?? 0) * 60 + (time.minute ?? 0)
+                    $0.switchedFrom = nil
+                }
+            }), displayedComponents: .hourAndMinute)
     }
 
     private func sleepChoices(including value: Int) -> [Int] {

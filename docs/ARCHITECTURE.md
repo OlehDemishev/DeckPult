@@ -47,9 +47,10 @@ when the tiles fill the width). No layout page can have the id `@side`, so these
 | device → host | `EncoderEvent{@side, volume, pressed}` | mute on / off |
 | device → host | `KeyEvent{@side, play}`, `KeyEvent{@side, next}` | music keys, only while the host takes them. The Mac app does so for browsers: a media key would open Music when macOS knows no player, as with a muted video |
 | device → host | `KeyEvent{@side, lock}` | lock the computer's screen (on DOWN) |
+| device → host | `KeyEvent{@side, light}`, `KeyEvent{@side, dark}` | the deck has switched its colours to these (D-059). The Mac app keeps the choice; the Windows app ignores it, and the deck keeps its colours |
 
 The host sends both updates after every `LayoutState` and on every change. Until the first one, and again when the link is
-lost, the deck hides volume, mute and lock. Home and screen off work on the device alone; play/pause and next otherwise are HID media
+lost, the deck hides volume, mute and lock. Home, dark or light colours and screen off work on the device alone; a computer that sets the deck's colours sets them again when it connects; play/pause and next otherwise are HID media
 keys. A firmware without strips answers `UNKNOWN_PAGE`, which the host ignores.
 
 The Windows app asks the computer once a second while a deck is connected. Its players are those Windows lists itself (Spotify,

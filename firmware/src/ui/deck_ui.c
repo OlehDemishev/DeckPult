@@ -312,7 +312,7 @@ static struct {
     lv_obj_t *bar, *bar_title, *bar_icons;  // status bar of the current page (NULL if it has none)
     lv_obj_t *link_icons;    // of the current page, in the status bar or in the middle of a ring
     struct {                 // side strips of the current page (NULL = not shown)
-        lv_obj_t *track, *fill, *mute, *top, *middle, *off;
+        lv_obj_t *track, *fill, *mute, *top, *middle, *theme, *off;
         bool pressed, sliding;  // finger on the volume track; it moved up or down: volume, not a page swipe
         int32_t from, sent;     // volume in percent at touch-down, and the one the computer was last told
         uint32_t sent_ms;
@@ -1240,12 +1240,12 @@ static void status_bar_in(lv_obj_t *parent, const char *title, int32_t inset, in
 
 // ---- Side strips ----------------------------------------------------------------------------------------------------
 // A grid of square tiles leaves room at the sides of a wide screen. Left: volume (drag up or down) and mute. Right: home
-// and lock, or play/pause and next while there is music, and screen off. The grid keeps its size; where the room is
+// and lock, or play/pause and next while there is music, dark or light colours, and screen off. The grid keeps its size; where the room is
 // narrower than SIDE_MIN_W (round screens, many columns, upright decks) there are no strips. Volume, lock and music need
 // the computer's app and are hidden without it.
 
 enum { SIDE_MIN_W = 34, SIDE_MAX_W = 72, SIDE_SLOP = 8, SIDE_SEND_MS = 40 };
-enum { SIDE_TOP, SIDE_MIDDLE, SIDE_OFF, SIDE_MUTE };
+enum { SIDE_TOP, SIDE_MIDDLE, SIDE_THEME, SIDE_OFF, SIDE_MUTE, SIDE_RIGHT_KEYS = SIDE_OFF + 1 };
 
 static void sleep_now(void);
 
@@ -1277,6 +1277,7 @@ static void side_button_event(lv_event_t *e) {
                     if (music) deck_side_media(ui.deck, deckpult_v0_MediaKey_MEDIA_KEY_NEXT);
                     else deck_side_lock(ui.deck);
                     break;
+                case SIDE_THEME: deck_side_light(ui.deck, !deck_settings(ui.deck)->light); break;
                 case SIDE_OFF: sleep_now(); break;
                 case SIDE_MUTE: deck_side_mute(ui.deck); break;
             }
@@ -1369,11 +1370,10 @@ static void side_hit_event(lv_event_t *e) {
     info->res = info->point->x >= a.x1 - ext && info->point->x <= a.x2 + ext;
 }
 
-static lv_obj_t *side_button(lv_obj_t *root, int32_t x, int32_t y, int32_t w, int32_t h, int32_t ext, int action,
-                             lv_align_t align, bool live) {
-    // Drawn as a circle in the upper, middle or lower end of its cell; the whole cell takes the finger.
-    int32_t d = LV_MIN(w, h), above = align == LV_ALIGN_TOP_MID ? 0 : align == LV_ALIGN_CENTER ? (h - d) / 2 : h - d;
-    lv_obj_t *o = side_box(root, x, y + above, w, d, LV_MAX(above, h - d - above) + ext);
+// `reach`: how far above and below the circle the finger still counts, `ext`: how far beside it.
+static lv_obj_t *side_button(lv_obj_t *root, int32_t x, int32_t y, int32_t w, int32_t h, int32_t reach, int32_t ext,
+                             int action, bool live) {
+    lv_obj_t *o = side_box(root, x, y, w, h, LV_MAX(reach, ext));
     lv_obj_set_user_data(o, (void *)(intptr_t)ext);
     lv_obj_set_adv_hittest(o, true);
     lv_obj_add_event_cb(o, side_hit_event, LV_EVENT_HIT_TEST, NULL);
@@ -1387,8 +1387,9 @@ static lv_obj_t *side_button(lv_obj_t *root, int32_t x, int32_t y, int32_t w, in
     return o;
 }
 
-#define SYMBOL_LOCK "\xEF\x80\xA3"  // U+F023 and U+F186: not among LVGL's symbols, but in deck_icon_*
+#define SYMBOL_LOCK "\xEF\x80\xA3"  // U+F023, U+F186 and U+F042: not among LVGL's symbols, but in deck_icon_*
 #define SYMBOL_MOON "\xEF\x86\x86"
+#define SYMBOL_HALF "\xEF\x81\x82"
 
 static void side_show(lv_obj_t *track, lv_obj_t *fill, lv_obj_t *mute, lv_obj_t *top, lv_obj_t *middle) {
     const deck_side_t *s = deck_side(ui.deck);
@@ -1414,7 +1415,10 @@ static void side_strips_in(lv_obj_t *root, int32_t room, int32_t y, int32_t h, b
     int32_t gap = ui.m.gap, w = LV_MIN(room - 2 * gap, SIDE_MAX_W);
     if (ui.cfg.round || w < SIDE_MIN_W) return;
     int32_t left = (room - w) / 2, right = ui.cfg.width - left - w, ext = gap / 2;
-    int32_t cell = (h - 2 * gap) / 3;
+    // The keys on the right: the first at the top of the grid, the last at its bottom, the others evenly between.
+    int32_t d = LV_MIN(w, (h - (SIDE_RIGHT_KEYS - 1) * gap) / SIDE_RIGHT_KEYS), room_y = h - d;
+    int32_t reach = (room_y / (SIDE_RIGHT_KEYS - 1) - d) / 2;
+    #define KEY_Y(i) (y + room_y * (i) / (SIDE_RIGHT_KEYS - 1))
     lv_obj_t *track = side_box(root, left, y, w, h - w - gap, ext);  // down to the circle below
     lv_obj_set_style_clip_corner(track, true, 0);
     lv_obj_t *fill = plain_obj(track);
@@ -1425,11 +1429,13 @@ static void side_strips_in(lv_obj_t *root, int32_t room, int32_t y, int32_t h, b
         lv_obj_set_clickable(track, true);
         lv_obj_add_event_cb(track, side_track_event, LV_EVENT_ALL, NULL);
     }
-    int32_t last = y + h - cell;
-    lv_obj_t *mute = side_button(root, left, y + h - w, w, w, ext, SIDE_MUTE, LV_ALIGN_BOTTOM_MID, live);
-    lv_obj_t *top = side_button(root, right, y, w, cell, ext, SIDE_TOP, LV_ALIGN_TOP_MID, live);
-    lv_obj_t *middle = side_button(root, right, y + cell + gap, w, cell, ext, SIDE_MIDDLE, LV_ALIGN_CENTER, live);
-    lv_obj_t *off = side_button(root, right, last, w, cell, ext, SIDE_OFF, LV_ALIGN_BOTTOM_MID, live);
+    lv_obj_t *mute = side_button(root, left, y + h - w, w, w, ext, ext, SIDE_MUTE, live);
+    lv_obj_t *top = side_button(root, right, KEY_Y(SIDE_TOP), w, d, reach, ext, SIDE_TOP, live);
+    lv_obj_t *middle = side_button(root, right, KEY_Y(SIDE_MIDDLE), w, d, reach, ext, SIDE_MIDDLE, live);
+    lv_obj_t *theme = side_button(root, right, KEY_Y(SIDE_THEME), w, d, reach, ext, SIDE_THEME, live);
+    lv_obj_t *off = side_button(root, right, KEY_Y(SIDE_OFF), w, d, reach, ext, SIDE_OFF, live);
+    #undef KEY_Y
+    lv_label_set_text(lv_obj_get_child(theme, 0), SYMBOL_HALF);
     lv_label_set_text(lv_obj_get_child(off, 0), SYMBOL_MOON);
     side_show(track, fill, mute, top, middle);
     if (live) {
@@ -1438,6 +1444,7 @@ static void side_strips_in(lv_obj_t *root, int32_t room, int32_t y, int32_t h, b
         ui.side.mute = mute;
         ui.side.top = top;
         ui.side.middle = middle;
+        ui.side.theme = theme;
         ui.side.off = off;
     }
 }
@@ -1447,7 +1454,7 @@ bool deck_ui_side_center(const char *name, int32_t *x, int32_t *y) {
         const char *name;
         lv_obj_t *obj;
     } all[] = {{"volume", ui.side.track},  {"mute", ui.side.mute}, {"top", ui.side.top},
-               {"middle", ui.side.middle}, {"off", ui.side.off}};
+               {"middle", ui.side.middle}, {"theme", ui.side.theme}, {"off", ui.side.off}};
     for (size_t i = 0; i < sizeof(all) / sizeof(all[0]); i++) {
         if (strcmp(all[i].name, name) != 0) continue;
         if (!all[i].obj || lv_obj_is_hidden(all[i].obj)) return false;
