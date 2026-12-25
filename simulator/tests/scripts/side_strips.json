@@ -1,7 +1,7 @@
 [
-  {"expect": {"page": "p1", "side": ["top", "off"], "volume": -1}},
+  {"expect": {"page": "p1", "side": ["top", "theme", "off"], "volume": -1}},
   {"host": {"tileUpdate": {"pageId": "@side", "keyId": "volume", "progress": 0.5, "toggleState": false}}},
-  {"expect": {"side": ["volume", "mute", "top", "middle", "off"], "volume": 50}},
+  {"expect": {"side": ["volume", "mute", "top", "middle", "theme", "off"], "volume": 50}},
   {"drag": {"from": "side:volume", "by": [0, -30]}},
   {"screenshot": "volume"},
   {"expect": {"page": "p1", "hid": 0, "keyEvents": 0, "volume": 60}},
@@ -36,10 +36,17 @@
   {"tap": "side:middle"},
   {"expect": {"page": "p1", "hid": 2, "keyEvents": 8}},
   {"host": {"tileUpdate": {"pageId": "@side", "keyId": "media", "valueText": "", "toggleState": false}}},
+  {"tap": "side:theme"},
+  {"wait": 900},
+  {"screenshot": "light"},
+  {"expect": {"page": "p1", "keyEvents": 10, "side": ["volume", "mute", "top", "middle", "theme", "off"]}},
+  {"tap": "side:theme"},
+  {"wait": 900},
+  {"expect": {"page": "p1", "keyEvents": 12}},
   {"tap": "side:off"},
   {"expect": {"sleeping": true, "backlight": 0}},
   {"tap": "side:middle"},
-  {"expect": {"sleeping": false, "keyEvents": 8}},
+  {"expect": {"sleeping": false, "keyEvents": 12}},
   {"host": {"tileUpdate": {"pageId": "@side", "keyId": "volume", "progress": -1}}},
-  {"expect": {"side": ["top", "middle", "off"], "volume": -1}}
+  {"expect": {"side": ["top", "middle", "theme", "off"], "volume": -1}}
 ]

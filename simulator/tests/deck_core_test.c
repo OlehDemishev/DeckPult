@@ -906,6 +906,12 @@ static void test_side_strips(void) {
     CHECK(g_key_count == 2 && strcmp(g_keys[0].page_id, "@side") == 0 && strcmp(g_keys[0].key_id, "lock") == 0);
     CHECK(g_keys[0].press == deckpult_v0_PressType_PRESS_TYPE_DOWN);
     CHECK(g_keys[1].press == deckpult_v0_PressType_PRESS_TYPE_UP);
+    g_key_count = 0;
+    deck_side_light(e.deck, true);  // changed here at once, and the computer hears what was chosen
+    CHECK(deck_settings(e.deck)->light && g_key_count == 2 && strcmp(g_keys[0].key_id, "light") == 0);
+    deck_side_light(e.deck, false);
+    CHECK(!deck_settings(e.deck)->light && g_key_count == 4 && strcmp(g_keys[2].key_id, "dark") == 0);
+    CHECK(strcmp(g_keys[2].page_id, "@side") == 0);
     deck_side_media(e.deck, deckpult_v0_MediaKey_MEDIA_KEY_NEXT);
     CHECK(g_hid_count == 1 && g_hid[0].first.kind.media == deckpult_v0_MediaKey_MEDIA_KEY_NEXT);
     CHECK(side(&e, "media", 0, true, "playing") && s->media_host);  // the host takes the music keys

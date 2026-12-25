@@ -1,4 +1,4 @@
-import DeckPultLayouts
+@testable import DeckPultLayouts
 import DeckPultLink
 import DeckPultProtocol
 import Foundation
@@ -89,6 +89,90 @@ struct DeckDisplaySettingsTests {
         // the Mac three times, the deck to "like the Mac" and to light
         #expect(changes == 5)
         #expect(DeckDisplaySettingsService(root: root, registry: registry).settings(for: deck.deviceId).appearance == .light)
+    }
+
+    @Test @MainActor func aDeckFollowsItsScheduleAndAKeyOnTheDeckHoldsUntilTheNextChange() async throws {
+        let root = scratchFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let registry = DeviceRegistry(identity: testIdentity, autoTick: false)
+        var minute = 12 * 60
+        func make() -> DeckDisplaySettingsService {
+            DeckDisplaySettingsService(root: root, registry: registry, minuteOfDay: { minute })
+        }
+        let service = make()
+        service.start()
+        defer { service.stop() }
+        let deck = FakeDeck(layout: .init(layoutId: "l", revision: 1, startPageId: "home", pages: [page("home")]))
+        let id = deck.deviceId
+        func light() -> [Bool] {
+            deck.received.compactMap { if case .settingsUpdate(let u) = $0.body, u.hasLight { u.light } else { nil } }
+        }
+        func press(_ key: String) throws {
+            deck.send(.keyEvent(.with { $0.pageID = "@side"; $0.keyID = key; $0.press = .down }), on: try #require(deck.bestLink))
+        }
+        _ = deck.connect(registry, kind: .usb)
+        #expect(await eventually { registry.devices.count == 1 && deck.bestLink != nil })
+        service.set(DeckDisplaySettings(brightness: 40, sleepAfterSeconds: 0, appearance: .schedule,
+                                        lightHours: LightHours(lightFrom: 8 * 60, darkFrom: 19 * 60 + 30)), for: id)
+        #expect(await eventually { light().last == true })
+        // Counted here and not on the deck: it gets the same colours again when it reports its layout.
+        var changes = 0
+        service.onAppearanceChange = { changes += 1 }
+        minute = 19 * 60 + 29
+        service.checkSchedules()
+        #expect(changes == 0)
+        minute = 19 * 60 + 30
+        service.checkSchedules()
+        service.checkSchedules()
+        #expect(changes == 1)
+        #expect(await eventually { light().last == false })
+
+        // The key on the deck: light in the evening, also after a restart of the app, until the morning.
+        try press("light")
+        #expect(await eventually { service.isLight(id) })
+        #expect(service.settings(for: id).appearance == .schedule)
+        #expect(make().isLight(id))
+        minute = 8 * 60
+        service.checkSchedules()
+        #expect(service.settings(for: id).switchedFrom == nil && service.isLight(id))
+        minute = 20 * 60
+        service.checkSchedules()
+        #expect(!service.isLight(id))
+
+        // With fixed colours the key changes the setting itself.
+        service.set(DeckDisplaySettings(brightness: 40, sleepAfterSeconds: 0, appearance: .light), for: id)
+        try press("dark")
+        #expect(await eventually { service.settings(for: id).appearance == .dark })
+    }
+
+    @Test @MainActor func aSwitchOnTheDeckEndsWhenTheMacChanges() async throws {
+        let root = scratchFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let registry = DeviceRegistry(identity: testIdentity, autoTick: false)
+        let id = "dp-0123456789ab"
+        let service = DeckDisplaySettingsService(root: root, registry: registry)
+        service.set(DeckDisplaySettings(brightness: 40, sleepAfterSeconds: 0, appearance: .system, switchedFrom: false), for: id)
+        #expect(service.isLight(id))
+        service.macIsLight = true
+        #expect(service.isLight(id) && service.settings(for: id).switchedFrom == nil)
+        service.macIsLight = false
+        #expect(!service.isLight(id))
+
+        // The Mac changed while the app was not running.
+        service.set(DeckDisplaySettings(brightness: 40, sleepAfterSeconds: 0, appearance: .system, switchedFrom: true), for: id)
+        let again = DeckDisplaySettingsService(root: root, registry: registry)
+        again.start()
+        defer { again.stop() }
+        again.macIsLight = true
+        #expect(again.isLight(id))
+    }
+
+    @Test func theLightHoursMayGoOverMidnight() throws {
+        let night = LightHours(lightFrom: 22 * 60, darkFrom: 6 * 60)
+        #expect(night.isLight(at: 23 * 60) && night.isLight(at: 0) && !night.isLight(at: 6 * 60) && !night.isLight(at: 12 * 60))
+        #expect(LightHours(lightFrom: -5, darkFrom: 9_999) == LightHours(lightFrom: 0, darkFrom: 24 * 60 - 1))
+        let settings = DeckDisplaySettings(brightness: 70, sleepAfterSeconds: 60, appearance: .schedule, lightHours: night)
+        #expect(try JSONDecoder().decode(DeckDisplaySettings.self, from: JSONEncoder().encode(settings)) == settings)
     }
 
     @Test func aFileWithoutAnAppearanceMeansDark() throws {

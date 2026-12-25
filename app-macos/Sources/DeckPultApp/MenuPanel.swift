@@ -143,10 +143,9 @@ struct MenuPanel: View {
             // Sent when let go: the deck writes its settings to flash on every change.
             Slider(value: Binding(get: { brightness ?? Double(current.brightness) }, set: { brightness = $0 }), in: 5...100) { editing in
                 guard !editing, let value = brightness else { return }
-                model.displaySettings.set(
-                    DeckDisplaySettings(brightness: Int((value / 5).rounded() * 5), sleepAfterSeconds: current.sleepAfterSeconds,
-                                        appearance: current.appearance),
-                    for: deviceId)
+                var settings = model.displaySettings.settings(for: deviceId)
+                settings.brightness = Int((value / 5).rounded() * 5)
+                model.displaySettings.set(settings, for: deviceId)
                 brightness = nil
             }
             .accessibilityLabel(strings["settings.decks.brightness"])
