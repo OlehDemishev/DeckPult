@@ -6,7 +6,8 @@
 **Updated:** 2026-12-25
 
 **Now:**
-- Key for dark and light colours in the side strip, and a schedule in the Mac app (`feat/appearance-schedule`): waits for a deck
+- Key for dark and light colours in the side strip, and a schedule in the Mac app (pull/79): on the ES3C35P with the
+  app 0.0.11, confirmed by Oleh on 2026-12-25; the 7B still needs the firmware
 - Phase 6 in order, at Oleh's request (2026-12-25): flashing a new board from the Mac app, first run, three computers for one deck
 - Live values in the editor preview (pull/78): in the installed app 0.0.10
 - Editor preview in the deck's light colours and with the month (pull/77, merged): in the installed app too
@@ -14,7 +15,7 @@
 - Calendar and statistics page (pull/75, merged): on the ES3C35P with the app 0.0.7, confirmed by Oleh on 2026-12-23
 - Watch-like look: both parts are done and confirmed on the ES3C35P (pull/73, pull/74); on the 7B with pull/76
 - Claude's questions on the deck (pull/65, pull/66, merged): behind a setting that is off
-- Oleh's Mac runs the app 0.0.10 since 2026-12-23; both decks the firmware of pull/76
+- Oleh's Mac runs the app 0.0.11 since 2026-12-25; the ES3C35P the firmware of pull/79, the 7B that of pull/76
 - Night work without Oleh (2026-12-23), merged: pull/67 to pull/70, small fixes and German and Ukrainian in the app and on the decks
 - Waveshare 7B (pull/60, merged): 36 frames a second, Oleh's pages are on it, confirmed by Oleh
 - Firmware updates from the Mac app (pull/59, merged): good update, crashing firmware and pulled cable passed on the ES3C35P, confirmed by Oleh
@@ -27,7 +28,7 @@
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- 🔧 The new colour key on a deck, and Settings > Decks > Appearance in the app
+- 🔧 Connect the 7B by USB for the firmware with the colour key
 - Decide whether the calendar shows appointments: the app then needs access to the Mac's calendar
 - Decide whether DeckPult may switch on Claude's accessibility mode by itself while a question waits (docs/CLAUDE-QUESTIONS.md)
 - Say which key of the main page gives way to the Claude tile
@@ -66,7 +67,8 @@ once, also without a computer. In the Mac app a deck's appearance is like the Ma
 go over midnight). With the first or the last, the key on the deck holds until the next automatic change; the settings say so.
 Checked: simulator pictures of the 7B and the ES3C35P in dark and light, and its 148 tests; `swift test`; editor tests; translations; the
 firmware builds for all three boards.
-Left: not on a deck yet, and the settings page was not looked at. Without the app the colours last only until it connects again. Upright
+On the ES3C35P with the app 0.0.11: "on screen ok" from Oleh.
+Left: the 7B has the old firmware. Without the app the colours last only until it connects again. Upright
 and round decks have no strips, so no key. The Windows app ignores the key and has no schedule.
 
 ## 2026-12-23 — Live values in the editor's preview (branch `feat/editor-live-values`)
