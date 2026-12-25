@@ -155,13 +155,15 @@ void deck_press_cancel(deck_t *deck);
 bool deck_pressing(const deck_t *deck);
 // Virtual encoder gesture on the current page: delta != 0 for drag steps, pressed = true for tap (cycles layer 0..2).
 bool deck_encoder(deck_t *deck, const char *key_id, int32_t delta, bool pressed);
-// Side strips. Volume and lock go to the computer; home, play/pause and next are done on the device.
+// Side strips. Volume and lock go to the computer; home, play/pause, next and the colours are done on the device.
 const deck_side_t *deck_side(const deck_t *deck);
 void deck_side_volume(deck_t *deck, int32_t delta_percent);  // also ends mute; shown at once, the host corrects it
 void deck_side_mute(deck_t *deck);
 void deck_side_lock(deck_t *deck);
 void deck_side_media(deck_t *deck, deckpult_v0_MediaKey key);
 void deck_side_home(deck_t *deck);  // opens the start page
+// Dark or light colours: changed and kept here at once; the computer learns what was chosen (key "light" or "dark").
+void deck_side_light(deck_t *deck, bool light);
 const deck_weather_t *deck_weather(const deck_t *deck);
 // Opens page `index` and forgets the way back. False if it is the current one or does not exist.
 bool deck_open_page(deck_t *deck, uint16_t index);
