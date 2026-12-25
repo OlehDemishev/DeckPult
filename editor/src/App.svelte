@@ -18,7 +18,6 @@
   void ed.init();
 
   let copying = $state(false);
-  let pickingPreset = $state(false);
   let pluginsOpen = $state(false);
 
   const mac = $derived(ed.platform === "macos");
@@ -141,7 +140,7 @@
             </svg>
             <span class="deg">{ed.rotation}°</span>
           </button>
-          <button class="btn small" disabled={!ed.editable} onclick={() => (pickingPreset = true)}>
+          <button class="btn small" disabled={!ed.editable} onclick={() => (ed.presetsOpen = true)}>
             {ed.t("editor.presets.button")}
           </button>
           <button class="btn small" onclick={() => (ed.smartHomeOpen = true)}>
@@ -213,7 +212,7 @@
             <p>{ed.t(ed.device.connected ? "editor.empty.no_layout_connected" : "editor.empty.no_layout_text")}</p>
             <div class="row">
               <button class="btn primary" onclick={() => ed.createLayout()}>{ed.t("editor.empty.create")}</button>
-              <button class="btn" onclick={() => (pickingPreset = true)}>{ed.t("editor.presets.button")}</button>
+              <button class="btn" onclick={() => (ed.presetsOpen = true)}>{ed.t("editor.presets.button")}</button>
               {#if ed.devices.length > 1}
                 <button class="btn" onclick={() => (copying = true)}>{ed.t("editor.copy.menu")}</button>
               {/if}
@@ -281,8 +280,8 @@
   {#if copying}
     <CopyDialog {ed} onclose={() => (copying = false)} />
   {/if}
-  {#if pickingPreset}
-    <PresetDialog {ed} onclose={() => (pickingPreset = false)} />
+  {#if ed.presetsOpen && ed.device && !ed.loading && !ed.foreignFormat}
+    <PresetDialog {ed} onclose={() => (ed.presetsOpen = false)} />
   {/if}
   {#if pluginsOpen}
     <PluginsDialog

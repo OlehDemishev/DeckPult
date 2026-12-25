@@ -60,9 +60,14 @@ struct MenuPanel: View {
                     }
                 }
             } else {
-                Text(strings["menu.no_device"])
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 60)
+                VStack(spacing: 8) {
+                    Text(strings["menu.no_device"]).foregroundStyle(.secondary)
+                    Button(strings["guide.connect"]) {
+                        closePanel()
+                        model.openGuide()
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: 60)
             }
             Divider()
             // A row of its own: the footer has no room for it in German and Ukrainian.

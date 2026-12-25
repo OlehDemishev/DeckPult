@@ -52,8 +52,9 @@ public final class LinkCoordinator {
     public var bluetoothAvailability: BluetoothAvailability { bluetoothManager.availability }
 
     /// Starts watching USB ports and Bluetooth decks, and the Wi-Fi server if any deck has a key.
-    /// Starting Bluetooth is when macOS may ask for Bluetooth permission.
-    public func start() async {
+    /// Starting Bluetooth is when macOS may ask for Bluetooth permission; the setup guide explains it first and then calls
+    /// `startBluetooth`.
+    public func start(bluetooth: Bool = true) async {
         guard !started else { return }
         started = true
         if let hostId = await vault.existingHostId() { setIdentity(hostId) }
@@ -62,9 +63,12 @@ public final class LinkCoordinator {
             Log.usb.notice("developer setting \(Self.serialPathVariable, privacy: .public): also opening \(path, privacy: .public)")
             usb.portAppeared(id: Self.extraPortID, path: path)
         }
-        bluetoothManager.start()
+        if bluetooth { startBluetooth() }
         await wifi.refresh()
     }
+
+    /// A second call changes nothing.
+    public func startBluetooth() { bluetoothManager.start() }
 
     /// Ends every link (app quits).
     public func stop() {

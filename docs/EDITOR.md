@@ -144,6 +144,7 @@ A tile without `colSpan` or `rowSpan` takes one cell: the app fills in 1 whereve
 | `tiles.changed` | `{deviceId, tiles}`: all live values of the deck, not only the changed ones; several changes in a row are one event |
 | `device.select` | `{deviceId}` — the user chose a deck in the app's menu |
 | `home.open` | `{}` — the user chose "Smart home" in the app (macOS) |
+| `presets.open` | `{}` — the setup guide offers the ready-made pages for the selected deck (macOS) |
 | `layout.changed` | `{deviceId, layout}` — replaced by a pull |
 | `sync.changed` | `{deviceId, sync: Sync}` |
 

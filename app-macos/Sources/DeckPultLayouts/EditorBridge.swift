@@ -65,6 +65,7 @@ public final class EditorBridge {
     /// The deck chosen in the app's menu.
     public private(set) var selected: String?
     private var smartHomeWanted = false
+    private var presetsWanted = false
 
     static let log = Logger(subsystem: "org.deckpult.app", category: "bridge")
 
@@ -139,6 +140,12 @@ public final class EditorBridge {
     public func openSmartHome() {
         guard ready else { return smartHomeWanted = true }
         send(event: "home.open", [:])
+    }
+
+    /// The setup guide offers ready-made pages: their dialog opens in the editor, once the page is there.
+    public func openPresets() {
+        guard ready else { return presetsWanted = true }
+        send(event: "presets.open", [:])
     }
 
     /// The user chose a deck in the app's menu.
@@ -230,6 +237,10 @@ public final class EditorBridge {
             if smartHomeWanted {
                 smartHomeWanted = false
                 openSmartHome()
+            }
+            if presetsWanted {
+                presetsWanted = false
+                openPresets()
             }
             return ["devices": devicesJSON(), "selected": selected.map(JSONValue.string) ?? .null]
 

@@ -177,6 +177,7 @@ export interface Events {
   "tiles.changed": { deviceId: string; tiles: LiveTile[] };
   "device.select": { deviceId: string };
   "home.open": Record<string, never>;
+  "presets.open": Record<string, never>;
   "layout.changed": { deviceId: string; layout: LayoutDoc };
   "sync.changed": { deviceId: string; sync: Sync };
 }
