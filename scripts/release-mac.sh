@@ -8,6 +8,7 @@
 #   DECKPULT_NOTARY_PROFILE  name of a profile saved with `xcrun notarytool store-credentials`
 # So are the firmware updates in the app (docs/FIRMWARE-UPDATE.md); without the key the app has none, and the command says so:
 #   DECKPULT_FIRMWARE_KEY    name of the keychain item that holds the release key for firmware
+# Setting up new boards needs PlatformIO (`pio`), which builds their firmware; without it the app cannot, and the command says so.
 # Nothing is published and no tag is made. Details: app-macos/README.md, "Release".
 set -euo pipefail
 
@@ -16,6 +17,11 @@ set -euo pipefail
 NODE_VERSION=24.24.0
 NODE_SHA256=b44dda7ea8b483f634fc68905757ce3f75f20a52467d748a12dfc364eb605960
 NODE_TEAM=HX7739G8FX # Node.js Foundation
+# esptool writes DeckPult to new boards (D-043). To update: change the version and take the digest that GitHub shows for
+# esptool-v…-macos-arm64.tar.gz at https://github.com/espressif/esptool/releases.
+ESPTOOL_VERSION=5.7.0
+ESPTOOL_TEAM=QWXF6GB4AV # Espressif
+ESPTOOL_SHA256=91ed98320f1f591ba9c2895bf3b85bdda1a64542447fc314547dbd67cd43623c
 
 fail() { echo "error: $*" >&2; exit 1; }
 step() { printf '\n== %s\n' "$*"; }
@@ -112,6 +118,30 @@ if [[ -n ${DECKPULT_FIRMWARE_KEY:-} ]]; then
   step "Firmware"
   scripts/build-firmware.sh "$VERSION" "$CONTENTS/Resources/Firmware"
 fi
+BOARDS=
+if command -v pio >/dev/null; then
+  step "New boards: firmware and esptool $ESPTOOL_VERSION"
+  BOARDS=1
+  scripts/build-board-images.sh "$VERSION" "$CONTENTS/Resources/Boards"
+  ESPTOOL_NAME=esptool-v$ESPTOOL_VERSION-macos-arm64
+  ESPTOOL_ARCHIVE=$CACHE/$ESPTOOL_NAME.tar.gz
+  if [[ ! -f $ESPTOOL_ARCHIVE ]]; then
+    curl -fsSL --proto '=https' -o "$ESPTOOL_ARCHIVE.part" \
+      "https://github.com/espressif/esptool/releases/download/v$ESPTOOL_VERSION/$ESPTOOL_NAME.tar.gz"
+    mv "$ESPTOOL_ARCHIVE.part" "$ESPTOOL_ARCHIVE"
+  fi
+  echo "$ESPTOOL_SHA256  $ESPTOOL_ARCHIVE" | shasum -a 256 -c - >/dev/null ||
+    fail "$ESPTOOL_ARCHIVE is not the expected file; delete it and try again"
+  mkdir "$WORK/esptool"
+  tar -xf "$ESPTOOL_ARCHIVE" -C "$WORK/esptool"
+  cp "$(find "$WORK/esptool" -type f -name esptool)" "$CONTENTS/Helpers/esptool"
+  chmod 755 "$CONTENTS/Helpers/esptool"
+  # It keeps Espressif's signature: hardened runtime, no extra rights. It unpacks its own Python at every start, and macOS
+  # loads that only into a program signed by the same team.
+  codesign --verify --strict -R="anchor apple generic and certificate leaf[subject.OU] = $ESPTOOL_TEAM" "$CONTENTS/Helpers/esptool" ||
+    fail "esptool is not signed by Espressif"
+  cp "$(find "$WORK/esptool" -type f -name LICENSE)" "$LICENSES/esptool.txt"
+fi
 if grep -rlF "$HOME/" "$APP"; then fail "these files name this computer's home folder"; fi
 
 step "Signature"
@@ -148,6 +178,9 @@ SHIPPED=$MOUNT/DeckPult.app
 SECONDS=0
 [[ $("$SHIPPED/Contents/Helpers/node" --version) == "v$NODE_VERSION" ]] || fail "the Node.js in the app does not start"
 echo "  first start of Node.js: $SECONDS s"
+if [[ -n $BOARDS ]]; then
+  [[ $("$SHIPPED/Contents/Helpers/esptool" version) == *"$ESPTOOL_VERSION"* ]] || fail "the esptool in the app does not start"
+fi
 (cd plugin-host && DECKPULT_TEST_NODE="$SHIPPED/Contents/Helpers/node" \
   DECKPULT_TEST_DIST="$SHIPPED/Contents/Resources/plugin-host/dist" npx vitest run test/built-host.test.ts)
 [[ -z $NOTARY ]] || spctl --assess --type execute "$SHIPPED"
@@ -169,6 +202,7 @@ else
 fi
 [[ -n ${DECKPULT_FIRMWARE_KEY:-} ]] ||
   echo "WITHOUT FIRMWARE: this app cannot update decks. Set DECKPULT_FIRMWARE_KEY for a release."
+[[ -n $BOARDS ]] || echo "WITHOUT NEW BOARDS: this app cannot set up a board. Install PlatformIO (pio) for a release."
 if [[ -n $DIRTY ]]; then
   echo "WARNING: built with uncommitted changes; do not publish this one."
 else

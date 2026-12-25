@@ -6,6 +6,7 @@ import IOKit.serial
 /// Espressif's vendor ID (0x303A) only. Other serial ports belong to other devices and are never touched.
 public final class USBSerialMonitor: @unchecked Sendable {
     public static let espressifVendorID = 0x303A
+    static let wchVendorID = 0x1A86
 
     public enum Event: Sendable, Equatable {
         /// A port appeared. `id` is the IORegistry entry ID: a new one each time the device is plugged in.
@@ -80,6 +81,24 @@ public final class USBSerialMonitor: @unchecked Sendable {
             else { continue }
             continuation?.yield(.appeared(id: entryID, path: path))
         }
+    }
+
+    /// The ports that a new board can be on now: Espressif's own USB, or a WCH serial chip (the 7B's connector UART1).
+    public static func boardPorts() -> [String] {
+        var iterator: io_iterator_t = 0
+        guard let matching = IOServiceMatching(kIOSerialBSDServiceValue),
+              IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator) == KERN_SUCCESS else { return [] }
+        defer { IOObjectRelease(iterator) }
+        var paths: [String] = []
+        while case let service = IOIteratorNext(iterator), service != 0 {
+            defer { IOObjectRelease(service) }
+            guard let vendor = vendorID(of: service), [espressifVendorID, wchVendorID].contains(vendor),
+                  let path = IORegistryEntryCreateCFProperty(service, kIOCalloutDeviceKey as CFString, kCFAllocatorDefault, 0)?
+                      .takeRetainedValue() as? String
+            else { continue }
+            paths.append(path)
+        }
+        return paths.sorted()
     }
 
     /// `idVendor` of the USB device above the serial service, if there is one.
