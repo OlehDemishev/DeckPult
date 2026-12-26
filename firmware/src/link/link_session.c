@@ -15,6 +15,8 @@ const char *link_name(link_id_t id) {
     switch (id) {
         case LINK_USB: return "usb";
         case LINK_BLE: return "ble";
+        case LINK_BLE_2: return "ble2";
+        case LINK_BLE_3: return "ble3";
         case LINK_WIFI: return "wifi";
         default: return "?";
     }
@@ -23,7 +25,9 @@ const char *link_name(link_id_t id) {
 static deckpult_v0_Transport transport_of(link_id_t id) {
     switch (id) {
         case LINK_USB: return deckpult_v0_Transport_TRANSPORT_USB;
-        case LINK_BLE: return deckpult_v0_Transport_TRANSPORT_BLE;
+        case LINK_BLE:
+        case LINK_BLE_2:
+        case LINK_BLE_3: return deckpult_v0_Transport_TRANSPORT_BLE;
         case LINK_WIFI: return deckpult_v0_Transport_TRANSPORT_WIFI;
         default: return deckpult_v0_Transport_TRANSPORT_UNSPECIFIED;
     }

@@ -430,6 +430,10 @@ foreach(board lcdwiki-es3c35p waveshare-esp32-s3-touch-lcd-7b)
     add_test(NAME script_computers_${board}
         COMMAND deckpult-sim --board ${board} --layout "${SHOWCASE}" --script "${SCRIPTS}/computers.json"
                 --screenshot "${SHOTS}/computers-${board}.png")
+    # The same with three computers on Bluetooth alone.
+    add_test(NAME script_computers_ble_${board}
+        COMMAND deckpult-sim --board ${board} --layout "${SHOWCASE}" --script "${SCRIPTS}/computers-ble.json"
+                --screenshot "${SHOTS}/computers-ble-${board}.png")
 endforeach()
 # Bluetooth data in the simulator: opening with seq 1 at MTU 23, a broken piece, a busy stack, WifiConfig over
 # Bluetooth, failover USB -> Bluetooth -> Wi-Fi, a fast reconnect, the 15 s timeout.

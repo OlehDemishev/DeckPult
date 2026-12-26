@@ -10,8 +10,10 @@
 
 static struct {
     hid_engine_t *engine;
-    bool usb, ble;
-    bool no_usb, no_ble;  // the link leads to a computer that is not the active one
+    bool usb;
+    uint32_t ble;      // bit n: a computer in Bluetooth slot n
+    bool no_usb;       // the link leads to a computer that is not the active one
+    uint32_t no_ble;   // the same per slot
     bool usb_asleep;  // suspended: the computer sleeps, or the cable is out and the board has other power
     bool logged_no_link;
     uint32_t no_link_logged_at;
@@ -19,7 +21,8 @@ static struct {
 
 void hid_link_init(hid_engine_t *engine) {
     s.engine = engine;
-    s.usb = s.ble = s.usb_asleep = s.no_usb = s.no_ble = false;
+    s.usb = s.usb_asleep = s.no_usb = false;
+    s.ble = s.no_ble = 0;
     s.logged_no_link = false;
 }
 
@@ -31,7 +34,8 @@ static const char *ble_note_text(ble_note_t note) {
         case BLE_NOTE_REPAIR_REFUSED: return "a computer asked to replace its bond while pairing is closed; refused";
         case BLE_NOTE_NOT_AUTHENTICATED: return "link not authenticated (no passkey); disconnected, bond removed";
         case BLE_NOTE_AUTH_TIMEOUT: return "connected computer did not authenticate in time; disconnected";
-        case BLE_NOTE_BOND_REPLACED: return "bond storage full (3 computers); the oldest bond was removed";
+        case BLE_NOTE_BOND_REPLACED: return "bond storage full (3 computers); an older bond was removed";
+        case BLE_NOTE_SUBSCRIPTION_DROPPED: return "subscription storage full; a spare one was removed";
         case BLE_NOTE_ADVERTISING_FAILED: return "advertising failed to start";
         default: return "?";
     }
@@ -39,15 +43,16 @@ static const char *ble_note_text(ble_note_t note) {
 
 static void links_changed(void) {
     // A sleeping USB host gets presses (they wake it) only while no computer is awake on Bluetooth.
-    bool usb = s.usb && !s.no_usb, ble = s.ble && !s.no_ble;
-    hid_engine_set_links(s.engine, usb && !(s.usb_asleep && ble), ble);
-    link_ui_set_links(s.usb, s.ble);
+    bool ble = (s.ble & ~s.no_ble) != 0;
+    hid_engine_set_links(s.engine, s.usb && !(s.usb_asleep && ble), s.ble);
+    hid_engine_allow(s.engine, !s.no_usb, ~s.no_ble);
+    link_ui_set_links(s.usb, s.ble != 0);
 }
 
-void hid_link_allow(bool usb, bool ble) {
-    if (s.no_usb == !usb && s.no_ble == !ble) return;
+void hid_link_allow(bool usb, uint32_t ble) {
+    if (s.no_usb == !usb && s.no_ble == ~ble) return;
     s.no_usb = !usb;
-    s.no_ble = !ble;
+    s.no_ble = ~ble;
     links_changed();
 }
 
@@ -75,13 +80,13 @@ void hid_link_event(const link_event_t *ev) {
             links_changed();
             break;
         case LINK_EVENT_BLE_CONNECTED:
-            deck_log("ble: computer connected (encrypted, authenticated)");
-            s.ble = true;
+            deck_log("ble: computer connected (encrypted, authenticated), slot %u", (unsigned)ev->value + 1);
+            s.ble |= 1u << ev->value;
             links_changed();
             break;
         case LINK_EVENT_BLE_DISCONNECTED:
-            if (s.ble) deck_log("ble: computer disconnected");
-            s.ble = false;
+            if (s.ble & 1u << ev->value) deck_log("ble: computer disconnected, slot %u", (unsigned)ev->value + 1);
+            s.ble &= ~(1u << ev->value);
             links_changed();
             break;
         case LINK_EVENT_PAIRING_CODE:
@@ -128,4 +133,4 @@ void hid_link_send_test_hotkey(void) {
 }
 
 bool hid_link_usb_mounted(void) { return s.usb; }
-bool hid_link_ble_connected(void) { return s.ble; }
+bool hid_link_ble_connected(void) { return s.ble != 0; }

@@ -1863,7 +1863,7 @@ static int32_t build_computers(lv_obj_t *root, int32_t x, int32_t y, int32_t w, 
             lv_obj_set_style_border_color(o, lv_color_hex(deck_theme->accent), 0);
             lv_obj_set_style_border_width(o, ui.m.outline, 0);
         }
-        lv_obj_t *l = line_of(o, s_computers.names[i], ui.m.text, lv_color_hex(COLOR_TEXT), kw - 2 * gap);
+        lv_obj_t *l = line_of(o, s_computers.names[i], ui.m.text, lv_color_hex(COLOR_TEXT), kw - gap);
         lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_center(l);
         if (!live) continue;

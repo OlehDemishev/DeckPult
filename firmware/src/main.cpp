@@ -81,7 +81,9 @@ bool io_send(void *, link_id_t link, const uint8_t *data, size_t len) {
     switch (link) {
         case LINK_USB: return usb_link_send(data, len);
 #if DECKPULT_BLE
-        case LINK_BLE: return ble_link_send(data, len);
+        case LINK_BLE:
+        case LINK_BLE_2:
+        case LINK_BLE_3: return ble_link_send(link - LINK_BLE, data, len);
 #endif
 #if DECKPULT_WIFI_LINK
         case LINK_WIFI: return wifi_link_send(data, len);
@@ -94,7 +96,9 @@ bool io_send_owned(void *, link_id_t link, uint8_t *data, size_t len) {
     switch (link) {
         case LINK_USB: return usb_link_send_owned(data, len);
 #if DECKPULT_BLE
-        case LINK_BLE: return ble_link_send_owned(data, len);
+        case LINK_BLE:
+        case LINK_BLE_2:
+        case LINK_BLE_3: return ble_link_send_owned(link - LINK_BLE, data, len);
 #endif
 #if DECKPULT_WIFI_LINK
         case LINK_WIFI: return wifi_link_send_owned(data, len);
@@ -214,13 +218,19 @@ void links_start() {
 
 #if DECKPULT_BLE
 // Bluetooth transport up = authenticated and subscribed to TX: the session listens for the host's Ping seq 1.
-void ble_transport(void *, bool up) {
-    deck_log("link ble: %s", up ? "computer subscribed to data; waiting for Ping seq 1" : "data transport gone");
-    if (up) link_manager_up(&link_mgr, LINK_BLE, millis());
-    else link_manager_down(&link_mgr, LINK_BLE);
+// `ctx` is the link.
+link_id_t ble_link_of(void *ctx) { return (link_id_t)(intptr_t)ctx; }
+
+void ble_transport(void *ctx, bool up) {
+    link_id_t link = ble_link_of(ctx);
+    deck_log("link %s: %s", link_name(link), up ? "computer subscribed to data; waiting for Ping seq 1" : "data transport gone");
+    if (up) link_manager_up(&link_mgr, link, millis());
+    else link_manager_down(&link_mgr, link);
 }
 
-void ble_envelope(void *, const uint8_t *data, size_t len) { link_manager_receive(&link_mgr, LINK_BLE, data, len, millis()); }
+void ble_envelope(void *ctx, const uint8_t *data, size_t len) {
+    link_manager_receive(&link_mgr, ble_link_of(ctx), data, len, millis());
+}
 #endif
 
 void links_loop() {
@@ -236,8 +246,10 @@ void links_loop() {
         link_rx_free(&rx);
     }
 #if DECKPULT_BLE
-    const link_ble_sink_t ble_sink = {nullptr, ble_transport, ble_envelope};
-    ble_link_poll(8, &ble_sink);
+    for (int slot = 0; slot < LINK_BLE_COUNT; slot++) {
+        const link_ble_sink_t ble_sink = {(void *)(intptr_t)(LINK_BLE + slot), ble_transport, ble_envelope};
+        ble_link_poll(slot, 8, &ble_sink);
+    }
 #endif
 #if DECKPULT_WIFI_LINK
     wifi_link_event_t we;

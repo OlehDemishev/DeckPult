@@ -3,13 +3,14 @@
 <!-- summary:start -->
 **Stage:** Phases 0–5 merged into `main`; the Mac app has Settings and a menu bar panel. ES3C35P checked on the device; the
 7B runs at 36 frames a second since 2026-12-22 (pull/60); the ESP32-2424S012 never ran yet
-**Updated:** 2026-12-25
+**Updated:** 2026-12-26
 
 **Now:**
-- Choosing between computers on the deck (`feat/choose-computer`, on top of pull/81): built, not on a deck yet
+- Up to three computers over Bluetooth at once (`feat/several-bluetooth`, on top of pull/82): built, not on a deck yet
+- Choosing between computers on the deck (pull/82, on top of pull/81): built, not on a deck yet
 - Setup guide for the first run (pull/81, on top of pull/80): pictures approved by Oleh, not installed yet
 - Set up a new board from the Mac app (pull/80): in the installed app 0.0.12, not tried on a real board yet
-- Key for dark and light colours in the side strip, and a schedule in the Mac app (pull/79): on the ES3C35P with the
+- Key for dark and light colours in the side strip, and a schedule in the Mac app (pull/79, merged): on the ES3C35P with the
   app 0.0.11, confirmed by Oleh on 2026-12-25; the 7B still needs the firmware
 - Phase 6 in order, at Oleh's request (2026-12-25): flashing a new board from the Mac app, first run, three computers for one deck
 - Live values in the editor preview (pull/78): in the installed app 0.0.10
@@ -27,7 +28,7 @@
   no further Windows stage without asking him
 
 **Next:**
-- Several computers over Bluetooth at once (second part of "three computers for one deck")
+- Try pull/82 and this branch on a deck with two real computers
 - Mac app: the first release (`scripts/release-mac.sh`), once Oleh has the Apple credentials
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
@@ -64,6 +65,18 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-26 — Several computers over Bluetooth at once (branch `feat/several-bluetooth`)
+
+Done: the deck holds up to three Bluetooth connections, each with its own session, reports and data (D-074, proposed). It goes on
+advertising only while a paired computer is away or pairing is open, and never beside a connection that has not authenticated.
+A computer that connects does not take over from the one in use. A full subscription store no longer unpairs a computer, and a
+fourth pairing replaces the oldest bond whose computer is away. Also fixed, from pull/82: a key held while another computer
+is chosen is now released on the first one; before, it would have stayed pressed there.
+Checked: all 152 simulator tests, among them the new `script_computers_ble_*` and new checks in `link_manager` and `hid_engine`;
+the firmware builds for all three boards and their test builds; pictures of both rectangular boards with three computers.
+Left: 🔧 the Bluetooth driver itself runs only on a board, so nothing of it has been tried: two real computers at once, reconnecting
+after sleep, free memory (above all on the ESP32-C3). The steps are in firmware/README.md. No switching tile, no automatic mode.
 
 ## 2026-12-25 — Choose the active computer on the deck (branch `feat/choose-computer`)
 

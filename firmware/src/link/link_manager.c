@@ -28,8 +28,13 @@ void link_manager_init(link_manager_t *m, const link_device_info_t *info, const 
 int link_manager_best(const link_manager_t *m) {
     for (int i = 0; m->chosen[0] && i < LINK_COUNT; i++)
         if (link_session_ready(&m->links[i]) && strcmp(m->links[i].host_id, m->chosen) == 0) return i;
-    for (int i = 0; i < LINK_COUNT; i++)
-        if (link_session_ready(&m->links[i])) return i;
+    for (int i = 0; i < LINK_COUNT; i++) {
+        if (!link_session_ready(&m->links[i])) continue;
+        // Which slot a computer gets is chance: one that wakes up must not take over from the one in use.
+        for (int k = i; link_is_ble((link_id_t)k); k++)
+            if (link_session_ready(&m->links[k]) && strcmp(m->links[k].host_id, m->active) == 0) return k;
+        return i;
+    }
     return -1;
 }
 
@@ -101,6 +106,10 @@ bool link_manager_hid_allowed(const link_manager_t *m, link_id_t link) {
     if (best < 0) return true;
     const link_session_t *s = &m->links[link];
     if (link_session_ready(s)) return strcmp(s->host_id, m->links[best].host_id) == 0;
+    if (link_is_ble(link)) {
+        for (int i = LINK_BLE; i < LINK_BLE + LINK_BLE_COUNT; i++)
+            if (link_session_ready(&m->links[i]) && strcmp(m->links[i].host_id, m->links[best].host_id) == 0) return false;
+    }
     return !m->chosen[0] || strcmp(m->chosen, m->links[best].host_id) != 0;
 }
 

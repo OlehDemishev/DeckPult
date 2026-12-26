@@ -3,7 +3,7 @@
 // envelopes and transport up / down, and it calls back for sending, the deck core and Wi-Fi set-up.
 //
 // - The active computer (D-022) is the one behind the best link: the user's choice while it is connected, else whoever has
-//   the best transport. When another computer becomes active, the deck drops what the last one had sent for it alone
+//   the best transport; of several computers on Bluetooth the one that was active stays so. When another computer becomes active, the deck drops what the last one had sent for it alone
 //   (deck_link_lost, active_changed) and the new one gets a LayoutState.
 // - KeyEvents go out on the best READY link only, once: if that link cannot take one, it is lost, never resent
 //   elsewhere (docs/LINK.md: messages are never sent twice).
@@ -105,7 +105,8 @@ int link_manager_hosts(const link_manager_t *m, link_host_t out[LINK_COUNT]);
 // The user's choice; NULL or empty = none. A computer that is not connected takes over as soon as it is.
 void link_manager_choose(link_manager_t *m, const char *host_id);
 // Whether keyboard reports may go out on `link` (USB or Bluetooth): not if that link leads to another computer than the
-// active one. A link without a session (a computer without the app) is allowed only while no choice is in effect.
+// active one. A link without a session (a computer without the app) is allowed only while no choice is in effect, and a
+// Bluetooth one only while the active computer has no Bluetooth link itself (it is then certainly another computer).
 bool link_manager_hid_allowed(const link_manager_t *m, link_id_t link);
 
 // Best READY link to the active computer, or -1.
