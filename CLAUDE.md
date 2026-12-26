@@ -17,6 +17,7 @@ Decisions in `docs/DECISIONS.md` are settled. Do not reopen them in code; propos
 | `app-macos/` | Native macOS shell (Swift): menu bar, USB/BLE/Wi-Fi link, actions, permissions, WKWebView editor | Opus |
 | `app-windows/` | Native Windows shell (.NET 8 + WPF): tray, USB/BLE/Wi-Fi link, actions, WebView2 editor | Opus |
 | `editor/` | Shared configuration editor (Svelte + TypeScript), runs inside both native shells | Gemini |
+| `web-flasher/` | Web page that installs DeckPult on a new board from the browser (Svelte + esptool-js) | Opus |
 | `deck-web/` | Web deck (PWA) for iPad / tablets / phones — virtual DeckPult with a UI, Phase 3b | Gemini |
 | `plugin-host/` | Shared JS runtime that runs first-party plugins; plugins talk to the host app over local WebSocket | Gemini |
 | `plugins/` | First-party plugins (TypeScript) | Gemini |
@@ -82,3 +83,4 @@ Run from the repository root; details and prerequisites are in each folder's REA
 | Virtual deck | `npm ci && npm run gen:check && npm run typecheck && npm test` in `tools/virtual-deck` |
 | Plugin host + plugins | `npm ci && npm run typecheck && npm test` in `plugin-host` (builds too; the macOS end-to-end test needs the build) |
 | Editor | `npm ci && npm run check && npm test && npm run build` in `editor` |
+| Web flasher | `npm ci && npm run check && npm test && npm run build` in `web-flasher`; whole site: `scripts/build-web-flasher.sh` |

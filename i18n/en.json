@@ -1073,5 +1073,17 @@
   "plugin.system-media.tile.swap": "GB swap",
   "plugin.system-media.tile.disk_of": "of {total} GB",
   "plugin.system-media.action.swap.name": "Swap",
-  "plugin.system-media.action.swap.desc": "Memory that was moved out to the disk (macOS)."
+  "plugin.system-media.action.swap.desc": "Memory that was moved out to the disk (macOS).",
+  "web.title": "Install DeckPult",
+  "web.explain": "Turn a board with a touch screen into a deck, right from this page.",
+  "web.unsupported": "This browser cannot reach boards on USB. Open this page on a computer in Chrome or Edge, or set up the board in the DeckPult app.",
+  "web.loading": "Loading the firmware…",
+  "web.no_boards": "The list of boards could not be loaded. Reload the page.",
+  "web.no_image": "The firmware could not be loaded or is damaged. Nothing was changed on the board. Reload the page and try again.",
+  "web.already_deck": "If the board already is a deck, its layout, pairing and settings are erased too.",
+  "web.port": "After the click the browser asks which device to use. Choose the board there.",
+  "web.port_busy": "The board is in use by another program. Quit the DeckPult app and other programs that use it. Nothing was changed on it.",
+  "web.next": "Open the DeckPult app on your computer and connect the deck. On the 7-inch board, use the connector marked USB now.",
+  "web.another": "Install Another Board",
+  "web.language": "Language"
 }

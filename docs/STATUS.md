@@ -3,9 +3,10 @@
 <!-- summary:start -->
 **Stage:** Phases 0–5 merged into `main`; the Mac app has Settings and a menu bar panel. ES3C35P checked on the device; the
 7B runs at 36 frames a second since 2026-12-22 (pull/60); the ESP32-2424S012 never ran yet
-**Updated:** 2026-12-25
+**Updated:** 2026-12-26
 
 **Now:**
+- Install from the browser (`feat/web-flasher`, on top of pull/80): built, not tried on a real board, not published anywhere
 - Set up a new board from the Mac app (`feat/flash-new-board`): built, not tried on a real board yet
 - Key for dark and light colours in the side strip, and a schedule in the Mac app (pull/79): on the ES3C35P with the
   app 0.0.11, confirmed by Oleh on 2026-12-25; the 7B still needs the firmware
@@ -30,6 +31,7 @@
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- 🔧 Web flasher: try it with a board that may be erased, and say where the page shall be published
 - 🔧 Set up a board from the app: say which board may be erased
 - 🔧 Connect the 7B by USB for the firmware with the colour key
 - Decide whether the calendar shows appointments: the app then needs access to the Mac's calendar
@@ -62,6 +64,18 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-26 — Install from the browser (branch `feat/web-flasher`)
+
+Done: a web page that installs DeckPult on a new board without the app (`web-flasher/`), in English, German and Ukrainian, light
+and dark. Same images, order and refusals as in the Mac app; Espressif's esptool-js directly instead of ESP Web Tools (D-075,
+proposed). `scripts/build-web-flasher.sh` makes the whole site with the firmware of all three boards. New CI job.
+Checked: svelte-check and 13 tests, 8 of them with the real esptool-js against a fake board: good installation, wrong chip, small flash,
+busy port, no answer, damaged image, pulled cable, faulty memory. The three complete images also went onto the fake board,
+with a matching checksum. The site was built and the page looked at in Chromium at 900 and 375 px. No home folder in the built site.
+The editor's and the Mac app's tests pass (the texts are shared).
+Left: 🔧 a real board, in Chrome and Edge: resetting into the loader over both kinds of USB, the speed, the restart afterwards.
+Browsers other than Chromium only get a text. "Custom board" (D-010, Tier 3) is not part of it. Not published.
 
 ## 2026-12-25 — Set up a new board from the Mac app (branch `feat/flash-new-board`)
 
