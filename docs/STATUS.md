@@ -6,8 +6,8 @@
 **Updated:** 2026-12-26
 
 **Now:**
-- Up to three computers over Bluetooth at once (pull/83, on top of pull/82): on the 7B since 2026-12-26, not tried with
-  two computers yet
+- Up to three computers over Bluetooth at once (pull/83, on top of pull/82): on the 7B, screen confirmed by Oleh on
+  2026-12-26; two computers at once not confirmed yet
 - Choosing between computers on the deck (pull/82, on top of pull/81): built, not on a deck yet
 - Setup guide for the first run (pull/81, on top of pull/80): pictures approved by Oleh, not installed yet
 - Set up a new board from the Mac app (pull/80): in the installed app 0.0.12, not tried on a real board yet
@@ -76,7 +76,7 @@ fourth pairing replaces the oldest bond whose computer is away. Also fixed, from
 is chosen is now released on the first one; before, it would have stayed pressed there.
 Checked: all 152 simulator tests, among them the new `script_computers_ble_*` and new checks in `link_manager` and `hid_engine`;
 the firmware builds for all three boards and their test builds; pictures of both rectangular boards with three computers.
-On the 7B: it starts and links to the Mac app 0.0.12 over USB.
+On the 7B: it starts and links to the Mac app 0.0.12 over USB; Oleh confirmed the screen ("На экране ок", 2026-12-26).
 Left: 🔧 the Bluetooth driver on a board: pairing the 7B, two real computers at once, reconnecting
 after sleep, free memory (above all on the ESP32-C3). The steps are in firmware/README.md. No switching tile, no automatic mode.
 
