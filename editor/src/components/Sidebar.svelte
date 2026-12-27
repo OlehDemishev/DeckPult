@@ -1,6 +1,6 @@
 <script lang="ts">
   // Left column: the decks this computer knows (name, link, sync state) and the pages of the open deck.
-  import { boardById } from "../lib/boards";
+  import { boardById, WEB_DECK } from "../lib/boards";
   import type { Device } from "../lib/bridge/types";
   import { MAX_PAGES, MAX_TEXT_BYTES, startPageId } from "../lib/model/doc";
   import { foldersTo, renamePage, setStartPage } from "../lib/model/commands";
@@ -223,13 +223,14 @@
 
 {#if confirmForget}
   {@const d = confirmForget}
+  {@const web = d.boardId === WEB_DECK}
   <Dialog title={ed.t("editor.deck.forget_title", { name: d.name })} onclose={() => (confirmForget = null)}>
-    <p>{d.connected ? ed.t("editor.error.forget_connected") : ed.t("editor.deck.forget_text")}</p>
+    <p>{web ? ed.t("editor.deck.forget_web") : d.connected ? ed.t("editor.error.forget_connected") : ed.t("editor.deck.forget_text")}</p>
     {#snippet actions()}
       <button class="btn" onclick={() => (confirmForget = null)}>{ed.t("common.cancel")}</button>
       <button
         class="btn danger solid"
-        disabled={d.connected}
+        disabled={d.connected && !web}
         onclick={() => {
           const deviceId = d.deviceId;
           confirmForget = null;

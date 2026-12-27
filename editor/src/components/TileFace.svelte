@@ -1,3 +1,15 @@
+<script lang="ts" module>
+  import type { MessageKey } from "../lib/i18n";
+
+  /** What a tile needs from its surroundings: the editor, or the web deck (deck-web/). */
+  export interface TileHost {
+    t: (key: MessageKey) => string;
+    /** Address of an uploaded icon; "" while it loads, "missing" if there is none. */
+    iconUrl: (iconId: string | undefined) => string;
+    iconSize: (iconId: string | undefined) => { w: number; h: number } | null;
+  }
+</script>
+
 <script lang="ts">
   // One tile drawn as the deck draws it, in deck pixels: background, icon and label (deck_ui.c tile_refresh).
   import { SYMBOL_FONT, symbolGlyph, symbolWidth } from "../lib/icons/symbols";
@@ -7,7 +19,6 @@
   import type { Screen } from "../lib/geometry/screen";
   import type { LiveTile } from "../lib/bridge/types";
   import type { Tile } from "../lib/model/types";
-  import type { Editor } from "../lib/store/editor.svelte";
   import MonthFace from "./MonthFace.svelte";
 
   let {
@@ -23,7 +34,7 @@
     held = false,
     today = dayOf(new Date()),
     // `held`: the inspector edits this toggle; it shows that state, not the live one.
-  }: { ed: Editor; screen: Screen; box: TileBox; tile: Tile; on?: boolean; hasWallpaper?: boolean; theme?: Theme; calendar?: boolean; live?: LiveTile | null; held?: boolean; today?: Day } = $props();
+  }: { ed: TileHost; screen: Screen; box: TileBox; tile: Tile; on?: boolean; hasWallpaper?: boolean; theme?: Theme; calendar?: boolean; live?: LiveTile | null; held?: boolean; today?: Day } = $props();
 
   const names = $derived({
     months: `${ed.t("deck.calendar.months_1")},${ed.t("deck.calendar.months_2")}`.split(","),

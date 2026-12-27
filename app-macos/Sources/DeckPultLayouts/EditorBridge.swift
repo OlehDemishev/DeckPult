@@ -459,7 +459,8 @@ public final class EditorBridge {
             try Self.check(params, required: ["deviceId"])
             let deviceId = try Self.deviceId(params)
             guard let deck = sync.deck(deviceId) else { throw Failure(.notFound) }
-            guard !deck.connected else { throw Failure(.busy, "the deck is connected") }
+            // A lost phone may stay connected for ever; without its key it is gone at once and has no pages of its own.
+            guard !deck.connected || deck.isWebDeck else { throw Failure(.busy, "the deck is connected") }
             do {
                 try await forgetKey(deviceId)
             } catch {

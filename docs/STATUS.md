@@ -3,9 +3,11 @@
 <!-- summary:start -->
 **Stage:** Phases 0–5 merged into `main`; the Mac app has Settings and a menu bar panel. ES3C35P checked on the device; the
 7B runs at 36 frames a second since 2026-12-22 (pull/60); the ESP32-2424S012 never ran yet
-**Updated:** 2026-12-25
+**Updated:** 2026-12-27
 
 **Now:**
+- Web deck for iPad and phone (branch `feat/web-deck`, Phase 3b): built and tested on the Mac, never on a real iPad.
+  In the app 0.0.14 on Oleh's Mac since 2026-12-27, together with pull/80
 - Key for dark and light colours in the side strip, and a schedule in the Mac app (pull/79): on the ES3C35P with the
   app 0.0.11, confirmed by Oleh on 2026-12-25; the 7B still needs the firmware
 - Phase 6 in order, at Oleh's request (2026-12-25): flashing a new board from the Mac app, first run, three computers for one deck
@@ -15,7 +17,7 @@
 - Calendar and statistics page (pull/75, merged): on the ES3C35P with the app 0.0.7, confirmed by Oleh on 2026-12-23
 - Watch-like look: both parts are done and confirmed on the ES3C35P (pull/73, pull/74); on the 7B with pull/76
 - Claude's questions on the deck (pull/65, pull/66, merged): behind a setting that is off
-- Oleh's Mac runs the app 0.0.11 since 2026-12-25; the ES3C35P the firmware of pull/79, the 7B that of pull/76
+- Oleh's Mac runs the app 0.0.14 since 2026-12-27; the ES3C35P the firmware of pull/79, the 7B that of pull/76
 - Night work without Oleh (2026-12-23), merged: pull/67 to pull/70, small fixes and German and Ukrainian in the app and on the decks
 - Waveshare 7B (pull/60, merged): 36 frames a second, Oleh's pages are on it, confirmed by Oleh
 - Firmware updates from the Mac app (pull/59, merged): good update, crashing firmware and pulled cable passed on the ES3C35P, confirmed by Oleh
@@ -28,6 +30,7 @@
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- 🔧 Try the web deck on the iPad mini (pull/85): pages, swipes, and that a key reaches an application. Approve D-091
 - 🔧 Connect the 7B by USB for the firmware with the colour key
 - Decide whether the calendar shows appointments: the app then needs access to the Mac's calendar
 - Decide whether DeckPult may switch on Claude's accessibility mode by itself while a question waits (docs/CLAUDE-QUESTIONS.md)
@@ -59,6 +62,22 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-27 — An iPad or phone as a deck (branch `feat/web-deck`)
+
+Done (D-090, D-091): the Mac app serves the page of `deck-web` and pairs it with a QR code (menu bar panel, or Settings, Decks). It shows the same
+pages, tiles and live values as a board, with swipes that follow the finger, folders that grow out of their tile, dials and long
+presses. The computer presses the keys, from the pages it sent itself. A web deck always takes its pages from the computer, so an
+old open page cannot overwrite newer edits. "Forget deck" works while it is connected. The protocol did not change.
+New dependency: `@noble/ciphers` 2.5.0 (MIT), because a page over HTTP has no WebCrypto.
+Checked: virtual deck 154 tests, web deck 10, editor 251, plugin host, all of `swift test`, translations. The real app code with a
+separate data folder and the page in macOS WebKit, at the sizes of an iPad mini, iPhone 17 Pro Max and iPhone 13 mini: drawing, swipes,
+folders, a dial, connecting through the QR code, coming back after a restart of the app, missing code, wrong key.
+Fixed on the way: opening the app while it runs (Finder, Spotlight) showed nothing; now it opens the settings. Tried in the
+installed app 0.0.14.
+Left: a real iPad or phone. That keys arrive in other applications (only the events are tested). No Claude questions, side strips, weather
+or full-screen calendar and statistics panels yet. The page cannot keep the screen on: Auto-Lock has to be Never. The Windows app does not
+serve it.
 
 ## 2026-12-25 — Colour key on the deck, and a schedule (branch `feat/appearance-schedule`)
 

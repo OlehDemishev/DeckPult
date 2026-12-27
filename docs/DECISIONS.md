@@ -88,6 +88,7 @@ To change one, open a PR that adds a new entry superseding it; do not silently d
 
 ## Other devices as decks
 - **D-090 iPad (and any tablet/phone) as a DeckPult deck via a web deck (PWA).** Built right after Phase 3, in parallel with Phases 4–6. It is a virtual DeckPult with a UI: same protocol over WebSocket, same layouts, appears as one more device (D-023). iOS apps cannot act as a Bluetooth keyboard, so every action — hotkeys included — is executed by the host app; the host app must be running. A native SwiftUI app only if the PWA proves insufficient. (D-004 is unchanged: iPad as a *controlled host* stays deferred.)
+- **D-091 The Mac app serves the web deck itself and pairs it with a QR code** *(proposed)*. Same port as the Wi-Fi link, no hosting and no account; the key is in the part of the address a browser never sends. The page has to be plain HTTP: a computer in a home network has no certificate a tablet trusts. So the browser offers no WebCrypto (the page brings `@noble/ciphers`), no service worker and no wake lock: without the computer the page does not open, and the tablet's own auto-lock must be off. Keys are pressed by the computer from the pages it sent, so the protocol does not change. Details: [LINK.md](LINK.md), "Web deck".
 
 ## Process
 - **D-080 Built by the agent team:** Fable orchestrates/reviews; Opus — firmware, BLE, Swift, C#; Gemini — editor, plugins, presets, translations.

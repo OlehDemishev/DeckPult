@@ -38,6 +38,8 @@ public protocol HostActionExecutor: Sendable {
     func appNeedsApproval(_ app: String) async -> Bool
     func openURL(_ url: URL) async throws
     func runShell(_ command: String, workingDir: String?) async throws
+    /// Presses a hotkey, types a text or presses a media key, for a deck that is no keyboard itself.
+    func press(_ action: DPHidAction) async throws
     func runShellOutput(_ command: String, workingDir: String?) async throws -> String
     func adjustVolume(deltaSteps: Int) async throws -> (percent: Int, muted: Bool)
     func toggleMute() async throws -> (percent: Int, muted: Bool)
@@ -52,6 +54,7 @@ public extension HostActionExecutor {
         try await runShell(command, workingDir: workingDir)
         return ""
     }
+    func press(_ action: DPHidAction) async throws { throw HostActionError.executionFailed("this computer cannot press keys") }
     func adjustVolume(deltaSteps: Int) async throws -> (percent: Int, muted: Bool) { (50, false) }
     func toggleMute() async throws -> (percent: Int, muted: Bool) { (0, true) }
     func readVolume() async -> (percent: Int, muted: Bool)? { nil }
@@ -96,6 +99,10 @@ public final class ActionEngine {
     /// Pages that plugins keep open while they wait for the user, by deck.
     private var heldPages: [String: (connection: UUID, pageId: String)] = [:]
     private var toggleStates: [String: Bool] = [:]
+    /// Toggles that press keys and are on, on decks that are no keyboards ("deck/page/key").
+    private var keyToggles: Set<String> = []
+    /// Keys are pressed one tile after the other, whatever delays they have.
+    private var typing: Task<Void, Never>?
     private var lastWidgetValues: [String: (text: String, progress: Float?)] = [:]
     private var lastWidgetPollAt: [String: Date] = [:]
     /// Widgets whose value is being read. None is read twice at the same time.
@@ -291,6 +298,7 @@ public final class ActionEngine {
                 }
                 return
             }
+            if pressKeys(deviceId: deviceId, pageId: pageId, keyId: keyId) { return }
             Task { [weak self] in
                 guard let self else { return }
                 do {
@@ -327,6 +335,7 @@ public final class ActionEngine {
             // Fresh layout active on deck: push current widget values and wake plugin tiles right away.
             let deviceId = msg.deviceId
             lastWidgetValues = lastWidgetValues.filter { !$0.key.hasPrefix("\(deviceId)/") }
+            keyToggles = keyToggles.filter { !$0.hasPrefix("\(deviceId)/") }
             Task { [weak self] in await self?.pollWidgets(force: true) }
             notifyPluginTilesAppear(for: deviceId)
             if let side { sendSideState(side.state, to: deviceId) }
@@ -334,6 +343,59 @@ public final class ActionEngine {
 
         default:
             break
+        }
+    }
+
+    // MARK: - Keys for decks that are no keyboards (D-090)
+
+    /// Swipes that press keys arrive under these names.
+    private static let swipeKeys: [String: DPSwipeDirection] = [
+        "swipe_left": .left, "swipe_right": .right, "swipe_up": .up, "swipe_down": .down,
+    ]
+
+    /// Runs the keys of a tile or swipe of a deck without USB and Bluetooth, as such a deck cannot. They come from the
+    /// pages this computer sent to it: the deck names only the tile. False if this press is something else.
+    private func pressKeys(deviceId: String, pageId: String, keyId: String) -> Bool {
+        guard let capabilities = registry.devices.first(where: { $0.id == deviceId })?.hello.capabilities,
+              !capabilities.usbHid, !capabilities.ble,
+              let page = registry.sentPages[deviceId]?.first(where: { $0.pageID == pageId })
+        else { return false }
+        if let tile = page.tiles.first(where: { $0.keyID == keyId }) {
+            switch tile.kind {
+            case .hid:
+                type(tile.hidActions, delays: tile.delaysMs)
+            case .toggle where !tile.hidActions.isEmpty || !tile.toggleOn.hidActions.isEmpty:
+                let key = "\(deviceId)/\(pageId)/\(keyId)"
+                let on = keyToggles.insert(key).inserted
+                if !on { keyToggles.remove(key) }
+                type(on ? tile.hidActions : tile.toggleOn.hidActions, delays: on ? tile.delaysMs : tile.toggleOn.delaysMs)
+                sendTileUpdate(deviceId: deviceId, pageId: pageId, keyId: keyId, toggleState: on)
+            default:
+                return false
+            }
+            return true
+        }
+        guard let direction = Self.swipeKeys[keyId],
+              let swipe = page.swipes.first(where: { $0.direction == direction && $0.action == .hid })
+        else { return false }
+        type(swipe.hidActions, delays: swipe.delaysMs)
+        return true
+    }
+
+    private func type(_ actions: [DPHidAction], delays: [UInt32]) {
+        let before = typing
+        typing = Task { [executor, delaySleep] in
+            await before?.value
+            for (index, action) in actions.enumerated() {
+                do {
+                    try await executor.press(action)
+                } catch {
+                    // Never what it was: it can be a password.
+                    Self.log.error("cannot press a key: \(String(describing: error), privacy: .public)")
+                    return
+                }
+                if index < delays.count, delays[index] > 0 { await delaySleep(delays[index]) }
+            }
         }
     }
 

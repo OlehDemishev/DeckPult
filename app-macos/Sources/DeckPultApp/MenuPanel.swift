@@ -73,6 +73,15 @@ struct MenuPanel: View {
                 Label(strings["editor.home.button"], systemImage: "house")
             }
             .buttonStyle(.borderless)
+            if model.links.wifi.hasWebDeck {
+                Button {
+                    closePanel()
+                    model.openWebDeck()
+                } label: {
+                    Label(strings["webdeck.menu"], systemImage: "ipad")
+                }
+                .buttonStyle(.borderless)
+            }
             footer
         }
         .padding(14)

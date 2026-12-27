@@ -28,6 +28,11 @@ public struct EditorFiles: Sendable {
         Bundle.module.resourceURL?.appending(path: "Editor", directoryHint: .isDirectory)
     }
 
+    /// The copy of `deck-web/dist` beside it: the page of the web deck (`WebDeckFiles`).
+    public static func bundledWebDeck() -> URL? {
+        Bundle.module.resourceURL?.appending(path: "WebDeck", directoryHint: .isDirectory)
+    }
+
     public struct Response: Sendable, Equatable {
         public var status: Int
         public var mimeType: String

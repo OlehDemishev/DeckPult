@@ -28,7 +28,7 @@ approval), `InstanceLock` (one copy per data folder). With `DECKPULT_DATA_DIR` p
 | `Sources/DeckPultApp/` | The menu-bar app (SwiftUI `MenuBarExtra`, accessory activation policy: no Dock icon), the Wi-Fi set-up window, the Edit menu. |
 | `Support/` | Info.plist linked into the `swift run` executable (Bluetooth usage description), Info.plist and entitlements of the `.app` (see "Release"). |
 | `Plugins/BundleI18n/` | Build-tool plugin: copies `<repo>/i18n/*.json` into `DeckPultCore`'s resource bundle at build time. |
-| `Plugins/BundleEditor/` | Build-tool plugin: copies `<repo>/editor/dist` (if built) into `DeckPultEditorHost`'s resources as `Editor/`. |
+| `Plugins/BundleEditor/` | Build-tool plugin: copies `<repo>/editor/dist` and `<repo>/deck-web/dist` (if built) into `DeckPultEditorHost`'s resources as `Editor/` and `WebDeck/`. |
 | `Tests/DeckPultTests/` | Swift Testing: protocol fixtures (`tests/protocol-fixtures/`) and i18n. |
 | `Tests/DeckPultLayoutsTests/` | Swift Testing: every row of the decision table, sends, pulls, icons, failures and conflicts against a fake deck through the real registry; files and corruption; the bridge; golden icons (`tests/icons/`); the virtual deck end to end over a pseudo terminal (when Node and `npm ci` in `tools/virtual-deck` are there). |
 | `Tests/DeckPultEditorHostTests/` | Swift Testing: file serving and path checks; a fixture page in a real WKWebView that drives the bridge, tries an iframe message, navigation and a new window. |
@@ -166,6 +166,9 @@ Design notes:
 - `DECKPULT_OPEN_SETTINGS=1` opens the Settings window at launch; a section name (`decks`, `pagesByApp`, `plugins`, `weather`,
   `commands`, `permissions`) opens that section.
 - `DECKPULT_FIRMWARE_DIR=<folder>` offers decks the update files in it (docs/FIRMWARE-UPDATE.md, "Trying it in development").
+- `DECKPULT_WEB_DECK=<device id>.<key>` tries the web deck without touching USB, Bluetooth or the Keychain: open
+  `http://localhost:47800/#<device id>.<key>` (`dp-02` and ten hex digits; 32 bytes in base64url). Use it with a data folder of its own.
+- `DECKPULT_OPEN_WEB_DECK=1` opens the window with a new web deck's code.
 - `DECKPULT_SHOW_MENU_PANEL=1` shows the menu bar panel in an ordinary window, so it can be captured.
 
 ## Developer setting: extra serial path

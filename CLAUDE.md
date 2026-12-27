@@ -82,3 +82,4 @@ Run from the repository root; details and prerequisites are in each folder's REA
 | Virtual deck | `npm ci && npm run gen:check && npm run typecheck && npm test` in `tools/virtual-deck` |
 | Plugin host + plugins | `npm ci && npm run typecheck && npm test` in `plugin-host` (builds too; the macOS end-to-end test needs the build) |
 | Editor | `npm ci && npm run check && npm test && npm run build` in `editor` |
+| Web deck | the same in `deck-web`, after `npm ci` in `tools/virtual-deck` and `editor` |
