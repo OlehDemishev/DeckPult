@@ -6,9 +6,9 @@
 **Updated:** 2026-12-27
 
 **Now:**
-- Native app for iPhone and iPad (branch `feat/ios-app`, on top of `feat/web-deck`, D-092): on Oleh's iPhone since 2026-12-27,
-  connected to the Mac, with the pages of the 7B; waits for Oleh's word on the screen
-- Web deck for iPad and phone (branch `feat/web-deck`, Phase 3b): built and tested on the Mac, never on a real iPad.
+- Native app for iPhone and iPad (pull/86, D-092): on Oleh's iPhone 17 Pro Max with the pages of the 7B, confirmed by
+  Oleh on 2026-12-27; not on the iPad yet
+- Web deck for iPad and phone (pull/85, Phase 3b): connected on the iPad mini; pages and swipes there not confirmed.
   In the app 0.0.14 on Oleh's Mac since 2026-12-27, together with pull/80
 - Key for dark and light colours in the side strip, and a schedule in the Mac app (pull/79): on the ES3C35P with the
   app 0.0.11, confirmed by Oleh on 2026-12-25; the 7B still needs the firmware
@@ -34,8 +34,8 @@
 **Needs Oleh:**
 - Decide how the phone deck reaches the Mac outside the home Wi-Fi (Tailscale or a relay of our own). Oleh's wish of 2026-12-27:
   "it should work over an ordinary network too, not only over one Wi-Fi". Nothing is built before the decision
-- 🔧 Try the app on the iPhone: scan the code, pages, swipes, folders, volume. Approve D-092
-- 🔧 Try the web deck on the iPad mini (pull/85): pages, swipes, and that a key reaches an application. Approve D-091
+- 🔧 Try the app on the iPad mini too: connect it to the Mac by cable. Approve D-092
+- 🔧 Try the web deck on the iPad mini or the Xiaomi 11T: pages and swipes. Approve D-091
 - 🔧 Connect the 7B by USB for the firmware with the colour key
 - Decide whether the calendar shows appointments: the app then needs access to the Mac's calendar
 - Decide whether DeckPult may switch on Claude's accessibility mode by itself while a question waits (docs/CLAUDE-QUESTIONS.md)
@@ -78,8 +78,8 @@ Checked: 17 tests on the Mac, five of them against the Mac app's real Wi-Fi serv
 reconnecting, a wrong key, a question); build for iOS 27.3, unsigned; pictures of all 14 pages of Oleh's layout at six screen sizes, with
 made-up values. Mac app, editor and translation checks pass.
 Installed on Oleh's iPhone 17 Pro Max (iOS 27.4) the same day, signed with their team's existing profile (valid until 2027-12-21).
-It connected at 15:44 by the QR code and took 15 pages; Oleh: it works. All 135 tiles of the 7B are there, with their 51 actions.
-Left: Oleh's word on swipes, folders, keys, vibration and safe areas; finding the computer by Bonjour is untested. For use outside
+It connected at 15:44 by the QR code and took 15 pages; Oleh confirmed it on the screen ("на экране ок"). All 135 tiles of the 7B are there, with their 51 actions.
+Left: finding the computer by Bonjour is untested. For use outside
 the home network: `Pairing` keeps one host, `HostFinder` knows only Bonjour, and `HostAddress.excludedPrefixes` leaves out `utun`,
 so an address in a VPN is never offered. App Store release not prepared. No weather panel, no music keys. Copies of pages
 made before keep the small calendar.
