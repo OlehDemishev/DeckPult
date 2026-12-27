@@ -6,8 +6,8 @@
 **Updated:** 2026-12-27
 
 **Now:**
-- Building by dragging in the editor, changes on the deck at once (pull/88, D-093); not installed yet. The boards stay on the open page meanwhile (branch `feat/deck-keeps-page`)
-- Permissions that survive an update (pull/87, merged): local builds signed with a certificate; not installed yet
+- Building by dragging in the editor, changes on the deck at once (pull/88, D-093); in the app 0.0.15 on Oleh's Mac. The boards stay on the open page meanwhile (branch `feat/deck-keeps-page`)
+- Permissions that survive an update (pull/87, merged): local builds signed with a certificate; the first one is 0.0.15
 - Native app for iPhone and iPad (pull/86, merged, D-092): on Oleh's iPhone 17 Pro Max with the pages of the 7B, confirmed by
   Oleh on 2026-12-27; not on the iPad yet
 - Web deck for iPad and phone (pull/85, Phase 3b): connected on the iPad mini; pages and swipes there not confirmed.
@@ -21,7 +21,7 @@
 - Calendar and statistics page (pull/75, merged): on the ES3C35P with the app 0.0.7, confirmed by Oleh on 2026-12-23
 - Watch-like look: both parts are done and confirmed on the ES3C35P (pull/73, pull/74); on the 7B with pull/76
 - Claude's questions on the deck (pull/65, pull/66, merged): behind a setting that is off
-- Oleh's Mac runs the app 0.0.14 since 2026-12-27; the ES3C35P the firmware of pull/79, the 7B that of pull/76
+- Oleh's Mac runs the app 0.0.15 (main, pull/80, pull/88, pull/89) since 2026-12-27; the ES3C35P the firmware of pull/79, the 7B that of pull/76
 - Night work without Oleh (2026-12-23), merged: pull/67 to pull/70, small fixes and German and Ukrainian in the app and on the decks
 - Waveshare 7B (pull/60, merged): 36 frames a second, Oleh's pages are on it, confirmed by Oleh
 - Firmware updates from the Mac app (pull/59, merged): good update, crashing firmware and pulled cable passed on the ES3C35P, confirmed by Oleh
@@ -35,7 +35,7 @@
 
 **Needs Oleh:**
 - Approve D-093 (edits reach the deck without a button)
-- Say when the first signed build, with the new editor, may be installed: macOS then needs the Accessibility permission once more, for the last time
+- Allow DeckPult 0.0.15 under Accessibility once more, then try building a page by dragging
 - 🔧 Try the app on the iPad mini too: connect it to the Mac by cable. Approve D-092
 - 🔧 Try the web deck on the iPad mini or the Xiaomi 11T: pages and swipes. Approve D-091
 - 🔧 New firmware on both boards (stay on the open page while it is edited); on the 7B it also brings the colour key
@@ -76,6 +76,7 @@ Done: after a new revision of the same layout a board keeps the page it shows an
 start page every time, which the automatic sending of pull/88 would do on every change. A page that is gone, and another layout, still
 lead to the start page. The virtual deck and the iPhone app did this already.
 Checked: simulator and C++ tests (148, one new); firmware builds for all three boards.
+Installed: the app 0.0.15, signed, on Oleh's Mac with copies of the old app and data; the ES3C35P linked over Bluetooth.
 Left: 🔧 not on a board yet. Live values are cleared until the computer sends them again, as before.
 
 ## 2026-12-27 — Building pages by dragging (branch `feat/editor-drag-build`)
