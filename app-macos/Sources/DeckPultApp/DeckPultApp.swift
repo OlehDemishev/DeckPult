@@ -132,6 +132,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
     }
 
+    /// Opening the running app (Finder, Spotlight) starts no second copy: macOS only tells this one. Without it nothing would show.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if !hasVisibleWindows { model.openSettings() }
+        return true
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         model.closeEditor()
         model.stopPlugins()

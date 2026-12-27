@@ -73,6 +73,8 @@ New dependency: `@noble/ciphers` 2.5.0 (MIT), because a page over HTTP has no We
 Checked: virtual deck 154 tests, web deck 10, editor 251, plugin host, all of `swift test`, translations. The real app code with a
 separate data folder and the page in macOS WebKit, at the sizes of an iPad mini, iPhone 17 Pro Max and iPhone 13 mini: drawing, swipes,
 folders, a dial, connecting through the QR code, coming back after a restart of the app, missing code, wrong key.
+Fixed on the way: opening the app while it runs (Finder, Spotlight) showed nothing; now it opens the settings. Not in the app 0.0.13 yet, and
+not tried in an installed app.
 Left: a real iPad or phone. That keys arrive in other applications (only the events are tested). No Claude questions, side strips, weather
 or full-screen calendar and statistics panels yet. The page cannot keep the screen on: Auto-Lock has to be Never. The Windows app does not
 serve it.
