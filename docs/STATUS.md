@@ -65,7 +65,7 @@
 
 ## 2026-12-27 — An iPad or phone as a deck (branch `feat/web-deck`)
 
-Done (D-090, D-091): the Mac app serves the page of `deck-web` and pairs it with a QR code (Settings, Decks). It shows the same
+Done (D-090, D-091): the Mac app serves the page of `deck-web` and pairs it with a QR code (menu bar panel, or Settings, Decks). It shows the same
 pages, tiles and live values as a board, with swipes that follow the finger, folders that grow out of their tile, dials and long
 presses. The computer presses the keys, from the pages it sent itself. A web deck always takes its pages from the computer, so an
 old open page cannot overwrite newer edits. "Forget deck" works while it is connected. The protocol did not change.
