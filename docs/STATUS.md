@@ -37,7 +37,8 @@
 - Approve D-093 (edits reach the deck without a button)
 - 🔧 Try the app on the iPad mini too: connect it to the Mac by cable. Approve D-092
 - 🔧 Try the web deck on the iPad mini or the Xiaomi 11T: pages and swipes. Approve D-091
-- 🔧 New firmware on both boards (stay on the open page while it is edited); on the 7B it also brings the colour key
+- 🔧 Later, at Oleh's wish: connect the ES3C35P by USB for the firmware of pull/89 (stays on the open page while it is edited).
+  The Mac did not see it on 2026-12-27. The 7B not for now; there it would also bring the colour key
 - Decide whether the calendar shows appointments: the app then needs access to the Mac's calendar
 - Decide whether DeckPult may switch on Claude's accessibility mode by itself while a question waits (docs/CLAUDE-QUESTIONS.md)
 - Say which key of the main page gives way to the Claude tile
