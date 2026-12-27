@@ -7,7 +7,7 @@
 
 **Now:**
 - Web deck for iPad and phone (branch `feat/web-deck`, Phase 3b): built and tested on the Mac, never on a real iPad.
-  In the app 0.0.13 on Oleh's Mac since 2026-12-27, together with pull/80
+  In the app 0.0.14 on Oleh's Mac since 2026-12-27, together with pull/80
 - Key for dark and light colours in the side strip, and a schedule in the Mac app (pull/79): on the ES3C35P with the
   app 0.0.11, confirmed by Oleh on 2026-12-25; the 7B still needs the firmware
 - Phase 6 in order, at Oleh's request (2026-12-25): flashing a new board from the Mac app, first run, three computers for one deck
@@ -17,7 +17,7 @@
 - Calendar and statistics page (pull/75, merged): on the ES3C35P with the app 0.0.7, confirmed by Oleh on 2026-12-23
 - Watch-like look: both parts are done and confirmed on the ES3C35P (pull/73, pull/74); on the 7B with pull/76
 - Claude's questions on the deck (pull/65, pull/66, merged): behind a setting that is off
-- Oleh's Mac runs the app 0.0.13 since 2026-12-27; the ES3C35P the firmware of pull/79, the 7B that of pull/76
+- Oleh's Mac runs the app 0.0.14 since 2026-12-27; the ES3C35P the firmware of pull/79, the 7B that of pull/76
 - Night work without Oleh (2026-12-23), merged: pull/67 to pull/70, small fixes and German and Ukrainian in the app and on the decks
 - Waveshare 7B (pull/60, merged): 36 frames a second, Oleh's pages are on it, confirmed by Oleh
 - Firmware updates from the Mac app (pull/59, merged): good update, crashing firmware and pulled cable passed on the ES3C35P, confirmed by Oleh
@@ -73,8 +73,8 @@ New dependency: `@noble/ciphers` 2.5.0 (MIT), because a page over HTTP has no We
 Checked: virtual deck 154 tests, web deck 10, editor 251, plugin host, all of `swift test`, translations. The real app code with a
 separate data folder and the page in macOS WebKit, at the sizes of an iPad mini, iPhone 17 Pro Max and iPhone 13 mini: drawing, swipes,
 folders, a dial, connecting through the QR code, coming back after a restart of the app, missing code, wrong key.
-Fixed on the way: opening the app while it runs (Finder, Spotlight) showed nothing; now it opens the settings. Not in the app 0.0.13 yet, and
-not tried in an installed app.
+Fixed on the way: opening the app while it runs (Finder, Spotlight) showed nothing; now it opens the settings. Tried in the
+installed app 0.0.14.
 Left: a real iPad or phone. That keys arrive in other applications (only the events are tested). No Claude questions, side strips, weather
 or full-screen calendar and statistics panels yet. The page cannot keep the screen on: Auto-Lock has to be Never. The Windows app does not
 serve it.
