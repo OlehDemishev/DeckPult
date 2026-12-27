@@ -24,6 +24,7 @@ struct MenuPanel: View {
                     model.plugins.answer(request, allow: allow)
                 }
             }
+            if KeyPermission.shared.refused { keysRefused }
             if devices.count > 1 {
                 Picker(strings["settings.decks.deck"], selection: Binding(get: { device?.id ?? "" }, set: { chosen = $0 })) {
                     ForEach(devices) { Text(model.name(of: $0.id)).tag($0.id) }
@@ -87,6 +88,23 @@ struct MenuPanel: View {
         .padding(14)
         .frame(width: 340)
         .background(WindowReader(found: panel))
+        .onAppear { KeyPermission.shared.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in KeyPermission.shared.refresh() }
+    }
+
+    private var keysRefused: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(strings["menu.keys_refused"], systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            Text(strings["menu.keys_refused.hint"]).font(.caption).foregroundStyle(.secondary)
+            Button(strings["settings.permissions.open"]) {
+                closePanel()
+                if let pane = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+                    NSWorkspace.shared.open(pane)
+                }
+            }
+            .controlSize(.small)
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     /// First-party plugins name an i18n key, a third-party one its own text.

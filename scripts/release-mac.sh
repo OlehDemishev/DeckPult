@@ -2,6 +2,8 @@
 # Builds DeckPult for Macs with Apple silicon, ready to publish: app-macos/dist/DeckPult-<version>-mac-arm64.dmg
 #
 #   scripts/release-mac.sh 1.0.0
+#   scripts/release-mac.sh 1.0.0 --local   for this Mac only, never to publish: signed with the "Apple Development" certificate
+#                                          in the keychain, so that macOS keeps the app's permissions over an update
 #
 # Signing is optional; without it the command works and says that the result is unsigned:
 #   DECKPULT_SIGN_IDENTITY   name of a "Developer ID Application: …" certificate in the keychain
@@ -21,12 +23,18 @@ fail() { echo "error: $*" >&2; exit 1; }
 step() { printf '\n== %s\n' "$*"; }
 
 VERSION=${1:-}
-[[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "usage: $0 <version>, three numbers such as 1.0.0"
+LOCAL=${2:-}
+[[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $# -le 2 && ( -z $LOCAL || $LOCAL == --local ) ]] ||
+  fail "usage: $0 <version> [--local], the version as three numbers such as 1.0.0"
 [[ $(uname -s) == Darwin && $(uname -m) == arm64 ]] || fail "needs a Mac with Apple silicon"
 # Xcode 26 makes an app that looks for its texts and its editor in this computer's build folder, so it works only here.
 XCODE=$(xcodebuild -version 2>/dev/null | awk 'NR == 1 { print int($2) }')
 [[ ${XCODE:-0} -ge 27 ]] || fail "needs Xcode 27 or newer (xcode-select shows which one is in use)"
 IDENTITY=${DECKPULT_SIGN_IDENTITY:-}
+if [[ -n $LOCAL && -z $IDENTITY ]]; then
+  # The hash, not the name: two certificates can share a name. Not printed, and in no file of the repository.
+  IDENTITY=$(security find-identity -v -p codesigning | awk '/"Apple Development: / { print $2; exit }')
+fi
 NOTARY=${DECKPULT_NOTARY_PROFILE:-}
 [[ -z $NOTARY || $IDENTITY == "Developer ID Application:"* ]] ||
   fail "DECKPULT_NOTARY_PROFILE needs DECKPULT_SIGN_IDENTITY=\"Developer ID Application: …\""
@@ -164,16 +172,19 @@ if [[ -n $NOTARY ]]; then
 elif [[ $IDENTITY == "Developer ID Application:"* ]]; then
   echo "SIGNED, NOT NOTARIZED: other Macs refuse to open it at first. Set DECKPULT_NOTARY_PROFILE."
 elif [[ -n $IDENTITY ]]; then
+  # A requirement that names the code's hash fits this one build only, and macOS would forget the permissions again.
+  if codesign -d -r- "$APP" 2>/dev/null | grep -q cdhash; then fail "the signature does not outlast this build"; fi
   echo "SIGNED FOR THIS MAC ONLY (no Developer ID certificate): other Macs refuse to open it at first."
 else
   echo "UNSIGNED: other Macs refuse to open it until the user allows it in System Settings > Privacy & Security,"
   echo "and macOS asks for permissions again after every update."
+  [[ -z $LOCAL ]] || echo "WARNING: --local found no \"Apple Development\" certificate (Xcode > Settings > Accounts makes one)."
 fi
 [[ -n ${DECKPULT_FIRMWARE_KEY:-} ]] ||
   echo "WITHOUT FIRMWARE: this app cannot update decks. Set DECKPULT_FIRMWARE_KEY for a release."
 if [[ -n $DIRTY ]]; then
   echo "WARNING: built with uncommitted changes; do not publish this one."
-else
+elif [[ -z $LOCAL ]]; then
   echo "To publish it (this also makes the tag v$VERSION):"
   echo "  gh release create v$VERSION '$OUT/$NAME' '$OUT/$NAME.sha256' --target $(git rev-parse HEAD) --title 'DeckPult $VERSION' --generate-notes"
 fi

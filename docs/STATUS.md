@@ -6,6 +6,7 @@
 **Updated:** 2026-12-27
 
 **Now:**
+- Permissions that survive an update (branch `feat/stable-signature`): local builds signed with a certificate; not installed yet
 - Native app for iPhone and iPad (pull/86, D-092): on Oleh's iPhone 17 Pro Max with the pages of the 7B, confirmed by
   Oleh on 2026-12-27; not on the iPad yet
 - Web deck for iPad and phone (pull/85, Phase 3b): connected on the iPad mini; pages and swipes there not confirmed.
@@ -32,6 +33,7 @@
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- Say when the first signed build may be installed: macOS then needs the Accessibility permission once more, for the last time
 - 🔧 Try the app on the iPad mini too: connect it to the Mac by cable. Approve D-092
 - 🔧 Try the web deck on the iPad mini or the Xiaomi 11T: pages and swipes. Approve D-091
 - 🔧 Connect the 7B by USB for the firmware with the colour key
@@ -65,6 +67,21 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-27 — Keep the permissions over an update (branch `feat/stable-signature`)
+
+Done: `scripts/release-mac.sh <version> --local` signs with the "Apple Development" certificate in the keychain, found by itself; ad hoc
+with a warning when there is none. Releases (Developer ID, or unsigned) are made as before. Cause: the installed 0.0.14 is signed ad hoc,
+so its Accessibility entry fitted an earlier build only, and the keys of the iPhone deck did nothing. When macOS refuses a key press,
+the menu bar icon now shows the orange dot and the panel says why, with a button to System Settings.
+Checked: two builds of different code with `--local`: `codesign --verify --deep --strict` passes, their requirements are the same for the app
+and for Node.js and name no cdhash, and the second build meets the requirement of the first. Without a certificate the command warns
+and signs ad hoc. All Mac app tests, editor check and tests, translations. pull/86 was merged with two CI jobs that GitHub gave no
+computer; both were run on the Mac (tests and build of the iPhone app, Mac release build), without starting the released app.
+Left: not installed. The installed app also has pull/80, which is not in `main`: the next build for Oleh's Mac has to contain it. The deck
+itself does not show a refused key: the protocol has no message for it. A script of the user that fails for the same reason
+(`claude-say.js`) only gives an exit code, so it does not show the notice; the next refused key does. The notice was not seen on a
+screen yet.
 
 ## 2026-12-27 — Native deck app for iPhone and iPad (branch `feat/ios-app`)
 
