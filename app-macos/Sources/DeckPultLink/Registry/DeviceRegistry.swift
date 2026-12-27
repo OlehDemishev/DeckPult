@@ -64,6 +64,9 @@ public final class DeviceRegistry {
     /// What each connected deck's tiles show from this computer (`TileUpdate`, later fields over earlier ones), by
     /// "page/key". Forgotten when the deck forgets them: with a new layout, and when its last link ends.
     @ObservationIgnored public private(set) var tileValues: [String: [String: DPTileUpdate]] = [:]
+    /// The pages each deck got from this computer since it connected. Forgotten when its last link ends.
+    @ObservationIgnored public private(set) var sentPages: [String: [DPPage]] = [:]
+    @ObservationIgnored private var stagedPages: [String: [DPPage]] = [:]
     /// Runs when `tileValues` changed for a deck.
     @ObservationIgnored public var onTileValues: ((String) -> Void)?
 
@@ -222,7 +225,12 @@ public final class DeviceRegistry {
 
     private func remember(_ body: DPEnvelope.OneOf_Body, for deviceId: String) {
         switch body {
+        case .layoutBegin:
+            stagedPages[deviceId] = []
+        case .layoutPage(let message):
+            stagedPages[deviceId]?.append(message.page)
         case .layoutCommit:
+            sentPages[deviceId] = stagedPages.removeValue(forKey: deviceId)
             forgetTileValues(of: deviceId)
         case .tileUpdate(let update) where !update.pageID.hasPrefix("@"):  // "@...": the deck's own panels
             let key = "\(update.pageID)/\(update.keyID)"
@@ -335,7 +343,11 @@ public final class DeviceRegistry {
         if closeChannel { link.channel.close(reason) }
         Log.registry.info("\(link.id, privacy: .public) closed: \(String(describing: reason), privacy: .public)")
         rebuildDevices()
-        if let deviceId, !devices.contains(where: { $0.id == deviceId }) { forgetTileValues(of: deviceId) }
+        if let deviceId, !devices.contains(where: { $0.id == deviceId }) {
+            forgetTileValues(of: deviceId)
+            sentPages[deviceId] = nil
+            stagedPages[deviceId] = nil
+        }
         if let deviceId { publish(.linkDown(deviceId: deviceId, link: link.id)) }
         linkEstablishedHandlers[link.id] = nil
         linkClosedHandlers.removeValue(forKey: link.id)?(reason)

@@ -52,8 +52,10 @@ CONTENTS=$APP/Contents
 cd "$ROOT"
 DIRTY=$(git status --porcelain)
 
-step "Editor and plugins"
+step "Editor, web deck and plugins"
 (cd editor && npm ci --silent && npm run --silent build)
+(cd tools/virtual-deck && npm ci --silent)
+(cd deck-web && npm ci --silent && npm run --silent build)
 (cd plugin-host && npm ci --silent && npm run --silent build)
 
 step "App"

@@ -39,6 +39,7 @@ extension Launcher {
             ("app bundle", PluginHostProcess.appBundle != nil),
             ("texts", (try? Strings.bundledCatalogs())?.count == Bundle.main.localizations.count),
             ("editor", EditorFiles(root: EditorFiles.bundledRoot(), missingTitle: "", missingMessage: "").root != nil),
+            ("web deck", WebDeckFiles(folder: EditorFiles.bundledWebDeck()) != nil),
             ("node", PluginHostProcess.findNode() != nil),
             ("plugin host", PluginHostProcess.findScript() != nil),
         ]
@@ -123,6 +124,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 window.center()
                 window.makeKeyAndOrderFront(nil)
             }
+            // Developer setting: the window with the web deck's code.
+            if ProcessInfo.processInfo.environment["DECKPULT_OPEN_WEB_DECK"] == "1" { model.openWebDeck() }
             if let value = ProcessInfo.processInfo.environment["DECKPULT_OPEN_SETTINGS"] {
                 model.openSettings(at: SettingsSection(rawValue: value) ?? .general)
             }
@@ -152,7 +155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 final class AppModel {
     let strings: Strings
     let preferences: Preferences
-    let links = LinkCoordinator()
+    let links = AppModel.makeLinks()
     let layouts: LayoutSync
     let actions: ActionEngine
     let plugins: PluginHub
@@ -164,6 +167,7 @@ final class AppModel {
     let firmware: FirmwareUpdater
     private var settingsWindow: NSWindow?
     private var editor: EditorWindowController?
+    private var webDeckWindow: NSWindow?
     private var wifiWindows: [String: NSWindow] = [:]
     private var closeHandlers: [String: WindowCloseHandler] = [:]
 
@@ -179,6 +183,19 @@ final class AppModel {
             }
         #endif
         return nil
+    }
+
+    /// Developer setting (debug builds only): "<device id>.<key>" of a web deck, as in its address after "#". The copy then
+    /// knows that deck, keeps keys in memory and leaves USB, Bluetooth and the Keychain alone.
+    private static func makeLinks() -> LinkCoordinator {
+        let webDeck = WebDeckFiles(folder: EditorFiles.bundledWebDeck())
+        #if DEBUG
+            if let deck = ProcessInfo.processInfo.environment["DECKPULT_WEB_DECK"].flatMap(WebDeckInvitation.parse) {
+                let store = InMemoryLinkKeyStore(keys: [deck.deviceId: deck.key], hostId: UUID().uuidString.lowercased())
+                return LinkCoordinator(store: store, webDeck: webDeck, boards: false)
+            }
+        #endif
+        return LinkCoordinator(webDeck: webDeck)
     }
 
     static var dataFolder: URL { customDataFolder ?? DocumentStore.defaultRoot() }
@@ -331,6 +348,28 @@ final class AppModel {
             settingsWindow = window
         }
         settingsWindow?.makeKeyAndOrderFront(nil)
+        NSApplication.shared.activate()
+    }
+
+    /// A tablet or phone as a deck. `existing`: the code of one that is known already.
+    func openWebDeck(existing: String? = nil) {
+        webDeckWindow?.close()
+        let view = WebDeckView(model: self, existing: existing) { [weak self] in self?.webDeckWindow?.close() }
+        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+        window.title = strings["webdeck.title"]
+        window.styleMask = [.titled, .closable]
+        window.isReleasedWhenClosed = false
+        window.center()
+        // Closing drops the view and with it the code.
+        let handler = WindowCloseHandler { [weak self] in
+            self?.webDeckWindow?.contentViewController = nil
+            self?.webDeckWindow = nil
+            self?.closeHandlers["webdeck"] = nil
+        }
+        window.delegate = handler
+        closeHandlers["webdeck"] = handler
+        webDeckWindow = window
+        window.makeKeyAndOrderFront(nil)
         NSApplication.shared.activate()
     }
 

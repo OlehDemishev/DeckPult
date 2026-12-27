@@ -3,9 +3,10 @@
 <!-- summary:start -->
 **Stage:** Phases 0–5 merged into `main`; the Mac app has Settings and a menu bar panel. ES3C35P checked on the device; the
 7B runs at 36 frames a second since 2026-12-22 (pull/60); the ESP32-2424S012 never ran yet
-**Updated:** 2026-12-25
+**Updated:** 2026-12-27
 
 **Now:**
+- Web deck for iPad and phone (branch `feat/web-deck`, Phase 3b): built and tested on the Mac, never on a real iPad
 - Key for dark and light colours in the side strip, and a schedule in the Mac app (pull/79): on the ES3C35P with the
   app 0.0.11, confirmed by Oleh on 2026-12-25; the 7B still needs the firmware
 - Phase 6 in order, at Oleh's request (2026-12-25): flashing a new board from the Mac app, first run, three computers for one deck
@@ -28,6 +29,7 @@
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- 🔧 Try the web deck on the iPad mini; the installed app needs an update for that. Approve D-091
 - 🔧 Connect the 7B by USB for the firmware with the colour key
 - Decide whether the calendar shows appointments: the app then needs access to the Mac's calendar
 - Decide whether DeckPult may switch on Claude's accessibility mode by itself while a question waits (docs/CLAUDE-QUESTIONS.md)
@@ -59,6 +61,20 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-27 — An iPad or phone as a deck (branch `feat/web-deck`)
+
+Done (D-090, D-091): the Mac app serves the page of `deck-web` and pairs it with a QR code (Settings, Decks). It shows the same
+pages, tiles and live values as a board, with swipes that follow the finger, folders that grow out of their tile, dials and long
+presses. The computer presses the keys, from the pages it sent itself. A web deck always takes its pages from the computer, so an
+old open page cannot overwrite newer edits. "Forget deck" works while it is connected. The protocol did not change.
+New dependency: `@noble/ciphers` 2.5.0 (MIT), because a page over HTTP has no WebCrypto.
+Checked: virtual deck 154 tests, web deck 10, editor 251, plugin host, all of `swift test`, translations. The real app code with a
+separate data folder and the page in macOS WebKit, at the sizes of an iPad mini, iPhone 17 Pro Max and iPhone 13 mini: drawing, swipes,
+folders, a dial, connecting through the QR code, coming back after a restart of the app, missing code, wrong key.
+Left: a real iPad or phone. That keys arrive in other applications (only the events are tested). No Claude questions, side strips, weather
+or full-screen calendar and statistics panels yet. The page cannot keep the screen on: Auto-Lock has to be Never. The Windows app does not
+serve it.
 
 ## 2026-12-25 — Colour key on the deck, and a schedule (branch `feat/appearance-schedule`)
 
