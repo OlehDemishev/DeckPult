@@ -6,7 +6,7 @@
 **Updated:** 2026-12-27
 
 **Now:**
-- Building by dragging in the editor, changes on the deck at once (pull/88, D-093); in the app 0.0.15 on Oleh's Mac, confirmed by Oleh on 2026-12-27. The boards stay on the open page meanwhile (branch `feat/deck-keeps-page`)
+- Building by dragging in the editor, changes on the deck at once (pull/88, merged, D-093); in the app 0.0.15 on Oleh's Mac, confirmed by Oleh on 2026-12-27. The boards stay on the open page meanwhile (branch `feat/deck-keeps-page`)
 - Permissions that survive an update (pull/87, merged): local builds signed with a certificate; the first one is 0.0.15
 - Native app for iPhone and iPad (pull/86, merged, D-092): on Oleh's iPhone 17 Pro Max with the pages of the 7B, confirmed by
   Oleh on 2026-12-27; not on the iPad yet
@@ -77,6 +77,7 @@ lead to the start page. The virtual deck and the iPhone app did this already.
 Checked: simulator and C++ tests (148, one new); firmware builds for all three boards.
 Confirmed by Oleh on 2026-12-27 in the installed app: building a page by dragging (pull/88). This firmware is not part of that.
 Installed: the app 0.0.15, signed, on Oleh's Mac with copies of the old app and data; the ES3C35P linked over Bluetooth.
+Pull/88: GitHub had no Mac for the iPhone and Mac release jobs; both passed locally on the same commit, so it was merged.
 Left: 🔧 not on a board yet. Live values are cleared until the computer sends them again, as before.
 
 ## 2026-12-27 — Building pages by dragging (branch `feat/editor-drag-build`)
