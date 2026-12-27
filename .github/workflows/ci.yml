@@ -135,6 +135,19 @@ jobs:
       - run: swift build --package-path app-macos
       - run: swift test --package-path app-macos
 
+  ios:
+    name: iPhone and iPad app
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      # The tests run on macOS, against the Mac app's own Wi-Fi server. App for the device: built, not signed.
+      - run: swift test --package-path app-ios
+      - run: brew install xcodegen && scripts/gen-ios-project.sh
+      - run: >-
+          xcodebuild build -quiet -project app-ios/DeckPultMobile.xcodeproj -scheme DeckPultMobile
+          -destination generic/platform=iOS -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO
+
   mac-release:
     name: Mac release build
     runs-on: xcode-27 # scripts/release-mac.sh says why

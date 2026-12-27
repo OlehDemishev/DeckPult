@@ -6,6 +6,8 @@
 **Updated:** 2026-12-27
 
 **Now:**
+- Native app for iPhone and iPad (branch `feat/ios-app`, on top of `feat/web-deck`, D-092): built and tested on the Mac, never on
+  a device
 - Web deck for iPad and phone (branch `feat/web-deck`, Phase 3b): built and tested on the Mac, never on a real iPad.
   In the app 0.0.14 on Oleh's Mac since 2026-12-27, together with pull/80
 - Key for dark and light colours in the side strip, and a schedule in the Mac app (pull/79): on the ES3C35P with the
@@ -30,6 +32,7 @@
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- 🔧 Try the iPhone and iPad app on a device (Apple ID in Xcode, Developer Mode on the device). Approve D-092
 - 🔧 Try the web deck on the iPad mini (pull/85): pages, swipes, and that a key reaches an application. Approve D-091
 - 🔧 Connect the 7B by USB for the firmware with the colour key
 - Decide whether the calendar shows appointments: the app then needs access to the Mac's calendar
@@ -62,6 +65,19 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-27 — Native deck app for iPhone and iPad (branch `feat/ios-app`)
+
+Done: `app-ios/`, a SwiftUI app after the mock-up Oleh approved: pairs with the QR code of the Mac app, pages, folders that open out
+of their tile, dials, volume strip, dark and light, Claude's questions, list of pages, settings, dark screen. Own arrangement for
+iPad and iPhone in both orientations. Handshake and encryption moved into `DeckPultWire`, shared by both apps; no protocol change.
+Copying pages in the editor keeps a page of one widget (the calendar) over the whole screen; it became one small tile before.
+Checked: 17 tests on the Mac, five of them against the Mac app's real Wi-Fi server and registry (pairing key, pages, icon, live values, keys, swipes,
+reconnecting, a wrong key, a question); build for iOS 27.3, unsigned; pictures of all 14 pages of Oleh's layout at six screen sizes, with
+made-up values. Mac app, editor and translation checks pass.
+Left: never ran on an iPhone, iPad or simulator (no iOS runtime on the Mac): camera, local network permission, finding the computer by
+Bonjour, vibration, frame rate and safe areas are untested. With Oleh's own Apple ID the app has to be installed again after 7 days;
+App Store needs the Apple Developer Program. No weather panel, no music keys. Copies of pages made before keep the small calendar.
 
 ## 2026-12-27 — An iPad or phone as a deck (branch `feat/web-deck`)
 
