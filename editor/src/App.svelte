@@ -40,6 +40,9 @@
     return ed.device.connected ? ed.t("editor.send.button") : ed.t("editor.send.when_connected");
   });
 
+  /** Changes go to the deck on their own (D-093); the button is for what is still waiting. */
+  const needsSend = $derived(!ed.sendSoon && ["none", "draft", "failed"].includes(ed.sync.state));
+
   const syncNote = $derived.by(() => {
     const s = ed.sync;
     if (s.state === "failed" && s.error) return ed.t(`editor.sync.error.${s.error}` as MessageKey);
@@ -162,7 +165,7 @@
           <SyncBadge {ed} sync={ed.sync} />
           {#if ed.sync.state === "conflict"}
             <button class="btn" onclick={() => (ed.conflictOpen = true)}>{ed.t("editor.conflict.resolve")}</button>
-          {:else}
+          {:else if needsSend || sending}
             <button
               class="btn primary send"
               class:busy={sending}

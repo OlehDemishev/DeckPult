@@ -1,18 +1,35 @@
 <script lang="ts">
-  // Right column: the selected tile, or the page; problems of this page below.
+  // Right column: the actions to drag onto the deck, or the settings of the selected tile or the page; problems below.
+  // Selecting a tile opens its settings, letting it go brings the actions back.
   import type { MessageKey } from "../lib/i18n";
   import type { Editor } from "../lib/store/editor.svelte";
+  import ActionPalette from "./ActionPalette.svelte";
   import PageInspector from "./PageInspector.svelte";
   import TileInspector from "./TileInspector.svelte";
 
   let { ed }: { ed: Editor } = $props();
+
+  let tab = $state<"actions" | "settings">("actions");
+  let shown: string | null = null;
+  $effect(() => {
+    const key = ed.selectedKey;
+    if (key === shown) return;
+    shown = key;
+    tab = key ? "settings" : "actions";
+  });
 
   const pageIssues = $derived(ed.issues.filter((i) => i.pageIndex === ed.pageIndex || i.pageIndex === undefined));
 </script>
 
 <aside class="inspector" aria-label={ed.t("editor.inspector.label")}>
   {#if ed.page && ed.screen}
-    {#if ed.selectedTile}
+    <div class="segmented tabs" role="tablist" aria-label={ed.t("editor.inspector.label")}>
+      <button role="tab" aria-selected={tab === "actions"} onclick={() => (tab = "actions")}>{ed.t("editor.palette.title")}</button>
+      <button role="tab" aria-selected={tab === "settings"} onclick={() => (tab = "settings")}>{ed.t(ed.selectedTile ? "editor.inspector.tile" : "editor.inspector.page")}</button>
+    </div>
+    {#if tab === "actions"}
+      <ActionPalette {ed} />
+    {:else if ed.selectedTile}
       {#key ed.selectedTile.keyId}
         <TileInspector {ed} tile={ed.selectedTile} />
       {/key}
@@ -48,6 +65,9 @@
     border-left: 1px solid var(--border);
     background: var(--panel);
     overflow: auto;
+  }
+  .tabs {
+    flex: none;
   }
   .inspector :global(.section-head) {
     display: flex;
