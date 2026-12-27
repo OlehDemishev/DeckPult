@@ -6,7 +6,7 @@
 **Updated:** 2026-12-27
 
 **Now:**
-- Building by dragging in the editor, changes on the deck at once (pull/88, D-093); in the app 0.0.15 on Oleh's Mac. The boards stay on the open page meanwhile (branch `feat/deck-keeps-page`)
+- Building by dragging in the editor, changes on the deck at once (pull/88, D-093); in the app 0.0.15 on Oleh's Mac, confirmed by Oleh on 2026-12-27. The boards stay on the open page meanwhile (branch `feat/deck-keeps-page`)
 - Permissions that survive an update (pull/87, merged): local builds signed with a certificate; the first one is 0.0.15
 - Native app for iPhone and iPad (pull/86, merged, D-092): on Oleh's iPhone 17 Pro Max with the pages of the 7B, confirmed by
   Oleh on 2026-12-27; not on the iPad yet
@@ -35,7 +35,6 @@
 
 **Needs Oleh:**
 - Approve D-093 (edits reach the deck without a button)
-- Allow DeckPult 0.0.15 under Accessibility once more, then try building a page by dragging
 - 🔧 Try the app on the iPad mini too: connect it to the Mac by cable. Approve D-092
 - 🔧 Try the web deck on the iPad mini or the Xiaomi 11T: pages and swipes. Approve D-091
 - 🔧 New firmware on both boards (stay on the open page while it is edited); on the 7B it also brings the colour key
@@ -76,6 +75,7 @@ Done: after a new revision of the same layout a board keeps the page it shows an
 start page every time, which the automatic sending of pull/88 would do on every change. A page that is gone, and another layout, still
 lead to the start page. The virtual deck and the iPhone app did this already.
 Checked: simulator and C++ tests (148, one new); firmware builds for all three boards.
+Confirmed by Oleh on 2026-12-27 in the installed app: building a page by dragging (pull/88). This firmware is not part of that.
 Installed: the app 0.0.15, signed, on Oleh's Mac with copies of the old app and data; the ES3C35P linked over Bluetooth.
 Left: 🔧 not on a board yet. Live values are cleared until the computer sends them again, as before.
 
