@@ -187,6 +187,12 @@ describe("copy from another deck", () => {
   );
   const name = (n: string, i: number) => `${n} ${i}`;
 
+  test("keeps a page of one widget over the whole screen", () => {
+    const month = { format: 1, pages: [{ pageId: "m", mode: "PAGE_MODE_SINGLE_WIDGET", tiles: [{ keyId: "a" }] }, { pageId: "r", mode: "PAGE_MODE_RING", tiles: [{ keyId: "b" }] }] } as LayoutDoc;
+    const r = reflowLayout(month, { width: 1133, height: 744, round: false, screenClass: "large" }, {}, (n) => n);
+    expect(r.doc.pages.map((p) => p.mode)).toEqual(["PAGE_MODE_SINGLE_WIDGET", undefined]);
+  });
+
   test("onto a smaller grid: extra pages, folders still right, ids kept", () => {
     const small: Screen = { width: 400, height: 300, round: false, screenClass: "medium" }; // 3 x 2
     const r = reflowLayout(src, small, { layoutId: "T", revision: 7 }, name);

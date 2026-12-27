@@ -6,7 +6,9 @@
 **Updated:** 2026-12-27
 
 **Now:**
-- Web deck for iPad and phone (branch `feat/web-deck`, Phase 3b): built and tested on the Mac, never on a real iPad.
+- Native app for iPhone and iPad (pull/86, D-092): on Oleh's iPhone 17 Pro Max with the pages of the 7B, confirmed by
+  Oleh on 2026-12-27; not on the iPad yet
+- Web deck for iPad and phone (pull/85, Phase 3b): connected on the iPad mini; pages and swipes there not confirmed.
   In the app 0.0.14 on Oleh's Mac since 2026-12-27, together with pull/80
 - Key for dark and light colours in the side strip, and a schedule in the Mac app (pull/79): on the ES3C35P with the
   app 0.0.11, confirmed by Oleh on 2026-12-25; the 7B still needs the firmware
@@ -30,7 +32,8 @@
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- 🔧 Try the web deck on the iPad mini (pull/85): pages, swipes, and that a key reaches an application. Approve D-091
+- 🔧 Try the app on the iPad mini too: connect it to the Mac by cable. Approve D-092
+- 🔧 Try the web deck on the iPad mini or the Xiaomi 11T: pages and swipes. Approve D-091
 - 🔧 Connect the 7B by USB for the firmware with the colour key
 - Decide whether the calendar shows appointments: the app then needs access to the Mac's calendar
 - Decide whether DeckPult may switch on Claude's accessibility mode by itself while a question waits (docs/CLAUDE-QUESTIONS.md)
@@ -62,6 +65,23 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-27 — Native deck app for iPhone and iPad (branch `feat/ios-app`)
+
+Done: `app-ios/`, a SwiftUI app after the mock-up Oleh approved: pairs with the QR code of the Mac app, pages, folders that open out
+of their tile, dials, volume strip, dark and light, Claude's questions, list of pages, settings, dark screen. Own arrangement for
+iPad and iPhone in both orientations. Handshake and encryption moved into `DeckPultWire`, shared by both apps; no protocol change.
+Copying pages in the editor keeps a page of one widget (the calendar) over the whole screen; it became one small tile before.
+Checked: 17 tests on the Mac, five of them against the Mac app's real Wi-Fi server and registry (pairing key, pages, icon, live values, keys, swipes,
+reconnecting, a wrong key, a question); build for iOS 27.3, unsigned; pictures of all 14 pages of Oleh's layout at six screen sizes, with
+made-up values. Mac app, editor and translation checks pass.
+Installed on Oleh's iPhone 17 Pro Max (iOS 27.4) the same day, signed with their team's existing profile (valid until 2027-12-21).
+It connected at 15:44 by the QR code and took 15 pages; Oleh confirmed it on the screen ("на экране ок"). All 135 tiles of the 7B are there, with their 51 actions.
+Left: finding the computer by Bonjour is untested. For use outside
+the home network: `Pairing` keeps one host, `HostFinder` knows only Bonjour, and `HostAddress.excludedPrefixes` leaves out `utun`,
+so an address in a VPN is never offered. Put off by Oleh on 2026-12-27 ("only at home for now"); options for later:
+Tailscale, or a relay of our own before a public release. App Store release not prepared. No weather panel, no music keys. Copies of pages
+made before keep the small calendar.
 
 ## 2026-12-27 — An iPad or phone as a deck (branch `feat/web-deck`)
 

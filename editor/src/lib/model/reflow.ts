@@ -109,7 +109,9 @@ export function reflowLayout(source: LayoutDoc, target: Screen, keepIds: { layou
       }
       // Grid and mode are otherwise left to the target deck.
       let p: Page = cloneJson(page);
-      p = setField(p, "mode", undefined);
+      // A page of one widget over the whole screen, such as the calendar, stays one on any deck.
+      const single = pageMode(page) === "single" && page.tiles?.length === 1;
+      p = setField(p, "mode", single ? page.mode : undefined);
       p = setField(p, "cols", own?.cols);
       p = setField(p, "rows", own?.rows);
       p.pageId = id;
