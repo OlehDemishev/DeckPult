@@ -143,6 +143,8 @@
             class:active={i === ed.pageIndex}
             class:drop-above={dropPage === i && dragPage !== null && dragPage > i}
             class:drop-below={dropPage === i && dragPage !== null && dragPage < i}
+            class:drop-into={ed.carry?.spot?.kind === "page" && ed.carry.spot.pageId === p.pageId && ed.carry.spot.ok}
+            data-page-row={p.pageId}
             draggable={renamingPage !== i}
             ondragstart={(e) => {
               dragPage = i;
@@ -271,6 +273,10 @@
     border-right: 1px solid var(--border);
     background: var(--panel);
     overflow: auto;
+  }
+  .row.drop-into {
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1.5px var(--accent);
   }
   .heading {
     margin: 0 8px 6px;

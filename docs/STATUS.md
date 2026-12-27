@@ -6,8 +6,9 @@
 **Updated:** 2026-12-27
 
 **Now:**
-- Permissions that survive an update (branch `feat/stable-signature`): local builds signed with a certificate; not installed yet
-- Native app for iPhone and iPad (pull/86, D-092): on Oleh's iPhone 17 Pro Max with the pages of the 7B, confirmed by
+- Building by dragging in the editor, changes on the deck at once (branch `feat/editor-drag-build`, D-093); not installed yet
+- Permissions that survive an update (pull/87, merged): local builds signed with a certificate; not installed yet
+- Native app for iPhone and iPad (pull/86, merged, D-092): on Oleh's iPhone 17 Pro Max with the pages of the 7B, confirmed by
   Oleh on 2026-12-27; not on the iPad yet
 - Web deck for iPad and phone (pull/85, Phase 3b): connected on the iPad mini; pages and swipes there not confirmed.
   In the app 0.0.14 on Oleh's Mac since 2026-12-27, together with pull/80
@@ -33,7 +34,8 @@
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- Say when the first signed build may be installed: macOS then needs the Accessibility permission once more, for the last time
+- Approve D-093 (edits reach the deck without a button)
+- Say when the first signed build, with the new editor, may be installed: macOS then needs the Accessibility permission once more, for the last time
 - 🔧 Try the app on the iPad mini too: connect it to the Mac by cable. Approve D-092
 - 🔧 Try the web deck on the iPad mini or the Xiaomi 11T: pages and swipes. Approve D-091
 - 🔧 Connect the 7B by USB for the firmware with the colour key
@@ -67,6 +69,18 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-27 — Building pages by dragging (branch `feat/editor-drag-build`)
+
+Done: the editor works like Ulanzi Studio, at Oleh's request. A searchable list of actions on the right (keys, computer, pages and
+folders, live tiles, plugins, installed applications) is dragged onto the deck; on a tile it replaces the action. Tiles of any size make
+way for a moved or resized one. A tile goes to another page through the page list or a folder tile, and takes its computer action along.
+"New folder" makes its page with a way back. Changes go to the deck on their own about a second after the last one (D-093).
+Checked: editor 262 tests, check and build; web deck check and tests; translations; in a browser with the mock
+app: 7B landscape, ES3C35P portrait, round deck; drag, make way, replace, folder, page list, Escape.
+Pull/87: the Mac release job got no runner on GitHub; the same script had passed locally, so it was merged.
+Left: not tried in the installed app or on a real deck. The boards jump to the start page after every sent change; that needs a
+firmware change (next branch). No rearranging by finger on the iPhone or iPad yet.
 
 ## 2026-12-27 — Keep the permissions over an update (branch `feat/stable-signature`)
 
