@@ -6,7 +6,7 @@
 **Updated:** 2026-12-27
 
 **Now:**
-- Building by dragging in the editor, changes on the deck at once (branch `feat/editor-drag-build`, D-093); not installed yet
+- Building by dragging in the editor, changes on the deck at once (pull/88, D-093); not installed yet. The boards stay on the open page meanwhile (branch `feat/deck-keeps-page`)
 - Permissions that survive an update (pull/87, merged): local builds signed with a certificate; not installed yet
 - Native app for iPhone and iPad (pull/86, merged, D-092): on Oleh's iPhone 17 Pro Max with the pages of the 7B, confirmed by
   Oleh on 2026-12-27; not on the iPad yet
@@ -38,7 +38,7 @@
 - Say when the first signed build, with the new editor, may be installed: macOS then needs the Accessibility permission once more, for the last time
 - 🔧 Try the app on the iPad mini too: connect it to the Mac by cable. Approve D-092
 - 🔧 Try the web deck on the iPad mini or the Xiaomi 11T: pages and swipes. Approve D-091
-- 🔧 Connect the 7B by USB for the firmware with the colour key
+- 🔧 New firmware on both boards (stay on the open page while it is edited); on the 7B it also brings the colour key
 - Decide whether the calendar shows appointments: the app then needs access to the Mac's calendar
 - Decide whether DeckPult may switch on Claude's accessibility mode by itself while a question waits (docs/CLAUDE-QUESTIONS.md)
 - Say which key of the main page gives way to the Claude tile
@@ -69,6 +69,14 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-27 — The boards stay on the open page while a layout is edited (branch `feat/deck-keeps-page`)
+
+Done: after a new revision of the same layout a board keeps the page it shows and the way back out of folders; before, it went to the
+start page every time, which the automatic sending of pull/88 would do on every change. A page that is gone, and another layout, still
+lead to the start page. The virtual deck and the iPhone app did this already.
+Checked: simulator and C++ tests (148, one new); firmware builds for all three boards.
+Left: 🔧 not on a board yet. Live values are cleared until the computer sends them again, as before.
 
 ## 2026-12-27 — Building pages by dragging (branch `feat/editor-drag-build`)
 

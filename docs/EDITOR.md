@@ -64,6 +64,7 @@ rule 7). It succeeded when `LayoutState` with this id and revision arrives; that
 An `Error` with `in_reply_to` of one of these messages, or a lost link, fails it: the document stays `sendRequested` and
 the app tries again on the next `LayoutState` (that is, after a reconnect) or when the user sends again, not in a loop and not on
 `layout.save`. Edits saved during a send stay `edited`; `layout.send` during a send is remembered and runs after it.
+After a commit of the same `layout_id` the deck stays on its open page if that still exists; another layout opens its start page.
 
 **Icons.** After the commit the deck lists `missing_icons`. While that list holds an icon the app has and has not failed to send on
 this link, it uploads the first such icon (chunks of at most 4 096 bytes, each confirmed as in rule 7) and waits for the
