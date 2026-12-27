@@ -32,8 +32,6 @@
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- Decide how the phone deck reaches the Mac outside the home Wi-Fi (Tailscale or a relay of our own). Oleh's wish of 2026-12-27:
-  "it should work over an ordinary network too, not only over one Wi-Fi". Nothing is built before the decision
 - 🔧 Try the app on the iPad mini too: connect it to the Mac by cable. Approve D-092
 - 🔧 Try the web deck on the iPad mini or the Xiaomi 11T: pages and swipes. Approve D-091
 - 🔧 Connect the 7B by USB for the firmware with the colour key
@@ -81,7 +79,8 @@ Installed on Oleh's iPhone 17 Pro Max (iOS 27.4) the same day, signed with their
 It connected at 15:44 by the QR code and took 15 pages; Oleh confirmed it on the screen ("на экране ок"). All 135 tiles of the 7B are there, with their 51 actions.
 Left: finding the computer by Bonjour is untested. For use outside
 the home network: `Pairing` keeps one host, `HostFinder` knows only Bonjour, and `HostAddress.excludedPrefixes` leaves out `utun`,
-so an address in a VPN is never offered. App Store release not prepared. No weather panel, no music keys. Copies of pages
+so an address in a VPN is never offered. Put off by Oleh on 2026-12-27 ("only at home for now"); options for later:
+Tailscale, or a relay of our own before a public release. App Store release not prepared. No weather panel, no music keys. Copies of pages
 made before keep the small calendar.
 
 ## 2026-12-27 — An iPad or phone as a deck (branch `feat/web-deck`)
