@@ -58,7 +58,8 @@ struct DeckPultApp: App {
     var body: some Scene {
         // Hidden by choice, but back while a plugin waits on the user.
         MenuBarExtra(isInserted: Binding(
-            get: { delegate.model.preferences.value.menuBarIcon != .hidden || !delegate.model.plugins.requests.waiting.isEmpty },
+            get: { delegate.model.preferences.value.menuBarIcon != .hidden || !delegate.model.plugins.requests.waiting.isEmpty
+                || KeyPermission.shared.refused },
             set: { _ in })) {
             MenuPanel(model: delegate.model)
         } label: {
@@ -420,10 +421,13 @@ struct MenuBarIcon: View {
     var body: some View {
         let mode = model.preferences.value.menuBarIcon
         // A hidden icon is there only while something waits: then it shows the dot.
-        let waiting = mode != .connection && !model.plugins.requests.waiting.isEmpty
+        let request = !model.plugins.requests.waiting.isEmpty
+        let refused = KeyPermission.shared.refused
+        let waiting = mode != .connection && (request || refused)
         let connected = !model.links.registry.devices.isEmpty
         Image(nsImage: Self.image(waiting: waiting, connected: connected))
-            .accessibilityLabel(model.strings[waiting ? "menu.icon.waiting" : connected ? "app.name" : "menu.icon.no_deck"])
+            .accessibilityLabel(model.strings[
+                waiting ? (request ? "menu.icon.waiting" : "menu.icon.keys_refused") : connected ? "app.name" : "menu.icon.no_deck"])
     }
 
     /// Drawn by hand: a menu bar label shows only template images, and those have no color. A filled grid: a deck is

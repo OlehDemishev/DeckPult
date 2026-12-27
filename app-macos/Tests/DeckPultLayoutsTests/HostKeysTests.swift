@@ -105,6 +105,15 @@ private final class KeyRecorder: HostActionExecutor, @unchecked Sendable {
         #expect(typed == ["ї", "👍"])
     }
 
+    @Test func remembersARefusedKeyUntilOneIsAllowed() {
+        let permission = KeyPermission()
+        #expect(!permission.refused)
+        permission.note(allowed: false)
+        #expect(permission.refused)
+        permission.note(allowed: true)
+        #expect(!permission.refused)
+    }
+
     @Test func refusesKeysAMacDoesNotHave() async {
         await #expect(throws: HostActionError.self) { _ = try await events(.with { $0.hotkey = .with { $0.keycodes = [0x47] } }).count }
     }

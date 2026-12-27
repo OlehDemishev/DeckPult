@@ -2,6 +2,24 @@ import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
 import DeckPultProtocol
+import Observation
+
+/// Whether macOS refused a key press for want of the permission. The app shows it: the deck only notices that nothing happens.
+@MainActor @Observable public final class KeyPermission {
+    public static let shared = KeyPermission()
+    public private(set) var refused = false
+
+    init() {}
+
+    func note(allowed: Bool) {
+        if refused == allowed { refused = !allowed }
+    }
+
+    /// Looks again, once a key was refused. macOS does not say when the user changes the permission.
+    public func refresh() {
+        if refused { note(allowed: MacKeys.allowed) }
+    }
+}
 
 /// Presses keys on this Mac for decks that are no keyboards (the web deck). macOS allows it only with the Accessibility
 /// permission; the first press without it makes macOS ask.
@@ -15,6 +33,8 @@ public struct MacKeys: Sendable {
 
     /// Refuses, and has macOS ask once, while the permission is missing.
     public static func check() async throws {
+        let allowed = Self.allowed
+        await KeyPermission.shared.note(allowed: allowed)
         guard !allowed else { return }
         await askOnce()
         throw HostActionError.executionFailed("DeckPult is not allowed to press keys (Accessibility)")

@@ -224,6 +224,11 @@ plus Node 22.13 or newer. Macs with Apple silicon only.
 
   The script then signs with a timestamp, has Apple notarize the image, staples the ticket and asks Gatekeeper. An "Apple
   Development" certificate works as an identity too, for this Mac only.
+- **A build for this Mac only:** `scripts/release-mac.sh 1.0.0 --local` signs with the first "Apple Development" certificate in the
+  keychain (or `DECKPULT_SIGN_IDENTITY`). macOS ties a permission such as Accessibility to the signature: that of an ad-hoc build
+  is its own hash, so after an update DeckPult still stands in the list, switched on, and may press no key. A certificate stays the
+  same from build to build. Without one the command warns and signs ad hoc. Never publish such a build: the certificate has your
+  name in it. Going from an ad-hoc build to a signed one needs the permissions once more, and the Keychain may ask again.
 - **Hardened runtime** is on in every case, so an unsigned build behaves like a signed one. Rights: `Support/*.entitlements`. Permission
   texts: `macos.*` in `i18n/`, for macOS in the user's system language.
 - **Update check.** Settings asks GitHub for the latest release, compares its tag (`v1.2.3`) with the app's version and offers it only if it
