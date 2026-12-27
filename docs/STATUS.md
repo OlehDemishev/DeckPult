@@ -7,7 +7,7 @@
 
 **Now:**
 - Native app for iPhone and iPad (branch `feat/ios-app`, on top of `feat/web-deck`, D-092): on Oleh's iPhone since 2026-12-27,
-  not seen running yet
+  connected to the Mac, with the pages of the 7B; waits for Oleh's word on the screen
 - Web deck for iPad and phone (branch `feat/web-deck`, Phase 3b): built and tested on the Mac, never on a real iPad.
   In the app 0.0.14 on Oleh's Mac since 2026-12-27, together with pull/80
 - Key for dark and light colours in the side strip, and a schedule in the Mac app (pull/79): on the ES3C35P with the
@@ -32,6 +32,8 @@
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- Decide how the phone deck reaches the Mac outside the home Wi-Fi (Tailscale or a relay of our own). Oleh's wish of 2026-12-27:
+  "it should work over an ordinary network too, not only over one Wi-Fi". Nothing is built before the decision
 - 🔧 Try the app on the iPhone: scan the code, pages, swipes, folders, volume. Approve D-092
 - 🔧 Try the web deck on the iPad mini (pull/85): pages, swipes, and that a key reaches an application. Approve D-091
 - 🔧 Connect the 7B by USB for the firmware with the colour key
@@ -76,8 +78,10 @@ Checked: 17 tests on the Mac, five of them against the Mac app's real Wi-Fi serv
 reconnecting, a wrong key, a question); build for iOS 27.3, unsigned; pictures of all 14 pages of Oleh's layout at six screen sizes, with
 made-up values. Mac app, editor and translation checks pass.
 Installed on Oleh's iPhone 17 Pro Max (iOS 27.4) the same day, signed with their team's existing profile (valid until 2027-12-21).
-Left: installed, but not seen running yet: the iPhone was locked. Camera, local network permission, finding the computer by Bonjour,
-vibration, frame rate and safe areas are untested. App Store release not prepared. No weather panel, no music keys. Copies of pages
+It connected at 15:44 by the QR code and took 15 pages; Oleh: it works. All 135 tiles of the 7B are there, with their 51 actions.
+Left: Oleh's word on swipes, folders, keys, vibration and safe areas; finding the computer by Bonjour is untested. For use outside
+the home network: `Pairing` keeps one host, `HostFinder` knows only Bonjour, and `HostAddress.excludedPrefixes` leaves out `utun`,
+so an address in a VPN is never offered. App Store release not prepared. No weather panel, no music keys. Copies of pages
 made before keep the small calendar.
 
 ## 2026-12-27 — An iPad or phone as a deck (branch `feat/web-deck`)
