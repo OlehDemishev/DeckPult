@@ -30,6 +30,10 @@
 - **Press a host tile** (app/URL/script/plugin): device sends `KeyEvent{page_id, key_id, press}` (the link identifies the
   device) → shell looks up the action
   for this slot+key → runs it (scripts only if allowlisted) or forwards to a plugin.
+- **Web deck** (iPad, phone; `deck-web/`): the Mac app serves the page and is its keyboard, so HID tiles go to the computer
+  as `KeyEvent` too. Details: [LINK.md](LINK.md), "Web deck".
+- **iPhone and iPad app** (`app-ios/`): the same device side in Swift over the same link and code; its handshake and encryption
+  are the Mac app's own (`DeckPultWire`). To the computer it is a web deck.
 - **Live tile** (widget/toggle state): plugin → shell → `TileUpdate{page_id, key_id, label, value_text, …}` → device redraws.
 - **Edit layout:** editor → shell → `LayoutBegin`, one `LayoutPage` per page, `LayoutCommit`
   → device stores it and switches only on commit, then answers `LayoutState` with the icons it lacks → `IconChunk`s.

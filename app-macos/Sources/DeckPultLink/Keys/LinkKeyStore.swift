@@ -143,6 +143,12 @@ public actor LinkKeyVault {
         return key
     }
 
+    /// Stores a key that was made elsewhere (an invited web deck).
+    func keep(_ key: Data, for deviceId: String) throws {
+        try store.setKey(key, for: deviceId)
+        Log.keys.info("link key stored for \(deviceId, privacy: .public)")
+    }
+
     /// Puts back the key from before a set-up that failed, or deletes the new one if there was none.
     public func restore(_ previous: Data?, for deviceId: String) {
         do {

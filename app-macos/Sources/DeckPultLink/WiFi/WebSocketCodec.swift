@@ -13,7 +13,7 @@ public enum WebSocketUpgrade {
     public static let maxRequestSize = 8 * 1024
 
     public enum Rejection: Error, Sendable, Equatable {
-        /// The request carries an `Origin` header: a web page in a browser.
+        /// The request comes from a web page (it carries an `Origin` header) other than the web deck of this server.
         case origin
         /// Another path than `/deck`.
         case wrongPath
@@ -37,13 +37,17 @@ public enum WebSocketUpgrade {
     public enum Result: Sendable, Equatable {
         /// More bytes are needed.
         case incomplete
+        /// A request for a file of the web deck's page (only with `webDeck`).
+        case page(path: String)
         /// Accept: send `response`, then everything after `consumed` bytes is WebSocket data.
         case accept(response: Data, consumed: Int)
         case reject(Rejection)
     }
 
     /// Looks at the bytes received so far.
-    public static func evaluate(_ buffer: Data) -> Result {
+    /// - Parameter webDeck: this server also hands out the web deck (D-091): plain requests ask for its files, and its page
+    ///   may connect.
+    public static func evaluate(_ buffer: Data, webDeck: Bool = false) -> Result {
         let bytes = [UInt8](buffer)
         guard let end = headerEnd(bytes) else {
             return bytes.count > maxRequestSize ? .reject(.badRequest) : .incomplete
@@ -65,7 +69,14 @@ public enum WebSocketUpgrade {
             headers[name, default: []].append(value)
         }
         // A browser always sends Origin with a WebSocket request (older drafts used Sec-WebSocket-Origin).
-        if headers["origin"] != nil || headers["sec-websocket-origin"] != nil { return .reject(.origin) }
+        if headers["origin"] != nil || headers["sec-websocket-origin"] != nil {
+            guard webDeck, headers["sec-websocket-origin"] == nil, isOwnPage(origin: headers["origin"], host: headers["host"])
+            else { return .reject(.origin) }
+        }
+        if webDeck, headers["upgrade"] == nil, requestLine[1] != path {
+            guard headers["host"]?.count == 1, isLocal(host: headers["host"]![0]) else { return .reject(.badRequest) }
+            return .page(path: String(requestLine[1]))
+        }
         guard requestLine[1] == path else { return .reject(.wrongPath) }
 
         func single(_ name: String) -> String? {
@@ -87,6 +98,22 @@ public enum WebSocketUpgrade {
         let response = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
             + "Sec-WebSocket-Accept: \(acceptValue(for: key))\r\n\r\n"
         return .accept(response: Data(response.utf8), consumed: end + 4)
+    }
+
+    /// The page this very server handed out: the same host and port.
+    private static func isOwnPage(origin: [String]?, host: [String]?) -> Bool {
+        guard let origin, let host, origin.count == 1, host.count == 1, isLocal(host: host[0]) else { return false }
+        return origin[0].lowercased() == "http://\(host[0].lowercased())"
+    }
+
+    /// An IPv4 address or a name of the local network. Any other name could be a web site that points to this computer
+    /// ("DNS rebinding").
+    static func isLocal(host: String) -> Bool {
+        let parts = host.lowercased().split(separator: ":", omittingEmptySubsequences: false)
+        guard let name = parts.first, parts.count <= 2, parts.count == 1 || UInt16(parts[1]) != nil else { return false }
+        if name == "localhost" || (name.hasSuffix(".local") && name.count > 6) { return true }
+        let numbers = name.split(separator: ".", omittingEmptySubsequences: false)
+        return numbers.count == 4 && numbers.allSatisfy { UInt8($0) != nil }
     }
 
     /// `Sec-WebSocket-Accept` for a `Sec-WebSocket-Key` (RFC 6455 §4.2.2).

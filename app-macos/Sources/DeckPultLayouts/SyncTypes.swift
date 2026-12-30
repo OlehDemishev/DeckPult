@@ -52,6 +52,9 @@ public struct KnownDeck: Sendable, Equatable, Identifiable {
     public var firmwareMismatch: Bool
     public var sync: SyncStatus
 
+    /// A tablet or phone (D-090).
+    public var isWebDeck: Bool { hello?.boardID == WebDeckInvitation.boardId }
+
     public func json() -> JSONValue {
         let link: JSONValue = switch self.link {
         case .usb: "usb"

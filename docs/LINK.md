@@ -101,9 +101,20 @@ whoever holds the deck and reads its flash can read them.
 for its `host_id`, then falls back to `WifiConfig.host_address`:`port`. URL path: `/deck`. Retries back off from 1 s to
 30 s.
 
-**Who may connect.** The server refuses a request that carries an `Origin` header (a web page in a browser), one for any
-other path, more than 8 unauthenticated connections, and drops a connection that is not authenticated within 5 s.
-An unauthenticated link for browser decks does not exist; the web deck (D-090) gets its own pairing in Phase 3b.
+**Who may connect.** The server refuses a request that carries an `Origin` header (a web page in a browser) unless it is
+this server's own web deck page, one for any other path, more than 8 unauthenticated connections, and drops a connection that is not authenticated within 5 s.
+An unauthenticated link does not exist, for browser decks neither.
+
+**Web deck (D-090, D-091; Mac app only).** The same port hands out the page of `deck-web` to plain `GET` requests, but only
+files of that build, and only for a `Host` that is an IP address or a `.local` name (against DNS rebinding). The app shows a
+QR code with `http://<host>:<port>/#<device_id>.<link_key in base64url>`. A browser does not send the part after `#`, so the
+key does not cross the network; the page keeps it in the browser's storage. From there on it is a deck like any other: the
+handshake below, one key per deck, "Forget deck" ends it at once. Limits: the page itself comes over plain HTTP, so somebody
+who can change traffic in the network could change the page; and whoever sees the QR code can press this deck's keys.
+
+A web deck reports `usb_hid = false` and `ble = false`, and it is no keyboard. It sends `KeyEvent` for HID tiles and
+toggles as well, and the host presses the keys, from the pages it sent itself. Every new link starts with an empty
+`LayoutState` (revision 0), so the host sends the pages again and an old page left open never overwrites newer ones.
 
 **Handshake and encryption.** Everything after the first two messages is encrypted and authenticated with the link key, so
 a stranger in the network can neither press keys nor read layouts (they may contain text to type).

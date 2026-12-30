@@ -1,14 +1,15 @@
 <script lang="ts">
-  // The deck as it will look, in its true shape and proportions, and the place to arrange tiles: select, drag to move,
-  // drag the corner to resize, click an empty cell to add, double-click a folder to open it. Keyboard: arrows move the
+  // The deck as it will look, in its true shape and proportions, and the place to arrange tiles: select, drag to move
+  // (the others make way; on a folder it goes inside), drop actions from the list, drag the corner to resize, click an empty cell to add, double-click a folder to open it. Keyboard: arrows move the
   // focus, Alt+arrows move the tile, Alt+Shift+arrows resize it, Enter opens a folder, Delete removes.
   import { css, themeOf } from "../lib/geometry/colors";
   import { type PageGeometry, type TileBox, layoutPage, metricsFor, pageDots, tileRadius, titleLine } from "../lib/geometry/layout";
   import { isCalendar } from "../lib/geometry/calendar";
-  import { dropKind } from "../lib/model/commands";
-  import { actionKind } from "../lib/model/commands";
-  import { pageMode, placeOf } from "../lib/model/doc";
+  import { tick } from "svelte";
+  import { actionKind, makeWay } from "../lib/model/commands";
+  import { MAX_TILES, type Place, pageMode, placeOf } from "../lib/model/doc";
   import type { Tile } from "../lib/model/types";
+  import type { Cargo, Spot } from "../lib/store/carry.svelte";
   import type { Editor } from "../lib/store/editor.svelte";
   import { wallpaperById } from "../lib/wallpapers";
   import TileFace from "./TileFace.svelte";
@@ -74,126 +75,178 @@
   }
 
   // ---- Dragging -----------------------------------------------------------------------------------------------------
+  // Tiles and actions from the list are carried by `ed.carry`; here is what lies under the pointer and how it looks.
 
-  type Drag = {
-    key: string;
-    kind: "move" | "resize";
-    startX: number;
-    startY: number;
-    dx: number;
-    dy: number;
-    moved: boolean;
-    pointer: number;
-  };
-  let drag = $state<Drag | null>(null);
+  const cargo = $derived(ed.carry.cargo);
+  /** The key of the tile in hand while its own page is open. */
+  const inHand = $derived(cargo?.from && cargo.from.pageId === page.pageId ? cargo.from.keyId : null);
+  /** Edge of one cell and its gap, in deck pixels; on pages without a grid the size of a usual tile. */
+  const cell = $derived(geo.grid?.size ?? geo.tiles[0]?.w ?? Math.round(Math.min(screen.width, screen.height) / 3));
 
-  function deckPoint(e: PointerEvent): { x: number; y: number } {
+  function deckPoint(x: number, y: number): { x: number; y: number } {
     const r = root!.getBoundingClientRect();
-    return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale };
+    return { x: (x - r.left) / scale, y: (y - r.top) / scale };
   }
 
-  function startDrag(e: PointerEvent, key: string, kind: Drag["kind"]) {
-    if (e.button !== 0 || !ed.editable) return;
-    const t = tiles.find((x) => x.keyId === key);
-    if (!t) return;
-    ed.select(key);
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    const p = deckPoint(e);
-    drag = { key, kind, startX: p.x, startY: p.y, dx: 0, dy: 0, moved: false, pointer: e.pointerId };
-    e.stopPropagation();
+  function cargoSize(c: Cargo): { w: number; h: number } {
+    const g = geo.grid;
+    const b = c.from && inHand ? geo.tiles.find((o) => tiles[o.index]?.keyId === inHand) : undefined;
+    if (b) return { w: b.w, h: b.h };
+    if (!g) return { w: cell, h: cell };
+    return { w: c.colSpan * g.size + (c.colSpan - 1) * g.gap, h: c.rowSpan * g.size + (c.rowSpan - 1) * g.gap };
   }
 
-  function moveDrag(e: PointerEvent) {
-    if (!drag || e.pointerId !== drag.pointer) return;
-    const p = deckPoint(e);
-    const dx = p.x - drag.startX;
-    const dy = p.y - drag.startY;
-    drag = { ...drag, dx, dy, moved: drag.moved || Math.hypot(dx, dy) * scale > 4 };
+  /** Where the carried tile floats, in window pixels. */
+  const ghost = $derived.by(() => {
+    if (!cargo) return null;
+    const { w, h } = cargoSize(cargo);
+    return { x: ed.carry.x - cargo.gripX * w * scale, y: ed.carry.y - cargo.gripY * h * scale, w, h };
+  });
+
+  function take(e: PointerEvent, t: Tile, b: TileBox): Cargo {
+    const p = deckPoint(e.clientX, e.clientY);
+    const place = placeOf(t);
+    const box = boxOf(b);
+    return {
+      tile: t, binding: ed.hostBinding(page.pageId ?? "", t.keyId ?? ""), index: b.index, colSpan: place.colSpan, rowSpan: place.rowSpan,
+      gripX: (p.x - box.x) / box.w, gripY: (p.y - box.y) / box.h, from: { pageId: page.pageId ?? "", keyId: t.keyId ?? "" },
+    };
   }
 
-  function endDrag(e: PointerEvent) {
-    if (!drag || e.pointerId !== drag.pointer) return;
-    const d = drag;
-    drag = null;
-    if (!d.moved) return;
-    if (d.kind === "resize") {
-      const r = resizeTarget(d);
-      if (r && r.ok) ed.resize(d.key, r.colSpan, r.rowSpan);
+  function spotAt(x: number, y: number, c: Cargo): Spot | null {
+    const p = deckPoint(x, y);
+    if (p.x < 0 || p.y < 0 || p.x > screen.width || p.y > screen.height) return null;
+    const own = c.from?.pageId === page.pageId ? c.from?.keyId : undefined;
+    for (const b of geo.tiles) {
+      const t = tiles[b.index]!;
+      if (t.keyId === own) continue;
+      const box = boxOf(b);
+      const inset = (d: number) => p.x >= box.x + box.w * d && p.x <= box.x + box.w * (1 - d) && p.y >= box.y + box.h * d && p.y <= box.y + box.h * (1 - d);
+      // Into a folder: its middle. Over its rim a tile lands beside it.
+      if (t.targetPageId && inset(c.item ? 0 : 0.2)) return { kind: "folder", keyId: t.keyId ?? "", pageId: t.targetPageId, ok: ed.canDropOnPage(c, t.targetPageId) };
+      if (c.item && inset(0)) return { kind: "replace", keyId: t.keyId ?? "", ok: ed.isEditable(t) };
+    }
+    const size = cargoSize(c);
+    const left = p.x - c.gripX * size.w;
+    const top = p.y - c.gripY * size.h;
+    const g = geo.grid;
+    if (g) {
+      const clamp = (v: number, max: number) => Math.max(0, Math.min(max, Math.round(v)));
+      const col = clamp((left - g.x0) / (g.size + g.gap), g.cols - c.colSpan);
+      const row = clamp((top - g.y0) / (g.size + g.gap), g.rows - c.rowSpan);
+      const ok = (own !== undefined || tiles.length < MAX_TILES) && makeWay(page, g, { col, row, colSpan: c.colSpan, rowSpan: c.rowSpan }, own) !== null;
+      return { kind: "cell", col, row, ok };
+    }
+    let index = tiles.length;
+    let bestD = Infinity;
+    for (const b of geo.tiles) {
+      const box = boxOf(b);
+      const dist = Math.hypot(box.x + box.w / 2 - left - size.w / 2, box.y + box.h / 2 - top - size.h / 2);
+      if (dist < bestD) (bestD = dist), (index = b.index);
+    }
+    return { kind: "index", index, ok: own !== undefined || tiles.length < MAX_TILES };
+  }
+
+  $effect(() => {
+    ed.carry.surface = spotAt;
+    ed.carry.settle = settle;
+    return () => {
+      ed.carry.surface = null;
+      ed.carry.settle = null;
+    };
+  });
+
+  // The other tiles make way once the pointer rests a moment, so that crossing the page does not stir it up.
+  const MAKE_WAY_MS = 130;
+  let ways = $state.raw<ReadonlyMap<string, { col: number; row: number }>>(new Map());
+  $effect(() => {
+    const c = ed.carry.cargo;
+    const spot = ed.carry.spot;
+    if (!c || !geo.grid) {
+      ways = new Map();
       return;
     }
-    if (geo.grid) {
-      const target = moveTarget(d);
-      if (target && target.kind !== "invalid") ed.moveTo(d.key, target.col, target.row);
-    } else {
-      const index = orderTarget(d);
-      if (index !== null) ed.reorder(d.key, index);
+    const next = spot?.kind === "cell" && spot.ok ? makeWay(page, geo.grid, { col: spot.col, row: spot.row, colSpan: c.colSpan, rowSpan: c.rowSpan }, inHand ?? undefined) : null;
+    const timer = setTimeout(() => (ways = next ?? new Map()), MAKE_WAY_MS);
+    return () => clearTimeout(timer);
+  });
+
+  function shift(t: Tile): string {
+    const to = cargo ? ways.get(t.keyId ?? "") : undefined;
+    if (!to || !geo.grid) return "none";
+    const p = placeOf(t);
+    const step = geo.grid.size + geo.grid.gap;
+    return `translate(${(to.col - p.col) * step}px, ${(to.row - p.row) * step}px)`;
+  }
+
+  /** Lets every tile glide from where it is seen now to where the coming change puts it. */
+  function settle() {
+    if (!root || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const page0 = page.pageId;
+    const seen = new Map<string, { x: number; y: number }>();
+    for (const el of root.querySelectorAll<HTMLElement>("[data-key]")) {
+      const r = el.getBoundingClientRect();
+      seen.set(el.dataset.key!, { x: r.left, y: r.top });
     }
-  }
-
-  function cancelDrag() {
-    drag = null;
-  }
-
-  function moveTarget(d: Drag) {
-    const g = geo.grid;
-    const t = tiles.find((x) => x.keyId === d.key);
-    if (!g || !t) return null;
-    const p = placeOf(t);
-    const col = Math.max(0, Math.min(g.cols - p.colSpan, p.col + Math.round(d.dx / (g.size + g.gap))));
-    const row = Math.max(0, Math.min(g.rows - p.rowSpan, p.row + Math.round(d.dy / (g.size + g.gap))));
-    if (col === p.col && row === p.row) return { col, row, colSpan: p.colSpan, rowSpan: p.rowSpan, kind: "same" as const };
-    return { col, row, colSpan: p.colSpan, rowSpan: p.rowSpan, kind: dropKind(page, d.key, col, row, ed.grid) };
-  }
-
-  function resizeTarget(d: Drag) {
-    const g = geo.grid;
-    const t = tiles.find((x) => x.keyId === d.key);
-    if (!g || !t) return null;
-    const p = placeOf(t);
-    const colSpan = Math.max(1, Math.min(2, p.colSpan + Math.round(d.dx / (g.size + g.gap))));
-    const rowSpan = Math.max(1, Math.min(2, p.rowSpan + Math.round(d.dy / (g.size + g.gap))));
-    const target = { col: p.col, row: p.row, colSpan, rowSpan };
-    const inside = p.col + colSpan <= g.cols && p.row + rowSpan <= g.rows;
-    const free = !tiles.some((o) => {
-      if (o.keyId === d.key) return false;
-      const q = placeOf(o);
-      return target.col < q.col + q.colSpan && q.col < target.col + colSpan && target.row < q.row + q.rowSpan && q.row < target.row + rowSpan;
+    const flying = ghost && { x: ghost.x, y: ghost.y };
+    if (flying && inHand) seen.set(inHand, flying);
+    void tick().then(() => {
+      if (!root || page.pageId !== page0) return;
+      for (const el of root.querySelectorAll<HTMLElement>("[data-key]")) {
+        // A tile that was not here before came with the pointer.
+        const from = seen.get(el.dataset.key!) ?? flying;
+        const wrap = el.parentElement;
+        if (!from || !wrap?.animate) continue;
+        const r = el.getBoundingClientRect();
+        const dx = (from.x - r.left) / scale;
+        const dy = (from.y - r.top) / scale;
+        if (Math.hypot(dx, dy) < 1) continue;
+        wrap.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 280, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+      }
     });
-    return { ...target, ok: inside && free };
-  }
-
-  function orderTarget(d: Drag): number | null {
-    const from = tiles.findIndex((t) => t.keyId === d.key);
-    const b = geo.tiles.find((x) => x.index === from);
-    if (!b) return null;
-    const cx = boxOf(b).x + b.w / 2 + d.dx;
-    const cy = b.y + b.h / 2 + d.dy;
-    let best: number | null = null;
-    let bestD = Infinity;
-    for (const o of geo.tiles) {
-      const ob = boxOf(o);
-      const dist = Math.hypot(ob.x + ob.w / 2 - cx, ob.y + ob.h / 2 - cy);
-      if (dist < bestD) (bestD = dist), (best = o.index);
-    }
-    return best !== null && best !== from && bestD < (b.w * 0.75) ? best : null;
   }
 
   const dropPreview = $derived.by(() => {
-    if (!drag?.moved || !geo.grid) return null;
     const g = geo.grid;
-    const r = drag.kind === "resize" ? resizeTarget(drag) : moveTarget(drag);
-    if (!r) return null;
-    const ok = "ok" in r ? r.ok : r.kind !== "invalid";
+    if (!g) return null;
+    const at = resizing ? { ...resizing.to, ok: resizing.ok } : cargo && ed.carry.spot?.kind === "cell" ? { ...ed.carry.spot, colSpan: cargo.colSpan, rowSpan: cargo.rowSpan } : null;
+    if (!at) return null;
     return {
-      x: g.x0 + r.col * (g.size + g.gap),
-      y: g.y0 + r.row * (g.size + g.gap),
-      w: r.colSpan * g.size + (r.colSpan - 1) * g.gap,
-      h: r.rowSpan * g.size + (r.rowSpan - 1) * g.gap,
-      ok,
-      swap: "kind" in r && r.kind === "swap",
+      x: g.x0 + at.col * (g.size + g.gap),
+      y: g.y0 + at.row * (g.size + g.gap),
+      w: at.colSpan * g.size + (at.colSpan - 1) * g.gap,
+      h: at.rowSpan * g.size + (at.rowSpan - 1) * g.gap,
+      ok: at.ok,
     };
   });
-  const orderDrop = $derived(drag?.moved && !geo.grid ? orderTarget(drag) : null);
+
+  // The corner of the selected tile.
+  let resizing = $state<{ key: string; x: number; y: number; to: Place; ok: boolean } | null>(null);
+
+  function startResize(e: PointerEvent, t: Tile) {
+    if (e.button !== 0 || !ed.editable) return;
+    e.stopPropagation();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    resizing = { key: t.keyId ?? "", ...deckPoint(e.clientX, e.clientY), to: placeOf(t), ok: true };
+  }
+
+  function moveResize(e: PointerEvent, t: Tile) {
+    const g = geo.grid;
+    if (!resizing || !g) return;
+    const at = deckPoint(e.clientX, e.clientY);
+    const p = placeOf(t);
+    const span = (n: number, d: number) => Math.max(1, Math.min(2, n + Math.round(d / (g.size + g.gap))));
+    const to = { ...p, colSpan: span(p.colSpan, at.x - resizing.x), rowSpan: span(p.rowSpan, at.y - resizing.y) };
+    resizing = { ...resizing, to, ok: makeWay(page, g, to, resizing.key) !== null };
+  }
+
+  function endResize() {
+    const r = resizing;
+    if (!r) return;
+    if (r.ok) settle();
+    resizing = null;
+    if (r.ok) ed.resize(r.key, r.to.colSpan, r.to.rowSpan);
+  }
 
   // ---- Keyboard -----------------------------------------------------------------------------------------------------
 
@@ -292,9 +345,6 @@
         style:transform="scale({scale})"
         role="group"
         aria-label={ed.t("editor.preview.label", { page: page.name ?? "" })}
-        onpointermove={moveDrag}
-        onpointerup={endDrag}
-        onpointercancel={cancelDrag}
       >
         {#key ed.navSeq}
         <div class="page-layer {animClass}">
@@ -373,7 +423,6 @@
           <div
             class="drop"
             class:bad={!dropPreview.ok}
-            class:swap={dropPreview.swap}
             style:left="{dropPreview.x}px"
             style:top="{dropPreview.y}px"
             style:width="{dropPreview.w}px"
@@ -386,12 +435,14 @@
           {@const t = tiles[b.index]!}
           {@const bx = boxOf(b)}
           {@const selected = t.keyId === ed.selectedKey}
-          {@const dragging = !!drag && drag.key === t.keyId && drag.moved && drag.kind === "move"}
+          {@const spot = ed.carry.spot}
           <div
             class="tile-wrap"
-            class:dragging
-            class:target={orderDrop === b.index}
-            style:transform={dragging && drag ? `translate(${drag.dx}px, ${drag.dy}px)` : "none"}
+            class:carrying={!!cargo}
+            class:in-hand={inHand === t.keyId}
+            class:target={!!spot?.ok && ((spot.kind === "index" && spot.index === b.index && inHand !== t.keyId) || (spot.kind === "replace" && spot.keyId === t.keyId))}
+            class:into={!!spot?.ok && spot.kind === "folder" && spot.keyId === t.keyId}
+            style:transform={shift(t)}
           >
             <TileFace {ed} {screen} box={bx} tile={t} {theme} calendar={isCalendar(ed.hostBinding(page.pageId ?? "", t.keyId ?? ""))} live={ed.liveTile(page.pageId ?? "", t.keyId ?? "")} held={selected && !!t.toggleOn} on={selected && ed.showOnState} {hasWallpaper} />
             <button
@@ -407,8 +458,8 @@
               style:border-radius={b.circle ? "50%" : `${tileRadius(screen, Math.min(bx.w, bx.h))}px`}
               aria-label={tileName(t, b)}
               aria-pressed={selected}
-              onpointerdown={(e) => startDrag(e, t.keyId ?? "", "move")}
-              onclick={() => ed.select(t.keyId ?? null)}
+              onpointerdown={(e) => ed.carry.arm(e, () => take(e, t, b))}
+              onclick={() => !ed.carry.justDropped && ed.select(t.keyId ?? null)}
               ondblclick={() => {
                 const k = actionKind(t);
                 if (k === "folder" || k === "back") ed.openFolder(t);
@@ -423,7 +474,7 @@
                 </span>
               {/if}
             </button>
-            {#if selected && geo.grid && ed.editable && !dragging}
+            {#if selected && geo.grid && ed.editable && !cargo}
               <span
                 class="handle"
                 role="slider"
@@ -434,7 +485,10 @@
                 style:left="{bx.x + bx.w}px"
                 style:top="{bx.y + bx.h}px"
                 style:transform="translate(-50%, -50%) scale({1 / scale})"
-                onpointerdown={(e) => startDrag(e, t.keyId ?? "", "resize")}
+                onpointerdown={(e) => startResize(e, t)}
+                onpointermove={(e) => moveResize(e, t)}
+                onpointerup={endResize}
+                onpointercancel={() => (resizing = null)}
               ></span>
             {/if}
           </div>
@@ -451,6 +505,20 @@
     </div>
   </div>
 </div>
+
+{#if cargo && ghost}
+  <div class="ghost" class:over={!!ed.carry.spot?.ok} style:left="{ghost.x}px" style:top="{ghost.y}px" style:width="{ghost.w}px" style:height="{ghost.h}px" style:transform="scale({scale})" aria-hidden="true">
+    <TileFace
+      {ed}
+      {screen}
+      box={{ index: cargo.index, x: 0, y: 0, w: ghost.w, h: ghost.h, colSpan: cargo.colSpan, rowSpan: cargo.rowSpan, circle: geo.mode === "ring", shrunk: false }}
+      tile={cargo.tile}
+      {theme}
+      calendar={isCalendar(cargo.binding)}
+      live={cargo.from ? ed.liveTile(cargo.from.pageId, cargo.from.keyId) : null}
+    />
+  </div>
+{/if}
 
 <style>
   .stage {
@@ -634,19 +702,48 @@
     outline: none;
   }
   .tile-wrap {
-    display: contents;
-  }
-  .tile-wrap.dragging {
-    display: block;
     position: absolute;
     inset: 0;
-    z-index: 5;
     pointer-events: none;
-    filter: drop-shadow(0 12px 18px rgb(0 0 0 / 0.5));
-    opacity: 0.92;
   }
-  .tile-wrap.dragging .hit {
+  .tile-wrap > :global(*) {
     pointer-events: auto;
+  }
+  .tile-wrap.carrying {
+    transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .tile-wrap.in-hand {
+    opacity: 0;
+  }
+  .tile-wrap.into :global(.tile) {
+    outline: 3px solid rgb(76 154 255 / 0.9) !important;
+    transform: scale(1.07);
+  }
+  .tile-wrap :global(.tile) {
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .ghost {
+    position: fixed;
+    z-index: 50;
+    pointer-events: none;
+    transform-origin: 0 0;
+    opacity: 0.8;
+    filter: drop-shadow(0 10px 16px rgb(0 0 0 / 0.45));
+  }
+  .ghost.over {
+    opacity: 0.96;
+  }
+  :global(html.carrying),
+  :global(html.carrying *) {
+    cursor: grabbing !important;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tile-wrap.carrying,
+    .tile-wrap :global(.tile) {
+      transition: none;
+    }
   }
   .tile-wrap.target :global(.tile) {
     outline: 3px solid rgb(76 154 255 / 0.9) !important;
@@ -710,9 +807,6 @@
       top 90ms var(--ease),
       width 90ms var(--ease),
       height 90ms var(--ease);
-  }
-  .drop.swap {
-    border-style: solid;
   }
   .drop.bad {
     border-color: #ff6b6b;

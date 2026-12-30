@@ -1,6 +1,6 @@
 <script lang="ts">
   // Left column: the decks this computer knows (name, link, sync state) and the pages of the open deck.
-  import { boardById } from "../lib/boards";
+  import { boardById, WEB_DECK } from "../lib/boards";
   import type { Device } from "../lib/bridge/types";
   import { MAX_PAGES, MAX_TEXT_BYTES, startPageId } from "../lib/model/doc";
   import { foldersTo, renamePage, setStartPage } from "../lib/model/commands";
@@ -143,6 +143,8 @@
             class:active={i === ed.pageIndex}
             class:drop-above={dropPage === i && dragPage !== null && dragPage > i}
             class:drop-below={dropPage === i && dragPage !== null && dragPage < i}
+            class:drop-into={ed.carry?.spot?.kind === "page" && ed.carry.spot.pageId === p.pageId && ed.carry.spot.ok}
+            data-page-row={p.pageId}
             draggable={renamingPage !== i}
             ondragstart={(e) => {
               dragPage = i;
@@ -223,13 +225,14 @@
 
 {#if confirmForget}
   {@const d = confirmForget}
+  {@const web = d.boardId === WEB_DECK}
   <Dialog title={ed.t("editor.deck.forget_title", { name: d.name })} onclose={() => (confirmForget = null)}>
-    <p>{d.connected ? ed.t("editor.error.forget_connected") : ed.t("editor.deck.forget_text")}</p>
+    <p>{web ? ed.t("editor.deck.forget_web") : d.connected ? ed.t("editor.error.forget_connected") : ed.t("editor.deck.forget_text")}</p>
     {#snippet actions()}
       <button class="btn" onclick={() => (confirmForget = null)}>{ed.t("common.cancel")}</button>
       <button
         class="btn danger solid"
-        disabled={d.connected}
+        disabled={d.connected && !web}
         onclick={() => {
           const deviceId = d.deviceId;
           confirmForget = null;
@@ -270,6 +273,10 @@
     border-right: 1px solid var(--border);
     background: var(--panel);
     overflow: auto;
+  }
+  .row.drop-into {
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1.5px var(--accent);
   }
   .heading {
     margin: 0 8px 6px;
