@@ -3,7 +3,10 @@
 Open-source Stream Deck–style controller for ESP32 touch-screen boards. Turn a cheap ESP32 display into a desk deck:
 hotkeys, macros, app launchers, live widgets, Claude Code controls, smart home — over USB, Bluetooth or Wi-Fi.
 
-> Status: pre-alpha, Phase 0 (foundation). See `docs/SPEC.md`.
+> Status: preparing the first Mac release (0.1.0). Scope: `docs/SPEC.md`; what is left: `docs/LEFT-MAC.md`.
+
+**Install on a Mac** (Apple silicon), once there is a release: download the `.dmg` from GitHub's Releases, drag DeckPult to
+Applications and start it; the guide does the rest. Notes: `docs/releases/`.
 
 - Works with many ESP32 boards via board profiles (`docs/BOARDS.md`).
 - macOS and Windows apps with a full visual editor; any other device can use it as a Bluetooth/USB keyboard.

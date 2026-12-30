@@ -84,6 +84,10 @@ envelope may take up to 15 s (33 KB at the smallest MTU are about 1 700 pieces).
 and the system connects it. The app asks the system for connected (macOS) or paired (Windows) devices with the service.
 It must not disconnect the system's connection, only let go of its own use of it.
 
+On macOS the app also remembers the decks that answered. While the system does not list one, the app asks for it itself
+with a connect request that stays pending until the deck advertises (issue 91: macOS did not reconnect a paired deck that
+had been erased and written back). A deck that refuses the subscription then is forgotten, so no pairing dialog comes back.
+
 **Sending.** Both sides wait for room in the Bluetooth stack instead of dropping pieces: the host uses write without response
 only while the system says it can take more; the deck queues whole frames and retries a notification that found no buffer.
 

@@ -51,12 +51,19 @@ public final class CoreBluetoothCentral: NSObject, BluetoothCentral {
     public func connectedPeers() -> [any BluetoothPeer] {
         guard let manager, manager.state == .poweredOn else { return [] }
         let found = manager.retrieveConnectedPeripherals(withServices: [CBUUID(nsuuid: BluetoothDataService.service)])
-        return found.map { peripheral in
-            if let known = peers[peripheral.identifier], known.peripheral === peripheral { return known }
-            let peer = CoreBluetoothPeer(peripheral)
-            peers[peripheral.identifier] = peer
-            return peer
-        }
+        return found.map(peer(for:))
+    }
+
+    public func knownPeers(_ identifiers: [UUID]) -> [any BluetoothPeer] {
+        guard let manager, manager.state == .poweredOn else { return [] }
+        return manager.retrievePeripherals(withIdentifiers: identifiers).map(peer(for:))
+    }
+
+    private func peer(for peripheral: CBPeripheral) -> CoreBluetoothPeer {
+        if let known = peers[peripheral.identifier], known.peripheral === peripheral { return known }
+        let peer = CoreBluetoothPeer(peripheral)
+        peers[peripheral.identifier] = peer
+        return peer
     }
 
     public func connect(_ peer: any BluetoothPeer) {

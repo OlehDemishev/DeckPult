@@ -61,7 +61,8 @@ Design notes:
   is closed and left alone until it is plugged in again; a busy port, and a port whose deck answered and then fell
   silent, are retried every 5 s. After wake every linked port gets a fresh session.
 - **Bluetooth.** The app never scans and never pairs: the deck is paired as a keyboard in System Settings and the
-  system connects it. macOS has no connection events for such peripherals (`registerForConnectionEvents` is iOS only),
+  system connects it. A deck that answered once is remembered (`bluetooth.decks` in the preferences) and, while the
+  system does not list it, asked for with a pending connect (`retrievePeripherals`). macOS has no connection events for such peripherals (`registerForConnectionEvents` is iOS only),
   so the app asks `retrieveConnectedPeripherals(withServices:)` for the data service every 3 s (a local call to the
   Bluetooth daemon, no radio). It then connects for its own use, discovers the service, subscribes to TX and pings
   like on USB. RX is written without response, in pieces of `maximumWriteValueLength(for: .withoutResponse)`, only
@@ -227,7 +228,7 @@ scripts/release-mac.sh 1.0.0     # app-macos/dist/DeckPult-1.0.0-mac-arm64.dmg a
 One command builds the editor, the plugins and the app, puts them with Node.js into `DeckPult.app`, signs it and makes a disk
 image. Then it checks the image as it is: every part is inside (`DeckPult --check-bundle`), and the built plugin host passes its
 tests with the Node of the app. An image that fails is not kept. The script publishes nothing and makes no tag; it prints the
-`gh release create` command. Needs what "Commands" needs, but Xcode 27 or newer,
+`gh release create` command, with the notes of `docs/releases/<version>.md` when that file exists. Needs what "Commands" needs, but Xcode 27 or newer,
 plus Node 22.13 or newer. Macs with Apple silicon only.
 
 - **Node.js** (D-049). The official build from nodejs.org, version and SHA-256 pinned in the script and its signature checked (Node.js

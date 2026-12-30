@@ -4,6 +4,9 @@ import Observation
 /// Finds decks that the system is connected to over Bluetooth and opens the data link on them
 /// (docs/LINK.md, "Bluetooth"):
 ///
+/// - A deck that answered before is remembered. While the system does not list it, the app asks for it itself: a
+///   pending connect, which the Bluetooth daemon completes when the deck advertises. macOS does not always reconnect a
+///   paired deck on its own, for example after the deck was erased and written back (issue 91).
 /// - The app never scans and never pairs: the user pairs the deck as a keyboard in System Settings and the system
 ///   connects it. The app asks for connected peripherals with the data service and starts its own use of that
 ///   connection. macOS has no connection events for peripherals the system connects (`registerForConnectionEvents` is
@@ -72,6 +75,8 @@ public final class BluetoothManager {
         var answered = false
         /// The system lists the deck as connected.
         var present = true
+        /// The current attempt is on a deck the system did not list.
+        var pending = false
         /// Not before this time.
         var retryAt: Duration = .zero
     }
@@ -83,6 +88,9 @@ public final class BluetoothManager {
     @ObservationIgnored private let autoPoll: Bool
     @ObservationIgnored private var central: (any BluetoothCentral)?
     @ObservationIgnored private var peers: [UUID: Peer] = [:]
+    /// Decks that answered over Bluetooth, on this run or an earlier one.
+    @ObservationIgnored private var known: Set<UUID>
+    @ObservationIgnored private let knownChanged: @MainActor ([UUID]) -> Void
     /// Shared by all peers, so callbacks of a forgotten record never match a new record of the same peer.
     @ObservationIgnored private var nextGeneration = 0
     @ObservationIgnored private var pollTask: Task<Void, Never>?
@@ -93,12 +101,16 @@ public final class BluetoothManager {
     ///     Called once, by `start`.
     ///   - prepare: runs before the first link is adopted while the registry has no host identity (creates it).
     ///   - autoPoll: ask the system every `pollInterval` on its own. Tests turn it off and call `poll()`.
+    ///   - known: the decks remembered from earlier runs; `knownChanged` gets the list whenever it changes.
     public init(registry: DeviceRegistry, policy: Policy = .init(),
+                known: [UUID] = [], knownChanged: @escaping @MainActor ([UUID]) -> Void = { _ in },
                 prepare: @escaping @MainActor () async -> Bool = { true },
                 autoPoll: Bool = true,
                 makeCentral: @escaping @MainActor () -> (any BluetoothCentral)?) {
         self.registry = registry
         self.policy = policy
+        self.known = Set(known)
+        self.knownChanged = knownChanged
         self.prepare = prepare
         self.autoPoll = autoPoll
         self.makeCentral = makeCentral
@@ -160,8 +172,19 @@ public final class BluetoothManager {
             if record.state == .idle { record.peer = peer }
             peers[id] = record
         }
+        let away = known.subtracting(listed)
+        if !away.isEmpty {
+            for peer in central.knownPeers(away.sorted { $0.uuidString < $1.uuidString }) {
+                let id = peer.identifier
+                if peers[id] == nil {
+                    peers[id] = Peer(peer: peer, present: false, retryAt: now)
+                } else if peers[id]?.state == .idle {
+                    peers[id]?.peer = peer
+                }
+            }
+        }
         for (id, record) in peers where !listed.contains(id) && record.state == .idle {
-            if record.retryAt <= now {
+            if record.retryAt <= now && !known.contains(id) {
                 peers[id] = nil  // gone, and nothing left to wait for
             } else {
                 peers[id]?.present = false
@@ -171,11 +194,16 @@ public final class BluetoothManager {
             guard let record = peers[id] else { continue }
             switch record.state {
             case .idle:
-                if record.present, now >= record.retryAt { attempt(id, now: now) }
+                if record.present || known.contains(id), now >= record.retryAt { attempt(id, now: now) }
             case .connecting, .discovering, .subscribing:
+                // A pending connect to a deck that is away waits as long as it takes.
+                if record.state == .connecting, record.pending { break }
                 if now - record.attemptStart >= policy.setupTimeout {
                     // Typical right after pairing starts: the system holds our requests until the user typed the code.
                     Log.bluetooth.notice("\(Self.shortName(id), privacy: .public): set-up timed out")
+                    // Still unsubscribed at a deck the app asked for itself: most likely the system asks the user to
+                    // pair. Asking again and again would bring that dialog back.
+                    if record.state == .subscribing, record.pending { forget(id) }
                     giveUp(id)
                     peers[id]?.retryAt = now + policy.retry
                 }
@@ -208,6 +236,7 @@ public final class BluetoothManager {
             guard var record = peers[id], record.state == .connecting else { return }
             record.connectedLocally = true
             record.state = .discovering
+            record.attemptStart = registry.clock.now  // the set-up time limit counts from here
             peers[id] = record
             record.peer.discoverDataService()
         case .failedToConnect(let id):
@@ -256,6 +285,7 @@ public final class BluetoothManager {
         guard var record = peers[id], let central else { return }
         record.generation = newGeneration()
         record.state = .connecting
+        record.pending = !record.present
         record.attemptStart = now
         record.link = nil
         record.channel = nil
@@ -289,6 +319,8 @@ public final class BluetoothManager {
         case .subscribeFailed:
             guard record.state == .subscribing else { return }
             Log.bluetooth.notice("\(Self.shortName(id), privacy: .public): cannot subscribe to the data service")
+            // Not paired any more (the user removed it, or refused to pair): stop asking for it.
+            if record.pending { forget(id) }
             giveUp(id)
         case .subscription(true):
             guard record.state == .subscribing else { return }
@@ -335,6 +367,7 @@ public final class BluetoothManager {
         guard peers[id]?.generation == generation else { return }
         peers[id]?.answered = true
         peers[id]?.state = .linked
+        if known.insert(id).inserted { saveKnown() }
     }
 
     private func linkClosed(_ id: UUID, generation: Int, reason: CloseReason) {
@@ -388,6 +421,14 @@ public final class BluetoothManager {
         peers[id]?.connectedLocally = false
         record.peer.onEvent = nil
         if availability == .poweredOn { central?.release(record.peer) }
+    }
+
+    private func forget(_ id: UUID) {
+        if known.remove(id) != nil { saveKnown() }
+    }
+
+    private func saveKnown() {
+        knownChanged(known.sorted { $0.uuidString < $1.uuidString })
     }
 
     private func newGeneration() -> Int {

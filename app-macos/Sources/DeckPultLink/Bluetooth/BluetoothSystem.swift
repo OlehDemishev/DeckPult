@@ -82,7 +82,10 @@ public protocol BluetoothCentral: AnyObject {
     var onEvent: (@MainActor (BluetoothCentralEvent) -> Void)? { get set }
     /// Peers the system is connected to that have the data service. Never scans; cheap (asks the local Bluetooth daemon).
     func connectedPeers() -> [any BluetoothPeer]
-    /// Starts this app's own use of a connection the system already has.
+    /// The peers for identifiers this computer has seen before, connected or not. Never scans.
+    func knownPeers(_ identifiers: [UUID]) -> [any BluetoothPeer]
+    /// Starts this app's own use of a connection the system already has. For a peer that is not connected the request
+    /// stays pending until it advertises or until `release`.
     func connect(_ peer: any BluetoothPeer)
     /// Ends this app's own use of the connection. The system's connection (the deck's keyboard) stays.
     func release(_ peer: any BluetoothPeer)

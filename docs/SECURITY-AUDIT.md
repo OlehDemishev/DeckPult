@@ -102,7 +102,21 @@ All run as tests, so CI repeats them.
 
 Not attacked: a real deck over the air, and the released app once it is signed.
 
-## Open: smart-home plugin
+## Added on 2026-12-30, before the first release
+
+- **Web deck (D-091)**, not covered above. Read with its tests: only the files of the build are served, from memory, so no
+  path reaches the disk; a `Host` that is not an IP address or a `.local` name is refused (DNS rebinding); a WebSocket with
+  another `Origin` is refused (`CodecTests.swift`); strict `Content-Security-Policy`; the key stays in the part of the
+  address a browser does not send. Accepted limits, in docs/LINK.md: the page comes over plain HTTP, and whoever sees the
+  QR code can press that deck's keys.
+- **Remembered Bluetooth decks** (issue 91): the app asks only for decks that answered before; a new one still needs the
+  system's pairing with the 6-digit code. A deck that refuses the subscription is forgotten.
+- **Item 36** is out of date: firmware updates exist and are signed (docs/FIRMWARE-UPDATE.md). The release key is still to
+  be made (docs/LEFT-MAC.md).
+- The two smart-home findings below are **fixed**: entity IDs are checked (`plugins/smart-home/index.ts`, `ENTITY_ID`), and
+  lamps without a key are kept only up to 64 (`tuya.ts`).
+
+## Open: smart-home plugin (closed, see above)
 
 Read on `feat/smart-lamps`, not run. Reported to the session that works on it.
 

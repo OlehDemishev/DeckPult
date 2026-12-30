@@ -17,6 +17,7 @@ public final class LinkCoordinator {
     @ObservationIgnored private let boards: Bool
 
     private static let lastPortKey = "wifi.lastPort"
+    private static let bluetoothDecksKey = "bluetooth.decks"
     /// Developer setting: one extra serial path (for example the pseudo terminal of the virtual deck) opened like an
     /// Espressif USB port, in addition to the real ones.
     public static let serialPathVariable = "DECKPULT_SERIAL_PATH"
@@ -48,7 +49,10 @@ public final class LinkCoordinator {
             return await USBManager.openSerialPort(path)
         })
         self.bluetoothManager = BluetoothManager(
-            registry: registry, prepare: { [weak self] in await self?.ensureIdentity() == true },
+            registry: registry,
+            known: (defaults.stringArray(forKey: Self.bluetoothDecksKey) ?? []).compactMap(UUID.init(uuidString:)),
+            knownChanged: { ids in defaults.set(ids.map(\.uuidString), forKey: Self.bluetoothDecksKey) },
+            prepare: { [weak self] in await self?.ensureIdentity() == true },
             makeCentral: { CoreBluetoothCentral.makeIfConfigured() })
     }
 
