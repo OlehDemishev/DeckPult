@@ -26,24 +26,30 @@ import { CATALOGS, type Locale, type MessageKey, type Params, createTranslator, 
 import { UPLOADED_ICON, decodeIcon, fromBase64, toBase64, toRgba } from "../icons/dpi";
 import {
   type Grid,
+  type Landing,
   addPage,
   addTile,
   deletePage,
   deleteTile,
   duplicatePage,
   freeCell,
+  insertTile,
   isOrdered,
   moveTile,
+  moveToPage,
   movePage,
+  updateTile,
   reorderTile,
   resizeTile,
   setTransition,
   setWallpaper,
   transitionName,
 } from "../model/commands";
-import { MAX_TEXT_BYTES, cloneJson, cutToBytes, emptyDocument, setField, findPage, isEditable, pageMode, placeOf, rotationOf, startPageId, type Place } from "../model/doc";
+import { MAX_PAGES, MAX_TEXT_BYTES, MAX_TILES, cloneJson, cutToBytes, emptyDocument, setField, findPage, isEditable, pageMode, placeOf, rotationOf, startPageId, withPlace, type Place } from "../model/doc";
 import type { LayoutDoc, Page, Tile, TransitionName } from "../model/types";
 import { type Issue, hasErrors, validate } from "../model/validate";
+import type { PaletteItem } from "../model/palette";
+import { type Cargo, Carry, type Spot } from "./carry.svelte";
 import { Saver } from "./saver";
 
 export interface Toast {
@@ -59,6 +65,8 @@ interface HistoryEntry {
   key: string | null;
   /** Set when the step also replaced what the keys do. */
   actions?: HostActionsConfig;
+  /** What to put back when the step changed what single keys do: the actions by "page/key", null = none. */
+  bindings?: Record<string, HostAction | null>;
 }
 
 /** Another deck's pages laid out for this one, and what their keys do. */
@@ -67,6 +75,8 @@ export interface DeckCopy extends ReflowResult {
 }
 
 const COALESCE_MS = 1200;
+/** After the last save this long until the deck gets the changes. */
+const AUTO_SEND_MS = 700;
 const MAX_HISTORY = 200;
 
 export class Editor {
@@ -128,6 +138,12 @@ export class Editor {
   private iconRequests = new Set<string>();
   private iconRetry: ReturnType<typeof setTimeout> | undefined;
   private iconRetries = 0;
+
+  /** What the pointer drags over the editor. */
+  readonly carry = new Carry(this);
+  /** Changes are saved but not handed to the deck yet; they go on their own (D-093). */
+  sendSoon = $state(false);
+  private sendTimer: ReturnType<typeof setTimeout> | undefined;
 
   readonly t = (key: MessageKey, params?: Params) => createTranslator(this.locale)(key, params);
   /** A text from a plugin's manifest: a key of the catalogs, or the plain text of a third-party plugin (docs/PLUGINS.md). */
@@ -225,7 +241,9 @@ export class Editor {
 
   async selectDevice(deviceId: string) {
     if (deviceId === this.deviceId && this.doc) return;
+    this.carry.cancel();
     await this.flushSave();
+    this.sendNow();
     this.deviceId = deviceId;
     this.doc = null;
     this.foreignFormat = false;
@@ -315,11 +333,41 @@ export class Editor {
         this.saveError = null;
         // The app assigns layoutId and owns revision; edits made meanwhile stay.
         if (this.deviceId === deviceId && this.doc) this.adoptIds(stored);
+        this.scheduleSend(deviceId);
       },
       failed: (e) => {
         if (this.deviceId === deviceId) this.saveError = this.errorText(e);
       },
     });
+  }
+
+  /** Hands saved changes to the deck after a short pause. Problems and conflicts wait for the user. */
+  private scheduleSend(deviceId: string) {
+    if (deviceId !== this.deviceId) {
+      // Saved while another deck was being opened.
+      void this.bridge.request("layout.send", { deviceId }).catch(() => {});
+      return;
+    }
+    clearTimeout(this.sendTimer);
+    this.sendSoon = !this.blocked && this.sync.state !== "conflict";
+    // During a transfer: when it ends (syncChanged).
+    if (!this.sendSoon || this.sync.state === "sending" || this.sync.state === "pulling") return;
+    this.sendTimer = setTimeout(() => {
+      // Changed again meanwhile: the next save starts over.
+      if (deviceId !== this.deviceId || !this.sendSoon || this.saver?.dirty) return;
+      this.sendSoon = false;
+      if (this.blocked) return;
+      this.bridge.request("layout.send", { deviceId }).catch((e: unknown) => {
+        if (!(e instanceof BridgeError && e.code === "busy")) this.toast(this.errorText(e), "error");
+      });
+    }, AUTO_SEND_MS);
+  }
+
+  /** Before another deck opens: what still waits for the pause goes now. */
+  private sendNow() {
+    clearTimeout(this.sendTimer);
+    if (this.sendSoon && this.deviceId && !this.blocked) void this.bridge.request("layout.send", { deviceId: this.deviceId }).catch(() => {});
+    this.sendSoon = false;
   }
 
   private adoptIds(from: LayoutDoc) {
@@ -344,6 +392,9 @@ export class Editor {
     if (deviceId !== this.deviceId) return;
     // A pull replaced the document: it wins, and undo starts over.
     this.saver?.drop();
+    this.carry.cancel();
+    clearTimeout(this.sendTimer);
+    this.sendSoon = false;
     const keepPage = this.page?.pageId;
     this.setDocument(layout);
     this.retryMissingIcons(true);
@@ -366,6 +417,10 @@ export class Editor {
       void this.bridge.request("layout.get", { deviceId }).then(({ layout }) => {
         if (layout && this.deviceId === deviceId) this.adoptIds(layout);
       });
+    if (this.sendSoon) {
+      if (sync.state === "conflict") this.sendSoon = false;
+      else if (before === "sending" || before === "pulling") this.scheduleSend(deviceId);
+    }
   }
 
   async send() {
@@ -380,7 +435,11 @@ export class Editor {
       return;
     }
     const deviceId = this.deviceId;
-    if (!(await this.flushSave())) {
+    clearTimeout(this.sendTimer);
+    const saved = await this.flushSave();
+    clearTimeout(this.sendTimer);
+    this.sendSoon = false;
+    if (!saved) {
       this.toast(this.saveError ?? this.t("editor.error.generic"), "error");
       return;
     }
@@ -791,7 +850,9 @@ export class Editor {
   /** Where things are now, to come back to after `entry` is restored. */
   private stepBack(entry: HistoryEntry): HistoryEntry {
     const now: HistoryEntry = { doc: this.doc!, pageIndex: this.pageIndex, key: this.selectedKey };
-    return entry.actions ? { ...now, actions: this.hostActions } : now;
+    if (entry.actions) return { ...now, actions: this.hostActions };
+    if (!entry.bindings) return now;
+    return { ...now, bindings: Object.fromEntries(Object.keys(entry.bindings).map((k) => [k, this.hostActions.bindings[k] ?? null])) };
   }
 
   private restore(entry: HistoryEntry) {
@@ -804,6 +865,154 @@ export class Editor {
       this.hostActions = entry.actions;
       void this.saveHostActionsNow(true);
     }
+    if (entry.bindings) this.putBindings(entry.bindings);
+  }
+
+  /** Changes what several keys do, in one save. */
+  private putBindings(changes: Record<string, HostAction | null>) {
+    const bindings = { ...this.hostActions.bindings };
+    for (const [key, action] of Object.entries(changes)) {
+      if (action) bindings[key] = action;
+      else delete bindings[key];
+    }
+    this.hostActions = { ...this.hostActions, bindings };
+    this.scheduleHostActionsSave();
+  }
+
+  /** An edit of the document together with what keys do: one undo step for both. */
+  private applyWithBindings(change: (doc: LayoutDoc) => { doc: LayoutDoc; bindings: Record<string, HostAction | null> } | null, opts: { select?: string | null; page?: number } = {}): boolean {
+    let changes: Record<string, HostAction | null> = {};
+    const ok = this.apply((doc) => {
+      const r = change(doc);
+      changes = r?.bindings ?? {};
+      return r?.doc ?? null;
+    }, opts);
+    if (!ok) return false;
+    const before = Object.fromEntries(Object.keys(changes).map((k) => [k, this.hostActions.bindings[k] ?? null]));
+    this.past = [...this.past.slice(0, -1), { ...this.past.at(-1)!, bindings: before }];
+    this.putBindings(changes);
+    return true;
+  }
+
+  // ---- Building by dragging -----------------------------------------------------------------------------------------
+
+  private gridOf(page: Page): { grid: Grid; ordered: boolean } {
+    return { grid: this.screen ? pageGrid(this.screen, page.cols ?? 0, page.rows ?? 0) : { cols: 1, rows: 1 }, ordered: this.pageIsOrdered(page) };
+  }
+
+  canDropOnPage(cargo: Cargo, pageId: string): boolean {
+    const page = this.doc?.pages.find((p) => p.pageId === pageId);
+    if (!page || cargo.tile.targetPageId === pageId) return false;
+    if (cargo.from?.pageId === pageId) return true; // Back to its own page: opens it, a drop changes nothing.
+    const { grid, ordered } = this.gridOf(page);
+    return (page.tiles ?? []).length < MAX_TILES && (ordered || freeCell(page, grid) !== null);
+  }
+
+  /** The pointer rests on a page or a folder with something in hand: shows that page. */
+  openForDrop(spot: Extract<Spot, { kind: "page" | "folder" }>) {
+    const index = this.doc ? findPage(this.doc, spot.pageId) : -1;
+    if (index >= 0 && index !== this.pageIndex) this.selectPage(index, { viaFolder: spot.kind === "folder" });
+  }
+
+  drop(cargo: Cargo, spot: Spot) {
+    if (!this.doc || !this.page) return;
+    const target = spot.kind === "page" || spot.kind === "folder" ? findPage(this.doc, spot.pageId) : this.pageIndex;
+    if (target < 0) return;
+    const at = spot.kind === "cell" ? { col: spot.col, row: spot.row } : spot.kind === "index" ? { index: spot.index } : undefined;
+    if (cargo.item) {
+      if (spot.kind === "replace") this.replaceTile(spot.keyId, cargo.item);
+      else this.insertAction(cargo.item, target, at);
+      return;
+    }
+    if (!cargo.from) return;
+    const from = findPage(this.doc, cargo.from.pageId);
+    const { keyId } = cargo.from;
+    if (from < 0) return;
+    if (from !== target) this.moveToPage(from, keyId, target, at);
+    else if (spot.kind === "cell") this.moveTo(keyId, spot.col, spot.row);
+    else if (spot.kind === "index") this.reorder(keyId, spot.index);
+  }
+
+  /** A new page for a folder from the list, with a tile that leads back. */
+  private withFolderPage(doc: LayoutDoc, item: PaletteItem): { doc: LayoutDoc; tile: Tile } | null {
+    if (!item.newPage) return { doc, tile: item.tile };
+    const added = addPage(doc, cutToBytes(this.t("editor.page.new_name", { n: doc.pages.length + 1 }), MAX_TEXT_BYTES));
+    const page = added?.doc.pages[added.index];
+    if (!added || !page) return null;
+    const { grid, ordered } = this.gridOf(page);
+    const back = addTile(added.doc, added.index, grid, ordered, undefined, { keyId: "back", kind: "TILE_KIND_FOLDER", iconId: "sym:left" });
+    return back && { doc: back.doc, tile: { ...item.tile, targetPageId: page.pageId } };
+  }
+
+  private noRoom(page: Page | undefined, item?: PaletteItem) {
+    if (item?.newPage && (this.doc?.pages.length ?? 0) >= MAX_PAGES) this.toast(this.t("editor.page.limit", { max: MAX_PAGES }), "error");
+    else this.toast(this.t((page?.tiles ?? []).length >= MAX_TILES ? "editor.tile.page_limit" : "editor.tile.page_full"), "error");
+  }
+
+  /** Puts an action from the list on a page: where it was dropped, or in the first free place. */
+  insertAction(item: PaletteItem, pageIndex = this.pageIndex, at?: Landing): boolean {
+    const page = this.doc?.pages[pageIndex];
+    if (!page?.pageId) return false;
+    const { grid, ordered } = this.gridOf(page);
+    let keyId = "";
+    const ok = this.applyWithBindings((doc) => {
+      const made = this.withFolderPage(doc, item);
+      const r = made && insertTile(made.doc, pageIndex, grid, ordered, made.tile, at);
+      if (!r) return null;
+      keyId = r.keyId;
+      return { doc: r.doc, bindings: { [`${page.pageId}/${keyId}`]: item.binding ? cloneJson(item.binding) : null } };
+    });
+    if (!ok) this.noRoom(page, item);
+    else if (pageIndex === this.pageIndex) this.select(keyId);
+    else this.movedToast(page, "editor.tile.added_to");
+    return ok;
+  }
+
+  /** Gives a tile another action. Place and size stay. */
+  replaceTile(keyId: string, item: PaletteItem): boolean {
+    const page = this.page;
+    const old = page?.tiles?.find((t) => t.keyId === keyId);
+    if (!page || !old || !isEditable(old)) return false;
+    const ok = this.applyWithBindings(
+      (doc) => {
+        const made = this.withFolderPage(doc, item);
+        return made && {
+          doc: updateTile(made.doc, this.pageIndex, keyId, () => withPlace({ ...cloneJson(made.tile), keyId }, placeOf(old))),
+          bindings: { [`${page.pageId}/${keyId}`]: item.binding ? cloneJson(item.binding) : null },
+        };
+      },
+      { select: keyId },
+    );
+    if (!ok) this.noRoom(page, item);
+    else this.toast(this.t("editor.tile.replaced"), "info", { label: this.t("editor.undo"), run: () => this.undo() });
+    return ok;
+  }
+
+  /** Moves a tile, and what it does, to another page. */
+  moveToPage(from: number, key: string, to: number, at?: Landing): boolean {
+    const source = this.doc?.pages[from];
+    const target = this.doc?.pages[to];
+    if (!source || !target) return false;
+    let keyId = "";
+    const ok = this.applyWithBindings((doc) => {
+      const r = moveToPage(doc, { page: from, keyId: key, ...this.gridOf(source) }, { page: to, ...this.gridOf(target), at });
+      if (!r) return null;
+      keyId = r.keyId;
+      const old = `${source.pageId}/${key}`;
+      return { doc: r.doc, bindings: { [`${target.pageId}/${keyId}`]: this.hostActions.bindings[old] ?? null, [old]: null } };
+    });
+    if (!ok) this.noRoom(target);
+    else if (to === this.pageIndex) this.select(keyId);
+    else {
+      if (this.selectedKey === key) this.selectedKey = null;
+      this.movedToast(target);
+    }
+    return ok;
+  }
+
+  private movedToast(page: Page, text: MessageKey = "editor.tile.moved_to") {
+    const name = page.name || this.t("editor.page.unnamed");
+    this.toast(this.t(text, { name }), "info", { label: this.t("editor.undo"), run: () => this.undo() });
   }
 
   selectPage(index: number, opts: { viaFolder?: boolean; dir?: "left" | "right" | "up" | "down" } = {}) {
@@ -935,7 +1144,7 @@ export class Editor {
     this.clipboard = saved;
   }
 
-  /** Keyboard move: one cell on grids (swapping with a tile of the same size), one place in the list otherwise. */
+  /** Keyboard move: one cell on grids (the tiles there make way), one place in the list otherwise. */
   moveSelected(dc: number, dr: number) {
     const tile = this.selectedTile;
     const key = this.selectedKey;

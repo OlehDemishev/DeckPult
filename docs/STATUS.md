@@ -3,12 +3,18 @@
 <!-- summary:start -->
 **Stage:** Phases 0–5 merged into `main`; the Mac app has Settings and a menu bar panel. ES3C35P checked on the device; the
 7B runs at 36 frames a second since 2026-12-22 (pull/60); the ESP32-2424S012 never ran yet
-**Updated:** 2026-12-25
+**Updated:** 2026-12-30
 
 **Now:**
 - Choosing between computers on the deck (`feat/choose-computer`, on top of pull/81): built, not on a deck yet
 - Setup guide for the first run (pull/81, on top of pull/80): pictures approved by Oleh, not installed yet
 - Set up a new board from the Mac app (pull/80): in the installed app 0.0.12, not tried on a real board yet
+- Building by dragging in the editor, changes on the deck at once (pull/88, merged, D-093); in the app 0.0.15 on Oleh's Mac, confirmed by Oleh on 2026-12-27. The ES3C35P stays on the open page meanwhile (pull/89, on the board since 2026-12-30)
+- Permissions that survive an update (pull/87, merged): local builds signed with a certificate; the first one is 0.0.15
+- Native app for iPhone and iPad (pull/86, merged, D-092): on Oleh's iPhone 17 Pro Max with the pages of the 7B, confirmed by
+  Oleh on 2026-12-27; not on the iPad yet
+- Web deck for iPad and phone (pull/85, Phase 3b): connected on the iPad mini; pages and swipes there not confirmed.
+  In the app 0.0.14 on Oleh's Mac since 2026-12-27, together with pull/80
 - Key for dark and light colours in the side strip, and a schedule in the Mac app (pull/79): on the ES3C35P with the
   app 0.0.11, confirmed by Oleh on 2026-12-25; the 7B still needs the firmware
 - Phase 6 in order, at Oleh's request (2026-12-25): flashing a new board from the Mac app, first run, three computers for one deck
@@ -18,7 +24,7 @@
 - Calendar and statistics page (pull/75, merged): on the ES3C35P with the app 0.0.7, confirmed by Oleh on 2026-12-23
 - Watch-like look: both parts are done and confirmed on the ES3C35P (pull/73, pull/74); on the 7B with pull/76
 - Claude's questions on the deck (pull/65, pull/66, merged): behind a setting that is off
-- Oleh's Mac runs the app 0.0.12 since 2026-12-25; the ES3C35P the firmware of pull/79, the 7B that of pull/76
+- Oleh's Mac runs the app 0.0.15 (main, pull/80, pull/88, pull/89) since 2026-12-27; the ES3C35P that of pull/89 since 2026-12-30, the 7B that of pull/76
 - Night work without Oleh (2026-12-23), merged: pull/67 to pull/70, small fixes and German and Ukrainian in the app and on the decks
 - Waveshare 7B (pull/60, merged): 36 frames a second, Oleh's pages are on it, confirmed by Oleh
 - Firmware updates from the Mac app (pull/59, merged): good update, crashing firmware and pulled cable passed on the ES3C35P, confirmed by Oleh
@@ -34,6 +40,10 @@
 **Needs Oleh:**
 - 🔧 Set up a board from the app: say which board may be erased
 - 🔧 Connect the 7B by USB for the firmware with the colour key
+- Approve D-093 (edits reach the deck without a button)
+- 🔧 Try the app on the iPad mini too: connect it to the Mac by cable. Approve D-092
+- 🔧 Try the web deck on the iPad mini or the Xiaomi 11T: pages and swipes. Approve D-091
+- 🔧 Later: the 7B still has the firmware of pull/76; a new one brings the colour key and keeps the open page
 - Decide whether the calendar shows appointments: the app then needs access to the Mac's calendar
 - Decide whether DeckPult may switch on Claude's accessibility mode by itself while a question waits (docs/CLAUDE-QUESTIONS.md)
 - Say which key of the main page gives way to the Claude tile
@@ -64,6 +74,85 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-30 — The open page is kept, checked on the ES3C35P (branch `feat/deck-keeps-page`)
+
+Done: the firmware of pull/89 is on the ES3C35P, after a copy of its flash; written and compared.
+Checked on the board over USB by the orchestrator session, at Oleh's word ("flash it and check it", by voice), without a look at the
+screen: the board's own log named the page it built. An edited layout keeps the open page, twice in a row and with the pages in
+another order; a deleted open page and another layout lead to the start page. Oleh's layout was put back and read back the same.
+Left: the way back out of folders was tested in the simulator only (it needs a touch). The 7B was not flashed.
+
+## 2026-12-27 — The boards stay on the open page while a layout is edited (branch `feat/deck-keeps-page`)
+
+Done: after a new revision of the same layout a board keeps the page it shows and the way back out of folders; before, it went to the
+start page every time, which the automatic sending of pull/88 would do on every change. A page that is gone, and another layout, still
+lead to the start page. The virtual deck and the iPhone app did this already.
+Checked: simulator and C++ tests (148, one new); firmware builds for all three boards.
+Confirmed by Oleh on 2026-12-27 in the installed app: building a page by dragging (pull/88). This firmware is not part of that.
+Installed: the app 0.0.15, signed, on Oleh's Mac with copies of the old app and data; the ES3C35P linked over Bluetooth.
+Pull/88: GitHub had no Mac for the iPhone and Mac release jobs; both passed locally on the same commit, so it was merged.
+Left: 🔧 not on a board yet. Live values are cleared until the computer sends them again, as before.
+
+## 2026-12-27 — Building pages by dragging (branch `feat/editor-drag-build`)
+
+Done: the editor works like Ulanzi Studio, at Oleh's request. A searchable list of actions on the right (keys, computer, pages and
+folders, live tiles, plugins, installed applications) is dragged onto the deck; on a tile it replaces the action. Tiles of any size make
+way for a moved or resized one. A tile goes to another page through the page list or a folder tile, and takes its computer action along.
+"New folder" makes its page with a way back. Changes go to the deck on their own about a second after the last one (D-093).
+Checked: editor 262 tests, check and build; web deck check and tests; translations; in a browser with the mock
+app: 7B landscape, ES3C35P portrait, round deck; drag, make way, replace, folder, page list, Escape.
+Pull/87: the Mac release job got no runner on GitHub; the same script had passed locally, so it was merged.
+Left: not tried in the installed app or on a real deck. The boards jump to the start page after every sent change; that needs a
+firmware change (next branch). No rearranging by finger on the iPhone or iPad yet.
+
+## 2026-12-27 — Keep the permissions over an update (branch `feat/stable-signature`)
+
+Done: `scripts/release-mac.sh <version> --local` signs with the "Apple Development" certificate in the keychain, found by itself; ad hoc
+with a warning when there is none. Releases (Developer ID, or unsigned) are made as before. Cause: the installed 0.0.14 is signed ad hoc,
+so its Accessibility entry fitted an earlier build only, and the keys of the iPhone deck did nothing. When macOS refuses a key press,
+the menu bar icon now shows the orange dot and the panel says why, with a button to System Settings.
+Checked: two builds of different code with `--local`: `codesign --verify --deep --strict` passes, their requirements are the same for the app
+and for Node.js and name no cdhash, and the second build meets the requirement of the first. Without a certificate the command warns
+and signs ad hoc. All Mac app tests, editor check and tests, translations. pull/86 was merged with two CI jobs that GitHub gave no
+computer; both were run on the Mac (tests and build of the iPhone app, Mac release build), without starting the released app.
+Left: not installed. The installed app also has pull/80, which is not in `main`: the next build for Oleh's Mac has to contain it. The deck
+itself does not show a refused key: the protocol has no message for it. A script of the user that fails for the same reason
+(`claude-say.js`) only gives an exit code, so it does not show the notice; the next refused key does. The notice was not seen on a
+screen yet.
+
+## 2026-12-27 — Native deck app for iPhone and iPad (branch `feat/ios-app`)
+
+Done: `app-ios/`, a SwiftUI app after the mock-up Oleh approved: pairs with the QR code of the Mac app, pages, folders that open out
+of their tile, dials, volume strip, dark and light, Claude's questions, list of pages, settings, dark screen. Own arrangement for
+iPad and iPhone in both orientations. Handshake and encryption moved into `DeckPultWire`, shared by both apps; no protocol change.
+Copying pages in the editor keeps a page of one widget (the calendar) over the whole screen; it became one small tile before.
+Checked: 17 tests on the Mac, five of them against the Mac app's real Wi-Fi server and registry (pairing key, pages, icon, live values, keys, swipes,
+reconnecting, a wrong key, a question); build for iOS 27.3, unsigned; pictures of all 14 pages of Oleh's layout at six screen sizes, with
+made-up values. Mac app, editor and translation checks pass.
+Installed on Oleh's iPhone 17 Pro Max (iOS 27.4) the same day, signed with their team's existing profile (valid until 2027-12-21).
+It connected at 15:44 by the QR code and took 15 pages; Oleh confirmed it on the screen ("на экране ок"). All 135 tiles of the 7B are there, with their 51 actions.
+Left: finding the computer by Bonjour is untested. For use outside
+the home network: `Pairing` keeps one host, `HostFinder` knows only Bonjour, and `HostAddress.excludedPrefixes` leaves out `utun`,
+so an address in a VPN is never offered. Put off by Oleh on 2026-12-27 ("only at home for now"); options for later:
+Tailscale, or a relay of our own before a public release. App Store release not prepared. No weather panel, no music keys. Copies of pages
+made before keep the small calendar.
+
+## 2026-12-27 — An iPad or phone as a deck (branch `feat/web-deck`)
+
+Done (D-090, D-091): the Mac app serves the page of `deck-web` and pairs it with a QR code (menu bar panel, or Settings, Decks). It shows the same
+pages, tiles and live values as a board, with swipes that follow the finger, folders that grow out of their tile, dials and long
+presses. The computer presses the keys, from the pages it sent itself. A web deck always takes its pages from the computer, so an
+old open page cannot overwrite newer edits. "Forget deck" works while it is connected. The protocol did not change.
+New dependency: `@noble/ciphers` 2.5.0 (MIT), because a page over HTTP has no WebCrypto.
+Checked: virtual deck 154 tests, web deck 10, editor 251, plugin host, all of `swift test`, translations. The real app code with a
+separate data folder and the page in macOS WebKit, at the sizes of an iPad mini, iPhone 17 Pro Max and iPhone 13 mini: drawing, swipes,
+folders, a dial, connecting through the QR code, coming back after a restart of the app, missing code, wrong key.
+Fixed on the way: opening the app while it runs (Finder, Spotlight) showed nothing; now it opens the settings. Tried in the
+installed app 0.0.14.
+Left: a real iPad or phone. That keys arrive in other applications (only the events are tested). No Claude questions, side strips, weather
+or full-screen calendar and statistics panels yet. The page cannot keep the screen on: Auto-Lock has to be Never. The Windows app does not
+serve it.
 
 ## 2026-12-25 — Choose the active computer on the deck (branch `feat/choose-computer`)
 

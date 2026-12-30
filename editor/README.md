@@ -8,7 +8,7 @@ against a built-in mock app. Owner: Gemini.
 - **Left:** the decks this computer knows (name, link, sync state; rename, forget, copy from another deck) and the pages
   of the open deck (add, rename, reorder by drag or Alt+↑/↓, duplicate, delete, start page).
 - **Middle:** the deck in its true shape and proportions, drawn with the firmware's own geometry and fonts. Grid pages:
-  click to select, drag to move (dashed outline = drop target, solid = swap, red = not possible), drag the corner to
+  click to select, drag to move (dashed outline = drop target, the other tiles make way, red = not possible; onto a page or a folder moves it there), drag the corner to
   resize, click an empty cell to add. Ring, carousel and single-tile pages are shown in their own look; there a tile is
   dragged onto another to change the order. Double-click (or Enter) opens a folder; "Back" returns.
   Keyboard: arrows move the focus, Alt+arrows move the tile, Alt+Shift+arrows resize it, Delete removes it.
@@ -24,7 +24,7 @@ against a built-in mock app. Owner: Gemini.
   ≤ 256 colours with alpha and encoded as DPI1, then sent with `icon.put`. SVG is only ever drawn through an `<img>`
   (never put into the page), so its scripts and links do not run.
 - **Editing:** undo/redo (⌘Z / ⇧⌘Z, Ctrl+Z / Ctrl+Y), copy, cut, paste, duplicate (⌘D), autosave 500 ms after a change and
-  before every send, "Send to deck" (⌘↩) with progress from `sync.changed`, a conflict dialog, plain-language errors.
+  before every send, changes sent on their own about a second after the last one, "Send to deck" (⌘↩) for what waits, progress from `sync.changed`, a conflict dialog, plain-language errors.
   All limits of EDITOR.md are checked as the user types (labels and names in UTF-8 bytes, page envelope size in bytes).
 
 ## Structure
