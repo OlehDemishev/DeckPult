@@ -32,3 +32,8 @@ signing/
 
 # Throwaway signing key of this computer (scripts/firmware-dev-key.sh)
 firmware/.dev-key/
+
+# Made by scripts/gen-ios-project.sh
+app-ios/*.xcodeproj/
+app-ios/App/Info.plist
+app-ios/App/*.lproj/

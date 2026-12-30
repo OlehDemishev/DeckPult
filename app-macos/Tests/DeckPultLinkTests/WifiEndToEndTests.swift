@@ -402,3 +402,56 @@ final class WifiTestDeck {
         service.stop()
     }
 }
+
+@MainActor
+@Suite(.timeLimit(.minutes(1))) struct WebDeckTests {
+    let store = InMemoryLinkKeyStore()
+    let registry = DeviceRegistry(identity: testIdentity)
+    let service: WifiService
+
+    init() {
+        let files = WebDeckFiles(files: ["/index.html": .init(contentType: "text/html; charset=utf-8", body: Data("<p>deck".utf8))])
+        service = WifiService(
+            vault: LinkKeyVault(store: store), registry: registry,
+            configuration: .init(ports: [0], loopbackOnly: true, advertise: false, webDeck: files), hostAddress: { nil })
+    }
+
+    @Test func handsOutItsFilesAndNothingElse() async throws {
+        let invitation = try await service.invite()
+        defer { service.stop() }
+        let (body, response) = try await URLSession.shared.data(from: URL(string: invitation.url(host: "127.0.0.1"))!)
+        let http = try #require(response as? HTTPURLResponse)
+        #expect(http.statusCode == 200)
+        #expect(String(decoding: body, as: UTF8.self) == "<p>deck")
+        #expect(http.value(forHTTPHeaderField: "X-Content-Type-Options") == "nosniff")
+        #expect(http.value(forHTTPHeaderField: "Content-Security-Policy")?.contains("frame-ancestors 'none'") == true)
+        for path in ["../../etc/passwd", "%2e%2e/index.html", "other"] {
+            let (_, response) = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:\(invitation.port)/\(path)")!)
+            #expect((response as? HTTPURLResponse)?.statusCode == 404)
+        }
+    }
+
+    @Test func anInvitedDeckIsKeptOnceItConnected() async throws {
+        let invitation = try await service.invite()
+        defer { service.stop() }
+        let fragment = try #require(invitation.url(host: "mac.local").split(separator: "#").last)
+        let parsed = try #require(WebDeckInvitation.parse(fragment: String(fragment)))
+        #expect(parsed.deviceId == invitation.deviceId)
+        #expect(try store.deviceIds().isEmpty)
+
+        let deck = WifiTestDeck(port: invitation.port, deviceId: parsed.deviceId, linkKey: parsed.key)
+        #expect(await deck.connect() != nil)
+        #expect(await eventually { (try? store.key(for: invitation.deviceId)) == parsed.key })
+        // Closing the window changes nothing any more.
+        await service.withdraw(invitation.deviceId)
+        #expect(service.isListening)
+        #expect(try await service.invitation(for: invitation.deviceId) == invitation)
+    }
+
+    @Test func anUnusedInvitationEndsWithItsWindow() async throws {
+        let invitation = try await service.invite()
+        await service.withdraw(invitation.deviceId)
+        #expect(!service.isListening)
+        #expect(try store.deviceIds().isEmpty)
+    }
+}

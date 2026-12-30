@@ -164,12 +164,16 @@ static void clear_live(deck_t *d) {
 }
 
 // The active layout decides how the deck stands; a quarter turn swaps width and height.
-static void open_start_page(deck_t *d) {
+static void take_orientation(deck_t *d) {
     d->screen = d->native;
     if (manifest(d)->rotation % 180) {
         d->screen.width = d->native.height;
         d->screen.height = d->native.width;
     }
+}
+
+static void open_start_page(deck_t *d) {
+    take_orientation(d);
     int start = find_page(d, manifest(d)->start_page_id);
     d->back_count = 0;
     open_page(d, start > 0 ? (uint16_t)start : 0);
@@ -402,6 +406,41 @@ bool deck_layout_page(deck_t *d, const deckpult_v0_LayoutPage *msg, deckpult_v0_
     return true;
 }
 
+// Where the user is, by page id: the numbers of the pages change with the layout.
+typedef struct {
+    deck_page_id_t current;
+    deck_page_id_t back[BACK_DEPTH];
+    uint8_t back_count;
+} whereabouts_t;
+
+static whereabouts_t whereabouts(const deck_t *d) {
+    const deck_manifest_t *m = manifest(d);
+    whereabouts_t w = {.back_count = 0};
+    if (d->current < m->page_count) COPY(w.current, m->page_ids[d->current]);
+    for (uint8_t i = 0; i < d->back_count; i++)
+        if (d->back[i] < m->page_count) COPY(w.back[w.back_count++], m->page_ids[d->back[i]]);
+    return w;
+}
+
+// An edited layout keeps its open page and the way back, so that pages can be built while looking at them.
+static void reopen_page(deck_t *d, const whereabouts_t *w) {
+    int page = w->current[0] ? find_page(d, w->current) : -1;
+    if (page < 0) {
+        open_start_page(d);
+        return;
+    }
+    take_orientation(d);
+    d->back_count = 0;
+    open_page(d, (uint16_t)page);
+    if (d->use_default) return;  // the page could not be read
+    for (uint8_t i = 0; i < w->back_count; i++) {
+        int back = find_page(d, w->back[i]);
+        if (back < 0) continue;
+        d->back_tile[d->back_count] = -1;  // the folder may have moved
+        d->back[d->back_count++] = (uint16_t)back;
+    }
+}
+
 bool deck_layout_commit(deck_t *d, const deckpult_v0_LayoutCommit *msg, deckpult_v0_Error *error) {
     const deckpult_v0_ErrorCode bad = deckpult_v0_ErrorCode_ERROR_CODE_BAD_LAYOUT;
     if (!d->staged.active) return fail(error, bad, "LayoutCommit without LayoutBegin");
@@ -413,6 +452,7 @@ bool deck_layout_commit(deck_t *d, const deckpult_v0_LayoutCommit *msg, deckpult
                          .page_ids = d->staged.ids};
     COPY(m.layout_id, b->layout_id);
     COPY(m.wallpaper, b->wallpaper);
+    whereabouts_t before = {.back_count = 0};
     bool ok = false;
     char missing[64] = "";
     for (uint16_t i = 0; i < m.page_count; i++) {
@@ -439,6 +479,8 @@ bool deck_layout_commit(deck_t *d, const deckpult_v0_LayoutCommit *msg, deckpult
             for (uint16_t i = 0; i < m.page_count; i++) found |= strcmp(m.page_ids[i], m.start_page_id) == 0;
             if (!found) ok = fail(error, bad, "unknown start page %s", b->start_page_id);
         }
+        // Another layout starts at its beginning.
+        if (!d->use_default && strcmp(manifest(d)->layout_id, m.layout_id) == 0) before = whereabouts(d);
         if (ok && !deck_store_commit(d->store, &m)) {
             ok = fail(error, deckpult_v0_ErrorCode_ERROR_CODE_STORAGE_FULL, "cannot store the layout on flash");
         }
@@ -453,7 +495,7 @@ bool deck_layout_commit(deck_t *d, const deckpult_v0_LayoutCommit *msg, deckpult
     d->use_default = false;
     d->trans_dir = DECK_TRANS_NONE;
     clear_live(d);
-    open_start_page(d);
+    reopen_page(d, &before);
     collect_used_icons(d);
     remove_unused_icons(d);
     d->state_due = true;
