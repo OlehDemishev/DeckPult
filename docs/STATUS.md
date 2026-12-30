@@ -3,10 +3,10 @@
 <!-- summary:start -->
 **Stage:** Phases 0–5 merged into `main`; the Mac app has Settings and a menu bar panel. ES3C35P checked on the device; the
 7B runs at 36 frames a second since 2026-12-22 (pull/60); the ESP32-2424S012 never ran yet
-**Updated:** 2026-12-27
+**Updated:** 2026-12-30
 
 **Now:**
-- Building by dragging in the editor, changes on the deck at once (pull/88, merged, D-093); in the app 0.0.15 on Oleh's Mac, confirmed by Oleh on 2026-12-27. The boards stay on the open page meanwhile (branch `feat/deck-keeps-page`)
+- Building by dragging in the editor, changes on the deck at once (pull/88, merged, D-093); in the app 0.0.15 on Oleh's Mac, confirmed by Oleh on 2026-12-27. The ES3C35P stays on the open page meanwhile (pull/89, on the board since 2026-12-30)
 - Permissions that survive an update (pull/87, merged): local builds signed with a certificate; the first one is 0.0.15
 - Native app for iPhone and iPad (pull/86, merged, D-092): on Oleh's iPhone 17 Pro Max with the pages of the 7B, confirmed by
   Oleh on 2026-12-27; not on the iPad yet
@@ -21,7 +21,7 @@
 - Calendar and statistics page (pull/75, merged): on the ES3C35P with the app 0.0.7, confirmed by Oleh on 2026-12-23
 - Watch-like look: both parts are done and confirmed on the ES3C35P (pull/73, pull/74); on the 7B with pull/76
 - Claude's questions on the deck (pull/65, pull/66, merged): behind a setting that is off
-- Oleh's Mac runs the app 0.0.15 (main, pull/80, pull/88, pull/89) since 2026-12-27; the ES3C35P the firmware of pull/79, the 7B that of pull/76
+- Oleh's Mac runs the app 0.0.15 (main, pull/80, pull/88, pull/89) since 2026-12-27; the ES3C35P that of pull/89 since 2026-12-30, the 7B that of pull/76
 - Night work without Oleh (2026-12-23), merged: pull/67 to pull/70, small fixes and German and Ukrainian in the app and on the decks
 - Waveshare 7B (pull/60, merged): 36 frames a second, Oleh's pages are on it, confirmed by Oleh
 - Firmware updates from the Mac app (pull/59, merged): good update, crashing firmware and pulled cable passed on the ES3C35P, confirmed by Oleh
@@ -37,8 +37,7 @@
 - Approve D-093 (edits reach the deck without a button)
 - 🔧 Try the app on the iPad mini too: connect it to the Mac by cable. Approve D-092
 - 🔧 Try the web deck on the iPad mini or the Xiaomi 11T: pages and swipes. Approve D-091
-- 🔧 Later, at Oleh's wish: connect the ES3C35P by USB for the firmware of pull/89 (stays on the open page while it is edited).
-  The Mac did not see it on 2026-12-27. The 7B not for now; there it would also bring the colour key
+- 🔧 Later: the 7B still has the firmware of pull/76; a new one brings the colour key and keeps the open page
 - Decide whether the calendar shows appointments: the app then needs access to the Mac's calendar
 - Decide whether DeckPult may switch on Claude's accessibility mode by itself while a question waits (docs/CLAUDE-QUESTIONS.md)
 - Say which key of the main page gives way to the Claude tile
@@ -69,6 +68,14 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-30 — The open page is kept, checked on the ES3C35P (branch `feat/deck-keeps-page`)
+
+Done: the firmware of pull/89 is on the ES3C35P, after a copy of its flash; written and compared.
+Checked on the board over USB by the orchestrator session, at Oleh's word ("flash it and check it", by voice), without a look at the
+screen: the board's own log named the page it built. An edited layout keeps the open page, twice in a row and with the pages in
+another order; a deleted open page and another layout lead to the start page. Oleh's layout was put back and read back the same.
+Left: the way back out of folders was tested in the simulator only (it needs a touch). The 7B was not flashed.
 
 ## 2026-12-27 — The boards stay on the open page while a layout is edited (branch `feat/deck-keeps-page`)
 
