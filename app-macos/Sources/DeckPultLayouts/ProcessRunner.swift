@@ -29,12 +29,18 @@ public enum ProcessRunner {
 
     /// - Parameters:
     ///   - capture: false discards the output.
+    ///   - environment: nil passes on the app's own.
+    ///   - mergeErrors: error output counts as output.
+    ///   - onOutput: gets every piece as it arrives, on a private queue.
     ///   - timeout: ends the program and everything it started, and throws `timedOut`. nil waits for as long as it takes.
     public static func run(_ executable: URL, _ arguments: [String], workingDir: URL? = nil, capture: Bool = true,
-                           timeout: Duration?, maxOutput: Int = 64 * 1024) async throws -> Output {
+                           environment: [String: String]? = nil, mergeErrors: Bool = false,
+                           timeout: Duration?, maxOutput: Int = 64 * 1024,
+                           onOutput: (@Sendable (Data) -> Void)? = nil) async throws -> Output {
         try await withCheckedThrowingContinuation { continuation in
-            Job(maxOutput: maxOutput, continuation: continuation)
-                .start(executable, arguments, workingDir: workingDir, capture: capture, timeout: timeout)
+            Job(maxOutput: maxOutput, onOutput: onOutput, continuation: continuation)
+                .start(executable, arguments, workingDir: workingDir, capture: capture, environment: environment,
+                       mergeErrors: mergeErrors, timeout: timeout)
         }
     }
 
@@ -44,22 +50,26 @@ public enum ProcessRunner {
         private let process = Process()
         private let pipe = Pipe()
         private let maxOutput: Int
+        private let onOutput: (@Sendable (Data) -> Void)?
         private var source: (any DispatchSourceRead)?
         private var data = Data()
         private var continuation: CheckedContinuation<Output, any Error>?
 
-        init(maxOutput: Int, continuation: CheckedContinuation<Output, any Error>) {
+        init(maxOutput: Int, onOutput: (@Sendable (Data) -> Void)?, continuation: CheckedContinuation<Output, any Error>) {
             self.maxOutput = maxOutput
+            self.onOutput = onOutput
             self.continuation = continuation
         }
 
-        func start(_ executable: URL, _ arguments: [String], workingDir: URL?, capture: Bool, timeout: Duration?) {
+        func start(_ executable: URL, _ arguments: [String], workingDir: URL?, capture: Bool, environment: [String: String]?,
+                   mergeErrors: Bool, timeout: Duration?) {
             process.executableURL = executable
             process.arguments = arguments
             if let workingDir { process.currentDirectoryURL = workingDir }
             process.standardInput = FileHandle.nullDevice
             process.standardOutput = capture ? pipe : FileHandle.nullDevice
-            process.standardError = FileHandle.nullDevice
+            process.standardError = capture && mergeErrors ? pipe : FileHandle.nullDevice
+            if let environment { process.environment = environment }
             process.terminationHandler = { _ in self.queue.async { self.ended() } }
             queue.async {
                 if capture { self.startReading() }
@@ -93,6 +103,7 @@ public enum ProcessRunner {
             for _ in 0..<16 {
                 let count = read(pipe.fileHandleForReading.fileDescriptor, &buffer, buffer.count)
                 if count > 0 {
+                    onOutput?(Data(buffer.prefix(count)))
                     data.append(contentsOf: buffer.prefix(min(count, maxOutput - data.count)))
                 } else {
                     if count == 0 { stopReading() }

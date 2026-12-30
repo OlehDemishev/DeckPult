@@ -22,7 +22,8 @@ else
   [[ -n ${DECKPULT_FIRMWARE_KEY:-} ]] || fail "DECKPULT_FIRMWARE_KEY must name the keychain item with the release key"
   ENVS=(waveshare-7b es3c35p esp32-2424s012) SUFFIX= KEYS=firmware/src/update/fw_keys.h KEY=(--keychain-item "$DECKPULT_FIRMWARE_KEY")
 fi
-export PLATFORMIO_BUILD_FLAGS="-D DECKPULT_FIRMWARE_NUMBER='\"$VERSION\"'"
+# Messages of the Arduino core name its source files: without the builder's home folder.
+export PLATFORMIO_BUILD_FLAGS="-D DECKPULT_FIRMWARE_NUMBER='\"$VERSION\"' -ffile-prefix-map=$HOME/=/"
 for env in "${ENVS[@]}"; do
   board=$(awk -v env="[env:${env%-dev}]" '$0 == env { found = 1 } found && /custom_board_profile/ { print $3; exit }' firmware/platformio.ini)
   pio run -s -d firmware -e "$env"

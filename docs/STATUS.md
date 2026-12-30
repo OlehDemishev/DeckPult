@@ -6,6 +6,7 @@
 **Updated:** 2026-12-30
 
 **Now:**
+- Set up a new board from the Mac app (`feat/flash-new-board`): built, not tried on a real board yet
 - Building by dragging in the editor, changes on the deck at once (pull/88, merged, D-093); in the app 0.0.15 on Oleh's Mac, confirmed by Oleh on 2026-12-27. The ES3C35P stays on the open page meanwhile (pull/89, on the board since 2026-12-30)
 - Permissions that survive an update (pull/87, merged): local builds signed with a certificate; the first one is 0.0.15
 - Native app for iPhone and iPad (pull/86, merged, D-092): on Oleh's iPhone 17 Pro Max with the pages of the 7B, confirmed by
@@ -30,10 +31,13 @@
   no further Windows stage without asking him
 
 **Next:**
+- First run step by step (D-043), then three computers for one deck
 - Mac app: the first release (`scripts/release-mac.sh`), once Oleh has the Apple credentials
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- 🔧 Set up a board from the app: say which board may be erased
+- 🔧 Connect the 7B by USB for the firmware with the colour key
 - Approve D-093 (edits reach the deck without a button)
 - 🔧 Try the app on the iPad mini too: connect it to the Mac by cable. Approve D-092
 - 🔧 Try the web deck on the iPad mini or the Xiaomi 11T: pages and swipes. Approve D-091
@@ -148,6 +152,20 @@ installed app 0.0.14.
 Left: a real iPad or phone. That keys arrive in other applications (only the events are tested). No Claude questions, side strips, weather
 or full-screen calendar and statistics panels yet. The page cannot keep the screen on: Auto-Lock has to be Never. The Windows app does not
 serve it.
+
+## 2026-12-25 — Set up a new board from the Mac app (branch `feat/flash-new-board`)
+
+Done: Settings > Decks > "Set Up a New Board…" installs DeckPult on a board: choose the board and the port, see what is erased,
+follow the progress (D-072). The app checks chip and flash size first, asks again before it erases a deck it knows, and says how
+to use BOOT and RESET when the board does not answer. `scripts/build-board-images.sh` makes the complete images;
+`scripts/release-mac.sh` puts them and esptool 5.7.0 into the app.
+Checked: `swift test` (all passed), with a script in place of esptool for success, wrong chip, small flash, no answer, damaged
+image, known deck and interrupted write; ports are free for another program meanwhile (pseudo terminal). The images of all three
+boards were built, and esptool finds them valid. i18n and board profiles ok.
+`scripts/release-mac.sh 0.0.12` builds the app with esptool (Espressif's signature kept and checked), which starts from the
+finished image. The first run found the builder's home folder in the firmware; both firmware scripts now leave it out.
+Left: 🔧 no real board was flashed this way. CI builds the app without esptool and images, as it has no PlatformIO. The window was
+not looked at on screen.
 
 ## 2026-12-25 — Colour key on the deck, and a schedule (branch `feat/appearance-schedule`)
 

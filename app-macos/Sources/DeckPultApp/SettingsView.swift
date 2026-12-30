@@ -302,6 +302,9 @@ private struct DeckSettings: View {
             } else {
                 Text(strings["settings.decks.none"]).foregroundStyle(.secondary)
             }
+            if !model.flasher.boards.isEmpty {
+                Section { Button(strings["board.menu"]) { model.openBoardSetup() } }
+            }
             if model.links.wifi.hasWebDeck {
                 Section {
                     Button(strings["webdeck.menu"]) { model.openWebDeck() }

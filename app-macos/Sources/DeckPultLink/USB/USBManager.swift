@@ -54,6 +54,8 @@ public final class USBManager {
     private let opener: Opener
     private var ports: [UInt64: Port] = [:]
     private var monitorTask: Task<Void, Never>?
+    /// While a board is being flashed: no port is opened, only links that exist go on.
+    private var held = false
 
     public init(registry: DeviceRegistry, policy: Policy = .init(),
                 opener: @escaping Opener = { path in await USBManager.openSerialPort(path) }) {
@@ -111,10 +113,38 @@ public final class USBManager {
         }
     }
 
+    /// Whether a deck answered on this port since it was plugged in.
+    public func hasDeck(onPath path: String) -> Bool { ports.values.contains { $0.path == path && $0.answered } }
+
+    /// Lets go of every port without a deck and opens none until `release`: a flashing tool needs them, also when the
+    /// board restarts and its port comes back.
+    public func hold() {
+        guard !held else { return }
+        held = true
+        for (id, port) in ports where port.state != .linked {
+            ports[id]?.generation += 1
+            port.task?.cancel()
+            ports[id]?.state = .leftAlone
+            ports[id]?.link = nil
+            if let link = port.link { registry.close(link, reason: .local) }
+        }
+    }
+
+    /// Tries every port without a deck again.
+    public func release() {
+        guard held else { return }
+        held = false
+        for (id, port) in ports where port.state != .linked { open(id) }
+    }
+
     // MARK: - Internals
 
     private func open(_ id: UInt64) {
         guard var port = ports[id] else { return }
+        guard !held else {
+            ports[id]?.state = .leftAlone
+            return
+        }
         port.generation += 1
         port.state = .opening
         port.link = nil
