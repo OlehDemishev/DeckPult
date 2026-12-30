@@ -6,7 +6,7 @@
 **Updated:** 2026-12-30
 
 **Now:**
-- Stack pull/80–84 (new board from the Mac app and the web, first run, several computers): checked, the app's installation run on the ES3C35P; not merged, waits for one Bluetooth reconnect on the Mac mini
+- Stack pull/80–84 (new board from the Mac app and the web, first run, several computers): checked, the app's installation run on the ES3C35P; ready to merge, waits for Oleh's OK (auto mode blocked the agent's merge)
 - Building by dragging in the editor, changes on the deck at once (pull/88, merged, D-093); in the app 0.0.15 on Oleh's Mac, confirmed by Oleh on 2026-12-27. The ES3C35P stays on the open page meanwhile (pull/89, on the board since 2026-12-30)
 - Permissions that survive an update (pull/87, merged): local builds signed with a certificate; the first one is 0.0.15
 - Native app for iPhone and iPad (pull/86, merged, D-092): on Oleh's iPhone 17 Pro Max with the pages of the 7B, confirmed by
@@ -35,7 +35,8 @@
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- 🔧 Mac mini: System Settings > Bluetooth > DeckPult > Connect (if it does not connect: Forget, then pair with the code on the deck)
+- Merge the stack in order pull/80, 81, 82, 83, 84, then pull/90 (retarget each to `main` first), or allow the agent to do it
+- 🔧 Mac mini: System Settings > Bluetooth, hover over DeckPult, press Connect. Do not remove the pairing
 - Later, with the stack merged: pair the MacBook Air and try two computers on Bluetooth, choose each by touch, sleep and wake
 - Approve D-093 (edits reach the deck without a button)
 - 🔧 Try the app on the iPad mini too: connect it to the Mac by cable. Approve D-092
@@ -82,7 +83,9 @@ fixtures, firmware for all boards. On the ES3C35P: the firmware of pull/83; a sc
 Bluetooth; two identical full flash copies, then the app's own `BoardFlasher` (it refused the known deck first, then erased and
 installed), Hello as a new board with the default layout; the copy written back and compared, Oleh's layout read back the same.
 The web flasher was compared, not run (the browser needs a person to choose the port): same images, offset 0, full erase, 460800 baud.
-Left: after the deck had been new for a moment, the Mac mini no longer reconnects over Bluetooth by itself. USB works. The deck
+Left: after a board was "new" for a while, the Mac does not reconnect over Bluetooth by itself; USB works. Together with the
+app's needless Bluetooth notice it is an issue: https://github.com/OlehDemishev/DeckPult/issues/91. The merges were not made: auto mode
+blocked them. The deck
 runs the firmware of pull/83 with the noise fix only in the app, which is not installed. Once the Mac failed to re-enumerate the
 board when it entered its loader (the hub disabled the port; a replug helped). Two real computers, sleep and wake, and the memory
 of the ESP32-C3 were not tried.
