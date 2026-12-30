@@ -3,16 +3,12 @@
 <!-- summary:start -->
 **Stage:** Phases 0–5 merged into `main`; the Mac app has Settings and a menu bar panel. ES3C35P checked on the device; the
 7B runs at 36 frames a second since 2026-12-22 (pull/60); the ESP32-2424S012 never ran yet
-**Updated:** 2026-12-26
 **Updated:** 2026-12-30
 
 **Now:**
-- Install from the browser (`feat/web-flasher`, on top of pull/80): built, not tried on a real board, not published anywhere
-- Set up a new board from the Mac app (`feat/flash-new-board`): built, not tried on a real board yet
-- Up to three computers over Bluetooth at once (pull/83, on top of pull/82): on the 7B, screen confirmed by Oleh on
-  2026-12-26; two computers at once not confirmed yet
-- Choosing between computers on the deck (pull/82, on top of pull/81): built, not on a deck yet
-- Setup guide for the first run (pull/81, on top of pull/80): pictures approved by Oleh, not installed yet
+- New board from the Mac app and from the browser, the first-run guide and several computers (pull/80–84) are in `main`
+  since 2026-12-30. The app's installation ran on the ES3C35P; the web page was not run on a board and is not published.
+  The deck runs the firmware of pull/83; the app with these changes is not installed
 - Key for dark and light colours in the side strip, and a schedule in the Mac app (pull/79, merged): on the ES3C35P with the
   app 0.0.11, confirmed by Oleh on 2026-12-25; on the 7B with pull/83
 - Building by dragging in the editor, changes on the deck at once (pull/88, merged, D-093); in the app 0.0.15 on Oleh's Mac, confirmed by Oleh on 2026-12-27. The ES3C35P stays on the open page meanwhile (pull/89, on the board since 2026-12-30)
@@ -42,8 +38,9 @@
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- 🔧 Web flasher: try it with a board that may be erased, and say where the page shall be published
-- 🔧 Set up a board from the app: say which board may be erased
+- 🔧 Mac mini: System Settings > Bluetooth, hover over DeckPult, press Connect. Do not remove the pairing
+- Later: pair the MacBook Air and try two computers on Bluetooth, choose each by touch, sleep and wake
+- Say where the web flasher page shall be published; try it once with a board that may be erased
 - 🔧 Connect the 7B by USB for the firmware with the colour key
 - Approve D-093 (edits reach the deck without a button)
 - 🔧 Try the app on the iPad mini too: connect it to the Mac by cable. Approve D-092
@@ -80,6 +77,23 @@
 - Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
+
+## 2026-12-30 — The stack pull/80–84 checked, and a real installation on the ES3C35P (branch `docs/stack-checks`)
+
+Done: `main` carried up the stack; an app over a link that is not the active computer no longer sends live values (pull/82).
+pull/55 merged.
+Checked on the combined top: i18n, board profiles, virtual deck, editor, plugin host, web flasher, `swift test`, simulator with C++
+fixtures, firmware for all boards. On the ES3C35P: the firmware of pull/83; a script on USB as a second computer beside the app on
+Bluetooth; two identical full flash copies, then the app's own `BoardFlasher` (it refused the known deck first, then erased and
+installed), Hello as a new board with the default layout; the copy written back and compared, Oleh's layout read back the same.
+The web flasher was compared, not run (the browser needs a person to choose the port): same images, offset 0, full erase, 460800 baud.
+Left: after a board was "new" for a while, the Mac does not reconnect over Bluetooth by itself; USB works. Together with the
+app's needless Bluetooth notice it is an issue: https://github.com/OlehDemishev/DeckPult/issues/91. The merges were not made: auto mode
+blocked them until Oleh allowed it in the session; pull/80–84 were then merged in order. pull/92 (a hardware check no
+longer holds a merge; hand checks are listed here) came in meanwhile. The deck
+runs the firmware of pull/83 with the noise fix only in the app, which is not installed. Once the Mac failed to re-enumerate the
+board when it entered its loader (the hub disabled the port; a replug helped). Two real computers, sleep and wake, and the memory
+of the ESP32-C3 were not tried.
 
 ## 2026-12-30 — The open page is kept, checked on the ES3C35P (branch `feat/deck-keeps-page`)
 
