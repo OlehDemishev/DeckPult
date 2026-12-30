@@ -19,6 +19,7 @@ Decisions in `docs/DECISIONS.md` are settled. Do not reopen them in code; propos
 | `editor/` | Shared configuration editor (Svelte + TypeScript), runs inside both native shells | Gemini |
 | `web-flasher/` | Web page that installs DeckPult on a new board from the browser (Svelte + esptool-js) | Opus |
 | `deck-web/` | Web deck (PWA) for iPad / tablets / phones — virtual DeckPult with a UI, Phase 3b | Gemini |
+| `app-ios/` | Native deck app for iPhone and iPad (SwiftUI), D-092 | Opus |
 | `plugin-host/` | Shared JS runtime that runs first-party plugins; plugins talk to the host app over local WebSocket | Gemini |
 | `plugins/` | First-party plugins (TypeScript) | Gemini |
 | `presets/` | Bundled presets (layouts) + gallery format | Gemini |
@@ -79,8 +80,10 @@ Run from the repository root; details and prerequisites are in each folder's REA
 | Firmware | `pio run -d firmware` (all boards) or `-e waveshare-7b` / `es3c35p` / `esp32-2424s012` |
 | Simulator + C++ tests | `cmake -S simulator -B simulator/build -G Ninja && cmake --build simulator/build && ctest --test-dir simulator/build` |
 | macOS app | `swift test --package-path app-macos` |
+| iPhone and iPad app | `swift test --package-path app-ios`; `scripts/gen-ios-project.sh`, then Xcode or `xcodebuild` (app-ios/README.md) |
 | Windows app | `dotnet test app-windows/DeckPult.sln` (needs Microsoft's .NET 8 SDK; Homebrew's cannot build WPF) |
 | Virtual deck | `npm ci && npm run gen:check && npm run typecheck && npm test` in `tools/virtual-deck` |
 | Plugin host + plugins | `npm ci && npm run typecheck && npm test` in `plugin-host` (builds too; the macOS end-to-end test needs the build) |
 | Editor | `npm ci && npm run check && npm test && npm run build` in `editor` |
 | Web flasher | `npm ci && npm run check && npm test && npm run build` in `web-flasher`; whole site: `scripts/build-web-flasher.sh` |
+| Web deck | the same in `deck-web`, after `npm ci` in `tools/virtual-deck` and `editor` |

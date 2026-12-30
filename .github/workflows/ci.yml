@@ -81,6 +81,28 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  deck-web:
+    name: Web deck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            deck-web/package-lock.json
+            editor/package-lock.json
+            tools/virtual-deck/package-lock.json
+      # Built from the virtual deck and the editor's tiles.
+      - run: npm ci
+        working-directory: tools/virtual-deck
+      - run: npm ci
+        working-directory: editor
+      - run: npm ci && npm run check && npm test && npm run build
+        working-directory: deck-web
+
   plugin-host:
     name: Plugin host + plugins
     runs-on: ubuntu-latest
@@ -115,6 +137,7 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: |
+            deck-web/package-lock.json
             editor/package-lock.json
             plugin-host/package-lock.json
             tools/virtual-deck/package-lock.json
@@ -122,11 +145,27 @@ jobs:
         working-directory: editor
       - run: npm ci
         working-directory: tools/virtual-deck
+      # Bundled like the editor.
+      - run: npm ci && npm run build
+        working-directory: deck-web
       # The plugin end-to-end test starts the built host; without it the test is skipped.
       - run: npm ci && npm run build
         working-directory: plugin-host
       - run: swift build --package-path app-macos
       - run: swift test --package-path app-macos
+
+  ios:
+    name: iPhone and iPad app
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      # The tests run on macOS, against the Mac app's own Wi-Fi server. App for the device: built, not signed.
+      - run: swift test --package-path app-ios
+      - run: brew install xcodegen && scripts/gen-ios-project.sh
+      - run: >-
+          xcodebuild build -quiet -project app-ios/DeckPultMobile.xcodeproj -scheme DeckPultMobile
+          -destination generic/platform=iOS -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO
 
   mac-release:
     name: Mac release build
@@ -139,8 +178,10 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: |
+            deck-web/package-lock.json
             editor/package-lock.json
             plugin-host/package-lock.json
+            tools/virtual-deck/package-lock.json
       # The finished app on a Mac that never saw the source: it starts, and starts the plugins with its own Node.
       - name: Release build
         run: scripts/release-mac.sh 0.0.1

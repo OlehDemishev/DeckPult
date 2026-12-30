@@ -10,7 +10,7 @@
   import Sidebar from "./components/Sidebar.svelte";
   import SyncBadge from "./components/SyncBadge.svelte";
   import Toasts from "./components/Toasts.svelte";
-  import { boardById } from "./lib/boards";
+  import { boardById, WEB_DECK } from "./lib/boards";
   import type { MessageKey } from "./lib/i18n";
   import { Editor } from "./lib/store/editor.svelte";
 
@@ -39,6 +39,9 @@
     if (sending) return ed.t("editor.send.sending");
     return ed.device.connected ? ed.t("editor.send.button") : ed.t("editor.send.when_connected");
   });
+
+  /** Changes go to the deck on their own (D-093); the button is for what is still waiting. */
+  const needsSend = $derived(!ed.sendSoon && ["none", "draft", "failed"].includes(ed.sync.state));
 
   const syncNote = $derived.by(() => {
     const s = ed.sync;
@@ -162,7 +165,7 @@
           <SyncBadge {ed} sync={ed.sync} />
           {#if ed.sync.state === "conflict"}
             <button class="btn" onclick={() => (ed.conflictOpen = true)}>{ed.t("editor.conflict.resolve")}</button>
-          {:else}
+          {:else if needsSend || sending}
             <button
               class="btn primary send"
               class:busy={sending}
@@ -210,7 +213,7 @@
         {:else if !ed.doc}
           <div class="empty-state">
             <h1>{ed.t("editor.empty.no_layout_title")}</h1>
-            <p>{ed.t(ed.device.connected ? "editor.empty.no_layout_connected" : "editor.empty.no_layout_text")}</p>
+            <p>{ed.t(ed.device.boardId === WEB_DECK ? "editor.empty.no_layout_web" : ed.device.connected ? "editor.empty.no_layout_connected" : "editor.empty.no_layout_text")}</p>
             <div class="row">
               <button class="btn primary" onclick={() => ed.createLayout()}>{ed.t("editor.empty.create")}</button>
               <button class="btn" onclick={() => (pickingPreset = true)}>{ed.t("editor.presets.button")}</button>
@@ -233,7 +236,7 @@
             <span class="meta">
               {ed.t(`editor.mode.${ed.mode}` as MessageKey)}{#if ed.mode === "grid"} · {ed.grid.cols} × {ed.grid.rows}{/if}
             </span>
-            {#if ed.device.usbHid === false}
+            {#if ed.device.usbHid === false && ed.device.boardId !== WEB_DECK}
               <span class="chip" title={ed.t("device.usb_hid_unavailable")}>{ed.t("editor.deck.ble_only")}</span>
             {/if}
             {#if ed.device.firmwareMismatch}
