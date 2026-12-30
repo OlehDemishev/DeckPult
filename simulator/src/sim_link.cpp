@@ -21,6 +21,7 @@
 #include "link/link_manager.h"
 #include "pb_decode.h"
 #include "pb_encode.h"
+#include "ui/computers.h"
 #include "ui/link_ui.h"
 #include "version.h"
 
@@ -167,7 +168,11 @@ bool io_deck_read_icon(void *, const deckpult_v0_IconRequest *req, uint8_t *out,
 void io_changed(void *) {
     link_ui_set_usb_data(link_manager_ready(&s.m, LINK_USB));
     if (link_manager_best(&s.m) < 0) deck_question_drop(s.deck);
+    computers_changed();
 }
+
+void io_active_changed(void *) { deck_question_drop(s.deck); }
+void save_computer(const char *host_id) { std::printf("computer chosen: %s\n", host_id); }
 
 void io_drop(void *, link_id_t link) { std::printf("link %s: transport closed by the deck\n", link_name(link)); }
 
@@ -209,8 +214,10 @@ void sim_link_init(deck_t *deck, const char *board_id, uint32_t width, uint32_t 
     info.capabilities = caps;
     link_manager_io_t io = {nullptr,       io_send,          io_drop,          io_deck_message,
                             io_deck_link_lost, io_wifi_config, io_changed,     io_send_owned,
-                            io_deck_state, io_deck_read_page, io_deck_read_icon, nullptr,          nullptr};
+                            io_deck_state, io_deck_read_page, io_deck_read_icon, nullptr,          nullptr,
+                            io_active_changed};
     link_manager_init(&s.m, &info, &io);
+    computers_init(&s.m, nullptr, save_computer);
     link_frame_decoder_init(&s.deck_rx, nullptr, LINK_MAX_ENVELOPE);
     link_frame_decoder_init(&s.host_rx, nullptr, LINK_MAX_ENVELOPE);
     link_ble_init(&s.ble, nullptr, s.ble_ring, sizeof(s.ble_ring));

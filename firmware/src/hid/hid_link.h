@@ -43,6 +43,8 @@ typedef struct {
 // `engine` must be initialised with the sink that sends on the real (or fake) links.
 void hid_link_init(hid_engine_t *engine);
 void hid_link_event(const link_event_t *ev);
+// Which links lead to the active computer (link_manager_hid_allowed); both are allowed at first.
+void hid_link_allow(bool usb, bool ble);
 
 // deck_sinks_t.run_hid: queues the press at once (the actions die with the page), or shows "no computer connected".
 void hid_link_run(void *ctx, const char *page_id, const char *key_id, const deckpult_v0_HidAction *actions,

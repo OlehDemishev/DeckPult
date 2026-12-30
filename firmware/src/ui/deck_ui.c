@@ -354,6 +354,7 @@ static struct {
     uint32_t pages_rev;
     int32_t pages_current;     // the page that panel's picture marks as the current one
     lv_obj_t *page_buttons[DECK_MAX_PAGES];
+    lv_obj_t *computer_keys[DECK_UI_COMPUTERS];  // on the pages panel
     lv_obj_t *question_keys[6];  // by QuestionAction, NULL = not shown
     uint32_t question_ms;        // when the question on screen last changed: its keys start to work a moment later
     // Page presenter (deck_presenter.h): pictures of pages in PSRAM, moved by a task of the display driver
@@ -525,6 +526,8 @@ enum { PRESS_DOWN_MS = 70, PRESS_UP_MS = 260, RING_MS = 350 };
 
 static void pic_drop(int32_t page);
 static void pic_drop_all(void);
+static void rebuild_async(void *arg);
+static lv_obj_t *line_of(lv_obj_t *parent, const char *text, const lv_font_t *font, lv_color_t color, int32_t w);
 static void schedule_snap_capture(void);
 
 // A picture for page swipes taken while something moved shows it half-way: take another one.
@@ -1201,6 +1204,13 @@ static void links_changed(void) {
     pic_drop_all();
 }
 
+// The computers (D-022) outlive a rebuild of the UI.
+static struct {
+    char names[DECK_UI_COMPUTERS][64];
+    int count, active;
+    void (*choose)(int index);
+} s_computers;
+
 // Bar across the top: page name left, icons right; both line up with the tiles' outer edges at `inset`. `page` is marked in the dots, -1 = none.
 static void status_bar_in(lv_obj_t *parent, const char *title, int32_t inset, int32_t page, bool live) {
     lv_obj_t *bar = plain_obj(parent);
@@ -1208,8 +1218,17 @@ static void status_bar_in(lv_obj_t *parent, const char *title, int32_t inset, in
     lv_obj_set_size(bar, ui.cfg.width, ui.m.bar_h);
     lv_obj_set_style_pad_hor(bar, inset, 0);
     lv_obj_t *icons = status_icons(bar, live);
+    int32_t computer_w = 0;
     lv_obj_align(icons, LV_ALIGN_RIGHT_MID, 0, 0);
     lv_obj_update_layout(icons);
+    if (s_computers.count > 1 && link_ui_connected()) {  // in the place of the link icons, which are hidden now
+        const char *text = s_computers.names[s_computers.active];
+        lv_point_t size;
+        lv_text_get_size(&size, text, ui.m.text, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        computer_w = LV_MIN(size.x + 2, ui.cfg.width / 4);
+        lv_obj_align(line_of(bar, text, ui.m.text, lv_color_hex(deck_theme->accent), computer_w), LV_ALIGN_RIGHT_MID, 0, 0);
+        computer_w += ui.m.gap;
+    }
     lv_obj_t *name = label(bar, title, ui.m.title, lv_color_hex(COLOR_TEXT));
     if (live) {
         ui.bar_icons = icons;
@@ -1217,6 +1236,7 @@ static void status_bar_in(lv_obj_t *parent, const char *title, int32_t inset, in
     }
     lv_label_set_long_mode(name, LV_LABEL_LONG_MODE_DOTS);
     bar_title_fit(name, icons, inset);
+    if (computer_w) lv_obj_set_width(name, ui.cfg.width - 2 * inset - computer_w - ui.m.gap);
     lv_obj_align(name, LV_ALIGN_LEFT_MID, 0, 0);
 
     // Dots in the middle, one per page of the layout, where the name leaves room for them.
@@ -1814,8 +1834,81 @@ static void page_button_event(lv_event_t *e) {
     }
 }
 
+static void computer_event(lv_event_t *e) {
+    switch (lv_event_get_code(e)) {
+        case LV_EVENT_PRESSED: swipe_begin(); break;
+        case LV_EVENT_PRESSING: swipe_update(lv_event_get_target_obj(e)); break;
+        case LV_EVENT_PRESS_LOST: swipe_end(true); break;
+        case LV_EVENT_RELEASED: {
+            int i = (int)(intptr_t)lv_event_get_user_data(e);
+            bool tap = ui.swipe_tracking && !ui.swipe_fired;
+            swipe_end(false);
+            if (!tap) break;
+            panel_set(0, DECK_TRANS_DOWN);
+            if (s_computers.choose && i < s_computers.count) s_computers.choose(i);
+            break;
+        }
+        default: break;
+    }
+}
+
+// One key per computer along the bottom of the pages panel. Returns the height it took.
+static int32_t build_computers(lv_obj_t *root, int32_t x, int32_t y, int32_t w, int32_t h, bool live) {
+    int32_t n = s_computers.count, gap = ui.m.gap, lh = lv_font_get_line_height(ui.m.text);
+    if (n < 2) return 0;
+    int32_t kh = LV_MIN(LV_MAX(lh * 2, 44), h / 4), kw = (w - (n - 1) * gap) / n;
+    for (int32_t i = 0; i < n; i++) {
+        lv_obj_t *o = panel_card(root, x + i * (kw + gap), y + h - kh, kw, kh);
+        if (i == s_computers.active) {
+            lv_obj_set_style_border_color(o, lv_color_hex(deck_theme->accent), 0);
+            lv_obj_set_style_border_width(o, ui.m.outline, 0);
+        }
+        lv_obj_t *l = line_of(o, s_computers.names[i], ui.m.text, lv_color_hex(COLOR_TEXT), kw - 2 * gap);
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_center(l);
+        if (!live) continue;
+        lv_obj_set_style_bg_color(o, pressed_card(COLOR_TILE), LV_STATE_PRESSED);
+        lv_obj_set_clickable(o, true);
+        lv_obj_add_event_cb(o, computer_event, LV_EVENT_ALL, (void *)(intptr_t)i);
+        ui.computer_keys[i] = o;
+    }
+    return kh + gap;
+}
+
+void deck_ui_on_choose_computer(void (*choose)(int index)) { s_computers.choose = choose; }
+
+void deck_ui_set_computers(const char *const *names, int count, int active) {
+    count = LV_MIN(count, DECK_UI_COMPUTERS);
+    active = LV_CLAMP(0, active, LV_MAX(count - 1, 0));
+    bool same = count == s_computers.count && active == s_computers.active;
+    for (int i = 0; i < count; i++) {
+        if (strncmp(s_computers.names[i], names[i], sizeof(s_computers.names[i]) - 1) == 0) continue;
+        snprintf(s_computers.names[i], sizeof(s_computers.names[i]), "%s", names[i]);
+        same = false;
+    }
+    bool shown = count > 1 || s_computers.count > 1;
+    s_computers.count = count;
+    s_computers.active = active;
+    if (same || !shown || !ui.deck) return;
+    pic_drop_all();
+    if (ui.rebuild_pending) return;
+    ui.rebuild_pending = true;
+    lv_async_call(rebuild_async, NULL);
+}
+
+bool deck_ui_computer_center(int index, int32_t *x, int32_t *y) {
+    if (index < 0 || index >= DECK_UI_COMPUTERS || !ui.computer_keys[index]) return false;
+    lv_obj_update_layout(ui.screen);
+    lv_area_t a;
+    lv_obj_get_coords(ui.computer_keys[index], &a);
+    *x = (a.x1 + a.x2) / 2;
+    *y = (a.y1 + a.y2) / 2;
+    return true;
+}
+
 static void build_pages(lv_obj_t *root, int32_t x, int32_t y, int32_t w, int32_t h, bool live) {
     if (!pages_load()) return;
+    h -= build_computers(root, x, y, w, h, live);
     int32_t n = ui.pages_count, gap = ui.m.gap, cols = 1, best = 0;
     for (int32_t c = 1; c <= n; c++) {  // the widest tiles that are not taller than wide
         int32_t r = (n + c - 1) / c, tw = (w - (c - 1) * gap) / c, th = (h - (r - 1) * gap) / r;
@@ -3605,6 +3698,7 @@ static void build_page_impl(void) {
     ui.enc_active = false;
     memset(&ui.side, 0, sizeof(ui.side));
     memset(ui.page_buttons, 0, sizeof(ui.page_buttons));
+    memset(ui.computer_keys, 0, sizeof(ui.computer_keys));
     memset(ui.question_keys, 0, sizeof(ui.question_keys));
     ui.bar = ui.bar_title = ui.bar_icons = ui.link_icons = ui.ring_centre = NULL;
     ui.ring_pages = 1;

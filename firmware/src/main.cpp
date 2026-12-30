@@ -29,11 +29,13 @@
 #include "link/link_manager.h"
 #include "perf/perf.h"
 #include "proto/deckpult.pb.h"
+#include "ui/computers.h"
 #include "ui/deck_ui.h"
 #include "ui/link_ui.h"
 #include "update/fw_keys.h"
 #include "update/fw_slot.h"
 #include "version.h"
+#include <Preferences.h>
 #include <esp_mac.h>
 #ifndef DECKPULT_TEST_SCREEN
 #define DECKPULT_TEST_SCREEN 0  // 1 in the *-test envs (platformio.ini)
@@ -158,6 +160,17 @@ void io_firmware_link_lost(void *) {
 void io_changed(void *) {
     link_ui_set_usb_data(link_manager_ready(&link_mgr, LINK_USB));
     if (link_manager_best(&link_mgr) < 0) deck_question_drop(the_deck);
+    computers_changed();
+}
+
+void io_active_changed(void *) { deck_question_drop(the_deck); }
+
+// The chosen computer (D-022), by its host_id.
+void save_computer(const char *host_id) {
+    Preferences prefs;
+    if (!prefs.begin("dp-computer", false) || !prefs.putString("chosen", host_id))
+        deck_log("ERROR: the chosen computer could not be stored");
+    prefs.end();
 }
 
 void links_start() {
@@ -178,11 +191,17 @@ void links_start() {
     info.capabilities.questions = true;
     const link_manager_io_t io = {nullptr,         io_send,          io_drop,       io_deck_message,
                                   io_deck_link_lost, io_wifi_config, io_changed,    io_send_owned,
-                                  io_deck_state,   io_deck_read_page, io_deck_read_icon, io_firmware,   io_firmware_link_lost};
+                                  io_deck_state,   io_deck_read_page, io_deck_read_icon, io_firmware,   io_firmware_link_lost,
+                                  io_active_changed};
     const fw_update_io_t slot = fw_slot_io();
     fw_update_init(&fw_update, &slot, DECKPULT_BOARD_ID, DECKPULT_FIRMWARE_VERSION, k_fw_keys, FW_KEY_COUNT);
     info.capabilities.firmware_update = fw_update_possible(&fw_update);
     link_manager_init(&link_mgr, &info, &io);
+    char chosen[40] = "";
+    Preferences prefs;
+    if (prefs.begin("dp-computer", true)) prefs.getString("chosen", chosen, sizeof(chosen));
+    prefs.end();
+    computers_init(&link_mgr, chosen, save_computer);
     link_manager_up(&link_mgr, LINK_USB, millis());  // listening: the app opens the session (Ping seq 1)
     deck_log("links: device id %s, firmware %s", info.device_id, DECKPULT_FIRMWARE_VERSION);
 #if DECKPULT_BLE

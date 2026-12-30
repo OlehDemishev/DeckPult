@@ -2,6 +2,9 @@
 // then Wi-Fi), and the deck's side effects. Plain C on the loop task; the firmware and the simulator feed it received
 // envelopes and transport up / down, and it calls back for sending, the deck core and Wi-Fi set-up.
 //
+// - The active computer (D-022) is the one behind the best link: the user's choice while it is connected, else whoever has
+//   the best transport. When another computer becomes active, the deck drops what the last one had sent for it alone
+//   (deck_link_lost, active_changed) and the new one gets a LayoutState.
 // - KeyEvents go out on the best READY link only, once: if that link cannot take one, it is lost, never resent
 //   elsewhere (docs/LINK.md: messages are never sent twice).
 // - Host messages are taken from every READY link to the active host (the host behind the best link); a link to
@@ -57,7 +60,15 @@ typedef struct {
     void (*firmware)(void *ctx, const deckpult_v0_Envelope *msg, bool allowed, deckpult_v0_FirmwareStatus *answer);
     // The USB session ended: an update in progress is over. May be NULL.
     void (*firmware_link_lost)(void *ctx);
+    // Another computer than the last one is active now. May be NULL.
+    void (*active_changed)(void *ctx);
 } link_manager_io_t;
+
+typedef struct {
+    char id[40];    // HelloAck.host_id
+    char name[64];
+    bool active;
+} link_host_t;
 
 typedef struct {
     link_manager_io_t io;
@@ -65,6 +76,8 @@ typedef struct {
     link_session_t links[LINK_COUNT];
     int upload_link;  // link that carries the layout or icon upload in progress, -1 = none
     int state_link;   // best link that was last sent a LayoutState, -1 = none
+    char chosen[40];  // host_id the user chose; empty = whoever has the best transport
+    char active[40];  // host_id of the last active computer
     bool wifi_capable;
     deckpult_v0_WifiStatus wifi_status;
     uint32_t key_events_lost;  // no READY link, or the link refused it
@@ -87,7 +100,15 @@ bool link_manager_send_question_answer(link_manager_t *m, const deckpult_v0_Ques
 // The Wi-Fi state changed (ssid and ip included); sent to the best link if it differs from the last one.
 void link_manager_set_wifi_status(link_manager_t *m, const deckpult_v0_WifiStatus *status);
 
-// Best READY link, or -1.
+// The computers with a READY link, each once, in the order of their links. Returns their number (at most LINK_COUNT).
+int link_manager_hosts(const link_manager_t *m, link_host_t out[LINK_COUNT]);
+// The user's choice; NULL or empty = none. A computer that is not connected takes over as soon as it is.
+void link_manager_choose(link_manager_t *m, const char *host_id);
+// Whether keyboard reports may go out on `link` (USB or Bluetooth): not if that link leads to another computer than the
+// active one. A link without a session (a computer without the app) is allowed only while no choice is in effect.
+bool link_manager_hid_allowed(const link_manager_t *m, link_id_t link);
+
+// Best READY link to the active computer, or -1.
 int link_manager_best(const link_manager_t *m);
 bool link_manager_ready(const link_manager_t *m, link_id_t link);
 const link_session_t *link_manager_session(const link_manager_t *m, link_id_t link);

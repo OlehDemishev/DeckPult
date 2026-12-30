@@ -6,8 +6,9 @@
 **Updated:** 2026-12-30
 
 **Now:**
-- Setup guide for the first run (`feat/first-run`, on top of pull/80): built, waits for a look
-- Set up a new board from the Mac app (`feat/flash-new-board`): built, not tried on a real board yet
+- Choosing between computers on the deck (`feat/choose-computer`, on top of pull/81): built, not on a deck yet
+- Setup guide for the first run (pull/81, on top of pull/80): pictures approved by Oleh, not installed yet
+- Set up a new board from the Mac app (pull/80): in the installed app 0.0.12, not tried on a real board yet
 - Building by dragging in the editor, changes on the deck at once (pull/88, merged, D-093); in the app 0.0.15 on Oleh's Mac, confirmed by Oleh on 2026-12-27. The ES3C35P stays on the open page meanwhile (pull/89, on the board since 2026-12-30)
 - Permissions that survive an update (pull/87, merged): local builds signed with a certificate; the first one is 0.0.15
 - Native app for iPhone and iPad (pull/86, merged, D-092): on Oleh's iPhone 17 Pro Max with the pages of the 7B, confirmed by
@@ -32,7 +33,7 @@
   no further Windows stage without asking him
 
 **Next:**
-- Three computers for one deck
+- Several computers over Bluetooth at once (second part of "three computers for one deck")
 - Mac app: the first release (`scripts/release-mac.sh`), once Oleh has the Apple credentials
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
@@ -153,6 +154,17 @@ installed app 0.0.14.
 Left: a real iPad or phone. That keys arrive in other applications (only the events are tested). No Claude questions, side strips, weather
 or full-screen calendar and statistics panels yet. The page cannot keep the screen on: Auto-Lock has to be Never. The Windows app does not
 serve it.
+
+## 2026-12-25 — Choose the active computer on the deck (branch `feat/choose-computer`)
+
+Done: when the apps of two or three computers are connected over different links (USB, Bluetooth, Wi-Fi), the pages panel has a key
+for each and the status bar names the active one. Key events and keystrokes go to the chosen computer only. The deck remembers the
+choice, uses the best other link while that computer is away, and returns to it by itself (D-073, proposed).
+Checked: all 150 simulator tests, among them the new `script_computers_*` for the ES3C35P and the 7B and new checks in `link_manager`;
+the firmware builds for all three boards; pictures of both rectangular boards.
+Left: 🔧 not on a deck yet, and the Bluetooth side needs a second real computer. The deck still holds one Bluetooth connection at a
+time, so two computers cannot both be on Bluetooth: next step. The round board's panel was not looked at. No switching tile and no
+automatic mode yet. The Mac app does not show that another computer is active.
 
 ## 2026-12-25 — Setup guide for the first run (branch `feat/first-run`)
 

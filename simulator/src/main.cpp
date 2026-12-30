@@ -582,6 +582,10 @@ void point_of(const json &target, int32_t *x, int32_t *y) {
             if (!deck_ui_question_center(key.c_str() + 9, x, y)) throw std::runtime_error("no question key '" + key + "'");
             return;
         }
+        if (key.rfind("computer:", 0) == 0) {  // "computer:0": a computer's key on the pages panel
+            if (!deck_ui_computer_center(std::stoi(key.substr(9)), x, y)) throw std::runtime_error("no key '" + key + "'");
+            return;
+        }
         if (key.rfind("panel:", 0) == 0) {  // "panel:<page id>": a button of the pages panel
             if (!deck_ui_panel_center(key.c_str() + 6, x, y)) throw std::runtime_error("no page button '" + key + "'");
             return;
