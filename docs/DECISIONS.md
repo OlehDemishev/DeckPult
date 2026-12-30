@@ -102,4 +102,4 @@ To change one, open a PR that adds a new entry superseding it; do not silently d
 ## Process
 - **D-080 Built by the agent team:** Fable orchestrates/reviews; Opus — firmware, BLE, Swift, C#; Gemini — editor, plugins, presets, translations.
 - **D-081 Test without hardware from day one:** LVGL simulator, virtual DeckPult, shared protocol fixtures.
-- **D-082 Hardware gates:** stages touching real hardware merge only after the owner confirms on the device. Windows app tested over SSH on the owner's Windows laptop + manual check; CI builds every PR.
+- **D-082 Hardware checks (changed 2026-12-30 by the owner):** the agent checks on a connected board itself; a merge does not wait for the owner, hand checks are collected on one list. Windows app tested over SSH on the owner's Windows laptop + manual check; CI builds every PR.
