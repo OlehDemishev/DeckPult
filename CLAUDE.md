@@ -44,9 +44,9 @@ except GitHub Actions CI.
    `PROTOCOL_VERSION`. After Phase 2 the protocol is frozen: changes need Fable's explicit approval.
 2. **Never invent pins or init sequences.** Every value in a board profile must come from the vendor schematic, wiki or
    official example. Put the source URL in the profile's `sources` field. Unknown ⇒ leave `TODO`, do not guess.
-3. **Hardware gates.** Tasks marked 🔧 in `docs/SPEC.md` cannot be merged until Oleh writes "на экране ок" (on-device OK)
-   in the PR. Fable checks this before merging.
-4. **Hardware last, not first.** Prove it in the simulator / virtual deck / fixtures first, then ask Oleh for a gate.
+3. **Hardware checks do not hold a merge** (Oleh, 2026-12-30). For tasks marked 🔧 in `docs/SPEC.md` the agent flashes and checks a
+   connected board itself, with a backup of the board first. What only a person can judge goes on one list in `docs/STATUS.md`; merge without waiting.
+4. **Hardware last, not first.** Prove it in the simulator / virtual deck / fixtures first, then check on a connected board.
    Do not ask him to test something that a tool could have tested.
 5. **Graceful capability degradation.** Firmware reads capabilities from the board profile. A board without USB OTG
    (ESP32-C3/C6/classic) gets HID over BLE only; the apps must show "USB HID not available on this board" — never fail.
@@ -65,7 +65,7 @@ except GitHub Actions CI.
 - Tests added/updated; protocol fixtures pass in C++, Swift and C# if the protocol was touched.
 - No new hard-coded strings; i18n keys added in `i18n/en.json` (+ DE/UK or marked for translation).
 - Docs updated if behaviour, protocol or board support changed.
-- Hardware gate passed if the task is marked 🔧.
+- If the task is marked 🔧: checked on a connected board by the agent, or put on the list of hand checks in `docs/STATUS.md`.
 
 ## Build commands
 
