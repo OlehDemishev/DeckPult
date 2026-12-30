@@ -3,7 +3,8 @@
 **Date:** 2026-12-22 · **Branch:** `chore/security-audit` · **Checklist:** `~/Projects/SECURITY-CHECKLIST.md`, all 40 items
 
 **Scope:** the Mac app with its editor and plugins, the links between app and deck, and the deck's side of them in `firmware/`, before
-the first Mac release. **Not covered:** the Windows app (its own pass before its first release) and the web deck (not built).
+the first Mac release. **Not covered:** the Windows app (its own pass before its first release) and the web deck
+(D-091, built later; items 7 and 9 describe the server without it, docs/LINK.md with it).
 DeckPult has no server, no accounts and no payments, so many items do not apply. Smart-home code belongs to another branch at the
 moment (`feat/smart-lamps`); it was read, not changed.
 

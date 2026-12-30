@@ -35,6 +35,8 @@ export interface HelloOptions {
   transport?: Transport;
   /** Default: FIRMWARE_VERSION. */
   firmwareVersion?: string;
+  /** Default true: the deck shows the host's questions (D-071). */
+  questions?: boolean;
   /** The deck takes firmware updates. */
   firmwareUpdate?: boolean;
 }
@@ -82,7 +84,7 @@ export function helloFromBoard(board: BoardProfile, options: HelloOptions = {}):
       touchPoints: typeof points === "number" ? points : 0,
       psram: typeof psram === "number" && psram > 0,
       firmwareUpdate: options.firmwareUpdate === true,
-      questions: true,
+      questions: options.questions !== false,
     },
     transport: options.transport ?? Transport.WIFI,
     hostSlot: slot,

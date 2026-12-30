@@ -321,6 +321,45 @@ static void test_bad_layouts(void) {
 
 // ---- presses -------------------------------------------------------------------------------------------------------
 
+// The fixture pages again, in another order, as layout `id`: what the editor sends after a change.
+static void send_again(env_t *e, const char *id, uint32_t revision, bool with_claude) {
+    deckpult_v0_LayoutBegin b = begin_msg(id, revision, with_claude ? 2 : 1, "main");
+    CHECK(deck_layout_begin(e->deck, &b, &e->error));
+    for (uint32_t i = 0; i < b.page_count; i++) {
+        deckpult_v0_LayoutPage p = (with_claude && i == 0 ? g_page_claude : g_page_main).body.layout_page;
+        p.revision = revision;
+        p.index = i;
+        CHECK(deck_layout_page(e->deck, &p, &e->error));
+    }
+    CHECK(commit(e, revision));
+}
+
+static void test_edited_layout_keeps_page(void) {
+    env_t e;
+    setup(&e, true);
+    tap(&e, "k4");  // main -> claude
+    g_page_changes = 0;
+    send_again(&e, "desk", 43, true);
+    CHECK_STR(current(&e), "claude");
+    CHECK(deck_current_page_index(e.deck) == 0 && deck_back_page(e.deck) == 1);  // the pages changed places
+    CHECK(g_page_changes == 1);
+    tap(&e, "back");
+    CHECK_STR(current(&e), "main");
+
+    tap(&e, "k4");
+    send_again(&e, "desk", 44, false);  // the open page is gone
+    CHECK_STR(current(&e), "main");
+    CHECK(deck_back_page(e.deck) == -1);
+
+    send_again(&e, "desk", 45, true);
+    tap(&e, "k4");
+    CHECK_STR(current(&e), "claude");
+    send_again(&e, "other", 46, true);  // another layout starts at its beginning
+    CHECK_STR(current(&e), "main");
+    CHECK(deck_back_page(e.deck) == -1);
+    teardown(&e);
+}
+
 static void test_folder_back(void) {
     env_t e;
     setup(&e, true);
@@ -958,6 +997,7 @@ int main(int argc, char **argv) {
     test_bad_layouts();
     test_side_strips();
     test_panels();
+    test_edited_layout_keeps_page();
     test_folder_back();
     test_media_keys_follow();
     test_calendar();

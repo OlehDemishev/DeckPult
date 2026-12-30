@@ -8,6 +8,9 @@ export interface BoardProfile {
   screen_class?: "small" | "medium" | "large";
 }
 
+/** Board id of a tablet or phone (D-090): it has no profile, and the computer presses its keys. */
+export const WEB_DECK = "web-deck";
+
 const modules = import.meta.glob<BoardProfile>("../../../boards/*.json", { eager: true, import: "default" });
 
 export const BOARDS: BoardProfile[] = Object.values(modules).sort((a, b) => a.display.size_in - b.display.size_in);

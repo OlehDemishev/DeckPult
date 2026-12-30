@@ -21,14 +21,17 @@ public final class WifiServer: @unchecked Sendable {
         public var authTimeout: Duration
         /// At most this many connections may be unauthenticated at once; more are refused.
         public var maxUnauthenticated: Int
+        /// The page of the web deck, handed out on the same port; nil: none, and no web page may connect.
+        public var webDeck: WebDeckFiles?
 
         public init(ports: [UInt16] = [WifiServer.defaultPort, 0], loopbackOnly: Bool = false, advertise: Bool = true,
-                    authTimeout: Duration = .seconds(5), maxUnauthenticated: Int = 8) {
+                    authTimeout: Duration = .seconds(5), maxUnauthenticated: Int = 8, webDeck: WebDeckFiles? = nil) {
             self.ports = ports
             self.loopbackOnly = loopbackOnly
             self.advertise = advertise
             self.authTimeout = authTimeout
             self.maxUnauthenticated = maxUnauthenticated
+            self.webDeck = webDeck
         }
     }
 
@@ -161,7 +164,8 @@ public final class WifiServer: @unchecked Sendable {
             return
         }
         let wrapped = WifiConnection(
-            connection: connection, queue: queue, authTimeout: configuration.authTimeout, keyLookup: keyLookup,
+            connection: connection, queue: queue, authTimeout: configuration.authTimeout, webDeck: configuration.webDeck,
+            keyLookup: keyLookup,
             onAuthenticated: { [onLink] connection, events in onLink(connection, events) },
             onEnded: { [weak self] connection in self?.connections[ObjectIdentifier(connection)] = nil })
         connections[ObjectIdentifier(wrapped)] = wrapped
@@ -183,14 +187,15 @@ public final class WifiConnection: LinkChannel, @unchecked Sendable {
         /// Unknown deck: it got a normal host hello and is dropped at its first packet, so nobody learns which decks
         /// have a key.
         case unknownDevice(deviceId: String)
-        /// The HTTP request was refused; the connection closes once the answer is out.
-        case rejected
+        /// The HTTP request was refused, or was for a file; the connection closes once the answer is out.
+        case answered
         case closed
     }
 
     private let connection: NWConnection
     private let queue: DispatchQueue
     private let authTimeout: Duration
+    private let webDeck: WebDeckFiles?
     private let keyLookup: WifiServer.KeyLookup
     private let onAuthenticated: @Sendable (WifiConnection, AsyncStream<ChannelEvent>) -> Void
     private let onEnded: (WifiConnection) -> Void
@@ -199,12 +204,14 @@ public final class WifiConnection: LinkChannel, @unchecked Sendable {
     private var events: AsyncStream<ChannelEvent>.Continuation?
     private var authTimer: DispatchWorkItem?
 
-    init(connection: NWConnection, queue: DispatchQueue, authTimeout: Duration, keyLookup: @escaping WifiServer.KeyLookup,
+    init(connection: NWConnection, queue: DispatchQueue, authTimeout: Duration, webDeck: WebDeckFiles?,
+         keyLookup: @escaping WifiServer.KeyLookup,
          onAuthenticated: @escaping @Sendable (WifiConnection, AsyncStream<ChannelEvent>) -> Void,
          onEnded: @escaping (WifiConnection) -> Void) {
         self.connection = connection
         self.queue = queue
         self.authTimeout = authTimeout
+        self.webDeck = webDeck
         self.keyLookup = keyLookup
         self.onAuthenticated = onAuthenticated
         self.onEnded = onEnded
@@ -213,6 +220,11 @@ public final class WifiConnection: LinkChannel, @unchecked Sendable {
 
     var isAuthenticated: Bool {
         if case .open = phase { true } else { false }
+    }
+
+    /// The deck, once it authenticated. On the server's queue only.
+    var deviceId: String? {
+        if case .open(let deviceId, _) = phase { deviceId } else { nil }
     }
 
     func start() {
@@ -258,7 +270,7 @@ public final class WifiConnection: LinkChannel, @unchecked Sendable {
             guard let self else { return }
             if let data, !data.isEmpty { self.consume(data) }
             switch self.phase {
-            case .closed, .rejected: return
+            case .closed, .answered: return
             default: break
             }
             if isComplete || error != nil {
@@ -272,17 +284,15 @@ public final class WifiConnection: LinkChannel, @unchecked Sendable {
     private func consume(_ data: Data) {
         if case .http(var request) = phase {
             request.append(data)
-            switch WebSocketUpgrade.evaluate(request) {
+            switch WebSocketUpgrade.evaluate(request, webDeck: webDeck != nil) {
             case .incomplete:
                 phase = .http(request)
                 return
             case .reject(let rejection):
                 Log.wifi.notice("\(self.name, privacy: .public): refused request (\(String(describing: rejection), privacy: .public))")
-                phase = .rejected
-                connection.send(content: rejection.response, completion: .contentProcessed { [weak self] _ in
-                    self?.closeOnQueue(.protocolViolation)
-                })
-                return
+                return answer(rejection.response)
+            case .page(let path):
+                return answer(webDeck?.response(path: path) ?? WebSocketUpgrade.Rejection.wrongPath.response)
             case .accept(let response, let consumed):
                 write(response)
                 phase = .awaitingDeckHello
@@ -292,6 +302,14 @@ public final class WifiConnection: LinkChannel, @unchecked Sendable {
             }
         }
         feedFrames(data)
+    }
+
+    /// The whole answer to a plain HTTP request, then the end of the connection.
+    private func answer(_ response: Data) {
+        phase = .answered
+        connection.send(content: response, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { [weak self] _ in
+            self?.closeOnQueue(.protocolViolation)
+        })
     }
 
     private func feedFrames(_ data: Data) {
@@ -346,7 +364,7 @@ public final class WifiConnection: LinkChannel, @unchecked Sendable {
             fail("unknown device \(deviceId)")
         case .lookingUpKey:
             fail("packet before the host hello")
-        case .http, .rejected, .closed:
+        case .http, .answered, .closed:
             break
         }
     }
@@ -378,7 +396,7 @@ public final class WifiConnection: LinkChannel, @unchecked Sendable {
 
     private var isEnded: Bool {
         switch phase {
-        case .closed, .rejected: true
+        case .closed, .answered: true
         default: false
         }
     }

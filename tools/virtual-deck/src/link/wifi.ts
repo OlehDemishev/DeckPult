@@ -1,5 +1,9 @@
 // Wi-Fi secure channel (docs/LINK.md, "Handshake and encryption"): DPW1 handshake, HKDF-SHA256, AES-256-GCM packets
-// with a per-direction counter. WebCrypto only, so it runs in browsers (deck-web) and in Node >= 22 alike.
+// with a per-direction counter. Plain JavaScript, not WebCrypto: browsers offer that only on https and localhost, and the
+// web deck's page comes from the computer in the local network over http (D-091).
+import { gcm } from "@noble/ciphers/aes.js";
+import { hkdf } from "@noble/hashes/hkdf.js";
+import { sha256 } from "@noble/hashes/sha2.js";
 import { concatBytes, copyBytes, SerialQueue } from "./bytes.js";
 import { MAX_ENVELOPE_BYTES } from "./timing.js";
 
@@ -69,13 +73,7 @@ export async function deriveWifiKey(
   deviceId: string,
 ): Promise<Uint8Array> {
   if (linkKey.length !== LINK_KEY_BYTES) throw new Error("link key must be 32 bytes");
-  const ikm = await crypto.subtle.importKey("raw", copyBytes(linkKey), "HKDF", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits(
-    { name: "HKDF", hash: "SHA-256", salt: concatBytes(nonceDeck, nonceHost), info: ascii(`deckpult wifi v1 ${direction} ${deviceId}`) },
-    ikm,
-    256,
-  );
-  return new Uint8Array(bits);
+  return hkdf(sha256, linkKey, concatBytes(nonceDeck, nonceHost), ascii(`deckpult wifi v1 ${direction} ${deviceId}`), 32);
 }
 
 function gcmNonce(counter: number): Uint8Array<ArrayBuffer> {
@@ -86,8 +84,7 @@ function gcmNonce(counter: number): Uint8Array<ArrayBuffer> {
 
 /** AES-256-GCM of one packet with a raw key (exported for golden-vector tests). */
 export async function sealPacket(key: Uint8Array, counter: number, envelope: Uint8Array): Promise<Uint8Array> {
-  const k = await crypto.subtle.importKey("raw", copyBytes(key), "AES-GCM", false, ["encrypt"]);
-  return new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: gcmNonce(counter), tagLength: 128 }, k, copyBytes(envelope)));
+  return gcm(key, gcmNonce(counter)).encrypt(envelope);
 }
 
 /**
@@ -102,8 +99,8 @@ export class WifiCipher {
   private readonly receiveQueue = new SerialQueue();
 
   private constructor(
-    private readonly sendKey: CryptoKey,
-    private readonly receiveKey: CryptoKey,
+    private readonly sendKey: Uint8Array,
+    private readonly receiveKey: Uint8Array,
   ) {}
 
   static async create(
@@ -113,11 +110,10 @@ export class WifiCipher {
     nonceDeck: Uint8Array,
     nonceHost: Uint8Array,
   ): Promise<WifiCipher> {
-    const raw = async (direction: WifiDirection, usage: KeyUsage) =>
-      crypto.subtle.importKey("raw", copyBytes(await deriveWifiKey(linkKey, nonceDeck, nonceHost, direction, deviceId)), "AES-GCM", false, [usage]);
+    const raw = (direction: WifiDirection) => deriveWifiKey(linkKey, nonceDeck, nonceHost, direction, deviceId);
     const out: WifiDirection = role === "deck" ? "deck-to-host" : "host-to-deck";
     const into: WifiDirection = role === "deck" ? "host-to-deck" : "deck-to-host";
-    return new WifiCipher(await raw(out, "encrypt"), await raw(into, "decrypt"));
+    return new WifiCipher(await raw(out), await raw(into));
   }
 
   /** Encrypts the next outgoing envelope. Results resolve in call order. */
@@ -125,9 +121,7 @@ export class WifiCipher {
     if (envelope.length > MAX_ENVELOPE_BYTES) return Promise.reject(new Error("envelope over the size limit"));
     const n = this.sendCounter++;
     const plain = copyBytes(envelope);
-    return this.sendQueue.run(async () =>
-      new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: gcmNonce(n), tagLength: 128 }, this.sendKey, plain)),
-    );
+    return this.sendQueue.run(() => sealPacket(this.sendKey, n, plain));
   }
 
   /** Decrypts the next incoming packet. Results resolve in call order; any failure kills the channel. */
@@ -142,7 +136,7 @@ export class WifiCipher {
     return this.receiveQueue.run(async () => {
       if (this.dead) throw new WifiRejected("channel closed");
       try {
-        return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: gcmNonce(n), tagLength: 128 }, this.receiveKey, data));
+        return gcm(this.receiveKey, gcmNonce(n)).decrypt(data);
       } catch {
         this.dead = true;
         throw new WifiRejected("packet does not decrypt");

@@ -187,52 +187,99 @@ export function deleteTile(doc: LayoutDoc, pageIndex: number, keyId: string, gri
 }
 
 /**
- * Moves a tile to `col,row` on a grid page. Dropping it exactly onto one tile of the same size swaps the two.
- * Returns null when the tile would leave the grid or cover others.
+ * Where the tiles under `to` go when a tile lands there: first into the place that tile leaves (so two of a size swap),
+ * else to the nearest free cells. The others stay. Null when one of them finds no room, or `to` is outside the grid.
  */
-export function moveTile(doc: LayoutDoc, pageIndex: number, keyId: string, col: number, row: number, grid: Grid): LayoutDoc | null {
-  const page = doc.pages[pageIndex];
-  const tile = page && tilesOf(page).find((t) => t.keyId === keyId);
-  if (!page || !tile) return null;
-  const from = placeOf(tile);
-  const to = { ...from, col, row };
-  if (from.col === col && from.row === row) return null;
+export function makeWay(page: Page, grid: Grid, to: Place, keyId?: string): Map<string, Place> | null {
   if (!fits(to, grid)) return null;
-  const covered = coveredBy(page, to, keyId);
-  if (covered.length === 0) return updateTile(doc, pageIndex, keyId, (t) => withPlace(t, to));
-  const other = covered[0]!;
-  const op = placeOf(other);
-  if (covered.length === 1 && op.col === col && op.row === row && op.colSpan === from.colSpan && op.rowSpan === from.rowSpan) {
-    const tiles = tilesOf(page).map((t) =>
-      t.keyId === keyId ? withPlace(t, to) : t.keyId === other.keyId ? withPlace(t, { ...op, col: from.col, row: from.row }) : t,
-    );
-    return replacePage(doc, pageIndex, withTiles(page, tiles));
+  const self = tilesOf(page).find((t) => t.keyId !== undefined && t.keyId === keyId);
+  const from = self ? placeOf(self) : null;
+  const others = tilesOf(page).filter((t) => t !== self);
+  const covered = others.filter((t) => overlaps(placeOf(t), to));
+  const staying = others.filter((t) => !covered.includes(t)).map(placeOf);
+  const area = (p: Place) => p.colSpan * p.rowSpan;
+  covered.sort((a, b) => area(placeOf(b)) - area(placeOf(a)));
+  for (const useLeft of from ? [true, false] : [false]) {
+    const out = new Map<string, Place>();
+    const taken = [to, ...staying];
+    for (const tile of covered) {
+      const p = placeOf(tile);
+      let best: Place | null = null;
+      let bestScore = Infinity;
+      for (let row = 0; row + p.rowSpan <= grid.rows; row++)
+        for (let col = 0; col + p.colSpan <= grid.cols; col++) {
+          const spot = { ...p, col, row };
+          if (taken.some((q) => overlaps(q, spot))) continue;
+          let score = (col - p.col) ** 2 + (row - p.row) ** 2;
+          const inLeft = from && col >= from.col && row >= from.row && col + p.colSpan <= from.col + from.colSpan && row + p.rowSpan <= from.row + from.rowSpan;
+          if (useLeft && from && inLeft) score = (col - p.col - from.col + to.col) ** 2 + (row - p.row - from.row + to.row) ** 2 - 1000;
+          if (score < bestScore) (bestScore = score), (best = spot);
+        }
+      if (!best) break;
+      taken.push(best);
+      out.set(tile.keyId ?? "", best);
+    }
+    if (out.size === covered.length) return out;
   }
   return null;
 }
 
-/** What a drop at col,row would do: move, swap or nothing. */
-export function dropKind(page: Page, keyId: string, col: number, row: number, grid: Grid): "move" | "swap" | "invalid" {
-  const tile = tilesOf(page).find((t) => t.keyId === keyId);
-  if (!tile) return "invalid";
+function withPlaces(page: Page, places: ReadonlyMap<string, Place>): Page {
+  if (!places.size) return page;
+  return withTiles(page, tilesOf(page).map((t) => (places.has(t.keyId ?? "") ? withPlace(t, places.get(t.keyId ?? "")!) : t)));
+}
+
+/** Puts a tile at `to`; the tiles there make way. Null when they cannot, or nothing would change. */
+function placeTile(doc: LayoutDoc, pageIndex: number, keyId: string, to: Place, grid: Grid): LayoutDoc | null {
+  const page = doc.pages[pageIndex];
+  const tile = page && tilesOf(page).find((t) => t.keyId === keyId);
+  if (!page || !tile) return null;
   const from = placeOf(tile);
-  const to = { ...from, col, row };
-  if (!fits(to, grid)) return "invalid";
-  const covered = coveredBy(page, to, keyId);
-  if (!covered.length) return "move";
-  const op = placeOf(covered[0]!);
-  return covered.length === 1 && op.col === col && op.row === row && op.colSpan === from.colSpan && op.rowSpan === from.rowSpan
-    ? "swap"
-    : "invalid";
+  if (from.col === to.col && from.row === to.row && from.colSpan === to.colSpan && from.rowSpan === to.rowSpan) return null;
+  const ways = makeWay(page, grid, to, keyId);
+  return ways && replacePage(doc, pageIndex, withPlaces(page, new Map([...ways, [keyId, to]])));
+}
+
+/** Moves a tile to `col,row` on a grid page; the tiles there make way. */
+export function moveTile(doc: LayoutDoc, pageIndex: number, keyId: string, col: number, row: number, grid: Grid): LayoutDoc | null {
+  const tile = doc.pages[pageIndex]?.tiles?.find((t) => t.keyId === keyId);
+  return tile ? placeTile(doc, pageIndex, keyId, { ...placeOf(tile), col, row }, grid) : null;
 }
 
 export function resizeTile(doc: LayoutDoc, pageIndex: number, keyId: string, colSpan: number, rowSpan: number, grid: Grid): LayoutDoc | null {
+  const tile = doc.pages[pageIndex]?.tiles?.find((t) => t.keyId === keyId);
+  if (!tile || colSpan < 1 || colSpan > 2 || rowSpan < 1 || rowSpan > 2) return null;
+  return placeTile(doc, pageIndex, keyId, { ...placeOf(tile), colSpan, rowSpan }, grid);
+}
+
+/** Where a tile from elsewhere lands: a cell of a grid page, a position in the list of an ordered one, or any room. */
+export type Landing = { col: number; row: number } | { index: number } | undefined;
+
+/** Adds `template` to a page at `at`; the tiles there make way. */
+export function insertTile(
+  doc: LayoutDoc, pageIndex: number, grid: Grid, ordered: boolean, template: Tile, at?: Landing,
+): { doc: LayoutDoc; keyId: string } | null {
   const page = doc.pages[pageIndex];
-  const tile = page && tilesOf(page).find((t) => t.keyId === keyId);
-  if (!page || !tile || colSpan < 1 || colSpan > 2 || rowSpan < 1 || rowSpan > 2) return null;
-  const to = { ...placeOf(tile), colSpan, rowSpan };
-  if (!fits(to, grid) || coveredBy(page, to, keyId).length) return null;
-  return updateTile(doc, pageIndex, keyId, (t) => withPlace(t, to));
+  if (!page) return null;
+  if (at && "col" in at && !ordered) {
+    const to = { ...placeOf(template), col: at.col, row: at.row };
+    const ways = makeWay(page, grid, to);
+    return ways && addTile(replacePage(doc, pageIndex, withPlaces(page, ways)), pageIndex, grid, false, to, template);
+  }
+  const added = addTile(doc, pageIndex, grid, ordered, undefined, template);
+  if (!added || !ordered || !at || !("index" in at)) return added;
+  return { ...added, doc: reorderTile(added.doc, pageIndex, added.keyId, at.index, grid) ?? added.doc };
+}
+
+/** Moves a tile to another page. Its id changes when that page has it already. A folder does not go into its own page. */
+export function moveToPage(
+  doc: LayoutDoc, from: { page: number; keyId: string; grid: Grid; ordered: boolean }, to: { page: number; grid: Grid; ordered: boolean; at?: Landing },
+): { doc: LayoutDoc; keyId: string } | null {
+  const tile = doc.pages[from.page]?.tiles?.find((t) => t.keyId === from.keyId);
+  const target = doc.pages[to.page];
+  if (!tile || !target || from.page === to.page || (tile.targetPageId && tile.targetPageId === target.pageId)) return null;
+  const added = insertTile(doc, to.page, to.grid, to.ordered, tile, to.at);
+  return added && { ...added, doc: deleteTile(added.doc, from.page, from.keyId, from.grid, from.ordered) };
 }
 
 /** Moves a tile to another position in the list (ring, carousel and single pages). */

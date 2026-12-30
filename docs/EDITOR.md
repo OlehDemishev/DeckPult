@@ -64,6 +64,7 @@ rule 7). It succeeded when `LayoutState` with this id and revision arrives; that
 An `Error` with `in_reply_to` of one of these messages, or a lost link, fails it: the document stays `sendRequested` and
 the app tries again on the next `LayoutState` (that is, after a reconnect) or when the user sends again, not in a loop and not on
 `layout.save`. Edits saved during a send stay `edited`; `layout.send` during a send is remembered and runs after it.
+After a commit of the same `layout_id` the deck stays on its open page if that still exists; another layout opens its start page.
 
 **Icons.** After the commit the deck lists `missing_icons`. While that list holds an icon the app has and has not failed to send on
 this link, it uploads the first such icon (chunks of at most 4 096 bytes, each confirmed as in rule 7) and waits for the
@@ -165,7 +166,9 @@ connected. `failed`: the last send or pull failed (`error` says why) and waits f
 `devices` holds every deck the app knows, connected or not; the app remembers the data of `Hello`.
 
 **Saving.** The editor calls `layout.save` about half a second after the last change and before `layout.send`, so closing the
-window loses nothing. `layout.send` runs only when the user presses "Send to deck".
+window loses nothing. Another 0.7 s later it calls `layout.send` on its own (D-093), so the deck follows the editor.
+It does not while the layout has errors or a conflict waits, and during a transfer it waits for the end. Changes from before the editor
+was opened wait for the next change or for the "Send to deck" button, which shows only while something waits.
 
 ## App side
 - Files under the app's data folder (`~/Library/Application Support/DeckPult`, `%APPDATA%\DeckPult`): `decks/<device_id>.json` (document, name, last
@@ -183,6 +186,10 @@ window loses nothing. `layout.send` runs only when the user presses "Send to dec
 - Phase 3 edits: pages (add, rename, reorder, delete, grid, mode, start page), tiles (add, move, resize, delete, label, icon,
   colour), hotkey, text and media actions in sequence with delays, folders and back, two-state toggles of these. Tiles for apps, URLs,
   scripts, widgets and encoders arrive in Phase 4; the editor keeps such tiles unchanged and shows them as not editable.
+- Building by dragging: actions from the list on the right onto a cell (a new tile) or a tile (replaces what it does, with undo); tiles to
+  another cell, where the others make way by the shortest path (`makeWay` in `model/commands.ts`: first into the place left, so two of a
+  size swap); onto a page in the list or the middle of a folder tile. Resting there for 0.7 s opens the page. What the computer does for a
+  key moves along (`actions.save`), and undo takes both back. Escape cancels.
 - "Copy from another deck" copies pages and re-flows tiles that do not fit the new grid, in reading order, onto further pages.
 - The preview draws the deck's real shape with the geometry of `firmware/src/ui/deck_ui.c`. `tests/ui-geometry/` holds tile
   rectangles written by the simulator; the editor's tests compare against them.

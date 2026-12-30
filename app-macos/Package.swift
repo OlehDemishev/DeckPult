@@ -11,9 +11,12 @@ let infoPlist = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
 
 let package = Package(
     name: "DeckPult",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v14), .iOS(.v17)],
     products: [
         .library(name: "DeckPultProtocol", targets: ["DeckPultProtocol"]),
+        // For app-ios: what the iPhone and iPad app shares with this one.
+        .library(name: "DeckPultWire", targets: ["DeckPultWire"]),
+        .library(name: "DeckPultCore", targets: ["DeckPultCore"]),
         .library(name: "DeckPultLink", targets: ["DeckPultLink"]),
         .library(name: "DeckPultLayouts", targets: ["DeckPultLayouts"]),
         .executable(name: "DeckPult", targets: ["DeckPultApp"]),
@@ -32,12 +35,15 @@ let package = Package(
             name: "DeckPultCore",
             plugins: ["BundleI18n"]
         ),
+        // Size limits, handshake and encryption of the Wi-Fi link, for both of its ends.
+        .target(name: "DeckPultWire"),
         // Links to decks (USB, Bluetooth, Wi-Fi): framing, encryption, sessions, device registry.
         // No UI; everything that can run without hardware is covered by DeckPultLinkTests.
         .target(
             name: "DeckPultLink",
             dependencies: [
                 "DeckPultProtocol",
+                "DeckPultWire",
                 .product(name: "SwiftProtobuf", package: "swift-protobuf"),
             ],
             linkerSettings: [.linkedFramework("IOKit"), .linkedFramework("CoreBluetooth")]

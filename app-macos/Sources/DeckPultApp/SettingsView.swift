@@ -167,7 +167,7 @@ private struct GeneralSettings: View {
             }
             Section {
                 LabeledContent(strings["settings.general.version"], value: AppModel.appVersion)
-                ForEach(model.layouts.decks) { deck in
+                ForEach(model.layouts.decks.filter { !$0.isWebDeck }) { deck in
                     LabeledContent(strings["settings.general.firmware", ["name": deck.name]],
                                    value: deck.hello?.firmwareVersion.isEmpty == false ? deck.hello!.firmwareVersion : "—")
                 }
@@ -252,7 +252,8 @@ private struct DeckSettings: View {
                 }
                 Section(strings["settings.decks.screen"]) {
                     let current = model.displaySettings.settings(for: deck.deviceId)
-                    LabeledContent(strings["settings.decks.brightness"]) {
+                    // A page in a browser has no say in that.
+                    if !deck.isWebDeck { LabeledContent(strings["settings.decks.brightness"]) {
                         HStack {
                             // Sent when the slider is let go: the deck writes its settings to flash on every change.
                             Slider(value: Binding(get: { brightness ?? Double(current.brightness) }, set: { brightness = $0 }),
@@ -264,7 +265,7 @@ private struct DeckSettings: View {
                             Text("\(Int(((brightness ?? Double(current.brightness)) / 5).rounded() * 5)) %")
                                 .monospacedDigit().frame(width: 44, alignment: .trailing)
                         }
-                    }
+                    } }
                     appearance(deck, current)
                     Picker(strings["settings.decks.sleep"], selection: Binding(
                         get: { current.sleepAfterSeconds },
@@ -284,13 +285,18 @@ private struct DeckSettings: View {
                         Text(strings["settings.decks.sent_later"]).font(.footnote).foregroundStyle(.secondary)
                     }
                 }
-                Section(strings["firmware.title"]) { firmware(deck) }
+                if !deck.isWebDeck { Section(strings["firmware.title"]) { firmware(deck) } }
                 Section {
                     HStack {
                         Button(strings["shell.editor.edit_deck"]) { model.openEditor(selecting: deck.deviceId) }
-                        Button(strings["wifi.menu"]) { model.openWifiSetup(for: deck.deviceId) }
-                            .disabled(!(model.links.registry.devices.first { $0.id == deck.deviceId }?.links
-                                .contains { WifiService.setupLinks.contains($0) } ?? false))
+                        if deck.isWebDeck {
+                            Button(strings["webdeck.show_code"]) { model.openWebDeck(existing: deck.deviceId) }
+                                .disabled(deck.connected)
+                        } else {
+                            Button(strings["wifi.menu"]) { model.openWifiSetup(for: deck.deviceId) }
+                                .disabled(!(model.links.registry.devices.first { $0.id == deck.deviceId }?.links
+                                    .contains { WifiService.setupLinks.contains($0) } ?? false))
+                        }
                     }
                 }
             } else {
@@ -298,6 +304,12 @@ private struct DeckSettings: View {
             }
             if !model.flasher.boards.isEmpty {
                 Section { Button(strings["board.menu"]) { model.openBoardSetup() } }
+            }
+            if model.links.wifi.hasWebDeck {
+                Section {
+                    Button(strings["webdeck.menu"]) { model.openWebDeck() }
+                    SectionNote(text: strings["webdeck.explain"])
+                }
             }
         }
         .onChange(of: deck?.deviceId, initial: true) { _, _ in name = deck?.customName ?? "" }
