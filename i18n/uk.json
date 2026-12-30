@@ -650,6 +650,7 @@
   "firmware.title": "Прошивка",
   "firmware.update": "Оновити до {version}",
   "guide.back": "Назад",
+  "guide.bluetooth.cable": "«{name}» працює по кабелю. Bluetooth потрібен лише без нього.",
   "guide.bluetooth.connected": "«{name}» під’єднано через Bluetooth",
   "guide.bluetooth.denied": "DeckPult не має дозволу на Bluetooth. Дозвольте це в системних параметрах у розділі «Приватність і безпека».",
   "guide.bluetooth.none": "Цей Mac не може використовувати Bluetooth із DeckPult. Через кабель усе працює.",

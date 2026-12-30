@@ -650,6 +650,7 @@
   "firmware.title": "Firmware",
   "firmware.update": "Update to {version}",
   "guide.back": "Back",
+  "guide.bluetooth.cable": "“{name}” works over the cable. Bluetooth is only needed without it.",
   "guide.bluetooth.connected": "“{name}” is connected over Bluetooth",
   "guide.bluetooth.denied": "DeckPult may not use Bluetooth. Allow it in System Settings under Privacy & Security.",
   "guide.bluetooth.none": "This Mac cannot use Bluetooth with DeckPult. The cable works all the same.",

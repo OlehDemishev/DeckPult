@@ -68,21 +68,24 @@ struct GuideView: View {
         if let device = devices.first(where: { $0.links.contains(.bluetooth) }) {
             done(strings["guide.bluetooth.connected", ["name": model.name(of: device.id)]])
         } else {
+            // A deck on the cable is not waiting for Bluetooth: say so, and show no warning and no spinner (issue 91).
+            let cabled = devices.first { $0.links.contains(.usb) }
+            if let cabled { done(strings["guide.bluetooth.cable", ["name": model.name(of: cabled.id)]]) }
             switch model.links.bluetoothAvailability {
             case .unknown: Button(strings["guide.bluetooth.use"]) { model.links.startBluetooth() }
             case .poweredOn, .resetting:
                 text(strings["guide.bluetooth.pair"])
                 Button(strings["settings.permissions.open"]) { open("x-apple.systempreferences:com.apple.BluetoothSettings") }
-                waiting(strings["guide.deck.waiting"])
+                if cabled == nil { waiting(strings["guide.deck.waiting"]) }
             case .poweredOff:
-                problem(strings["guide.bluetooth.off"])
+                if cabled == nil { problem(strings["guide.bluetooth.off"]) } else { text(strings["guide.bluetooth.off"]) }
                 Button(strings["settings.permissions.open"]) { open("x-apple.systempreferences:com.apple.BluetoothSettings") }
             case .unauthorized:
-                problem(strings["guide.bluetooth.denied"])
+                if cabled == nil { problem(strings["guide.bluetooth.denied"]) } else { text(strings["guide.bluetooth.denied"]) }
                 Button(strings["settings.permissions.open"]) {
                     open("x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth")
                 }
-            case .unsupported, .notConfigured: problem(strings["guide.bluetooth.none"])
+            case .unsupported, .notConfigured: if cabled == nil { problem(strings["guide.bluetooth.none"]) }
             }
         }
     }

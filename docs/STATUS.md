@@ -1,82 +1,47 @@
 # Status
 
 <!-- summary:start -->
-**Stage:** Phases 0–5 merged into `main`; the Mac app has Settings and a menu bar panel. ES3C35P checked on the device; the
-7B runs at 36 frames a second since 2026-12-22 (pull/60); the ESP32-2424S012 never ran yet
+**Stage:** preparing the first Mac release 0.1.0; a local signed build of it runs on the Mac mini. Phases 0–5 are in `main`; the
+ESP32-2424S012 never ran yet
 **Updated:** 2026-12-30
 
 **Now:**
-- New board from the Mac app and from the browser, the first-run guide and several computers (pull/80–84) are in `main`
-  since 2026-12-30. The app's installation ran on the ES3C35P; the web page was not run on a board and is not published.
-  The deck runs the firmware of pull/83; the app with these changes is not installed
-- Key for dark and light colours in the side strip, and a schedule in the Mac app (pull/79, merged): on the ES3C35P with the
-  app 0.0.11, confirmed by Oleh on 2026-12-25; on the 7B with pull/83
-- Building by dragging in the editor, changes on the deck at once (pull/88, merged, D-093); in the app 0.0.15 on Oleh's Mac, confirmed by Oleh on 2026-12-27. The ES3C35P stays on the open page meanwhile (pull/89, on the board since 2026-12-30)
-- Permissions that survive an update (pull/87, merged): local builds signed with a certificate; the first one is 0.0.15
-- Native app for iPhone and iPad (pull/86, merged, D-092): on Oleh's iPhone 17 Pro Max with the pages of the 7B, confirmed by
-  Oleh on 2026-12-27; not on the iPad yet
-- Web deck for iPad and phone (pull/85, Phase 3b): connected on the iPad mini; pages and swipes there not confirmed.
-  In the app 0.0.14 on Oleh's Mac since 2026-12-27, together with pull/80
-- Phase 6 in order, at Oleh's request (2026-12-25): flashing a new board from the Mac app, first run, three computers for one deck
-- Live values in the editor preview (pull/78): in the installed app 0.0.10
-- Editor preview in the deck's light colours and with the month (pull/77, merged): in the installed app too
-- Light mode (pull/76, merged): on both of Oleh's decks with the app 0.0.8, confirmed by Oleh on 2026-12-23
-- Calendar and statistics page (pull/75, merged): on the ES3C35P with the app 0.0.7, confirmed by Oleh on 2026-12-23
-- Watch-like look: both parts are done and confirmed on the ES3C35P (pull/73, pull/74); on the 7B with pull/76
-- Claude's questions on the deck (pull/65, pull/66, merged): behind a setting that is off
-- Oleh's Mac runs the app 0.0.15 (main, pull/80, pull/88, pull/89) since 2026-12-27; the ES3C35P that of pull/89 since 2026-12-30, the 7B that of pull/76
-- Night work without Oleh (2026-12-23), merged: pull/67 to pull/70, small fixes and German and Ukrainian in the app and on the decks
-- Waveshare 7B (pull/60, merged): 36 frames a second, Oleh's pages are on it, confirmed by Oleh
-- Firmware updates from the Mac app (pull/59, merged): good update, crashing firmware and pulled cable passed on the ES3C35P, confirmed by Oleh
-- Smart home from the deck (pull/50, pull/52): works on Oleh's lamp, also with the app built from `main` (0.0.1, installed on their Mac)
-- Mac first: Oleh wants the Mac side finished before Windows goes on (2026-12-22). The Windows work ends with pull/45–48;
-  no further Windows stage without asking him
+- First Mac release, `docs/LEFT-MAC.md`: everything an agent can do is done (branch `claude/finish-mac-4184b0`)
+- 0.1.0 (local build, without firmware) is in `~/Applications`; copy of 0.0.15 with its data in
+  `~/Library/Application Support/DeckPult-backup-2026-12-30-0.0.15`
+- The ES3C35P runs the firmware of pull/83, the 7B that of pull/76
+- Mac first: no further Windows stage without asking Oleh
 
 **Next:**
-- Try pull/82 and pull/83 on the 7B with two real computers
-- Mac app: the first release (`scripts/release-mac.sh`), once Oleh has the Apple credentials
-- Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
+- Oleh's part of `docs/LEFT-MAC.md`, then publish 0.1.0
+- Hardware check of the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- 🔧 Mac mini: System Settings > Bluetooth, hover over DeckPult, press Connect. Do not remove the pairing
-- Later: pair the MacBook Air and try two computers on Bluetooth, choose each by touch, sleep and wake
-- Say where the web flasher page shall be published; try it once with a board that may be erased
-- 🔧 Connect the 7B by USB for the firmware with the colour key
-- Approve D-093 (edits reach the deck without a button)
-- 🔧 Try the app on the iPad mini too: connect it to the Mac by cable. Approve D-092
-- 🔧 Try the web deck on the iPad mini or the Xiaomi 11T: pages and swipes. Approve D-091
-- 🔧 Later: the 7B still has the firmware of pull/76; a new one brings the colour key and keeps the open page
-- Decide whether the calendar shows appointments: the app then needs access to the Mac's calendar
-- Decide whether DeckPult may switch on Claude's accessibility mode by itself while a question waits (docs/CLAUDE-QUESTIONS.md)
-- Say which key of the main page gives way to the Claude tile
-- 🔧 Try the update button in the app's own window on the ES3C35P, once an installed app brings firmware
-- Before the first release: make the release key for firmware and keep it (docs/FIRMWARE-UPDATE.md, "Signature")
-- Say which key of the full main page gives way to the "Smart home" tile
-- Smart home, not tried yet: long press, the timer to its end, the timer with the Mac asleep, a second lamp
-- On GitHub, Settings > Security: turn on "Private vulnerability reporting" and Dependabot alerts (docs/SECURITY-AUDIT.md, 22 and 37)
-- Should lamps work from the phone while the computer is off? (D-090)
-- First Mac release (the Apple Developer account is there): a "Developer ID Application" certificate, `xcrun notarytool store-credentials`; then
-  run the script and the `gh release create` command it prints (app-macos/README.md, "Release")
-- Try the released app in place of the hand-made one in `~/Applications`: macOS asks for its permissions once more
-- Decide on Tuya keys without a developer account: ask Tuya for an own client id? (docs/TUYA-KEYS.md, with a draft)
-- 🔧 Connect the ESP32-2424S012 and check it (pull/3, pull/4, pull/5 were merged on 2026-12-21 by Oleh's decision
-  with only the ES3C35P checked)
-- Look at the Mac app's Settings and menu bar panel; approve a Claude Code request from the panel; try brightness on the board
-- Try "next" on the side strips, the "open an application and switch to a page" key, and Matter with a real device
-- Read the German and Ukrainian texts
-- Decide when a key fires (on lift today, so holding works only as a long press)
-- Reconnect DeckPult in the Mac's Bluetooth settings and tell whether it stays connected
-- Run the Windows tray app on the RedmiBook and check: a deck links over USB; a key opens an application; clock, CPU,
-  memory and volume tiles show and follow; the volume dial turns and mutes; a command widget shows umlauts and Cyrillic right;
-  the side strips follow the volume, mute, lock the screen, and show play/pause for Spotify and a browser
-- On the same laptop with Node.js 22 installed: Plugins in the editor lists the plugins; put its Claude Code snippet into
-  `~/.claude/settings.json`, then answer one request from the deck and one from the tray menu; quit DeckPult and check that
-  no `node.exe` of it is left
-- There too: tray menu, the deck, Screen → Off and Wake
-- Decide on .NET 8 (D-040), support ended in November 2026
-- Before the first Windows release: a GPL linking permission for Microsoft's Windows SDK library, or no such library
-- Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
+- Release, in this order: firmware release key; "Developer ID Application" certificate and `notarytool store-credentials`;
+  private vulnerability reporting and Dependabot on GitHub; USB product ID from Espressif before boards are handed out
+  (docs/LEFT-MAC.md)
+- 🔧 Once: System Settings > Bluetooth > DeckPult > Connect (do not remove the pairing). Then the app remembers the deck;
+  switch it off and on and see that it comes back
+- 🔧 By hand: the menu panel, Settings and a key of the deck in 0.1.0; "next" on the side strips; the "open an application
+  and switch page" key; approve a Claude request from the panel
+- 🔧 With other devices: the 7B on USB (new firmware), two computers on Bluetooth, the web deck and the iPad app on the
+  iPad mini, the ESP32-2424S012, Matter with a real device, the web flasher with a board that may be erased
+- To choose: where the web flasher page is published; lamps with the computer off (D-090); appointments in the calendar;
+  Claude's accessibility mode; which main-page keys give way to the Claude and Smart home tiles; Tuya client id
+  (docs/TUYA-KEYS.md)
+- Windows, when its turn comes: hand checks on the RedmiBook, .NET 8 (D-040), the licence permission for the Windows SDK
 <!-- summary:end -->
+
+## 2026-12-30 — Ready for the first Mac release, issue 91 (branch `claude/finish-mac-4184b0`)
+
+Done: the app remembers the decks that answered over Bluetooth and asks for them itself while macOS does not list them; a deck
+that refuses to pair is forgotten. The guide says that the cable works instead of waiting for Bluetooth. `docs/LEFT-MAC.md`,
+release notes `docs/releases/0.1.0.md` (used by the release script), install text in `README.md`, the web deck added to the
+security audit (the two open smart-home findings were already fixed).
+Checked: `swift test` (287 tests), editor check and tests (263), plugin host (106, 7 skipped), translations;
+`scripts/release-mac.sh 0.1.0 --local` with its own checks of the image; installed on the Mac mini, the ES3C35P linked over USB.
+Left: the reconnect was not tried on the deck: the installed app never saw it over Bluetooth, so it has to be connected once by
+hand. Which notice Oleh meant in issue 91 is taken to be the guide's Bluetooth step. No firmware in this build (no release key).
 
 ## 2026-12-30 — The stack pull/80–84 checked, and a real installation on the ES3C35P (branch `docs/stack-checks`)
 

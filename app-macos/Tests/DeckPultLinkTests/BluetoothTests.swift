@@ -111,6 +111,8 @@ final class FakeCentral: BluetoothCentral {
     var onEvent: (@MainActor (BluetoothCentralEvent) -> Void)?
     /// Decks the system is connected to.
     var connected: [FakePeer] = []
+    /// Decks this Mac has seen before but is not connected to.
+    var away: [FakePeer] = []
     /// Answer `connect` at once.
     var answersConnect = true
     private(set) var connectCalls: [UUID] = []
@@ -124,6 +126,10 @@ final class FakeCentral: BluetoothCentral {
         pollCount += 1
         if availability != .poweredOn { callsWhileOff += 1 }
         return connected
+    }
+
+    func knownPeers(_ identifiers: [UUID]) -> [any BluetoothPeer] {
+        (connected + away).filter { identifiers.contains($0.identifier) }
     }
 
     func connect(_ peer: any BluetoothPeer) {
@@ -180,6 +186,73 @@ final class FakeCentral: BluetoothCentral {
         var random = SeededRandom(seed: seed)
         peer.send(envelope(seq: 1, ack: 1, .hello(hello(device, transport: .ble))), random: &random)
         return await eventually { manager.state(ofPeer: peer.identifier) == .linked }
+    }
+
+    // MARK: - Remembered decks
+
+    private func remembering(_ peer: FakePeer, saved: @escaping @MainActor ([UUID]) -> Void = { _ in }) -> BluetoothManager {
+        let central = central
+        central.away = [peer]
+        central.answersConnect = false
+        let manager = BluetoothManager(registry: registry, known: [peer.identifier], knownChanged: saved,
+                                       autoPoll: false, makeCentral: { central })
+        manager.start()
+        return manager
+    }
+
+    @Test func aRememberedDeckIsAskedForAndWaitedFor() {
+        let peer = FakePeer()
+        let manager = remembering(peer)
+        #expect(central.connectCalls == [peer.identifier])
+
+        clock.advance(by: .seconds(3600))
+        manager.poll()
+        #expect(manager.state(ofPeer: peer.identifier) == .connecting, "a pending connect has no time limit")
+        #expect(central.connectCalls.count == 1)
+        #expect(central.releaseCalls.isEmpty)
+
+        central.onEvent?(.connected(peer.identifier))
+        #expect(peer.subscribed)
+        #expect(manager.state(ofPeer: peer.identifier) == .opening)
+    }
+
+    @Test func aRememberedDeckThatRefusesToPairIsForgotten() {
+        let peer = FakePeer()
+        peer.subscribeAllowed = false
+        var saved: [[UUID]] = []
+        let manager = remembering(peer) { saved.append($0) }
+        central.onEvent?(.connected(peer.identifier))
+        #expect(saved == [[]])
+
+        clock.advance(by: .seconds(60))
+        manager.poll()
+        manager.poll()
+        #expect(central.connectCalls.count == 1, "not asked for again, so no pairing dialog comes back")
+    }
+
+    @Test func aRememberedDeckThatCannotBeReachedIsAskedForAgain() {
+        let peer = FakePeer()
+        let manager = remembering(peer)
+        central.onEvent?(.failedToConnect(peer.identifier))
+        manager.poll()
+        #expect(central.connectCalls.count == 1)
+        clock.advance(by: .seconds(30))
+        manager.poll()
+        #expect(central.connectCalls.count == 2)
+    }
+
+    @Test func aDeckThatAnsweredIsRemembered() async {
+        let central = central
+        var saved: [[UUID]] = []
+        let manager = BluetoothManager(registry: registry, knownChanged: { saved.append($0) },
+                                       autoPoll: false, makeCentral: { central })
+        manager.start()
+        let peer = FakePeer()
+        central.connects(peer)
+        manager.poll()
+        var random = SeededRandom(seed: 3)
+        peer.send(envelope(seq: 1, ack: 1, .hello(hello(transport: .ble))), random: &random)
+        #expect(await eventually { saved == [[peer.identifier]] })
     }
 
     // MARK: - Opening and bytes

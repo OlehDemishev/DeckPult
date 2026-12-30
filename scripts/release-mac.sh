@@ -219,6 +219,8 @@ fi
 if [[ -n $DIRTY ]]; then
   echo "WARNING: built with uncommitted changes; do not publish this one."
 elif [[ -z $LOCAL ]]; then
+  NOTES="--generate-notes"
+  [[ ! -f $ROOT/docs/releases/$VERSION.md ]] || NOTES="--notes-file '$ROOT/docs/releases/$VERSION.md'"
   echo "To publish it (this also makes the tag v$VERSION):"
-  echo "  gh release create v$VERSION '$OUT/$NAME' '$OUT/$NAME.sha256' --target $(git rev-parse HEAD) --title 'DeckPult $VERSION' --generate-notes"
+  echo "  gh release create v$VERSION '$OUT/$NAME' '$OUT/$NAME.sha256' --target $(git rev-parse HEAD) --title 'DeckPult $VERSION' $NOTES"
 fi
