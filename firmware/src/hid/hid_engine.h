@@ -23,7 +23,16 @@
 extern "C" {
 #endif
 
-typedef enum { HID_LINK_NONE, HID_LINK_USB, HID_LINK_BLE, HID_LINK_COUNT } hid_link_t;
+// One link per Bluetooth connection: HID_LINK_BLE + slot.
+#define HID_BLE_LINKS 3
+typedef enum {
+    HID_LINK_NONE,
+    HID_LINK_USB,
+    HID_LINK_BLE,
+    HID_LINK_BLE_2,
+    HID_LINK_BLE_3,
+    HID_LINK_COUNT
+} hid_link_t;
 
 // Report IDs of the two top-level collections, the same on USB and BLE (hid_descriptor.h). They are the Arduino core's
 // HID_REPORT_ID_KEYBOARD and HID_REPORT_ID_CONSUMER_CONTROL (USBHID.h); usb_hid.cpp checks that.
@@ -70,6 +79,7 @@ typedef struct {
 typedef struct {
     hid_sink_t sink;
     bool ready[HID_LINK_COUNT];  // link can carry reports (USB mounted, BLE connected and authenticated)
+    bool barred[HID_LINK_COUNT]; // connected, but not to the active computer: takes releases only
     hid_link_t link;             // where queued reports go
     hid_step_t steps[HID_QUEUE_STEPS];
     uint16_t head, count;
@@ -89,8 +99,12 @@ hid_run_result_t hid_engine_run(hid_engine_t *e, const char *what, const deckpul
                                 pb_size_t count, const uint32_t *delays_ms, pb_size_t delays_count);
 
 // Which links can carry reports now. A change of the chosen link drops the queue (the press was meant for the other
-// computer); keys held on a link that goes away or is no longer chosen are released there.
-void hid_engine_set_links(hid_engine_t *e, bool usb_ready, bool ble_ready);
+// computer); keys held on a link that goes away or is no longer chosen are released there. `ble_ready`: bit n = slot n.
+// USB comes first; among Bluetooth links the one in use stays, else the lowest slot.
+void hid_engine_set_links(hid_engine_t *e, bool usb_ready, uint32_t ble_ready);
+// Which links lead to the active computer (all, until told otherwise). The others are never chosen, but a key held
+// there is still released: the computer is connected and would repeat it for ever.
+void hid_engine_allow(hid_engine_t *e, bool usb, uint32_t ble);
 // Drops the queue and releases whatever is held.
 void hid_engine_cancel(hid_engine_t *e);
 // Sends what is due. Call often from the loop task.

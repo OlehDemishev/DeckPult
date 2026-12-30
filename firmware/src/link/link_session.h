@@ -20,7 +20,17 @@ extern "C" {
 #define LINK_PAGE_HEADROOM 40  // bytes in front of a page for its LayoutPage envelope's header (link_session_send_page)
 
 // Links in priority order: the best live link is the lowest id (USB, then Bluetooth, then Wi-Fi).
-typedef enum { LINK_USB = 0, LINK_BLE = 1, LINK_WIFI = 2, LINK_COUNT = 3 } link_id_t;
+// In the order of preference. Bluetooth has one link per connection: LINK_BLE + slot, slot < LINK_BLE_COUNT (D-022).
+#define LINK_BLE_COUNT 3
+typedef enum {
+    LINK_USB = 0,
+    LINK_BLE = 1,
+    LINK_BLE_2,
+    LINK_BLE_3,
+    LINK_WIFI = LINK_BLE + LINK_BLE_COUNT,
+    LINK_COUNT
+} link_id_t;
+static inline bool link_is_ble(link_id_t id) { return id >= LINK_BLE && id < LINK_BLE + LINK_BLE_COUNT; }
 
 typedef enum {
     LINK_SESSION_DOWN,        // no transport

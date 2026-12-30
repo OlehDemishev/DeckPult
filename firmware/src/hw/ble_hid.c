@@ -8,12 +8,15 @@
 // - Every HID characteristic and descriptor needs an encrypted, authenticated link. A link that ends up encrypted
 //   without MITM protection (Just Works) is dropped and its bond removed.
 // - Bonds persist in NVS (CONFIG_BT_NIMBLE_NVS_PERSIST), at most CONFIG_BT_NIMBLE_MAX_BONDS = 3 (D-022). A fourth
-//   computer that pairs replaces the oldest bond (ble_store_util_status_rr).
+//   computer that pairs replaces the oldest bond of a computer that is not connected (store_status).
 // - Pairing is open only while the deck has no bond, or during the first PAIRING_WINDOW_MS after power-on; then the
 //   deck advertises without the discoverable flag (bonded computers reconnect, new ones do not see it) and drops any
 //   connection that tries to pair or does not authenticate within AUTH_TIMEOUT_MS. So a stranger cannot pop up a
-//   code over a deck in use, replace a bond, or hold the only connection.
-// - One connection at a time; advertising stops while a computer is connected.
+//   code over a deck in use or replace a bond.
+// - Up to LINK_BLE_COUNT computers at once (D-074), each in a slot of its own. The deck advertises while a slot is free
+//   and somebody may come: pairing is open, or a bonded computer is away. Never while a connection still has to
+//   authenticate: a stranger holds at most one slot, and there is at most one code on the screen.
+// - A slot's reports, LED state and data are its computer's alone: no computer can read what was typed on another.
 //
 // Threading: GAP and GATT callbacks run on the NimBLE host task. They only touch the atomics below and post
 // link_event_t (links.cpp); the loop task sends reports (ble_hid_send) and runs the timeouts (ble_hid_poll).
@@ -40,10 +43,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "deck/deck_alloc.h"
 #include "deckpult_board.h"
 #include "device_link.h"
 #include "hid/hid_descriptor.h"
 #include "link/link_ble.h"
+#include "link/link_session.h"
 #include "links.h"
 #include "log.h"
 
@@ -81,29 +86,43 @@ void ble_store_config_init(void);  // NimBLE's NVS bond store (ESP-IDF declares 
 
 // ---- State shared between the NimBLE host task and the loop task ----------------------------------------------------
 
-static atomic_uint_fast16_t s_conn = NO_CONN;
-static atomic_bool s_authenticated;
-static atomic_bool s_kb_subscribed, s_cc_subscribed;
-static atomic_int s_in_flight;
-static atomic_uint_fast32_t s_connected_at;
-static atomic_bool s_code_shown;        // a passkey is on screen for this connection
+_Static_assert(CONFIG_BT_NIMBLE_MAX_CONNECTIONS >= LINK_BLE_COUNT, "NimBLE holds a connection per slot");
+
+typedef struct {
+    atomic_uint_fast16_t conn;  // NO_CONN = free
+    atomic_bool authenticated;
+    atomic_bool kb_subscribed, cc_subscribed;
+    atomic_int in_flight;
+    atomic_uint_fast32_t connected_at;
+    atomic_bool code_shown;  // a passkey is on screen for this connection
+    uint8_t kb_value[HID_KEYBOARD_INPUT_LEN], cc_value[HID_CONSUMER_INPUT_LEN], leds;
+    link_ble_t data;
+    atomic_bool data_enabled;  // ble_link_start() ran (not in the hardware test envs)
+} slot_t;
+
+static slot_t s_slots[LINK_BLE_COUNT];
 static atomic_bool s_adv_discoverable;  // advertising with the discoverable flag
 static uint8_t s_own_addr_type;
 static const char *s_name;
 
 static uint16_t s_kb_in_handle, s_cc_in_handle, s_data_tx_handle;
-static link_ble_t s_data;
-static uint8_t s_data_ring[DATA_TX_RING];
-static atomic_bool s_data_enabled;  // ble_link_start() ran (not in the hardware test envs)
-static uint8_t s_kb_value[HID_KEYBOARD_INPUT_LEN], s_cc_value[HID_CONSUMER_INPUT_LEN], s_leds;
+static struct ble_npl_event s_forget_event;  // forget_data_subscriptions() on the host task
 
-static bool bonds_exist(void) {
+static slot_t *slot_of(uint16_t conn) {
+    for (int i = 0; i < LINK_BLE_COUNT; i++)
+        if (conn != NO_CONN && s_slots[i].conn == conn) return &s_slots[i];
+    return NULL;
+}
+
+static uint32_t index_of(const slot_t *s) { return (uint32_t)(s - s_slots); }
+
+static int bonds(void) {
     int n = 0;
-    return ble_store_util_count(BLE_STORE_OBJ_TYPE_PEER_SEC, &n) == 0 && n > 0;
+    return ble_store_util_count(BLE_STORE_OBJ_TYPE_PEER_SEC, &n) == 0 ? n : 0;
 }
 
 // 64-bit time: millis() wraps after 49.7 days, which would open the window again.
-static bool pairing_open(void) { return !bonds_exist() || esp_timer_get_time() < PAIRING_WINDOW_MS * 1000LL; }
+static bool pairing_open(void) { return bonds() == 0 || esp_timer_get_time() < PAIRING_WINDOW_MS * 1000LL; }
 
 // ---- GATT ---------------------------------------------------------------------------------------------------------
 
@@ -139,13 +158,14 @@ static int read_bytes(struct ble_gatt_access_ctxt *ctxt, const void *data, size_
 
 // Host task. The pieces go to the frame decoder in small copies (an ATT write may arrive as an mbuf chain).
 static int data_rx(uint16_t conn, struct ble_gatt_access_ctxt *ctxt) {
-    if (conn != (uint16_t)s_conn || !s_authenticated) return BLE_ATT_ERR_INSUFFICIENT_AUTHEN;  // NimBLE checked it too
+    slot_t *s = slot_of(conn);
+    if (!s || !s->authenticated) return BLE_ATT_ERR_INSUFFICIENT_AUTHEN;  // NimBLE checked it too
     uint8_t chunk[128];
     uint16_t total = OS_MBUF_PKTLEN(ctxt->om);
     for (uint16_t off = 0; off < total;) {
         uint16_t n = total - off < sizeof(chunk) ? total - off : sizeof(chunk);
         if (os_mbuf_copydata(ctxt->om, off, n, chunk) != 0) return BLE_ATT_ERR_UNLIKELY;
-        link_ble_rx(&s_data, chunk, n);
+        link_ble_rx(&s->data, chunk, n);
         off += n;
     }
     return 0;
@@ -154,18 +174,20 @@ static int data_rx(uint16_t conn, struct ble_gatt_access_ctxt *ctxt) {
 static int access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt *ctxt, void *arg) {
     (void)attr;
     bool write = ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR || ctxt->op == BLE_GATT_ACCESS_OP_WRITE_DSC;
+    slot_t *s = slot_of(conn);
+    if (!s) return BLE_ATT_ERR_UNLIKELY;
     switch ((int)(intptr_t)arg) {
         case ATTR_HID_INFO: return read_bytes(ctxt, k_hid_info, sizeof(k_hid_info));
         case ATTR_REPORT_MAP: return read_bytes(ctxt, k_report_map, sizeof(k_report_map));
         case ATTR_CONTROL_POINT: return 0;  // suspend / exit suspend: nothing to do
-        case ATTR_KB_IN: return read_bytes(ctxt, s_kb_value, sizeof(s_kb_value));
+        case ATTR_KB_IN: return read_bytes(ctxt, s->kb_value, sizeof(s->kb_value));
         case ATTR_KB_IN_REF: return read_bytes(ctxt, k_kb_in_ref, sizeof(k_kb_in_ref));
         case ATTR_KB_OUT:
-            if (!write) return read_bytes(ctxt, &s_leds, 1);
+            if (!write) return read_bytes(ctxt, &s->leds, 1);
             if (OS_MBUF_PKTLEN(ctxt->om) != HID_KEYBOARD_OUTPUT_LEN) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
-            return os_mbuf_copydata(ctxt->om, 0, 1, &s_leds) == 0 ? 0 : BLE_ATT_ERR_UNLIKELY;
+            return os_mbuf_copydata(ctxt->om, 0, 1, &s->leds) == 0 ? 0 : BLE_ATT_ERR_UNLIKELY;
         case ATTR_KB_OUT_REF: return read_bytes(ctxt, k_kb_out_ref, sizeof(k_kb_out_ref));
-        case ATTR_CC_IN: return read_bytes(ctxt, s_cc_value, sizeof(s_cc_value));
+        case ATTR_CC_IN: return read_bytes(ctxt, s->cc_value, sizeof(s->cc_value));
         case ATTR_CC_IN_REF: return read_bytes(ctxt, k_cc_in_ref, sizeof(k_cc_in_ref));
         case ATTR_BATTERY: return read_bytes(ctxt, &k_battery, 1);
         case ATTR_MANUFACTURER: return read_bytes(ctxt, s_name, strlen(s_name));
@@ -263,7 +285,19 @@ static const struct ble_gatt_svc_def k_services[] = {
 
 static int gap_event(struct ble_gap_event *event, void *arg);
 
+// See "Up to LINK_BLE_COUNT computers" above.
+static bool advertising_wanted(void) {
+    int used = 0;
+    for (int i = 0; i < LINK_BLE_COUNT; i++) {
+        if (s_slots[i].conn == NO_CONN) continue;
+        if (!s_slots[i].authenticated) return false;
+        used++;
+    }
+    return used < LINK_BLE_COUNT && (pairing_open() || used < bonds());
+}
+
 static void advertise(void) {
+    if (!advertising_wanted() || ble_gap_adv_active()) return;
     bool open = pairing_open();
     struct ble_hs_adv_fields fields = {0};
     // Without the discoverable flag computers do not list the deck, but bonded ones still reconnect.
@@ -297,25 +331,46 @@ static uint32_t random_passkey(void) {
 }
 
 // The host app subscribes again on every connection (docs/LINK.md). NimBLE keeps a bonded peer's subscriptions in NVS,
-// at most CONFIG_BT_NIMBLE_MAX_CCCDS = 8 for all bonds, and a full store unpairs the oldest other computer
-// (ble_store_util_status_rr); so the TX subscription is not kept beyond its connection.
-static void forget_data_subscription(const ble_addr_t *peer) {
-    struct ble_store_key_cccd key = {.peer_addr = *peer, .chr_val_handle = s_data_tx_handle};
-    ble_store_delete_cccd(&key);  // BLE_HS_ENOENT (nothing stored) is the usual case
+// at most CONFIG_BT_NIMBLE_MAX_CCCDS = 8 for all bonds: three computers with both HID reports are 6 of them. So the TX
+// subscriptions are not kept: this runs after NimBLE has stored one, and for a bond of an older firmware.
+static void forget_data_subscriptions(struct ble_npl_event *event) {
+    (void)event;
+    struct ble_store_key_cccd key = {.peer_addr = *BLE_ADDR_ANY, .chr_val_handle = s_data_tx_handle};
+    for (int i = 0; i < CONFIG_BT_NIMBLE_MAX_CCCDS && ble_store_delete_cccd(&key) == 0; i++) {}
 }
 
-static void connection_gone(void) {
-    link_ble_close(&s_data);  // before the next connection can open it again
-    s_conn = NO_CONN;
-    s_authenticated = false;
-    s_kb_subscribed = s_cc_subscribed = false;
-    s_in_flight = 0;
-    if (atomic_exchange(&s_code_shown, false)) link_event_post(LINK_EVENT_PAIRING_ENDED, 0);
-    link_event_post(LINK_EVENT_BLE_DISCONNECTED, 0);
+static void connection_gone(slot_t *s) {
+    link_ble_close(&s->data);  // before the next connection can open it again
+    s->conn = NO_CONN;
+    s->authenticated = false;
+    s->kb_subscribed = s->cc_subscribed = false;
+    s->in_flight = 0;
+    if (atomic_exchange(&s->code_shown, false)) link_event_post(LINK_EVENT_PAIRING_ENDED, 0);
+    link_event_post(LINK_EVENT_BLE_DISCONNECTED, index_of(s));
+}
+
+static void connected(uint16_t conn) {
+    slot_t *s = NULL;
+    for (int i = 0; i < LINK_BLE_COUNT && !s; i++)
+        if (s_slots[i].conn == NO_CONN) s = &s_slots[i];
+    if (!s) {
+        ble_gap_terminate(conn, BLE_ERR_REM_USER_CONN_TERM);
+        return;
+    }
+    s->authenticated = false;
+    s->in_flight = 0;
+    s->leds = 0;
+    memset(s->kb_value, 0, sizeof(s->kb_value));  // the last computer's
+    memset(s->cc_value, 0, sizeof(s->cc_value));
+    s->connected_at = millis();
+    s->conn = conn;
+    ble_gap_security_initiate(conn);  // bonded computers encrypt, others must pair
 }
 
 static void encryption_changed(uint16_t conn, int status) {
     struct ble_gap_conn_desc desc;
+    slot_t *s = slot_of(conn);
+    if (!s) return;  // refused in connected()
     if (status != 0 || ble_gap_conn_find(conn, &desc) != 0) {
         ble_gap_terminate(conn, BLE_ERR_AUTH_FAIL);  // pairing failed or timed out; DISCONNECT ends the code screen
         return;
@@ -327,43 +382,32 @@ static void encryption_changed(uint16_t conn, int status) {
         ble_gap_terminate(conn, BLE_ERR_AUTH_FAIL);
         return;
     }
-    s_authenticated = true;
-    if (atomic_exchange(&s_code_shown, false)) link_event_post(LINK_EVENT_PAIRING_ENDED, 1);
-    link_event_post(LINK_EVENT_BLE_CONNECTED, 0);
+    if (s->authenticated) return;  // the key was refreshed
+    s->authenticated = true;
+    if (atomic_exchange(&s->code_shown, false)) link_event_post(LINK_EVENT_PAIRING_ENDED, 1);
+    link_event_post(LINK_EVENT_BLE_CONNECTED, index_of(s));
+    advertise();  // for the next computer
 }
 
 static int gap_event(struct ble_gap_event *event, void *arg) {
     (void)arg;
     switch (event->type) {
         case BLE_GAP_EVENT_CONNECT:
-            if (event->connect.status != 0) {
-                advertise();
-                break;
-            }
-            if (s_conn != NO_CONN) {  // one computer at a time
-                ble_gap_terminate(event->connect.conn_handle, BLE_ERR_REM_USER_CONN_TERM);
-                break;
-            }
-            s_conn = event->connect.conn_handle;
-            s_authenticated = false;
-            s_in_flight = 0;
-            s_connected_at = millis();
-            ble_gap_security_initiate(event->connect.conn_handle);  // bonded computers encrypt, others must pair
+            if (event->connect.status == 0) connected(event->connect.conn_handle);
+            else advertise();
             break;
-        case BLE_GAP_EVENT_DISCONNECT:
-            if (event->disconnect.conn.conn_handle == s_conn) {
-                connection_gone();
-                forget_data_subscription(&event->disconnect.conn.peer_id_addr);
-            }
-            if (s_conn == NO_CONN) advertise();
+        case BLE_GAP_EVENT_DISCONNECT: {
+            slot_t *s = slot_of(event->disconnect.conn.conn_handle);
+            if (s) connection_gone(s);
+            advertise();
             break;
-        case BLE_GAP_EVENT_ADV_COMPLETE:
-            if (s_conn == NO_CONN) advertise();
-            break;
+        }
+        case BLE_GAP_EVENT_ADV_COMPLETE: advertise(); break;
         case BLE_GAP_EVENT_ENC_CHANGE: encryption_changed(event->enc_change.conn_handle, event->enc_change.status); break;
         case BLE_GAP_EVENT_PASSKEY_ACTION: {
             uint16_t conn = event->passkey.conn_handle;
-            if (event->passkey.params.action != BLE_SM_IOACT_DISP || !pairing_open()) {
+            slot_t *s = slot_of(conn);
+            if (!s || event->passkey.params.action != BLE_SM_IOACT_DISP || !pairing_open()) {
                 link_event_post(LINK_EVENT_BLE_NOTE, BLE_NOTE_PAIRING_REFUSED);
                 ble_gap_terminate(conn, BLE_ERR_REM_USER_CONN_TERM);
                 break;
@@ -373,8 +417,8 @@ static int gap_event(struct ble_gap_event *event, void *arg) {
                 ble_gap_terminate(conn, BLE_ERR_AUTH_FAIL);
                 break;
             }
-            s_code_shown = true;
-            s_connected_at = millis();  // the pairing timeout counts from the code
+            s->code_shown = true;
+            s->connected_at = millis();  // the pairing timeout counts from the code
             link_event_post(LINK_EVENT_PAIRING_CODE, io.passkey);
             break;
         }
@@ -390,29 +434,74 @@ static int gap_event(struct ble_gap_event *event, void *arg) {
                 ble_store_util_delete_peer(&desc.peer_id_addr);
             return BLE_GAP_REPEAT_PAIRING_RETRY;
         }
-        case BLE_GAP_EVENT_SUBSCRIBE:
-            if (event->subscribe.attr_handle == s_kb_in_handle) s_kb_subscribed = event->subscribe.cur_notify;
-            if (event->subscribe.attr_handle == s_cc_in_handle) s_cc_subscribed = event->subscribe.cur_notify;
-            if (event->subscribe.attr_handle == s_data_tx_handle && event->subscribe.conn_handle == s_conn) {
+        case BLE_GAP_EVENT_SUBSCRIBE: {
+            slot_t *s = slot_of(event->subscribe.conn_handle);
+            if (!s) break;
+            if (event->subscribe.attr_handle == s_kb_in_handle) s->kb_subscribed = event->subscribe.cur_notify;
+            if (event->subscribe.attr_handle == s_cc_in_handle) s->cc_subscribed = event->subscribe.cur_notify;
+            if (event->subscribe.attr_handle == s_data_tx_handle) {
                 // NimBLE refuses the CCCD write without authentication; a subscription restored from the bond store
                 // arrives after ENC_CHANGE. Checked again anyway: never open the transport on an unauthenticated link.
-                if (event->subscribe.cur_notify && s_authenticated && s_data_enabled) link_ble_open(&s_data);
-                else link_ble_close(&s_data);
+                if (event->subscribe.cur_notify && s->authenticated && s->data_enabled) link_ble_open(&s->data);
+                else link_ble_close(&s->data);
+                ble_npl_eventq_put(nimble_port_get_dflt_eventq(), &s_forget_event);  // NimBLE stores it after this
             }
             break;
-        case BLE_GAP_EVENT_NOTIFY_TX:
+        }
+        case BLE_GAP_EVENT_NOTIFY_TX: {
             // Only HID reports count against MAX_NOTIFY_IN_FLIGHT; data pieces have their own limit (ble_link_pump).
             if (event->notify_tx.attr_handle != s_kb_in_handle && event->notify_tx.attr_handle != s_cc_in_handle) break;
-            if (!event->notify_tx.indication && atomic_fetch_sub(&s_in_flight, 1) <= 0) s_in_flight = 0;
+            slot_t *s = slot_of(event->notify_tx.conn_handle);
+            if (s && !event->notify_tx.indication && atomic_fetch_sub(&s->in_flight, 1) <= 0) s->in_flight = 0;
             break;
+        }
         default: break;
     }
     return 0;
 }
 
+typedef struct {
+    struct ble_store_key_cccd key;
+    bool found;
+} spare_cccd_t;
+
+// The first stored subscription that is not one of the HID reports'.
+static int find_spare_cccd(int obj_type, union ble_store_value *val, void *arg) {
+    (void)obj_type;
+    spare_cccd_t *spare = arg;
+    if (val->cccd.chr_val_handle == s_kb_in_handle || val->cccd.chr_val_handle == s_cc_in_handle) return 0;
+    ble_store_key_from_value_cccd(&spare->key, &val->cccd);
+    spare->found = true;
+    return 1;  // stop
+}
+
+// The store is full. NimBLE's own answer (ble_store_util_status_rr) unpairs the oldest other computer, whatever did not
+// fit and even if it is connected.
 static int store_status(struct ble_store_status_event *event, void *arg) {
-    if (event->event_code == BLE_STORE_EVENT_OVERFLOW) link_event_post(LINK_EVENT_BLE_NOTE, BLE_NOTE_BOND_REPLACED);
-    return ble_store_util_status_rr(event, arg);  // removes the oldest bond to make room
+    if (event->event_code != BLE_STORE_EVENT_OVERFLOW) return ble_store_util_status_rr(event, arg);
+    if (event->overflow.obj_type == BLE_STORE_OBJ_TYPE_CCCD) {
+        // A subscription: drop a spare one (TX, or Service Changed: this table changes only with the firmware).
+        spare_cccd_t spare = {0};
+        ble_store_iterate(BLE_STORE_OBJ_TYPE_CCCD, find_spare_cccd, &spare);
+        if (spare.found && ble_store_delete_cccd(&spare.key) == 0) {
+            link_event_post(LINK_EVENT_BLE_NOTE, BLE_NOTE_SUBSCRIPTION_DROPPED);
+            return 0;
+        }
+        return BLE_HS_ESTORE_CAP;  // never at the price of a bond
+    }
+    if (event->overflow.obj_type != BLE_STORE_OBJ_TYPE_OUR_SEC && event->overflow.obj_type != BLE_STORE_OBJ_TYPE_PEER_SEC)
+        return ble_store_util_status_rr(event, arg);
+    link_event_post(LINK_EVENT_BLE_NOTE, BLE_NOTE_BOND_REPLACED);
+    // A bond: the oldest one whose computer is away (at least one is, or no slot had been free for the new one).
+    ble_addr_t peers[CONFIG_BT_NIMBLE_MAX_BONDS];
+    int n = 0;
+    if (ble_store_util_bonded_peers(peers, &n, CONFIG_BT_NIMBLE_MAX_BONDS) == 0) {
+        for (int i = 0; i < n; i++) {
+            struct ble_gap_conn_desc desc;
+            if (ble_gap_conn_find_by_addr(&peers[i], &desc) != 0) return ble_gap_unpair(&peers[i]);
+        }
+    }
+    return ble_store_util_status_rr(event, arg);
 }
 
 static void on_sync(void) {
@@ -431,6 +520,7 @@ static void host_task(void *param) {
 
 esp_err_t ble_hid_start(const char *device_name) {
     s_name = device_name;
+    for (int i = 0; i < LINK_BLE_COUNT; i++) s_slots[i].conn = NO_CONN;
     esp_err_t err = nimble_port_init();
     if (err != ESP_OK) {
         deck_log("ble: NimBLE init failed: %s", esp_err_to_name(err));
@@ -457,32 +547,35 @@ esp_err_t ble_hid_start(const char *device_name) {
         return ESP_FAIL;
     }
     ble_store_config_init();
+    ble_npl_event_init(&s_forget_event, forget_data_subscriptions, NULL);
     nimble_port_freertos_init(host_task);
     return ESP_OK;
 }
 
-bool ble_hid_send(const hid_report_t *report) {
-    uint16_t conn = (uint16_t)s_conn;
+bool ble_hid_send(int slot, const hid_report_t *report) {
+    slot_t *s = &s_slots[slot];
+    uint16_t conn = (uint16_t)s->conn;
     bool keyboard = report->kind == HID_REPORT_KEYBOARD;
-    if (conn == NO_CONN || !s_authenticated || !(keyboard ? s_kb_subscribed : s_cc_subscribed)) return false;
-    if (s_in_flight >= MAX_NOTIFY_IN_FLIGHT) return false;
+    if (conn == NO_CONN || !s->authenticated || !(keyboard ? s->kb_subscribed : s->cc_subscribed)) return false;
+    if (s->in_flight >= MAX_NOTIFY_IN_FLIGHT) return false;
     uint8_t bytes[8];
     uint8_t len = hid_report_bytes(report, bytes);
     struct os_mbuf *om = ble_hs_mbuf_from_flat(bytes, len);
     if (!om) return false;
-    memcpy(keyboard ? s_kb_value : s_cc_value, bytes, len);  // what a read of the report returns
-    s_in_flight++;
+    memcpy(keyboard ? s->kb_value : s->cc_value, bytes, len);  // what a read of the report returns
+    s->in_flight++;
     // NimBLE takes the buffer and reports the outcome with BLE_GAP_EVENT_NOTIFY_TX, also on failure.
     return ble_gatts_notify_custom(conn, keyboard ? s_kb_in_handle : s_cc_in_handle, om) == 0;
 }
 
-bool ble_hid_connected(void) { return s_conn != NO_CONN && s_authenticated; }
+bool ble_hid_connected(int slot) { return s_slots[slot].conn != NO_CONN && s_slots[slot].authenticated; }
 
 void ble_hid_poll(void) {
-    static bool silent;  // no computer and not advertising
+    static bool silent;  // should advertise and does not
     static uint32_t silent_since;
-    uint16_t conn = (uint16_t)s_conn;
-    if (conn != NO_CONN || !ble_hs_synced() || ble_gap_adv_active()) {
+    if (!ble_hs_synced()) return;
+    bool active = ble_gap_adv_active(), wanted = advertising_wanted();
+    if (active || !wanted) {
         silent = false;
     } else if (!silent) {
         silent = true;
@@ -491,37 +584,50 @@ void ble_hid_poll(void) {
         silent = false;
         advertise();
     }
-    if (conn != NO_CONN) {
-        uint32_t limit = s_code_shown || pairing_open() ? PAIRING_AUTH_TIMEOUT_MS : AUTH_TIMEOUT_MS;
-        uint32_t since = (uint32_t)s_connected_at;  // read before the clock: the host task may set it in between
-        if (!s_authenticated && millis() - since > limit) {
-            s_connected_at = millis();  // one terminate per timeout
-            link_event_post(LINK_EVENT_BLE_NOTE, BLE_NOTE_AUTH_TIMEOUT);
-            ble_gap_terminate(conn, BLE_ERR_REM_USER_CONN_TERM);
-        }
-    } else if (s_adv_discoverable && !pairing_open() && ble_gap_adv_active()) {
-        // The pairing window closed: advertise again without the discoverable flag.
+    if (active && s_adv_discoverable && !pairing_open()) {
+        // The pairing window closed: advertise again without the discoverable flag, if a bonded computer is away.
         s_adv_discoverable = false;
         ble_gap_adv_stop();
         advertise();
+    }
+    for (int i = 0; i < LINK_BLE_COUNT; i++) {
+        slot_t *s = &s_slots[i];
+        uint16_t conn = (uint16_t)s->conn;
+        if (conn == NO_CONN) continue;
+        uint32_t limit = s->code_shown || pairing_open() ? PAIRING_AUTH_TIMEOUT_MS : AUTH_TIMEOUT_MS;
+        uint32_t since = (uint32_t)s->connected_at;  // read before the clock: the host task may set it in between
+        if (!s->authenticated && millis() - since > limit) {
+            s->connected_at = millis();  // one terminate per timeout
+            link_event_post(LINK_EVENT_BLE_NOTE, BLE_NOTE_AUTH_TIMEOUT);
+            ble_gap_terminate(conn, BLE_ERR_REM_USER_CONN_TERM);
+        }
     }
 }
 
 // ---- Data link (loop task, device_link.h) ----------------------------------------------------------------------------
 
 void ble_link_start(void) {
-    link_ble_init(&s_data, &link_rx_alloc, s_data_ring, sizeof(s_data_ring));
-    s_data_enabled = true;
+    for (int i = 0; i < LINK_BLE_COUNT; i++) {
+        uint8_t *ring = deck_big_alloc(DATA_TX_RING);  // PSRAM where there is any: only the loop task uses it
+        if (!ring) {
+            deck_log("ble: no memory for the data link of slot %d", i + 1);
+            continue;
+        }
+        link_ble_init(&s_slots[i].data, &link_rx_alloc, ring, DATA_TX_RING);
+        s_slots[i].data_enabled = true;
+    }
 }
 
-void ble_link_poll(size_t max, const link_ble_sink_t *sink) {
-    if (s_data_enabled) link_ble_poll(&s_data, max, sink);
+void ble_link_poll(int slot, size_t max, const link_ble_sink_t *sink) {
+    if (s_slots[slot].data_enabled) link_ble_poll(&s_slots[slot].data, max, sink);
 }
 
-bool ble_link_send(const uint8_t *envelope, size_t len) { return s_data_enabled && link_ble_send(&s_data, envelope, len); }
+bool ble_link_send(int slot, const uint8_t *envelope, size_t len) {
+    return s_slots[slot].data_enabled && link_ble_send(&s_slots[slot].data, envelope, len);
+}
 
-bool ble_link_send_owned(uint8_t *envelope, size_t len) {
-    if (s_data_enabled) return link_ble_send_owned(&s_data, envelope, len);
+bool ble_link_send_owned(int slot, uint8_t *envelope, size_t len) {
+    if (s_slots[slot].data_enabled) return link_ble_send_owned(&s_slots[slot].data, envelope, len);
     free(envelope);
     return false;
 }
@@ -539,8 +645,11 @@ static link_ble_piece_result_t data_piece(void *ctx, const uint8_t *piece, size_
 }
 
 void ble_link_pump(void) {
-    uint16_t conn = (uint16_t)s_conn;
-    if (!s_data_enabled || conn == NO_CONN || !s_authenticated || !link_ble_tx_queued(&s_data)) return;
-    uint16_t mtu = ble_att_mtu(conn);  // 0 if the connection just ended
-    if (mtu) link_ble_pump(&s_data, mtu, DATA_PIECES_PER_PUMP, data_piece, &conn);
+    for (int i = 0; i < LINK_BLE_COUNT; i++) {
+        slot_t *s = &s_slots[i];
+        uint16_t conn = (uint16_t)s->conn;
+        if (!s->data_enabled || conn == NO_CONN || !s->authenticated || !link_ble_tx_queued(&s->data)) continue;
+        uint16_t mtu = ble_att_mtu(conn);  // 0 if the connection just ended
+        if (mtu) link_ble_pump(&s->data, mtu, DATA_PIECES_PER_PUMP, data_piece, &conn);
+    }
 }

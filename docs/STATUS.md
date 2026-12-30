@@ -9,14 +9,18 @@
 **Now:**
 - Install from the browser (`feat/web-flasher`, on top of pull/80): built, not tried on a real board, not published anywhere
 - Set up a new board from the Mac app (`feat/flash-new-board`): built, not tried on a real board yet
+- Up to three computers over Bluetooth at once (pull/83, on top of pull/82): on the 7B, screen confirmed by Oleh on
+  2026-12-26; two computers at once not confirmed yet
+- Choosing between computers on the deck (pull/82, on top of pull/81): built, not on a deck yet
+- Setup guide for the first run (pull/81, on top of pull/80): pictures approved by Oleh, not installed yet
+- Key for dark and light colours in the side strip, and a schedule in the Mac app (pull/79, merged): on the ES3C35P with the
+  app 0.0.11, confirmed by Oleh on 2026-12-25; on the 7B with pull/83
 - Building by dragging in the editor, changes on the deck at once (pull/88, merged, D-093); in the app 0.0.15 on Oleh's Mac, confirmed by Oleh on 2026-12-27. The ES3C35P stays on the open page meanwhile (pull/89, on the board since 2026-12-30)
 - Permissions that survive an update (pull/87, merged): local builds signed with a certificate; the first one is 0.0.15
 - Native app for iPhone and iPad (pull/86, merged, D-092): on Oleh's iPhone 17 Pro Max with the pages of the 7B, confirmed by
   Oleh on 2026-12-27; not on the iPad yet
 - Web deck for iPad and phone (pull/85, Phase 3b): connected on the iPad mini; pages and swipes there not confirmed.
   In the app 0.0.14 on Oleh's Mac since 2026-12-27, together with pull/80
-- Key for dark and light colours in the side strip, and a schedule in the Mac app (pull/79): on the ES3C35P with the
-  app 0.0.11, confirmed by Oleh on 2026-12-25; the 7B still needs the firmware
 - Phase 6 in order, at Oleh's request (2026-12-25): flashing a new board from the Mac app, first run, three computers for one deck
 - Live values in the editor preview (pull/78): in the installed app 0.0.10
 - Editor preview in the deck's light colours and with the month (pull/77, merged): in the installed app too
@@ -33,7 +37,7 @@
   no further Windows stage without asking him
 
 **Next:**
-- First run step by step (D-043), then three computers for one deck
+- Try pull/82 and pull/83 on the 7B with two real computers
 - Mac app: the first release (`scripts/release-mac.sh`), once Oleh has the Apple credentials
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
@@ -53,7 +57,8 @@
 - Say which key of the full main page gives way to the "Smart home" tile
 - Smart home, not tried yet: long press, the timer to its end, the timer with the Mac asleep, a second lamp
 - On GitHub, Settings > Security: turn on "Private vulnerability reporting" and Dependabot alerts (docs/SECURITY-AUDIT.md, 22 and 37)
-- First Mac release: Apple Developer Program, a "Developer ID Application" certificate, `xcrun notarytool store-credentials`; then
+- Should lamps work from the phone while the computer is off? (D-090)
+- First Mac release (the Apple Developer account is there): a "Developer ID Application" certificate, `xcrun notarytool store-credentials`; then
   run the script and the `gh release create` command it prints (app-macos/README.md, "Release")
 - Try the released app in place of the hand-made one in `~/Applications`: macOS asks for its permissions once more
 - Decide on Tuya keys without a developer account: ask Tuya for an own client id? (docs/TUYA-KEYS.md, with a draft)
@@ -166,6 +171,39 @@ with a matching checksum. The site was built and the page looked at in Chromium 
 The editor's and the Mac app's tests pass (the texts are shared).
 Left: 🔧 a real board, in Chrome and Edge: resetting into the loader over both kinds of USB, the speed, the restart afterwards.
 Browsers other than Chromium only get a text. "Custom board" (D-010, Tier 3) is not part of it. Not published.
+
+## 2026-12-26 — Several computers over Bluetooth at once (branch `feat/several-bluetooth`)
+
+Done: the deck holds up to three Bluetooth connections, each with its own session, reports and data (D-074, proposed). It goes on
+advertising only while a paired computer is away or pairing is open, and never beside a connection that has not authenticated.
+A computer that connects does not take over from the one in use. A full subscription store no longer unpairs a computer, and a
+fourth pairing replaces the oldest bond whose computer is away. Also fixed, from pull/82: a key held while another computer
+is chosen is now released on the first one; before, it would have stayed pressed there.
+Checked: all 152 simulator tests, among them the new `script_computers_ble_*` and new checks in `link_manager` and `hid_engine`;
+the firmware builds for all three boards and their test builds; pictures of both rectangular boards with three computers.
+On the 7B: it starts and links to the Mac app 0.0.12 over USB; Oleh confirmed the screen ("На экране ок", 2026-12-26).
+Left: 🔧 the Bluetooth driver on a board: pairing the 7B, two real computers at once, reconnecting
+after sleep, free memory (above all on the ESP32-C3). The steps are in firmware/README.md. No switching tile, no automatic mode.
+
+## 2026-12-25 — Choose the active computer on the deck (branch `feat/choose-computer`)
+
+Done: when the apps of two or three computers are connected over different links (USB, Bluetooth, Wi-Fi), the pages panel has a key
+for each and the status bar names the active one. Key events and keystrokes go to the chosen computer only. The deck remembers the
+choice, uses the best other link while that computer is away, and returns to it by itself (D-073, proposed).
+Checked: all 150 simulator tests, among them the new `script_computers_*` for the ES3C35P and the 7B and new checks in `link_manager`;
+the firmware builds for all three boards; pictures of both rectangular boards.
+Left: 🔧 not on a deck yet, and the Bluetooth side needs a second real computer. The deck still holds one Bluetooth connection at a
+time, so two computers cannot both be on Bluetooth: next step. The round board's panel was not looked at. No switching tile and no
+automatic mode yet. The Mac app does not show that another computer is active.
+
+## 2026-12-25 — Setup guide for the first run (branch `feat/first-run`)
+
+Done: a new user of the Mac app gets a guide in four steps (D-043): connect a deck or install DeckPult on a new board, Bluetooth with
+the six-digit code, ready-made pages in the editor, what macOS asks for and why. Bluetooth starts only after its explanation. No step
+is forced. People who already have decks do not see it by itself; it is in Settings > General and in the empty menu bar panel.
+Checked: `swift test` and the editor tests, all passed; pictures of every step in English, German and Ukrainian, with and without a
+virtual deck on a pseudo terminal; these also show the new-board window of pull/80 for the first time.
+Left: not clicked through on a Mac that never had DeckPult; the Bluetooth step was not tried with a deck. The Windows app has no guide.
 
 ## 2026-12-25 — Set up a new board from the Mac app (branch `feat/flash-new-board`)
 
@@ -445,6 +483,14 @@ Oleh confirmed the lamp on the deck with this build.
 Left: a Claude Code request answered on the deck was not confirmed with this build. Not tried: long press, the timer to its end, the timer with
 the Mac asleep, a second lamp. `listensLaterWhenThePortWasTakenAtFirst` failed once in CI on `main` and passed when repeated (12 of 12 runs here
 passed); the cause is not known, perhaps another test took the freed port.
+
+## 2026-12-22 — The phone as a deck without a board: goal written down (branch `docs/phone-as-deck`)
+
+Done: D-090 and Phase 3b say what Oleh wants from it: everything the deck can do, lamps included. Two open questions are noted (the first, store app or web page,
+was answered on 2026-12-27 by D-092).
+The order does not change: the Mac comes first.
+Checked: documents only.
+Left: Oleh's answer about lamps while the computer is off.
 
 ## 2026-12-22 — Smart home confirmed on the real lamp (branch `docs/smart-home-confirmed`)
 

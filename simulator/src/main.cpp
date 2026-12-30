@@ -154,12 +154,13 @@ void run_hid(void *ctx, const char *page_id, const char *key_id, const deckpult_
 
 hid_engine_t g_engine;
 std::vector<std::string> g_reports;  // since the last {"clearReports": true}
-int g_budget[HID_LINK_COUNT] = {-1, -1, -1};  // reports the link still takes, -1 = any ({"busy": {...}})
-bool g_usb, g_ble;                   // link state the script set
+int g_budget[HID_LINK_COUNT] = {-1, -1, -1, -1, -1};  // reports the link still takes, -1 = any ({"busy": {...}})
+bool g_usb, g_ble[HID_BLE_LINKS];    // link state the script set
+const char *const k_ble_names[HID_BLE_LINKS] = {"ble", "ble2", "ble3"};
 
 std::string report_text(hid_link_t link, const hid_report_t *r) {
     char buf[64];
-    std::string out = link == HID_LINK_USB ? "usb" : "ble";
+    std::string out = link == HID_LINK_USB ? "usb" : k_ble_names[link - HID_LINK_BLE];
     if (r->kind == HID_REPORT_CONSUMER) {
         std::snprintf(buf, sizeof(buf), " cc %04x", (unsigned)r->usage);
         return out + buf;
@@ -582,6 +583,10 @@ void point_of(const json &target, int32_t *x, int32_t *y) {
             if (!deck_ui_question_center(key.c_str() + 9, x, y)) throw std::runtime_error("no question key '" + key + "'");
             return;
         }
+        if (key.rfind("computer:", 0) == 0) {  // "computer:0": a computer's key on the pages panel
+            if (!deck_ui_computer_center(std::stoi(key.substr(9)), x, y)) throw std::runtime_error("no key '" + key + "'");
+            return;
+        }
         if (key.rfind("panel:", 0) == 0) {  // "panel:<page id>": a button of the pages panel
             if (!deck_ui_panel_center(key.c_str() + 6, x, y)) throw std::runtime_error("no page button '" + key + "'");
             return;
@@ -659,10 +664,11 @@ void set_links(const json &j, const deck_ui_config_t &cfg) {
         g_usb = usb;
     }
     if (j.contains("usbAsleep")) link_event(j["usbAsleep"].get<bool>() ? LINK_EVENT_USB_SUSPENDED : LINK_EVENT_USB_RESUMED);
-    if (j.contains("ble")) {
-        bool ble = j["ble"].get<bool>();
-        if (ble != g_ble) link_event(ble ? LINK_EVENT_BLE_CONNECTED : LINK_EVENT_BLE_DISCONNECTED);
-        g_ble = ble;
+    for (int i = 0; i < HID_BLE_LINKS; i++) {
+        if (!j.contains(k_ble_names[i])) continue;
+        bool ble = j[k_ble_names[i]].get<bool>();
+        if (ble != g_ble[i]) link_event(ble ? LINK_EVENT_BLE_CONNECTED : LINK_EVENT_BLE_DISCONNECTED, (uint32_t)i);
+        g_ble[i] = ble;
     }
 }
 
@@ -740,9 +746,12 @@ int run_script(const json &steps, const deck_ui_config_t &cfg, bool headless, co
         } else if (step.contains("linkDown")) {
             sim_link_down(sim_link_id(step["linkDown"]));
             advance(20);
-        } else if (step.contains("usb") || step.contains("wifi") || step.contains("ble")) {
+        } else if (step.contains("usb") || step.contains("wifi") || step.contains("ble") || step.contains("ble2") ||
+                   step.contains("ble3")) {
             // {"usb": {envelope}}: the host app sends one envelope on that link ("seq" optional)
             const char *name = step.contains("usb") ? "usb" : step.contains("wifi") ? "wifi" : "ble";
+            for (const char *ble : k_ble_names)
+                if (step.contains(ble)) name = ble;
             sim_link_host(sim_link_id(name), step[name], g_ms);
             advance(20);
         } else if (step.contains("usbText")) {  // bytes that are not frames: text, garbage, half frames

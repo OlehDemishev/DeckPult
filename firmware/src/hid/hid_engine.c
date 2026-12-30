@@ -234,6 +234,8 @@ const char *hid_link_name(hid_link_t link) {
     switch (link) {
         case HID_LINK_USB: return "USB";
         case HID_LINK_BLE: return "BLE";
+        case HID_LINK_BLE_2: return "BLE2";
+        case HID_LINK_BLE_3: return "BLE3";
         default: return "none";
     }
 }
@@ -280,13 +282,15 @@ hid_run_result_t hid_engine_run(hid_engine_t *e, const char *what, const deckpul
     return HID_RUN_QUEUED;
 }
 
-void hid_engine_set_links(hid_engine_t *e, bool usb_ready, bool ble_ready) {
-    const bool ready[HID_LINK_COUNT] = {false, usb_ready, ble_ready};
+_Static_assert(HID_LINK_COUNT == HID_LINK_BLE + HID_BLE_LINKS, "one hid_link_t per Bluetooth slot");
+
+static void choose_link(hid_engine_t *e) {
+    hid_link_t link = HID_LINK_NONE;
     for (int l = HID_LINK_USB; l < HID_LINK_COUNT; l++) {
-        if (e->ready[l] && !ready[l]) owe_release(e, (hid_link_t)l);  // sent once the link is back
-        e->ready[l] = ready[l];
+        if (!e->ready[l] || e->barred[l]) continue;
+        // USB, else the Bluetooth link in use, else the lowest slot.
+        if (link == HID_LINK_NONE || (link != HID_LINK_USB && l == (int)e->link)) link = (hid_link_t)l;
     }
-    hid_link_t link = usb_ready ? HID_LINK_USB : ble_ready ? HID_LINK_BLE : HID_LINK_NONE;
     if (link == e->link) return;
     if (e->count) {
         deck_log("hid: link %s -> %s; %u queued step(s) dropped", hid_link_name(e->link), hid_link_name(link),
@@ -295,6 +299,21 @@ void hid_engine_set_links(hid_engine_t *e, bool usb_ready, bool ble_ready) {
     drop_queue(e);
     if (e->link != HID_LINK_NONE) owe_release(e, e->link);
     e->link = link;
+}
+
+void hid_engine_set_links(hid_engine_t *e, bool usb_ready, uint32_t ble_ready) {
+    for (int l = HID_LINK_USB; l < HID_LINK_COUNT; l++) {
+        bool ready = l == HID_LINK_USB ? usb_ready : (ble_ready >> (l - HID_LINK_BLE)) & 1;
+        if (e->ready[l] && !ready) owe_release(e, (hid_link_t)l);  // sent once the link is back
+        e->ready[l] = ready;
+    }
+    choose_link(e);
+}
+
+void hid_engine_allow(hid_engine_t *e, bool usb, uint32_t ble) {
+    for (int l = HID_LINK_USB; l < HID_LINK_COUNT; l++)
+        e->barred[l] = !(l == HID_LINK_USB ? usb : (ble >> (l - HID_LINK_BLE)) & 1);
+    choose_link(e);
 }
 
 void hid_engine_cancel(hid_engine_t *e) {
