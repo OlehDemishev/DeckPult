@@ -6,6 +6,7 @@
 **Updated:** 2026-12-30
 
 **Now:**
+- Setup guide for the first run (`feat/first-run`, on top of pull/80): built, waits for a look
 - Set up a new board from the Mac app (`feat/flash-new-board`): built, not tried on a real board yet
 - Building by dragging in the editor, changes on the deck at once (pull/88, merged, D-093); in the app 0.0.15 on Oleh's Mac, confirmed by Oleh on 2026-12-27. The ES3C35P stays on the open page meanwhile (pull/89, on the board since 2026-12-30)
 - Permissions that survive an update (pull/87, merged): local builds signed with a certificate; the first one is 0.0.15
@@ -31,7 +32,7 @@
   no further Windows stage without asking him
 
 **Next:**
-- First run step by step (D-043), then three computers for one deck
+- Three computers for one deck
 - Mac app: the first release (`scripts/release-mac.sh`), once Oleh has the Apple credentials
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
@@ -152,6 +153,15 @@ installed app 0.0.14.
 Left: a real iPad or phone. That keys arrive in other applications (only the events are tested). No Claude questions, side strips, weather
 or full-screen calendar and statistics panels yet. The page cannot keep the screen on: Auto-Lock has to be Never. The Windows app does not
 serve it.
+
+## 2026-12-25 — Setup guide for the first run (branch `feat/first-run`)
+
+Done: a new user of the Mac app gets a guide in four steps (D-043): connect a deck or install DeckPult on a new board, Bluetooth with
+the six-digit code, ready-made pages in the editor, what macOS asks for and why. Bluetooth starts only after its explanation. No step
+is forced. People who already have decks do not see it by itself; it is in Settings > General and in the empty menu bar panel.
+Checked: `swift test` and the editor tests, all passed; pictures of every step in English, German and Ukrainian, with and without a
+virtual deck on a pseudo terminal; these also show the new-board window of pull/80 for the first time.
+Left: not clicked through on a Mac that never had DeckPult; the Bluetooth step was not tried with a deck. The Windows app has no guide.
 
 ## 2026-12-25 — Set up a new board from the Mac app (branch `feat/flash-new-board`)
 
