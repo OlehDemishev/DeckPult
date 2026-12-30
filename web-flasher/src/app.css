@@ -1,0 +1,44 @@
+/* The colours of the deck (firmware/src/ui/deck_theme.c): black or light ground, blue accent. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f2f2f7, #000000);
+  --card: light-dark(#ffffff, #1a1d21);
+  --text: light-dark(#111317, #f5f7fa);
+  --muted: light-dark(#5b6472, #a3adba);
+  --line: light-dark(#d5d9e0, #2c3138);
+  --accent: light-dark(#0066d6, #0a84ff);
+  --warn: light-dark(#fff1d6, #33260c);
+  --ok: light-dark(#187a3b, #30d158);
+  font: 100%/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 38rem; margin: 0 auto; padding: 3rem 1.25rem 4rem; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; }
+h1 { margin: 0; font-size: 2rem; line-height: 1.15; letter-spacing: -0.02em; }
+h2 { margin: 0 0 0.75rem; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+p { margin: 1rem 0; }
+.lead { margin-top: 0.5rem; color: var(--muted); font-size: 1.125rem; }
+.hint { color: var(--muted); font-size: 0.875rem; }
+.ok { color: var(--ok); }
+.card { padding: 1rem 1.25rem; border: 2px solid transparent; border-radius: 1.125rem; background: var(--card); }
+.card p:last-child { margin-bottom: 0; }
+.note { margin: 1.5rem 0; padding: 1rem 1.25rem; border-radius: 1.125rem; background: var(--warn); }
+.note p { margin: 0; }
+.note p + p { margin-top: 0.5rem; }
+fieldset { display: grid; gap: 0.625rem; margin: 1.5rem 0; padding: 0; border: 0; }
+legend { margin-bottom: 0.5rem; padding: 0; font-weight: 600; }
+label.card { display: flex; align-items: center; gap: 0.875rem; cursor: pointer; }
+label.card:has(:checked) { border-color: var(--accent); }
+input[type="radio"] { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--accent); }
+label.card:has(:focus-visible), button:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+button, select { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 0.75rem; background: var(--card); }
+select { padding: 0.375rem 0.625rem; }
+button { min-height: 2.75rem; padding: 0.5rem 1.25rem; font-weight: 600; cursor: pointer; transition: transform 100ms ease-out; }
+button:active:not(:disabled) { transform: scale(0.97); }
+button.primary { width: 100%; border-color: transparent; background: light-dark(#0066d6, #0a6fe0); color: #ffffff; }
+button:disabled { opacity: 0.45; cursor: default; }
+progress { display: block; width: 100%; height: 0.5rem; accent-color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { button { transition: none; } button:active:not(:disabled) { transform: none; } }

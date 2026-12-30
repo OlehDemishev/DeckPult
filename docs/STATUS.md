@@ -7,11 +7,12 @@
 **Updated:** 2026-12-30
 
 **Now:**
+- Install from the browser (`feat/web-flasher`, on top of pull/80): built, not tried on a real board, not published anywhere
+- Set up a new board from the Mac app (`feat/flash-new-board`): built, not tried on a real board yet
 - Up to three computers over Bluetooth at once (pull/83, on top of pull/82): on the 7B, screen confirmed by Oleh on
   2026-12-26; two computers at once not confirmed yet
 - Choosing between computers on the deck (pull/82, on top of pull/81): built, not on a deck yet
 - Setup guide for the first run (pull/81, on top of pull/80): pictures approved by Oleh, not installed yet
-- Set up a new board from the Mac app (pull/80): in the installed app 0.0.12, not tried on a real board yet
 - Key for dark and light colours in the side strip, and a schedule in the Mac app (pull/79, merged): on the ES3C35P with the
   app 0.0.11, confirmed by Oleh on 2026-12-25; on the 7B with pull/83
 - Building by dragging in the editor, changes on the deck at once (pull/88, merged, D-093); in the app 0.0.15 on Oleh's Mac, confirmed by Oleh on 2026-12-27. The ES3C35P stays on the open page meanwhile (pull/89, on the board since 2026-12-30)
@@ -41,6 +42,7 @@
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- 🔧 Web flasher: try it with a board that may be erased, and say where the page shall be published
 - 🔧 Set up a board from the app: say which board may be erased
 - 🔧 Connect the 7B by USB for the firmware with the colour key
 - Approve D-093 (edits reach the deck without a button)
@@ -157,6 +159,18 @@ installed app 0.0.14.
 Left: a real iPad or phone. That keys arrive in other applications (only the events are tested). No Claude questions, side strips, weather
 or full-screen calendar and statistics panels yet. The page cannot keep the screen on: Auto-Lock has to be Never. The Windows app does not
 serve it.
+
+## 2026-12-26 — Install from the browser (branch `feat/web-flasher`)
+
+Done: a web page that installs DeckPult on a new board without the app (`web-flasher/`), in English, German and Ukrainian, light
+and dark. Same images, order and refusals as in the Mac app; Espressif's esptool-js directly instead of ESP Web Tools (D-075,
+proposed). `scripts/build-web-flasher.sh` makes the whole site with the firmware of all three boards. New CI job.
+Checked: svelte-check and 13 tests, 8 of them with the real esptool-js against a fake board: good installation, wrong chip, small flash,
+busy port, no answer, damaged image, pulled cable, faulty memory. The three complete images also went onto the fake board,
+with a matching checksum. The site was built and the page looked at in Chromium at 900 and 375 px. No home folder in the built site.
+The editor's and the Mac app's tests pass (the texts are shared).
+Left: 🔧 a real board, in Chrome and Edge: resetting into the loader over both kinds of USB, the speed, the restart afterwards.
+Browsers other than Chromium only get a text. "Custom board" (D-010, Tier 3) is not part of it. Not published.
 
 ## 2026-12-26 — Several computers over Bluetooth at once (branch `feat/several-bluetooth`)
 
