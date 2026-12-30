@@ -28,7 +28,7 @@ they continue on the next one. Messages are never sent twice.
 
 If links lead to different hosts, one of them is active: the one the user chose on the deck while it is connected, else the
 one behind the best link; among several on Bluetooth the one that was active stays so. The deck talks to the active host and answers messages from the others, except those of rule 2,
-with `Error` `UNEXPECTED_MESSAGE`. A host that becomes active gets `WifiStatus` and `LayoutState` and sends its values again.
+with `Error` `UNEXPECTED_MESSAGE`. A host that becomes active gets `WifiStatus` and `LayoutState` and sends its values again. After that error the macOS app sends no `TileUpdate` on that link until the next `LayoutState`.
 Keyboard reports never go out on a link whose session belongs to another host than the active one.
 
 ## USB
