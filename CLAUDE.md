@@ -17,6 +17,7 @@ Decisions in `docs/DECISIONS.md` are settled. Do not reopen them in code; propos
 | `app-macos/` | Native macOS shell (Swift): menu bar, USB/BLE/Wi-Fi link, actions, permissions, WKWebView editor | Opus |
 | `app-windows/` | Native Windows shell (.NET 8 + WPF): tray, USB/BLE/Wi-Fi link, actions, WebView2 editor | Opus |
 | `editor/` | Shared configuration editor (Svelte + TypeScript), runs inside both native shells | Gemini |
+| `web-flasher/` | Web page that installs DeckPult on a new board from the browser (Svelte + esptool-js) | Opus |
 | `deck-web/` | Web deck (PWA) for iPad / tablets / phones — virtual DeckPult with a UI, Phase 3b | Gemini |
 | `app-ios/` | Native deck app for iPhone and iPad (SwiftUI), D-092 | Opus |
 | `plugin-host/` | Shared JS runtime that runs first-party plugins; plugins talk to the host app over local WebSocket | Gemini |
@@ -44,9 +45,9 @@ except GitHub Actions CI.
    `PROTOCOL_VERSION`. After Phase 2 the protocol is frozen: changes need Fable's explicit approval.
 2. **Never invent pins or init sequences.** Every value in a board profile must come from the vendor schematic, wiki or
    official example. Put the source URL in the profile's `sources` field. Unknown ⇒ leave `TODO`, do not guess.
-3. **Hardware gates.** Tasks marked 🔧 in `docs/SPEC.md` cannot be merged until Oleh writes "на экране ок" (on-device OK)
-   in the PR. Fable checks this before merging.
-4. **Hardware last, not first.** Prove it in the simulator / virtual deck / fixtures first, then ask Oleh for a gate.
+3. **Hardware checks do not hold a merge** (Oleh, 2026-12-30). For tasks marked 🔧 in `docs/SPEC.md` the agent flashes and checks a
+   connected board itself, with a backup of the board first. What only a person can judge goes on one list in `docs/STATUS.md`; merge without waiting.
+4. **Hardware last, not first.** Prove it in the simulator / virtual deck / fixtures first, then check on a connected board.
    Do not ask him to test something that a tool could have tested.
 5. **Graceful capability degradation.** Firmware reads capabilities from the board profile. A board without USB OTG
    (ESP32-C3/C6/classic) gets HID over BLE only; the apps must show "USB HID not available on this board" — never fail.
@@ -65,7 +66,7 @@ except GitHub Actions CI.
 - Tests added/updated; protocol fixtures pass in C++, Swift and C# if the protocol was touched.
 - No new hard-coded strings; i18n keys added in `i18n/en.json` (+ DE/UK or marked for translation).
 - Docs updated if behaviour, protocol or board support changed.
-- Hardware gate passed if the task is marked 🔧.
+- If the task is marked 🔧: checked on a connected board by the agent, or put on the list of hand checks in `docs/STATUS.md`.
 
 ## Build commands
 
@@ -84,4 +85,5 @@ Run from the repository root; details and prerequisites are in each folder's REA
 | Virtual deck | `npm ci && npm run gen:check && npm run typecheck && npm test` in `tools/virtual-deck` |
 | Plugin host + plugins | `npm ci && npm run typecheck && npm test` in `plugin-host` (builds too; the macOS end-to-end test needs the build) |
 | Editor | `npm ci && npm run check && npm test && npm run build` in `editor` |
+| Web flasher | `npm ci && npm run check && npm test && npm run build` in `web-flasher`; whole site: `scripts/build-web-flasher.sh` |
 | Web deck | the same in `deck-web`, after `npm ci` in `tools/virtual-deck` and `editor` |

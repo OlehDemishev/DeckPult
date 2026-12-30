@@ -66,6 +66,15 @@ struct AppPreferencesTests {
         #expect(AppPreferences().preferredLanguages(system: ["de-DE"]) == ["de-DE"])
     }
 
+    @Test func theGuideOpensByItselfOnlyForSomeoneNew() throws {
+        #expect(AppPreferences().wantsGuide(hasDecks: false))
+        #expect(!AppPreferences().wantsGuide(hasDecks: true), "decks from before there was a guide")
+        let root = folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try AppPreferences(guideSeen: true).save(to: root)
+        #expect(!AppPreferences.load(from: root).wantsGuide(hasDecks: false))
+    }
+
     @Test func aBrokenOrStrangeFileGivesTheDefaults() throws {
         let root = folder()
         defer { try? FileManager.default.removeItem(at: root) }

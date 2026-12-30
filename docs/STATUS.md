@@ -6,15 +6,17 @@
 **Updated:** 2026-12-30
 
 **Now:**
-- Stack pull/80–84 (new board from the Mac app and the web, first run, several computers): checked, the app's installation run on the ES3C35P; ready to merge, waits for Oleh's OK (auto mode blocked the agent's merge)
+- New board from the Mac app and from the browser, the first-run guide and several computers (pull/80–84) are in `main`
+  since 2026-12-30. The app's installation ran on the ES3C35P; the web page was not run on a board and is not published.
+  The deck runs the firmware of pull/83; the app with these changes is not installed
+- Key for dark and light colours in the side strip, and a schedule in the Mac app (pull/79, merged): on the ES3C35P with the
+  app 0.0.11, confirmed by Oleh on 2026-12-25; on the 7B with pull/83
 - Building by dragging in the editor, changes on the deck at once (pull/88, merged, D-093); in the app 0.0.15 on Oleh's Mac, confirmed by Oleh on 2026-12-27. The ES3C35P stays on the open page meanwhile (pull/89, on the board since 2026-12-30)
 - Permissions that survive an update (pull/87, merged): local builds signed with a certificate; the first one is 0.0.15
 - Native app for iPhone and iPad (pull/86, merged, D-092): on Oleh's iPhone 17 Pro Max with the pages of the 7B, confirmed by
   Oleh on 2026-12-27; not on the iPad yet
 - Web deck for iPad and phone (pull/85, Phase 3b): connected on the iPad mini; pages and swipes there not confirmed.
   In the app 0.0.14 on Oleh's Mac since 2026-12-27, together with pull/80
-- Key for dark and light colours in the side strip, and a schedule in the Mac app (pull/79): on the ES3C35P with the
-  app 0.0.11, confirmed by Oleh on 2026-12-25; the 7B still needs the firmware
 - Phase 6 in order, at Oleh's request (2026-12-25): flashing a new board from the Mac app, first run, three computers for one deck
 - Live values in the editor preview (pull/78): in the installed app 0.0.10
 - Editor preview in the deck's light colours and with the month (pull/77, merged): in the installed app too
@@ -31,13 +33,15 @@
   no further Windows stage without asking him
 
 **Next:**
+- Try pull/82 and pull/83 on the 7B with two real computers
 - Mac app: the first release (`scripts/release-mac.sh`), once Oleh has the Apple credentials
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
-- Merge the stack in order pull/80, 81, 82, 83, 84, then pull/90 (retarget each to `main` first), or allow the agent to do it
 - 🔧 Mac mini: System Settings > Bluetooth, hover over DeckPult, press Connect. Do not remove the pairing
-- Later, with the stack merged: pair the MacBook Air and try two computers on Bluetooth, choose each by touch, sleep and wake
+- Later: pair the MacBook Air and try two computers on Bluetooth, choose each by touch, sleep and wake
+- Say where the web flasher page shall be published; try it once with a board that may be erased
+- 🔧 Connect the 7B by USB for the firmware with the colour key
 - Approve D-093 (edits reach the deck without a button)
 - 🔧 Try the app on the iPad mini too: connect it to the Mac by cable. Approve D-092
 - 🔧 Try the web deck on the iPad mini or the Xiaomi 11T: pages and swipes. Approve D-091
@@ -85,7 +89,8 @@ installed), Hello as a new board with the default layout; the copy written back 
 The web flasher was compared, not run (the browser needs a person to choose the port): same images, offset 0, full erase, 460800 baud.
 Left: after a board was "new" for a while, the Mac does not reconnect over Bluetooth by itself; USB works. Together with the
 app's needless Bluetooth notice it is an issue: https://github.com/OlehDemishev/DeckPult/issues/91. The merges were not made: auto mode
-blocked them. The deck
+blocked them until Oleh allowed it in the session; pull/80–84 were then merged in order. pull/92 (a hardware check no
+longer holds a merge; hand checks are listed here) came in meanwhile. The deck
 runs the firmware of pull/83 with the noise fix only in the app, which is not installed. Once the Mac failed to re-enumerate the
 board when it entered its loader (the hub disabled the port; a replug helped). Two real computers, sleep and wake, and the memory
 of the ESP32-C3 were not tried.
@@ -168,6 +173,65 @@ installed app 0.0.14.
 Left: a real iPad or phone. That keys arrive in other applications (only the events are tested). No Claude questions, side strips, weather
 or full-screen calendar and statistics panels yet. The page cannot keep the screen on: Auto-Lock has to be Never. The Windows app does not
 serve it.
+
+## 2026-12-26 — Install from the browser (branch `feat/web-flasher`)
+
+Done: a web page that installs DeckPult on a new board without the app (`web-flasher/`), in English, German and Ukrainian, light
+and dark. Same images, order and refusals as in the Mac app; Espressif's esptool-js directly instead of ESP Web Tools (D-075,
+proposed). `scripts/build-web-flasher.sh` makes the whole site with the firmware of all three boards. New CI job.
+Checked: svelte-check and 13 tests, 8 of them with the real esptool-js against a fake board: good installation, wrong chip, small flash,
+busy port, no answer, damaged image, pulled cable, faulty memory. The three complete images also went onto the fake board,
+with a matching checksum. The site was built and the page looked at in Chromium at 900 and 375 px. No home folder in the built site.
+The editor's and the Mac app's tests pass (the texts are shared).
+Left: 🔧 a real board, in Chrome and Edge: resetting into the loader over both kinds of USB, the speed, the restart afterwards.
+Browsers other than Chromium only get a text. "Custom board" (D-010, Tier 3) is not part of it. Not published.
+
+## 2026-12-26 — Several computers over Bluetooth at once (branch `feat/several-bluetooth`)
+
+Done: the deck holds up to three Bluetooth connections, each with its own session, reports and data (D-074, proposed). It goes on
+advertising only while a paired computer is away or pairing is open, and never beside a connection that has not authenticated.
+A computer that connects does not take over from the one in use. A full subscription store no longer unpairs a computer, and a
+fourth pairing replaces the oldest bond whose computer is away. Also fixed, from pull/82: a key held while another computer
+is chosen is now released on the first one; before, it would have stayed pressed there.
+Checked: all 152 simulator tests, among them the new `script_computers_ble_*` and new checks in `link_manager` and `hid_engine`;
+the firmware builds for all three boards and their test builds; pictures of both rectangular boards with three computers.
+On the 7B: it starts and links to the Mac app 0.0.12 over USB; Oleh confirmed the screen ("На экране ок", 2026-12-26).
+Left: 🔧 the Bluetooth driver on a board: pairing the 7B, two real computers at once, reconnecting
+after sleep, free memory (above all on the ESP32-C3). The steps are in firmware/README.md. No switching tile, no automatic mode.
+
+## 2026-12-25 — Choose the active computer on the deck (branch `feat/choose-computer`)
+
+Done: when the apps of two or three computers are connected over different links (USB, Bluetooth, Wi-Fi), the pages panel has a key
+for each and the status bar names the active one. Key events and keystrokes go to the chosen computer only. The deck remembers the
+choice, uses the best other link while that computer is away, and returns to it by itself (D-073, proposed).
+Checked: all 150 simulator tests, among them the new `script_computers_*` for the ES3C35P and the 7B and new checks in `link_manager`;
+the firmware builds for all three boards; pictures of both rectangular boards.
+Left: 🔧 not on a deck yet, and the Bluetooth side needs a second real computer. The deck still holds one Bluetooth connection at a
+time, so two computers cannot both be on Bluetooth: next step. The round board's panel was not looked at. No switching tile and no
+automatic mode yet. The Mac app does not show that another computer is active.
+
+## 2026-12-25 — Setup guide for the first run (branch `feat/first-run`)
+
+Done: a new user of the Mac app gets a guide in four steps (D-043): connect a deck or install DeckPult on a new board, Bluetooth with
+the six-digit code, ready-made pages in the editor, what macOS asks for and why. Bluetooth starts only after its explanation. No step
+is forced. People who already have decks do not see it by itself; it is in Settings > General and in the empty menu bar panel.
+Checked: `swift test` and the editor tests, all passed; pictures of every step in English, German and Ukrainian, with and without a
+virtual deck on a pseudo terminal; these also show the new-board window of pull/80 for the first time.
+Left: not clicked through on a Mac that never had DeckPult; the Bluetooth step was not tried with a deck. The Windows app has no guide.
+
+## 2026-12-25 — Set up a new board from the Mac app (branch `feat/flash-new-board`)
+
+Done: Settings > Decks > "Set Up a New Board…" installs DeckPult on a board: choose the board and the port, see what is erased,
+follow the progress (D-072). The app checks chip and flash size first, asks again before it erases a deck it knows, and says how
+to use BOOT and RESET when the board does not answer. `scripts/build-board-images.sh` makes the complete images;
+`scripts/release-mac.sh` puts them and esptool 5.7.0 into the app.
+Checked: `swift test` (all passed), with a script in place of esptool for success, wrong chip, small flash, no answer, damaged
+image, known deck and interrupted write; ports are free for another program meanwhile (pseudo terminal). The images of all three
+boards were built, and esptool finds them valid. i18n and board profiles ok.
+`scripts/release-mac.sh 0.0.12` builds the app with esptool (Espressif's signature kept and checked), which starts from the
+finished image. The first run found the builder's home folder in the firmware; both firmware scripts now leave it out.
+Left: 🔧 no real board was flashed this way. CI builds the app without esptool and images, as it has no PlatformIO. The window was
+not looked at on screen.
 
 ## 2026-12-25 — Colour key on the deck, and a schedule (branch `feat/appearance-schedule`)
 

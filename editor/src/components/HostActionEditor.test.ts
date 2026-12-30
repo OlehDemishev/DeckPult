@@ -475,6 +475,15 @@ test("a device's new name reaches its page on every deck, also on one that is no
   expect(other.doc.pages.filter((p) => p.name === "Desk").map((p) => p.pageId)).toEqual(["own"]);
 });
 
+test("the app can open the ready-made pages", async () => {
+  const ed = new Editor();
+  await ed.init({ language: "en" });
+  expect(ed.presetsOpen).toBe(false);
+  ed.mock!.emit("presets.open", {});
+  await new Promise((r) => setTimeout(r, 5));
+  expect(ed.presetsOpen).toBe(true);
+});
+
 test("the smart home gets its page, and the main page a tile that opens it and shows how many lamps are on", async () => {
   const ed = new Editor();
   await ed.init({ language: "en" });

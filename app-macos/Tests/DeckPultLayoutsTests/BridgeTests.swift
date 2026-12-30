@@ -121,6 +121,18 @@ final class BridgeRig {
         #expect(b.events("home.open").count == 2, "asked for once, opened once")
     }
 
+    @Test func readyMadePagesOpenOnceThePageIsThere() async throws {
+        let b = BridgeRig()
+        b.bridge.openPresets()
+        #expect(b.posted.isEmpty)
+        _ = await b.call("app.info")
+        _ = await b.call("devices.list")
+        #expect(b.events("presets.open").count == 1)
+        #expect(b.events("home.open").isEmpty)
+        _ = await b.call("devices.list")
+        #expect(b.events("presets.open").count == 1)
+    }
+
     @Test func devicesListHasEveryKnownDeck() async throws {
         let b = BridgeRig(records: [
             DeckRecord(deviceId: "dp-a1b2c3d4e5f6", name: "Desk",

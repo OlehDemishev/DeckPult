@@ -263,8 +263,12 @@ UUIDs and properties as in docs/LINK.md; the service is not advertised.
   security are unchanged; the HID reports' CCCDs keep NimBLE's default.
 - Transport: up when the computer subscribed to TX on an encrypted, authenticated link; down when it unsubscribes or
   disconnects. The session then listens like USB (Ping `seq` 1 → Hello). NimBLE stores a bonded computer's
-  subscriptions in NVS, at most 8 for all bonds, and a full store unpairs the oldest other computer; so the deck deletes
-  the stored TX subscription when the connection ends (the app subscribes on every connection anyway).
+  subscriptions in NVS, at most 8 for all bonds; so the deck deletes a stored TX subscription at once (the app subscribes
+  on every connection anyway). NimBLE's own answer to a full store is to unpair the oldest other computer; the deck
+  drops a subscription other than the HID reports' instead (`store_status`).
+- Several computers (D-074): `LINK_BLE`, `LINK_BLE_2`, `LINK_BLE_3` are the links of the three connection slots, `ble`,
+  `ble2`, `ble3` in the log. Each has its own `link_ble_t` (~0.9 KB static) and TX ring (heap, PSRAM on the S3 boards;
+  6 KB of internal RAM on the C3).
 - Receiving: NimBLE's host task feeds each write to the streaming frame decoder (memory from the shared receive
   budget). Whole envelopes go to loop() through an 8-entry lock-free queue, tagged with the connection's generation;
   a full queue drops the envelope (the host's Ping then times out, rule 3). A half-received frame is dropped and its
@@ -398,7 +402,11 @@ should get its own before release. The C3 builds none of this (`capabilities.usb
 HID over GATT on the core's NimBLE host, through its C API (`ble_hid.c`): HID service (report map, input reports for
 keyboard and consumer, keyboard output report, control point, HID information), Battery (fixed 100 %; HOGP requires
 it), Device Information (manufacturer, PnP ID: source USB-IF, VID 0x303A, PID 0x1001, version 1.0), appearance
-"keyboard", one connection.
+"keyboard", up to three connections (`LINK_BLE_COUNT`; NimBLE in the core is built for 3).
+
+The deck advertises beside its connections while a slot is free and pairing is open or a bonded computer is away, and
+never while a connection still has to authenticate. Reports, their readable values and the LED state are kept per
+connection. When another computer becomes active, a key still held is released on the connection it was pressed on.
 
 Why this stack (measured on the ESP32-2424S012, static RAM / flash of a sketch that only starts BLE HID):
 | | static RAM | flash |
@@ -417,7 +425,7 @@ Security:
 - LE Secure Connections only, MITM, bonding; the deck shows a random 6-digit passkey (display only, never Just Works,
   never a fixed code; the code is never logged). Keys smaller than 16 bytes or an unauthenticated link are dropped.
 - Every HID characteristic needs an encrypted, authenticated link, for reads, writes and notifications.
-- Bonds live in NVS (core NimBLE store), up to 3. A 4th pairing removes the oldest bond (log line).
+- Bonds live in NVS (core NimBLE store), up to 3. A 4th pairing removes the oldest bond whose computer is not connected (log line).
 - **New pairings** are accepted while there is no bond, and for 2 minutes after power-on. Only then does the deck
   advertise as discoverable; afterwards it advertises to its bonded computers only (they reconnect by themselves),
   refuses passkey requests and repeated pairing from a known address, and drops a connection that is not encrypted
@@ -451,6 +459,13 @@ Windows). Watch the deck's log throughout (`pio device monitor`).
     client and write RX: the write must fail with insufficient authentication or encryption, and the deck drops the
     connection within 10 s.
 11. Repeat 1–9 on Windows. Record OS versions, client, MTU, and anything that differed, in the PR.
+
+**Several computers (D-074), with two paired computers that run the app:**
+1. Connect both over Bluetooth, no USB. Log: `computer connected … slot 1`, then `slot 2`; swipe up: a key for each.
+2. Choose each in turn: hotkeys and tiles reach that computer only, without extra delay.
+3. Put the active one to sleep and wake it; do the same with the other. The choice comes back, nothing has to be paired again.
+4. Restart the deck: both reconnect by themselves. More than 2 minutes later a phone must not find the deck.
+5. Note `heap` from the log with both connected, on the C3 above all.
 
 The macOS and Windows apps speak Bluetooth now: start with them (steps 1–3, then the deck must appear in the app's menu as
 connected while the keys keep working). The GATT client steps find the cause when the app does not connect.

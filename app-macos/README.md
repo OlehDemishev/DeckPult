@@ -166,6 +166,8 @@ Design notes:
 - `DECKPULT_OPEN_SETTINGS=1` opens the Settings window at launch; a section name (`decks`, `pagesByApp`, `plugins`, `weather`,
   `commands`, `permissions`) opens that section.
 - `DECKPULT_FIRMWARE_DIR=<folder>` offers decks the update files in it (docs/FIRMWARE-UPDATE.md, "Trying it in development").
+- `DECKPULT_WINDOW_PICTURES=<folder>` writes the setup guide and the new-board window as PNG files and quits. With an empty
+  `DECKPULT_DATA_DIR` Bluetooth stays off, so such a copy does not touch a real deck.
 - `DECKPULT_WEB_DECK=<device id>.<key>` tries the web deck without touching USB, Bluetooth or the Keychain: open
   `http://localhost:47800/#<device id>.<key>` (`dp-02` and ten hex digits; 32 bytes in base64url). Use it with a data folder of its own.
 - `DECKPULT_OPEN_WEB_DECK=1` opens the window with a new web deck's code.
@@ -195,6 +197,26 @@ swift run   --package-path app-macos DeckPult         # start the menu-bar app (
 
 `scripts/gen-proto.sh` also builds `protoc-gen-swift` from this package (`--product protoc-gen-swift`), so the
 `swift-protobuf` version in `Package.swift` is pinned exactly and pins the generated code too.
+
+## Setup guide
+
+`GuideView`, the first run of D-043: a deck on the cable (with the way to "New boards" below), Bluetooth, ready-made pages in the
+editor (`presets.open`), what macOS asks for. It opens by itself while no deck is known and it was never closed
+(`AppPreferences.wantsGuide`); later from Settings > General or the empty menu bar panel. When it opens at launch, the app starts
+Bluetooth only on "Use Bluetooth", so macOS asks after the explanation. Without that click it asks at the next launch.
+
+## New boards
+
+Settings > Decks > "Set Up a New Board…" (`BoardSetupView`, `BoardFlasher`) runs esptool twice: `flash-id`, which only reads, then
+`write-flash --erase-all 0x0` with the board's image. Nothing is erased if the board does not answer, has another chip or less
+flash than the chosen one, or is a deck this Mac knows (until the user agrees). While it runs, `USBManager.hold` keeps the app
+off every port without a deck; working links go on. The entry is there only if the app has esptool and the images.
+To try it from source (uses PlatformIO's esptool; this erases the connected board):
+
+```sh
+scripts/build-board-images.sh 0.0.1 /tmp/boards
+DECKPULT_BOARDS_DIR=/tmp/boards swift run --package-path app-macos DeckPult
+```
 
 ## Release
 
@@ -235,6 +257,10 @@ plus Node 22.13 or newer. Macs with Apple silicon only.
   has a file ending in `-mac-arm64.dmg`. Drafts and pre-releases are not offered.
 - **Firmware for decks** (docs/FIRMWARE-UPDATE.md) goes into the app when `DECKPULT_FIRMWARE_KEY` names the keychain item with the
   release key. This needs PlatformIO. Without the key the script says WITHOUT FIRMWARE, and that app cannot update decks.
+- **New boards** (D-072). With PlatformIO installed the script also builds the complete images for new boards
+  (`scripts/build-board-images.sh`) and downloads esptool from Espressif's GitHub release, version and SHA-256 pinned like Node's.
+  It keeps Espressif's own signature, which is checked.
+  No key is needed. Without `pio` the script says WITHOUT NEW BOARDS, and that app does not offer to set up a board.
 - **Licences** of what is inside are in `Contents/Resources/Licenses`, those of fonts, symbols and matter.js next to their files.
 
 Build output goes to `app-macos/.build/` and `app-macos/dist/` (both gitignored).

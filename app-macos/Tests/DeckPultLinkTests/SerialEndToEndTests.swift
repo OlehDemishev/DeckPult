@@ -170,6 +170,36 @@ final class PtyDeck {
         #expect(await eventually { registry.devices.isEmpty })
     }
 
+    @Test func heldPortsAreFreeForAnotherProgram() async throws {
+        let deck = try PtyDeck()
+        manager.portAppeared(id: 7, path: deck.path)
+        #expect(await deck.next { if case .ping = $0.body { true } else { false } } != nil)
+        manager.hold()
+        #expect(manager.state(ofPort: 7) == .leftAlone)
+        // The port can be locked by the flashing tool now, and nobody writes to it.
+        let tool = open(deck.path, O_RDWR | O_NOCTTY | O_NONBLOCK)
+        #expect(tool >= 0)
+        #expect(await eventually { flock(tool, LOCK_EX | LOCK_NB) == 0 })
+        // The board restarts: its port comes back and is still left alone.
+        manager.portDisappeared(id: 7)
+        manager.portAppeared(id: 8, path: deck.path)
+        _ = deck.drain()
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(deck.drain().isEmpty)
+        #expect(!manager.hasDeck(onPath: deck.path))
+
+        close(tool)
+        manager.release()
+        #expect(await deck.next { if case .ping = $0.body { true } else { false } } != nil)
+        deck.send(envelope(seq: 1, .hello(hello())))
+        #expect(await eventually { manager.hasDeck(onPath: deck.path) })
+        // A deck that works is not disturbed.
+        manager.hold()
+        #expect(manager.state(ofPort: 8) == .linked)
+        manager.release()
+        manager.stop()
+    }
+
     @Test func deckThatFellSilentIsRetriedUntilItAnswers() async throws {
         let deck = try PtyDeck()
         manager.portAppeared(id: 5, path: deck.path)

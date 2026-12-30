@@ -166,6 +166,9 @@ private struct GeneralSettings: View {
                 }
             }
             Section {
+                LabeledContent(strings["guide.title"]) { Button(strings["guide.open"]) { model.openGuide() } }
+            }
+            Section {
                 LabeledContent(strings["settings.general.version"], value: AppModel.appVersion)
                 ForEach(model.layouts.decks.filter { !$0.isWebDeck }) { deck in
                     LabeledContent(strings["settings.general.firmware", ["name": deck.name]],
@@ -301,6 +304,9 @@ private struct DeckSettings: View {
                 }
             } else {
                 Text(strings["settings.decks.none"]).foregroundStyle(.secondary)
+            }
+            if !model.flasher.boards.isEmpty {
+                Section { Button(strings["board.menu"]) { model.openBoardSetup() } }
             }
             if model.links.wifi.hasWebDeck {
                 Section {
@@ -611,18 +617,29 @@ private struct ApprovedCommandSettings: View {
 
 private struct PermissionSettings: View {
     let strings: Strings
-    @State private var accessibility = AXIsProcessTrusted()
 
     var body: some View {
         Form {
             Section {
-                row("settings.permissions.accessibility", granted: accessibility, pane: "Privacy_Accessibility")
-                row("settings.permissions.bluetooth", granted: CBManager.authorization == .allowedAlways, pane: "Privacy_Bluetooth")
-                row("settings.permissions.automation", granted: nil, pane: "Privacy_Automation")
-                row("settings.permissions.local_network", granted: nil, pane: "Privacy_LocalNetwork")
+                PermissionRows(strings: strings)
             } footer: {
                 SectionNote(text: strings["settings.permissions.explain"])
             }
+        }
+    }
+}
+
+/// Every permission with what it is for and the way to it, also in the setup guide.
+struct PermissionRows: View {
+    let strings: Strings
+    @State private var accessibility = AXIsProcessTrusted()
+
+    var body: some View {
+        Group {
+            row("settings.permissions.accessibility", granted: accessibility, pane: "Privacy_Accessibility")
+            row("settings.permissions.bluetooth", granted: CBManager.authorization == .allowedAlways, pane: "Privacy_Bluetooth")
+            row("settings.permissions.automation", granted: nil, pane: "Privacy_Automation")
+            row("settings.permissions.local_network", granted: nil, pane: "Privacy_LocalNetwork")
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             accessibility = AXIsProcessTrusted()
@@ -641,16 +658,17 @@ private struct PermissionSettings: View {
                     open("x-apple.systempreferences:com.apple.preference.security?\(pane)")
                 }
             }
+            .fixedSize()
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(strings[key])
-                Text(strings["\(key).why"]).font(.footnote).foregroundStyle(.secondary)
+                Text(strings["\(key).why"]).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 }
 
-@MainActor private func open(_ url: String) {
+@MainActor func open(_ url: String) {
     if let url = URL(string: url) { NSWorkspace.shared.open(url) }
 }
 

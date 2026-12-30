@@ -29,11 +29,13 @@
 #include "link/link_manager.h"
 #include "perf/perf.h"
 #include "proto/deckpult.pb.h"
+#include "ui/computers.h"
 #include "ui/deck_ui.h"
 #include "ui/link_ui.h"
 #include "update/fw_keys.h"
 #include "update/fw_slot.h"
 #include "version.h"
+#include <Preferences.h>
 #include <esp_mac.h>
 #ifndef DECKPULT_TEST_SCREEN
 #define DECKPULT_TEST_SCREEN 0  // 1 in the *-test envs (platformio.ini)
@@ -79,7 +81,9 @@ bool io_send(void *, link_id_t link, const uint8_t *data, size_t len) {
     switch (link) {
         case LINK_USB: return usb_link_send(data, len);
 #if DECKPULT_BLE
-        case LINK_BLE: return ble_link_send(data, len);
+        case LINK_BLE:
+        case LINK_BLE_2:
+        case LINK_BLE_3: return ble_link_send(link - LINK_BLE, data, len);
 #endif
 #if DECKPULT_WIFI_LINK
         case LINK_WIFI: return wifi_link_send(data, len);
@@ -92,7 +96,9 @@ bool io_send_owned(void *, link_id_t link, uint8_t *data, size_t len) {
     switch (link) {
         case LINK_USB: return usb_link_send_owned(data, len);
 #if DECKPULT_BLE
-        case LINK_BLE: return ble_link_send_owned(data, len);
+        case LINK_BLE:
+        case LINK_BLE_2:
+        case LINK_BLE_3: return ble_link_send_owned(link - LINK_BLE, data, len);
 #endif
 #if DECKPULT_WIFI_LINK
         case LINK_WIFI: return wifi_link_send_owned(data, len);
@@ -158,6 +164,17 @@ void io_firmware_link_lost(void *) {
 void io_changed(void *) {
     link_ui_set_usb_data(link_manager_ready(&link_mgr, LINK_USB));
     if (link_manager_best(&link_mgr) < 0) deck_question_drop(the_deck);
+    computers_changed();
+}
+
+void io_active_changed(void *) { deck_question_drop(the_deck); }
+
+// The chosen computer (D-022), by its host_id.
+void save_computer(const char *host_id) {
+    Preferences prefs;
+    if (!prefs.begin("dp-computer", false) || !prefs.putString("chosen", host_id))
+        deck_log("ERROR: the chosen computer could not be stored");
+    prefs.end();
 }
 
 void links_start() {
@@ -178,11 +195,17 @@ void links_start() {
     info.capabilities.questions = true;
     const link_manager_io_t io = {nullptr,         io_send,          io_drop,       io_deck_message,
                                   io_deck_link_lost, io_wifi_config, io_changed,    io_send_owned,
-                                  io_deck_state,   io_deck_read_page, io_deck_read_icon, io_firmware,   io_firmware_link_lost};
+                                  io_deck_state,   io_deck_read_page, io_deck_read_icon, io_firmware,   io_firmware_link_lost,
+                                  io_active_changed};
     const fw_update_io_t slot = fw_slot_io();
     fw_update_init(&fw_update, &slot, DECKPULT_BOARD_ID, DECKPULT_FIRMWARE_VERSION, k_fw_keys, FW_KEY_COUNT);
     info.capabilities.firmware_update = fw_update_possible(&fw_update);
     link_manager_init(&link_mgr, &info, &io);
+    char chosen[40] = "";
+    Preferences prefs;
+    if (prefs.begin("dp-computer", true)) prefs.getString("chosen", chosen, sizeof(chosen));
+    prefs.end();
+    computers_init(&link_mgr, chosen, save_computer);
     link_manager_up(&link_mgr, LINK_USB, millis());  // listening: the app opens the session (Ping seq 1)
     deck_log("links: device id %s, firmware %s", info.device_id, DECKPULT_FIRMWARE_VERSION);
 #if DECKPULT_BLE
@@ -195,13 +218,19 @@ void links_start() {
 
 #if DECKPULT_BLE
 // Bluetooth transport up = authenticated and subscribed to TX: the session listens for the host's Ping seq 1.
-void ble_transport(void *, bool up) {
-    deck_log("link ble: %s", up ? "computer subscribed to data; waiting for Ping seq 1" : "data transport gone");
-    if (up) link_manager_up(&link_mgr, LINK_BLE, millis());
-    else link_manager_down(&link_mgr, LINK_BLE);
+// `ctx` is the link.
+link_id_t ble_link_of(void *ctx) { return (link_id_t)(intptr_t)ctx; }
+
+void ble_transport(void *ctx, bool up) {
+    link_id_t link = ble_link_of(ctx);
+    deck_log("link %s: %s", link_name(link), up ? "computer subscribed to data; waiting for Ping seq 1" : "data transport gone");
+    if (up) link_manager_up(&link_mgr, link, millis());
+    else link_manager_down(&link_mgr, link);
 }
 
-void ble_envelope(void *, const uint8_t *data, size_t len) { link_manager_receive(&link_mgr, LINK_BLE, data, len, millis()); }
+void ble_envelope(void *ctx, const uint8_t *data, size_t len) {
+    link_manager_receive(&link_mgr, ble_link_of(ctx), data, len, millis());
+}
 #endif
 
 void links_loop() {
@@ -217,8 +246,10 @@ void links_loop() {
         link_rx_free(&rx);
     }
 #if DECKPULT_BLE
-    const link_ble_sink_t ble_sink = {nullptr, ble_transport, ble_envelope};
-    ble_link_poll(8, &ble_sink);
+    for (int slot = 0; slot < LINK_BLE_COUNT; slot++) {
+        const link_ble_sink_t ble_sink = {(void *)(intptr_t)(LINK_BLE + slot), ble_transport, ble_envelope};
+        ble_link_poll(slot, 8, &ble_sink);
+    }
 #endif
 #if DECKPULT_WIFI_LINK
     wifi_link_event_t we;

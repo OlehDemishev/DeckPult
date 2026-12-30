@@ -30,8 +30,8 @@ bool usb_hid_mounted(void);
 
 // ble_hid.c, boards with capabilities.ble.
 esp_err_t ble_hid_start(const char *device_name);
-bool ble_hid_send(const hid_report_t *report);
-bool ble_hid_connected(void);  // encrypted and authenticated
+bool ble_hid_send(int slot, const hid_report_t *report);
+bool ble_hid_connected(int slot);  // encrypted and authenticated
 void ble_hid_poll(void);
 
 #ifdef __cplusplus
