@@ -84,6 +84,25 @@ import Testing
         #expect(throws: LinkError.notConnected) { try registry.send(.ping(DPPing()), to: "dp-a1b2c3d4e5f6") }
     }
 
+    @Test func sendsNoLiveValuesWhileAnotherComputerIsActive() throws {
+        let (usb, usbID) = connect(.usb)
+        let id = "dp-a1b2c3d4e5f6"
+        let update = DPEnvelope.OneOf_Body.tileUpdate(.with { $0.pageID = "main"; $0.keyID = "k"; $0.label = "1" })
+        registry.handle(.envelope(encoded(envelope(seq: 2, .error(.with {
+            $0.code = .unexpectedMessage
+            $0.message = "another computer is active on this deck"
+        })))), from: usbID)
+        usb.clearSent()
+        try registry.send(update, to: id)
+        #expect(usb.sent.isEmpty)
+        #expect(registry.tileValues[id]?["main/k"]?.label == "1")
+
+        registry.handle(.envelope(encoded(envelope(seq: 3, .layoutState(DPLayoutState())))), from: usbID)
+        usb.clearSent()
+        try registry.send(update, to: id)
+        #expect(usb.sent.count == 1)
+    }
+
     @Test func idleBestLinkFailsOver() {
         let (_, wifiID) = connect(.wifi)
         let (usb, _) = connect(.usb)

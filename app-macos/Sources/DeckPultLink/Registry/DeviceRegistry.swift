@@ -90,6 +90,8 @@ public final class DeviceRegistry {
         var session: SessionMachine
         let adoptedAt: UInt64
         var consumer: Task<Void, Never>?
+        /// Another computer is the deck's active one, so it refuses what comes on this link (D-073).
+        var standby = false
         init(id: LinkID, channel: any LinkChannel, session: SessionMachine, adoptedAt: UInt64) {
             self.id = id
             self.channel = channel
@@ -214,6 +216,11 @@ public final class DeviceRegistry {
                             on expected: LinkID? = nil) throws(LinkError) -> SentMessage {
         guard let link = bestLink(for: deviceId, among: allowed) else { throw .notConnected }
         if let expected, link.id != expected { throw .linkChanged }
+        // Live values would only be refused one by one. They are remembered all the same.
+        if link.standby, case .tileUpdate = body {
+            remember(body, for: deviceId)
+            return SentMessage(link: link.id, kind: link.kind, seq: 0)
+        }
         let envelope = try link.session.outgoing(body)
         guard let bytes = try? envelope.serializedData(), bytes.count <= LinkLimits.maxEnvelopeSize else {
             throw .tooLarge
@@ -322,10 +329,18 @@ public final class DeviceRegistry {
         linkEstablishedHandlers.removeValue(forKey: link.id)?()
     }
 
+    /// The firmware's text for this case (docs/LINK.md); the protocol has no code of its own for it.
+    static let refusedByActiveComputer = "another computer is active on this deck"
+
     private func deliver(_ envelope: DPEnvelope, from link: Link) {
         guard let deviceId = link.session.hello?.deviceID else { return }
         if case .wifiStatus(let status) = envelope.body, let index = devices.firstIndex(where: { $0.id == deviceId }) {
             devices[index].wifiStatus = status
+        }
+        switch envelope.body {
+        case .error(let error) where error.message == Self.refusedByActiveComputer: link.standby = true
+        case .layoutState: link.standby = false  // the deck sends it to the computer that became active
+        default: break
         }
         let message = ReceivedMessage(deviceId: deviceId, link: link.kind, linkID: link.id, envelope: envelope)
         // A Pong only matters for its `ack` (transfers follow `events()`); `messages()` carries the deck's messages.
