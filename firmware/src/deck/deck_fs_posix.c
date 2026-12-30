@@ -22,11 +22,19 @@ static int posix_read(void *ctx, const char *path, size_t max_len, uint8_t **dat
     if (full_path(ctx, path, full, sizeof(full))) return -1;
     FILE *f = fopen(full, "rb");
     if (!f) return errno == ENOENT ? DECK_FS_NOT_FOUND : -1;
+    setvbuf(f, NULL, _IONBF, 0);  // has to come before the first access
     int rc = -1;
     long size = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
     if (size >= 0 && (size_t)size <= max_len && fseek(f, 0, SEEK_SET) == 0) {
         uint8_t *buf = deck_big_alloc(size > 0 ? (size_t)size : 1);
-        if (buf && fread(buf, 1, (size_t)size, f) == (size_t)size) {
+        // In small pieces: a read from flash holds back most interrupts of both cores, and an RGB panel cannot wait.
+        size_t got = 0, n = 1;
+        while (buf && got < (size_t)size && n) {
+            size_t want = (size_t)size - got;
+            n = fread(buf + got, 1, want < 512 ? want : 512, f);
+            got += n;
+        }
+        if (buf && got == (size_t)size) {
             *data = buf;
             *len = (size_t)size;
             rc = 0;
@@ -143,4 +151,25 @@ int deck_fs_posix_init(deck_fs_t *fs, deck_fs_posix_t *state, const char *root) 
         .size = posix_size,
     };
     return n > 0 && (size_t)n < sizeof(state->root) ? 0 : -1;
+}
+
+static int no_write(void *ctx, const char *path, const void *data, size_t len) {
+    (void)ctx, (void)path, (void)data, (void)len;
+    return -1;
+}
+
+static int no_rename(void *ctx, const char *from, const char *to) {
+    (void)ctx, (void)from, (void)to;
+    return -1;
+}
+
+static int no_change(void *ctx, const char *path) {
+    (void)ctx, (void)path;
+    return -1;
+}
+
+void deck_fs_read_only(deck_fs_t *fs) {
+    fs->write = fs->append = no_write;
+    fs->rename = no_rename;
+    fs->remove = fs->mkdir = no_change;
 }

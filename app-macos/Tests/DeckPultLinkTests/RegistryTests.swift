@@ -104,6 +104,18 @@ import Testing
         #expect(registry.devices.first?.links == [.wifi])
     }
 
+    /// Unplugged and plugged in again at once: the Hello of the old link can be handled after that of the new one.
+    @Test func olderLinkSayingHelloLateDoesNotReplaceTheNewerOne() {
+        let old = FakeChannel(.usb), new = FakeChannel(.usb)
+        let ids = [old, new].map { registry.adopt($0, events: $0.events, opening: .hostPings)! }
+        registry.handle(.envelope(encoded(envelope(seq: 1, .hello(hello(version: DeckPultProtocol.version + 1))))), from: ids[1])
+        registry.handle(.envelope(encoded(envelope(seq: 1, .hello(hello())))), from: ids[0])
+        #expect(old.closedReason == .replaced)
+        #expect(new.closedReason == nil)
+        #expect(registry.devices.first?.firmwareMismatch == true)
+        #expect(registry.linkCount == 1)
+    }
+
     @Test func linkWithoutHelloIsNotADevice() {
         let channel = FakeChannel(.wifi)
         registry.adopt(channel, events: channel.events, opening: .deckSendsHello)

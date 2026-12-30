@@ -144,8 +144,30 @@ private struct GeneralSettings: View {
                 SectionNote(text: strings["settings.general.menu_icon.\(preferences.value.menuBarIcon.rawValue).explain"])
             }
             Section {
+                Toggle(strings["settings.general.claude_questions"], isOn: Binding(
+                    get: { preferences.value.claudeQuestions },
+                    set: { value in preferences.change { $0.claudeQuestions = value } }))
+                SectionNote(text: strings["settings.general.claude_questions.explain"])
+                if preferences.value.claudeQuestions, !AXIsProcessTrusted() {
+                    HStack {
+                        Text(strings["settings.general.claude_questions.permission"]).font(.footnote).foregroundStyle(.orange)
+                        Spacer()
+                        Button(strings["settings.permissions.open"]) {
+                            open("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+                        }
+                    }
+                }
+                if preferences.value.claudeQuestions != preferences.launchClaudeQuestions {
+                    HStack {
+                        Text(strings["settings.general.claude_questions.restart_needed"]).font(.footnote).foregroundStyle(.secondary)
+                        Spacer()
+                        Button(strings["settings.general.restart"]) { Preferences.relaunch() }
+                    }
+                }
+            }
+            Section {
                 LabeledContent(strings["settings.general.version"], value: AppModel.appVersion)
-                ForEach(model.layouts.decks) { deck in
+                ForEach(model.layouts.decks.filter { !$0.isWebDeck }) { deck in
                     LabeledContent(strings["settings.general.firmware", ["name": deck.name]],
                                    value: deck.hello?.firmwareVersion.isEmpty == false ? deck.hello!.firmwareVersion : "—")
                 }
@@ -230,23 +252,24 @@ private struct DeckSettings: View {
                 }
                 Section(strings["settings.decks.screen"]) {
                     let current = model.displaySettings.settings(for: deck.deviceId)
-                    LabeledContent(strings["settings.decks.brightness"]) {
+                    // A page in a browser has no say in that.
+                    if !deck.isWebDeck { LabeledContent(strings["settings.decks.brightness"]) {
                         HStack {
                             // Sent when the slider is let go: the deck writes its settings to flash on every change.
                             Slider(value: Binding(get: { brightness ?? Double(current.brightness) }, set: { brightness = $0 }),
                                    in: 5...100) { editing in
                                 guard !editing, let value = brightness else { return }
-                                set(DeckDisplaySettings(brightness: Int((value / 5).rounded() * 5),
-                                                        sleepAfterSeconds: current.sleepAfterSeconds), deck)
+                                change(deck) { $0.brightness = Int((value / 5).rounded() * 5) }
                                 brightness = nil
                             }
                             Text("\(Int(((brightness ?? Double(current.brightness)) / 5).rounded() * 5)) %")
                                 .monospacedDigit().frame(width: 44, alignment: .trailing)
                         }
-                    }
+                    } }
+                    appearance(deck, current)
                     Picker(strings["settings.decks.sleep"], selection: Binding(
                         get: { current.sleepAfterSeconds },
-                        set: { set(DeckDisplaySettings(brightness: current.brightness, sleepAfterSeconds: $0), deck) })) {
+                        set: { seconds in change(deck) { $0.sleepAfterSeconds = seconds } })) {
                         ForEach(sleepChoices(including: current.sleepAfterSeconds), id: \.self) { Text(sleepTitle($0)).tag($0) }
                     }
                     if deck.connected {
@@ -262,19 +285,43 @@ private struct DeckSettings: View {
                         Text(strings["settings.decks.sent_later"]).font(.footnote).foregroundStyle(.secondary)
                     }
                 }
+                if !deck.isWebDeck { Section(strings["firmware.title"]) { firmware(deck) } }
                 Section {
                     HStack {
                         Button(strings["shell.editor.edit_deck"]) { model.openEditor(selecting: deck.deviceId) }
-                        Button(strings["wifi.menu"]) { model.openWifiSetup(for: deck.deviceId) }
-                            .disabled(!(model.links.registry.devices.first { $0.id == deck.deviceId }?.links
-                                .contains { WifiService.setupLinks.contains($0) } ?? false))
+                        if deck.isWebDeck {
+                            Button(strings["webdeck.show_code"]) { model.openWebDeck(existing: deck.deviceId) }
+                                .disabled(deck.connected)
+                        } else {
+                            Button(strings["wifi.menu"]) { model.openWifiSetup(for: deck.deviceId) }
+                                .disabled(!(model.links.registry.devices.first { $0.id == deck.deviceId }?.links
+                                    .contains { WifiService.setupLinks.contains($0) } ?? false))
+                        }
                     }
                 }
             } else {
                 Text(strings["settings.decks.none"]).foregroundStyle(.secondary)
             }
+            if model.links.wifi.hasWebDeck {
+                Section {
+                    Button(strings["webdeck.menu"]) { model.openWebDeck() }
+                    SectionNote(text: strings["webdeck.explain"])
+                }
+            }
         }
         .onChange(of: deck?.deviceId, initial: true) { _, _ in name = deck?.customName ?? "" }
+    }
+
+    @ViewBuilder private func firmware(_ deck: KnownDeck) -> some View {
+        let version = deck.hello?.firmwareVersion ?? ""
+        let state = model.firmware.states[deck.deviceId]
+        LabeledContent(strings["firmware.installed"], value: version.isEmpty ? "—" : version)
+        if let state { FirmwareStateView(state: state, strings: strings) }
+        if state?.isRunning != true, let offer = model.firmware.offer(for: deck.deviceId) {
+            Button(strings["firmware.update", ["version": offer.version]]) { model.firmware.update(deck.deviceId) }
+                .disabled(offer.needsUSB)
+            SectionNote(text: strings[offer.needsUSB ? "firmware.needs_usb" : "firmware.explain"])
+        }
     }
 
     private func status(of deck: KnownDeck) -> String {
@@ -288,8 +335,60 @@ private struct DeckSettings: View {
         try? model.layouts.rename(deck.deviceId, to: trimmed.isEmpty ? nil : trimmed)
     }
 
-    private func set(_ settings: DeckDisplaySettings, _ deck: KnownDeck) {
+    private func change(_ deck: KnownDeck, _ edit: (inout DeckDisplaySettings) -> Void) {
+        var settings = model.displaySettings.settings(for: deck.deviceId)
+        edit(&settings)
         model.displaySettings.set(settings, for: deck.deviceId)
+    }
+
+    /// Like the Mac, by hand, or by the clock; below it what the choice needs.
+    @ViewBuilder
+    private func appearance(_ deck: KnownDeck, _ current: DeckDisplaySettings) -> some View {
+        let manual = !current.appearance.isAutomatic
+        // By hand starts with the colours the deck shows now.
+        let byHand: DeckAppearance = model.displaySettings.isLight(deck.deviceId) ? .light : .dark
+        Picker(strings["settings.decks.appearance"], selection: appearanceBinding(deck, current)) {
+            Text(strings["settings.decks.appearance.system"]).tag(DeckAppearance.system)
+            Text(strings["settings.decks.appearance.manual"]).tag(byHand)
+            Text(strings["settings.decks.appearance.schedule"]).tag(DeckAppearance.schedule)
+        }
+        if manual {
+            Picker(strings["settings.decks.appearance.colors"], selection: appearanceBinding(deck, current)) {
+                Text(strings["settings.decks.appearance.light"]).tag(DeckAppearance.light)
+                Text(strings["settings.decks.appearance.dark"]).tag(DeckAppearance.dark)
+            }
+            .pickerStyle(.segmented)
+        }
+        if current.appearance == .schedule {
+            time("settings.decks.appearance.light_from", deck, \.lightFrom)
+            time("settings.decks.appearance.dark_from", deck, \.darkFrom)
+        }
+        if current.appearance.isAutomatic, current.switchedFrom != nil {
+            Text(strings["settings.decks.appearance.switched"]).font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    private func appearanceBinding(_ deck: KnownDeck, _ current: DeckDisplaySettings) -> Binding<DeckAppearance> {
+        Binding(get: { current.appearance }, set: { value in
+            change(deck) {
+                $0.appearance = value
+                $0.switchedFrom = nil
+            }
+        })
+    }
+
+    private func time(_ title: String, _ deck: KnownDeck, _ part: WritableKeyPath<LightHours, Int>) -> some View {
+        let calendar = Calendar.current
+        let minute = model.displaySettings.settings(for: deck.deviceId).lightHours[keyPath: part]
+        return DatePicker(strings[title], selection: Binding(
+            get: { calendar.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: Date()) ?? Date() },
+            set: { date in
+                let time = calendar.dateComponents([.hour, .minute], from: date)
+                change(deck) {
+                    $0.lightHours[keyPath: part] = (time.hour ?? 0) * 60 + (time.minute ?? 0)
+                    $0.switchedFrom = nil
+                }
+            }), displayedComponents: .hourAndMinute)
     }
 
     private func sleepChoices(including value: Int) -> [Int] {
@@ -300,6 +399,31 @@ private struct DeckSettings: View {
         if seconds == 0 { return strings["settings.decks.sleep.never"] }
         if seconds % 3600 == 0 { return strings["settings.decks.sleep.hours", ["n": String(seconds / 3600)]] }
         return strings["settings.decks.sleep.minutes", ["n": String(max(1, seconds / 60))]]
+    }
+}
+
+/// How a deck's firmware update is going; in Settings and in the menu bar panel.
+struct FirmwareStateView: View {
+    let state: FirmwareUpdater.State
+    let strings: Strings
+
+    var body: some View {
+        switch state {
+        case .sending(let part):
+            ProgressView(value: part) {
+                Text(strings["firmware.sending", ["percent": String(Int(part * 100))]])
+            }
+        case .restarting:
+            HStack {
+                ProgressView().controlSize(.small)
+                Text(strings["firmware.restarting"])
+            }
+        case .done(let version):
+            Label(strings["firmware.done", ["version": version]], systemImage: "checkmark.circle").foregroundStyle(.green)
+        case .failed(let problem):
+            Label(strings["firmware.failed.\(problem.rawValue)"], systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 

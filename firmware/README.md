@@ -10,9 +10,9 @@ PlatformIO + Arduino core 3.x (pioarduino) + LVGL. Owner: Opus.
   `"TODO"`, an unknown driver or a chip that does not match the env stops the build with the profile path and field.
   It also sets the source filter so only this board's drivers are compiled, defines `DECK_UI_ONLY_<CLASS>` (the UI and
   fonts of the board's screen class only) and runs `scripts/gen_strings.py`.
-- `scripts/gen_strings.py` — generates `deck_strings.h` (labels of the default layout, pairing screen and hint texts)
-  from `i18n/en.json`. A missing
-  key stops the build with its name. `DECKPULT_I18N_DIR=<dir>` builds against another catalog.
+- `scripts/gen_strings.py` — generates `deck_strings.h` from `i18n/en.json`, `de.json` and `uk.json`: the texts of the
+  firmware's own screens (pairing, update, hints) in all three languages, and the labels of the default layout, which stay
+  English. The computer names the language in `SettingsUpdate`; the deck keeps it. Until then it is English. A missing key stops the build with its name. `DECKPULT_I18N_DIR=<dir>` builds against another catalog.
 - `scripts/gen-fonts.sh` — regenerates `src/ui/fonts/` (see `src/ui/fonts/README.md`, licences there).
 - `partitions/esp32-2424s012.csv` — the C3's 4 MB table (below). The S3 boards use the core's `default_16MB.csv`.
 - `include/lv_conf.h` — LVGL config, shared with `simulator/`.
@@ -67,6 +67,15 @@ PlatformIO + Arduino core 3.x (pioarduino) + LVGL. Owner: Opus.
 
 Each env has a `-test` twin (`waveshare-7b-test`, …) that shows the hardware test screen instead of the deck.
 
+`es3c35p-dev` is the normal firmware that also takes updates signed with this computer's test key; run
+`scripts/firmware-dev-key.sh` before the first build. Never ship it.
+
+## Firmware updates
+`src/update/`, protocol and reasons in docs/FIRMWARE-UPDATE.md. `fw_update.c` checks the signed header and the image, `fw_slot.cpp` writes to
+the slot that is not running and decides about a new firmware's first start (`fw_trial.c`): it is kept after 20 s of the main loop if
+display, touch, storage and links started, otherwise the bootloader goes back. The Arduino core would keep it before `setup()`;
+`verifyRollbackLater()` stops that. A flash over USB is not such a first start and is kept at once.
+
 ## Deck: layout, storage, settings
 - **Memory.** Only the current page is decoded in RAM (nanopb, `PB_ENABLE_MALLOC`); a TileUpdate for another page
   decodes that page briefly. Uploaded pages go straight to flash, same code on every board. Limits: 32 pages,
@@ -119,11 +128,14 @@ swipe can reach (`ui/deck_pagecache.c`: LRU of 5 slots, 300 KB each in PSRAM, pa
 made one small piece per timer pass (24 rows of a hidden copy of the page, or a quarter of the frame buffer for the shown
 page) only while nothing is touched, so a drag never renders. During a drag and the settle animation the `present` task
 of `hw/display_spi.cpp` (core 0, priority 22, 2.3 KB stack) composes each 20-row strip straight from the pictures into
-half of `draw_buf[1]` while the other half is on its way to the panel, once per TE pulse (`ui/deck_present.c`: slide, zoom,
+half of `draw_buf[1]` while the other half is on its way to the panel, once per TE pulse (`ui/deck_present.c`: slide, zoom, grow,
 fade, rubber band). The settle runs on the task's clock (`ui/deck_curve.c`: starts with the finger's speed, no overshoot).
 Ownership: from `start()` to `finish()` `flush_cb` only writes `panel_fb`; `finish()` sends `panel_fb` whole. The page
 switch itself (flash read, rebuild, redraw) happens after the animation, because a flash read stops the other core's cache.
-Without a presenter (simulator, 7B, C3) the LVGL overlay path is used. Details: comments in `ui/deck_presenter.h` and `ui/deck_ui.c` ("Page presenter glue").
+The 7B has its own presenter (`hw/display_rgb.cpp`): 3 pictures of 1.2 MB, put together by a DMA channel in the bounce buffers of the
+panel, one new position per frame; a fade is a change halfway. For the first 30 page moves it logs frames, the time per strip, the least time left, late strips and slips.
+Env `waveshare-7b-perf` swipes by itself, compares picture rows and tests the IO expander.
+Without a presenter (simulator, C3) the LVGL overlay path is used. Details: comments in `ui/deck_presenter.h` and `ui/deck_ui.c` ("Page presenter glue").
 
 Measuring: `pio run -e es3c35p-perf` (`src/perf/perf.h`): one `PERF g=...` line per gesture, synthetic touches, HID /
 KeyEvent / EncoderEvent sinks that only count. `-D DECKPULT_PERF_SCRIPT=0` = real fingers only.
@@ -359,7 +371,7 @@ A key's HID actions (hotkey, text, media key, with delays) become keyboard and c
 - **Link:** USB when a computer has configured the USB device (and is not suspended while a computer is connected over
   Bluetooth), else Bluetooth when a bonded computer is connected and
   encrypted, else nothing: the press is dropped and the screen shows "No computer connected" (at most once per 5 s in
-  the log). The status bar's USB / Bluetooth icons are bright while that link is up (USB also while the app has a USB
+  the log). The status bar shows its link icons only while no computer is connected. The USB / Bluetooth icons are bright while that link is up (USB also while the app has a USB
   session); the Wi-Fi icon shows the Wi-Fi state (see "Host link").
 - **Reports:** a hotkey sends modifiers, modifiers + keys, modifiers, all up; text sends each character down and up; a
   media key sends the usage and 0. Delays wait on the loop task's clock, never blocking it.

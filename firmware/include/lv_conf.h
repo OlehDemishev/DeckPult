@@ -27,11 +27,8 @@
 /* Tile labels that need two lines may also wrap after a slash ("Play/Pause"). */
 #define LV_TXT_BREAK_CHARS " ,.;:-_)]}/"
 
-/* Fonts used by src/ui/deck_ui.c (tile icons, titles, status bar). Montserrat includes the LV_SYMBOL_* glyphs. */
+/* The deck's fonts are its own (src/ui/fonts); LVGL needs one for its default theme. */
 #define LV_FONT_MONTSERRAT_14 1
-#define LV_FONT_MONTSERRAT_20 1
-#define LV_FONT_MONTSERRAT_28 1
-#define LV_FONT_MONTSERRAT_48 1
 
 #ifdef DECKPULT_SIM_SDL
 #define LV_USE_SDL 1

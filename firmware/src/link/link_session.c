@@ -190,6 +190,12 @@ static bool allowed_before_ack(pb_size_t body) {
            body == deckpult_v0_Envelope_error_tag;
 }
 
+// The update that ends a mismatch (docs/FIRMWARE-UPDATE.md).
+static bool allowed_on_mismatch(pb_size_t body) {
+    return body == deckpult_v0_Envelope_firmware_begin_tag || body == deckpult_v0_Envelope_firmware_chunk_tag ||
+           body == deckpult_v0_Envelope_firmware_finish_tag;
+}
+
 static void pong(link_session_t *s, uint64_t timestamp_ms) {
     deckpult_v0_Envelope e = deckpult_v0_Envelope_init_zero;
     e.which_body = deckpult_v0_Envelope_pong_tag;
@@ -216,7 +222,8 @@ uint32_t link_session_receive(link_session_t *s, const deckpult_v0_Envelope *msg
     s->rx_seq = msg->seq;
     s->last_rx_ms = now_ms;  // any decodable envelope counts for the 15 s rule (docs/LINK.md rule 3)
 
-    if (s->state != LINK_SESSION_READY && !allowed_before_ack(msg->which_body)) {
+    if (s->state != LINK_SESSION_READY && !allowed_before_ack(msg->which_body) &&
+        !(s->state == LINK_SESSION_MISMATCH && allowed_on_mismatch(msg->which_body))) {
         link_session_send_error(s, deckpult_v0_ErrorCode_ERROR_CODE_UNEXPECTED_MESSAGE,
                                 s->state == LINK_SESSION_MISMATCH ? "protocol version differs; update the firmware"
                                                                   : "no HelloAck yet",
@@ -238,7 +245,7 @@ uint32_t link_session_receive(link_session_t *s, const deckpult_v0_Envelope *msg
                 }
             } else {
                 s->state = LINK_SESSION_MISMATCH;
-                deck_log("link %s: '%s' speaks protocol %lu, this firmware %d; only Hello and Ping until an update",
+                deck_log("link %s: '%s' speaks protocol %lu, this firmware %d; only Hello, Ping and an update",
                          link_name(s->id), a->host_name, (unsigned long)a->protocol_version,
                          (int)deckpult_v0_ProtocolVersion_PROTOCOL_VERSION_CURRENT);
             }

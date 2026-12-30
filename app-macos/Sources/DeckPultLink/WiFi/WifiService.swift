@@ -1,6 +1,8 @@
+import CryptoKit
 import DeckPultProtocol
 import Foundation
 import Observation
+import os
 
 /// Runs the Wi-Fi server while at least one deck has a link key, and sets decks up for Wi-Fi over USB.
 @MainActor
@@ -9,6 +11,11 @@ public final class WifiService {
     /// The port decks connect to, while listening.
     public private(set) var port: UInt16?
     public var isListening: Bool { port != nil }
+
+    /// The web deck can be offered: its page is part of this build.
+    public var hasWebDeck: Bool { configuration.webDeck != nil }
+    /// Keys of web decks that were invited and have not connected yet. They reach the key store only then.
+    @ObservationIgnored private let invited = OSAllocatedUnfairLock(initialState: [String: Data]())
 
     @ObservationIgnored private let vault: LinkKeyVault
     @ObservationIgnored private let registry: DeviceRegistry
@@ -62,17 +69,24 @@ public final class WifiService {
     }
 
     private func reconcile() async {
-        let hasKeys = !(await vault.deviceIds().isEmpty)
+        let stored = await vault.deviceIds()
+        let hasKeys = !stored.isEmpty || invited.withLock { !$0.isEmpty }
         if hasKeys, server == nil {
             guard let registryIdentity = registry.identity else { return }
             let vault = self.vault
             let registry = self.registry
+            let invited = self.invited
             let server = WifiServer(
                 configuration: configuration, hostId: registryIdentity.hostId,
-                keyLookup: { deviceId in await vault.key(for: deviceId) },
+                keyLookup: { deviceId in
+                    if let key = invited.withLock({ $0[deviceId] }) { return key }
+                    return await vault.key(for: deviceId)
+                },
                 onFailure: { [weak self] in Task { @MainActor in self?.serverFailed() } },
-                onLink: { connection, events in
+                onLink: { [weak self] connection, events in
+                    let deviceId = connection.deviceId
                     Task { @MainActor in
+                        if let deviceId { await self?.accepted(deviceId) }
                         registry.adopt(connection, events: events, opening: .deckSendsHello)
                     }
                 })
@@ -107,6 +121,46 @@ public final class WifiService {
             try? await Task.sleep(for: retryDelay)
             guard !Task.isCancelled else { return }
             await self?.refresh()
+        }
+    }
+
+    // MARK: - Web decks (D-091)
+
+    /// Starts listening and makes a new web deck's id and key. `withdraw` ends the invitation if nobody used it.
+    public func invite() async throws(SetupError) -> WebDeckInvitation {
+        let deviceId = WebDeckInvitation.newDeviceId()
+        let key = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
+        invited.withLock { $0[deviceId] = key }
+        await refresh()
+        guard let port else {
+            await withdraw(deviceId)
+            throw .noListener
+        }
+        return WebDeckInvitation(deviceId: deviceId, port: port, key: key)
+    }
+
+    /// The invitation of a web deck that connected before, to open it again on its device.
+    public func invitation(for deviceId: String) async throws(SetupError) -> WebDeckInvitation {
+        guard let key = await vault.key(for: deviceId) else { throw .keyStore }
+        await refresh()
+        guard let port else { throw .noListener }
+        return WebDeckInvitation(deviceId: deviceId, port: port, key: key)
+    }
+
+    public func withdraw(_ deviceId: String) async {
+        guard invited.withLock({ $0.removeValue(forKey: deviceId) }) != nil else { return }
+        await refresh()
+    }
+
+    /// An invited web deck proved that it has the key: from now on it may always come back.
+    private func accepted(_ deviceId: String) async {
+        guard let key = invited.withLock({ $0[deviceId] }) else { return }
+        do {
+            try await vault.keep(key, for: deviceId)
+            invited.withLock { $0[deviceId] = nil }
+        } catch {
+            // It stays invited until the window closes or the app quits.
+            Log.keys.error("storing the link key of \(deviceId, privacy: .public) failed: \(String(describing: error), privacy: .public)")
         }
     }
 

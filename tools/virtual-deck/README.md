@@ -66,7 +66,9 @@ app authors:
 
 `deck` options: `--board <id>` (required, a file in `../../boards/`), `--url ws://…/deck` with `--key-file <file>`
 (or `--insecure` for loopback URLs only), `--pty`, `--script file.json`, `--slot 0..2` (default 0),
-`--device-id dp-<12 hex digits>` (default: made up from board and slot, `dp-02…`), `--boards-dir dir`. Every message in
+`--device-id dp-<12 hex digits>` (default: made up from board and slot, `dp-02…`), `--boards-dir dir`, `--firmware-key <130 hex
+digits>` (takes firmware updates over USB signed with this public key; docs/FIRMWARE-UPDATE.md), `--firmware-goes-back` (restarts into
+the old firmware after one). Every message in
 both directions is printed as protobuf JSON with its transport; deck log lines start with `#`. Exit code: 0 script
 passed, 1 a step failed or the link failed, 2 bad arguments. With `--pty --script` the script starts when an app has
 opened the session.
@@ -135,7 +137,7 @@ locally run HID action), `hidCount`.
 ## Code
 
 - `src/index.ts` — browser-safe core, reused by `deck-web`: `VirtualDeck`, `helloFromBoard`, scripts, the link layer
-  (`src/link/`: USB framing with CRC-32 and COBS, the Wi-Fi handshake and AES-GCM channel on WebCrypto, the Wi-Fi
+  (`src/link/`: USB framing with CRC-32 and COBS, the Wi-Fi handshake and AES-GCM channel, the Wi-Fi
   client, timings), log redaction, generated protobuf.
 - `src/node/` — Node only: `MockHost` (http + ws server, serial links), the CLI and the serial bridge wrapper.
   `scripts/serial-bridge.py` creates the pty (or opens a serial device) with Python's standard `pty`/`termios` modules,
@@ -148,6 +150,8 @@ locally run HID action), `hidCount`.
 | Package | Version | Licence | Use |
 |---|---|---|---|
 | @bufbuild/protobuf | 2.17.0 | Apache-2.0 AND BSD-3-Clause | protobuf runtime |
+| @noble/ciphers | 2.5.0 | MIT | AES-GCM where WebCrypto is missing (pages over HTTP) |
+| @noble/hashes | 2.5.0 | MIT | HKDF, SHA-256 |
 | ws | 8.23.3 | MIT | mock host server (Node only) |
 | @bufbuild/buf | 1.76.0 | Apache-2.0 | dev: code generation |
 | @bufbuild/protoc-gen-es | 2.17.0 | Apache-2.0 | dev: code generation |
@@ -156,5 +160,5 @@ locally run HID action), `hidCount`.
 | @types/node | 22.20.8 | MIT | dev |
 | @types/ws | 8.18.2 | MIT | dev |
 
-No other dependencies: the link crypto is WebCrypto (browsers and Node), the pseudo terminal uses Python's standard
+No other dependencies: the pseudo terminal uses Python's standard
 library (`python3` must be installed; nothing is shipped or downloaded).

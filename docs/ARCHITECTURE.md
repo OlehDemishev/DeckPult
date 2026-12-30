@@ -30,6 +30,10 @@
 - **Press a host tile** (app/URL/script/plugin): device sends `KeyEvent{page_id, key_id, press}` (the link identifies the
   device) → shell looks up the action
   for this slot+key → runs it (scripts only if allowlisted) or forwards to a plugin.
+- **Web deck** (iPad, phone; `deck-web/`): the Mac app serves the page and is its keyboard, so HID tiles go to the computer
+  as `KeyEvent` too. Details: [LINK.md](LINK.md), "Web deck".
+- **iPhone and iPad app** (`app-ios/`): the same device side in Swift over the same link and code; its handshake and encryption
+  are the Mac app's own (`DeckPultWire`). To the computer it is a web deck.
 - **Live tile** (widget/toggle state): plugin → shell → `TileUpdate{page_id, key_id, label, value_text, …}` → device redraws.
 - **Edit layout:** editor → shell → `LayoutBegin`, one `LayoutPage` per page, `LayoutCommit`
   → device stores it and switches only on commit, then answers `LayoutState` with the icons it lacks → `IconChunk`s.
@@ -47,9 +51,10 @@ when the tiles fill the width). No layout page can have the id `@side`, so these
 | device → host | `EncoderEvent{@side, volume, pressed}` | mute on / off |
 | device → host | `KeyEvent{@side, play}`, `KeyEvent{@side, next}` | music keys, only while the host takes them. The Mac app does so for browsers: a media key would open Music when macOS knows no player, as with a muted video |
 | device → host | `KeyEvent{@side, lock}` | lock the computer's screen (on DOWN) |
+| device → host | `KeyEvent{@side, light}`, `KeyEvent{@side, dark}` | the deck has switched its colours to these (D-059). The Mac app keeps the choice; the Windows app ignores it, and the deck keeps its colours |
 
 The host sends both updates after every `LayoutState` and on every change. Until the first one, and again when the link is
-lost, the deck hides volume, mute and lock. Home and screen off work on the device alone; play/pause and next otherwise are HID media
+lost, the deck hides volume, mute and lock. Home, dark or light colours and screen off work on the device alone; a computer that sets the deck's colours sets them again when it connects; play/pause and next otherwise are HID media
 keys. A firmware without strips answers `UNKNOWN_PAGE`, which the host ignores.
 
 The Windows app asks the computer once a second while a deck is connected. Its players are those Windows lists itself (Spotify,
@@ -78,6 +83,9 @@ The overview works on the device alone. The weather report comes from the host a
 Signs: `clear`, `night`, `partly`, `partly_night`, `cloud`, `fog`, `rain`, `snow`, `storm`. `time` comes last and makes the
 deck draw the report. The host sends all fields after every `LayoutState` and every 30 minutes. The deck keeps them in RAM
 only, also when the host is gone; a restart forgets them. The Windows app does not send them yet.
+
+A third panel shows a question of the computer with its answer keys (`Question` / `QuestionAnswer`, D-071): see
+docs/CLAUDE-QUESTIONS.md.
 
 ## Storage split (D-030)
 | On the device | On each computer |

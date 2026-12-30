@@ -71,7 +71,6 @@ describe.each(files)("%s", (file) => {
       const c = tileContent(screen, box, {
         label: t.label ?? "",
         icon: sw ? { w: sw, h: SYMBOL_FONT[screen.screenClass].line } : pictureOf(t.iconId),
-        ownBg: !!t.bgColor,
       });
       return {
         keyId: t.keyId,

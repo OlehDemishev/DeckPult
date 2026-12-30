@@ -27,6 +27,7 @@ typedef enum {
     DECK_CHANGED_SIDE,      // the side strips show something else (volume, mute, music, computer gone)
     DECK_CHANGED_WEATHER,   // the host sent a new weather report
     DECK_CHANGED_SCREEN,    // the host turns the screen off (key_id "off") or wakes it ("on"); nothing is stored
+    DECK_CHANGED_QUESTION,  // the host sent a question, changed it or ended it (key_id "show": open it now)
 } deck_change_t;
 
 typedef struct {
@@ -41,6 +42,8 @@ typedef struct {
     void (*changed)(void *ctx, deck_change_t what, const char *key_id);
     // Send an EncoderEvent (virtual encoder drag/tap) to the host (Phase 4). May be NULL.
     void (*send_encoder_event)(void *ctx, const deckpult_v0_EncoderEvent *event);
+    // Send a QuestionAnswer to the host (D-071). May be NULL.
+    void (*send_question_answer)(void *ctx, const deckpult_v0_QuestionAnswer *answer);
 } deck_sinks_t;
 
 // What a tile shows now: layout values, the toggle's "on" state and the host's live values combined.
@@ -49,6 +52,7 @@ typedef struct {
     const char *label;
     const char *icon_id;
     uint32_t bg_color;       // 0 = default tile colour
+    bool live_color;         // the host sent bg_color with a TileUpdate; it is not the layout's
     const char *value_text;  // "" = none
     float progress;          // < 0 = hidden
     bool on;                 // toggle state
@@ -112,6 +116,18 @@ bool deck_handle_host_message(deck_t *deck, const deckpult_v0_Envelope *msg, dec
 // The link to the host is gone: a half-sent layout and a half-sent icon are discarded.
 void deck_link_lost(deck_t *deck);
 
+// ---- The host's question (D-071, docs/CLAUDE-QUESTIONS.md). In RAM only, and only while a computer is linked.
+// The question to show, NULL = none.
+const deckpult_v0_Question *deck_question(const deck_t *deck);
+// The question opens by itself on the current page: the host named that page and the user has not closed this question.
+bool deck_question_here(const deck_t *deck);
+// A key was pressed and the host has not answered yet: only CLOSE works.
+bool deck_question_waiting(const deck_t *deck);
+// A key of the question. False if the question has no such key now.
+bool deck_question_press(deck_t *deck, deckpult_v0_QuestionAction action);
+// No computer is linked any more: the question goes.
+void deck_question_drop(deck_t *deck);
+
 // ---- Answers for the host (the link manager sends them, docs/EDITOR.md)
 // LayoutState of the active layout (missing_icons heap-allocated: release with pb_release). False if out of memory.
 bool deck_layout_state(const deck_t *deck, deckpult_v0_LayoutState *out);
@@ -139,13 +155,15 @@ void deck_press_cancel(deck_t *deck);
 bool deck_pressing(const deck_t *deck);
 // Virtual encoder gesture on the current page: delta != 0 for drag steps, pressed = true for tap (cycles layer 0..2).
 bool deck_encoder(deck_t *deck, const char *key_id, int32_t delta, bool pressed);
-// Side strips. Volume and lock go to the computer; home, play/pause and next are done on the device.
+// Side strips. Volume and lock go to the computer; home, play/pause, next and the colours are done on the device.
 const deck_side_t *deck_side(const deck_t *deck);
 void deck_side_volume(deck_t *deck, int32_t delta_percent);  // also ends mute; shown at once, the host corrects it
 void deck_side_mute(deck_t *deck);
 void deck_side_lock(deck_t *deck);
 void deck_side_media(deck_t *deck, deckpult_v0_MediaKey key);
 void deck_side_home(deck_t *deck);  // opens the start page
+// Dark or light colours: changed and kept here at once; the computer learns what was chosen (key "light" or "dark").
+void deck_side_light(deck_t *deck, bool light);
 const deck_weather_t *deck_weather(const deck_t *deck);
 // Opens page `index` and forgets the way back. False if it is the current one or does not exist.
 bool deck_open_page(deck_t *deck, uint16_t index);
@@ -182,6 +200,11 @@ uint16_t deck_rotation(const deck_t *deck);
 const char *deck_wallpaper(const deck_t *deck);
 deckpult_v0_PageTransition deck_transition(const deck_t *deck);
 deck_trans_dir_t deck_take_trans_dir(deck_t *deck);
+// The folder tile behind the last page switch, as an index into the tiles of the page it is on (the one that was left for
+// DECK_TRANS_UP, the one shown now for DECK_TRANS_DOWN). -1 = none. Valid until the direction is taken.
+int deck_trans_tile(const deck_t *deck);
+// Page that "back" leads to, -1 = none.
+int deck_back_page(const deck_t *deck);
 bool deck_is_default_layout(const deck_t *deck);
 // Page mode and grid after automatic choices and clamping (3x2 ... 8x5 per docs/SPEC.md).
 deckpult_v0_PageMode deck_page_mode(const deck_t *deck, const deckpult_v0_Page *page);

@@ -2,12 +2,14 @@ import { describe, expect, test } from "vitest";
 import { repoFile, repoText } from "../test-files";
 import { type Screen, turned } from "../geometry/screen";
 import {
-  actionKind, addPage, addTile, deletePage, deleteTile, dropKind, foldersTo, moveTile, movePage, reflowOrdered,
+  actionKind, addPage, addTile, deletePage, deleteTile, foldersTo, insertTile, makeWay, moveTile, moveToPage, movePage, reflowOrdered,
   reorderTile, resizeTile, setActionKind, setLook, setPageGrid, setSteps,
 } from "./commands";
 import { cutToBytes, emptyDocument, isEditable, placeOf, rotationOf, stepsOf, utf8Bytes } from "./doc";
 import { MAX_ENVELOPE_BYTES, layoutPageEnvelopeSize } from "./protoSize";
-import { reflowLayout, turnLayout } from "./reflow";
+import type { HostActionsConfig } from "../bridge/types";
+import { copyActions } from "./copy-actions";
+import { ownGrids, reflowLayout, turnLayout } from "./reflow";
 import type { LayoutDoc, Page, Tile } from "./types";
 import { hasErrors, validate } from "./validate";
 
@@ -39,18 +41,55 @@ describe("tiles", () => {
     expect(r.keyId).toBe("t1");
     expect(keys(r.doc)).toContain("t1@2,0");
   });
-  test("move to a free cell, swap with an equal tile, refuse a partial cover", () => {
+  test("move to a free cell, swap with an equal tile, stay inside the grid", () => {
     expect(keys(moveTile(d, 0, "a", 4, 2, GRID))).toContain("a@4,2");
     expect(keys(moveTile(d, 0, "a", 1, 0, GRID))).toEqual(["a@1,0", "b@0,0", "c@0,1"]);
-    expect(moveTile(d, 0, "a", 1, 1, GRID)).toBeNull();
     expect(moveTile(d, 0, "c", 4, 1, GRID)).toBeNull();
-    expect(dropKind(d.pages[0]!, "a", 1, 0, GRID)).toBe("swap");
-    expect(dropKind(d.pages[0]!, "a", 0, 1, GRID)).toBe("invalid");
+    expect(moveTile(d, 0, "a", 0, 0, GRID)).toBeNull();
   });
-  test("resize only into free cells inside the grid", () => {
-    expect(resizeTile(d, 0, "b", 2, 1, GRID)).not.toBeNull();
-    expect(resizeTile(d, 0, "a", 1, 2, GRID)).toBeNull();
+  test("tiles of another size make way by the shortest path; the rest stay", () => {
+    expect(keys(moveTile(d, 0, "a", 1, 1, GRID))).toEqual(["a@1,1", "b@1,0", "c@0,2"]);
+    expect(keys(moveTile(d, 0, "c", 0, 0, GRID))).toEqual(["a@0,1", "b@1,1", "c@0,0"]);
+    expect(keys(resizeTile(d, 0, "a", 1, 2, GRID))).toEqual(["a@0,0", "b@1,0", "c@1,1"]);
     expect(resizeTile(d, 0, "a", 3, 1, GRID)).toBeNull();
+  });
+  test("no room to make way: nothing moves", () => {
+    const full = { tiles: [tile("a", 0, 0), tile("b", 1, 0), tile("c", 0, 1, { colSpan: 2 })] };
+    expect(makeWay(full, { cols: 2, rows: 2 }, { col: 0, row: 1, colSpan: 1, rowSpan: 1 }, "a")).toBeNull();
+    expect(makeWay(full, { cols: 2, rows: 2 }, { col: 1, row: 0, colSpan: 1, rowSpan: 1 })).toBeNull();
+  });
+  test("a move never loses a tile or puts two on one cell", () => {
+    let seed = 7;
+    const rnd = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    let page = doc({ pageId: "p", tiles: [] });
+    for (let i = 0; i < 9; i++) page = addTile(page, 0, GRID, false, undefined, tile("t", 0, 0, i % 4 ? {} : { colSpan: 2, rowSpan: i % 8 ? 1 : 2 }))?.doc ?? page;
+    const n = page.pages[0]!.tiles!.length;
+    for (let i = 0; i < 400; i++) {
+      page = moveTile(page, 0, page.pages[0]!.tiles![rnd(n)]!.keyId!, rnd(5), rnd(3), GRID) ?? page;
+      const cells = page.pages[0]!.tiles!.flatMap((t) => {
+        const p = placeOf(t);
+        return Array.from({ length: p.colSpan * p.rowSpan }, (_, k) => `${p.col + (k % p.colSpan)},${p.row + Math.floor(k / p.colSpan)}`);
+      });
+      expect(new Set(cells).size).toBe(cells.length);
+      expect(page.pages[0]!.tiles!.length).toBe(n);
+    }
+  });
+  test("a tile from elsewhere lands where it is dropped, and gets a new id when needed", () => {
+    const r = insertTile(d, 0, GRID, false, tile("a", 3, 2), { col: 1, row: 0 })!;
+    expect(r.keyId).toBe("t1");
+    expect(keys(r.doc)).toContain("t1@1,0");
+    expect(keys(r.doc)).toContain("b@2,0");
+    const ring = doc({ pageId: "r", tiles: [tile("a", 0, 0), tile("b", 1, 0)] });
+    expect(insertTile(ring, 0, GRID, true, tile("x", 0, 0), { index: 1 })!.doc.pages[0]!.tiles!.map((t) => t.keyId)).toEqual(["a", "x", "b"]);
+  });
+  test("to another page, but no folder into itself", () => {
+    const two = doc(d.pages[0]!, { pageId: "q", tiles: [tile("a", 0, 0)] });
+    const from = { page: 0, keyId: "a", grid: GRID, ordered: false };
+    const r = moveToPage(two, from, { page: 1, grid: GRID, ordered: false })!;
+    expect(keys(r.doc)).toEqual(["b@1,0", "c@0,1"]);
+    expect(keys(r.doc, 1)).toEqual(["a@0,0", "t1@1,0"]);
+    const folder = doc({ pageId: "p", tiles: [tile("f", 0, 0, { kind: "TILE_KIND_FOLDER", targetPageId: "q" })] }, { pageId: "q", tiles: [] });
+    expect(moveToPage(folder, { ...from, keyId: "f" }, { page: 1, grid: GRID, ordered: false })).toBeNull();
   });
   test("delete keeps the rest untouched", () => {
     expect(keys(deleteTile(d, 0, "b", GRID, false))).toEqual(["a@0,0", "c@0,1"]);
@@ -185,6 +224,12 @@ describe("copy from another deck", () => {
   );
   const name = (n: string, i: number) => `${n} ${i}`;
 
+  test("keeps a page of one widget over the whole screen", () => {
+    const month = { format: 1, pages: [{ pageId: "m", mode: "PAGE_MODE_SINGLE_WIDGET", tiles: [{ keyId: "a" }] }, { pageId: "r", mode: "PAGE_MODE_RING", tiles: [{ keyId: "b" }] }] } as LayoutDoc;
+    const r = reflowLayout(month, { width: 1133, height: 744, round: false, screenClass: "large" }, {}, (n) => n);
+    expect(r.doc.pages.map((p) => p.mode)).toEqual(["PAGE_MODE_SINGLE_WIDGET", undefined]);
+  });
+
   test("onto a smaller grid: extra pages, folders still right, ids kept", () => {
     const small: Screen = { width: 400, height: 300, round: false, screenClass: "medium" }; // 3 x 2
     const r = reflowLayout(src, small, { layoutId: "T", revision: 7 }, name);
@@ -213,6 +258,55 @@ describe("copy from another deck", () => {
     const r = reflowLayout(many, { width: 400, height: 300, round: false, screenClass: "medium" }, {}, name);
     expect(r.doc.pages).toHaveLength(32);
     expect(r.droppedPages).toBeGreaterThan(0);
+  });
+
+  test("a page with a finer grid keeps it where the keys stay large enough, else both parts can be swiped to", () => {
+    const swipes = [{ direction: "SWIPE_DIRECTION_LEFT", action: "SWIPE_ACTION_NONE" }] as Page["swipes"];
+    const lamp = doc({ pageId: "lamp", name: "Lamp", cols: 5, rows: 4, swipes, tiles: Array.from({ length: 20 }, (_, i) => tile(`k${i}`, i % 5, Math.floor(i / 5))) }, { pageId: "few", cols: 5, rows: 4, tiles: [tile("a", 4, 3)] });
+    const large = reflowLayout(lamp, SEVEN, {}, name, ownGrids(lamp, SEVEN));
+    expect(large.doc.pages).toHaveLength(2);
+    expect(large.doc.pages[0]).toMatchObject({ cols: 5, rows: 4, swipes });
+    expect(large.doc.pages[1]!.cols).toBeUndefined();
+    const small: Screen = { width: 400, height: 300, round: false, screenClass: "medium" };
+    expect(ownGrids(lamp, small).size).toBe(0);
+    const split = reflowLayout(lamp, small, {}, name, ownGrids(lamp, small));
+    expect(split.doc.pages.length).toBeGreaterThan(2);
+    expect(split.doc.pages.every((p) => p.swipes === undefined)).toBe(true);
+  });
+
+  test("what the keys do follows the tiles to their new pages", () => {
+    const small: Screen = { width: 400, height: 300, round: false, screenClass: "medium" }; // 3 x 2
+    const r = reflowLayout(src, small, {}, name);
+    const split = r.doc.pages[1]!.tiles![0]!.keyId!;
+    const config: HostActionsConfig = {
+      format: 1,
+      bindings: {
+        "home/k0": { kind: "shell", command: "ls", switchPageId: "more" },
+        [`home/${split}`]: { kind: "plugin", pluginId: "smart-home", actionId: "lamp_toggle", params: { deviceId: "L" } },
+        "home/gone": { kind: "shell", command: "rm" },
+        "more/x": { kind: "openUrl", url: "https://example.com", switchPageId: "nowhere" },
+        "home/k1": { kind: "switchPage", pageId: "nowhere" },
+        "home/k2": { kind: "multi", steps: [{ type: "switchPage", pageId: "nowhere" }, { type: "delay", ms: 10 }, { type: "switchPage", pageId: "home" }] },
+      },
+      appRules: [
+        { id: "a", app: "com.apple.Safari", pageId: "more", enabled: true },
+        { id: "b", app: "com.apple.mail", pageId: "nowhere", enabled: true },
+      ],
+      autoSwitchEnabled: false,
+    };
+    const before = JSON.stringify(config);
+    expect(copyActions(config, r)).toEqual({
+      format: 1,
+      bindings: {
+        "home/k0": { kind: "shell", command: "ls", switchPageId: "more" },
+        [`home-2/${split}`]: config.bindings[`home/${split}`],
+        "more/x": { kind: "openUrl", url: "https://example.com" },
+        "home/k2": { kind: "multi", steps: [{ type: "delay", ms: 10 }, { type: "switchPage", pageId: "home" }] },
+      },
+      appRules: [{ id: "a", app: "com.apple.Safari", pageId: "more", enabled: true }],
+      autoSwitchEnabled: false,
+    });
+    expect(JSON.stringify(config)).toBe(before);
   });
 });
 

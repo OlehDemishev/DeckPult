@@ -39,10 +39,12 @@ extension Launcher {
             ("app bundle", PluginHostProcess.appBundle != nil),
             ("texts", (try? Strings.bundledCatalogs())?.count == Bundle.main.localizations.count),
             ("editor", EditorFiles(root: EditorFiles.bundledRoot(), missingTitle: "", missingMessage: "").root != nil),
+            ("web deck", WebDeckFiles(folder: EditorFiles.bundledWebDeck()) != nil),
             ("node", PluginHostProcess.findNode() != nil),
             ("plugin host", PluginHostProcess.findScript() != nil),
         ]
         print("DeckPult \(AppModel.appVersion)")
+        print("  firmware for: \(FirmwareLibrary(folder: AppModel.firmwareFolder).boards.joined(separator: ", "))")
         for (name, found) in parts { print("  \(name): \(found ? "ok" : "MISSING")") }
         return parts.allSatisfy(\.1)
     }
@@ -56,7 +58,8 @@ struct DeckPultApp: App {
     var body: some Scene {
         // Hidden by choice, but back while a plugin waits on the user.
         MenuBarExtra(isInserted: Binding(
-            get: { delegate.model.preferences.value.menuBarIcon != .hidden || !delegate.model.plugins.requests.waiting.isEmpty },
+            get: { delegate.model.preferences.value.menuBarIcon != .hidden || !delegate.model.plugins.requests.waiting.isEmpty
+                || KeyPermission.shared.refused },
             set: { _ in })) {
             MenuPanel(model: delegate.model)
         } label: {
@@ -71,6 +74,7 @@ struct DeckPultApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model: AppModel
     private var openSettingsObserver: NSObjectProtocol?
+    private var appearanceObserver: NSKeyValueObservation?
 
     override init() {
         do {
@@ -95,7 +99,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.layouts.start()
         model.side.start()
         model.weather.start()
+        // Decks that follow this Mac's appearance; also when it changes by itself in the evening.
+        appearanceObserver = NSApp.observe(\.effectiveAppearance, options: [.initial]) { [weak self] app, _ in
+            MainActor.assumeIsolated {
+                self?.model.displaySettings.macIsLight = app.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) != .darkAqua
+            }
+        }
         model.displaySettings.start()
+        model.firmware.start()
         model.actions.start()
         model.appWatcher.start()
         model.startPlugins()
@@ -114,10 +125,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 window.center()
                 window.makeKeyAndOrderFront(nil)
             }
+            // Developer setting: the window with the web deck's code.
+            if ProcessInfo.processInfo.environment["DECKPULT_OPEN_WEB_DECK"] == "1" { model.openWebDeck() }
             if let value = ProcessInfo.processInfo.environment["DECKPULT_OPEN_SETTINGS"] {
                 model.openSettings(at: SettingsSection(rawValue: value) ?? .general)
             }
         #endif
+    }
+
+    /// Opening the running app (Finder, Spotlight) starts no second copy: macOS only tells this one. Without it nothing would show.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if !hasVisibleWindows { model.openSettings() }
+        return true
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -128,6 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.side.stop()
         model.weather.stop()
         model.displaySettings.stop()
+        model.firmware.stop()
         model.layouts.stop()
         model.links.stop()
     }
@@ -142,7 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 final class AppModel {
     let strings: Strings
     let preferences: Preferences
-    let links = LinkCoordinator()
+    let links = AppModel.makeLinks()
     let layouts: LayoutSync
     let actions: ActionEngine
     let plugins: PluginHub
@@ -151,8 +171,10 @@ final class AppModel {
     let side = MacSideControls()
     let weather: WeatherService
     let displaySettings: DeckDisplaySettingsService
+    let firmware: FirmwareUpdater
     private var settingsWindow: NSWindow?
     private var editor: EditorWindowController?
+    private var webDeckWindow: NSWindow?
     private var wifiWindows: [String: NSWindow] = [:]
     private var closeHandlers: [String: WindowCloseHandler] = [:]
 
@@ -170,7 +192,33 @@ final class AppModel {
         return nil
     }
 
+    /// Developer setting (debug builds only): "<device id>.<key>" of a web deck, as in its address after "#". The copy then
+    /// knows that deck, keeps keys in memory and leaves USB, Bluetooth and the Keychain alone.
+    private static func makeLinks() -> LinkCoordinator {
+        let webDeck = WebDeckFiles(folder: EditorFiles.bundledWebDeck())
+        #if DEBUG
+            if let deck = ProcessInfo.processInfo.environment["DECKPULT_WEB_DECK"].flatMap(WebDeckInvitation.parse) {
+                let store = InMemoryLinkKeyStore(keys: [deck.deviceId: deck.key], hostId: UUID().uuidString.lowercased())
+                return LinkCoordinator(store: store, webDeck: webDeck, boards: false)
+            }
+        #endif
+        return LinkCoordinator(webDeck: webDeck)
+    }
+
     static var dataFolder: URL { customDataFolder ?? DocumentStore.defaultRoot() }
+
+    /// The update files in the app (scripts/release-mac.sh). Developer setting (debug builds only): another folder.
+    static var firmwareFolder: URL? {
+        #if DEBUG
+            if let path = ProcessInfo.processInfo.environment["DECKPULT_FIRMWARE_DIR"], !path.isEmpty {
+                return URL(filePath: path, directoryHint: .isDirectory)
+            }
+        #endif
+        return Bundle.main.resourceURL?.appending(path: "Firmware", directoryHint: .isDirectory)
+    }
+
+    /// Notes that this app has Claude's accessibility mode on (`ClaudeAppWindow`).
+    private static var claudeMarker: URL { dataFolder.appending(path: "claude-accessibility.json", directoryHint: .notDirectory) }
 
     static var appVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0-dev"
@@ -198,9 +246,20 @@ final class AppModel {
         }
         hub.hostProblem = { [pluginLauncher] in pluginLauncher.problem?.rawValue }
         engine.plugins = hub
+        ClaudeAppWindow.cleanUp(marker: Self.claudeMarker)
+        if preferences.claudeQuestions {
+            let window = ClaudeAppWindow(marker: Self.claudeMarker)
+            hub.questions = DeckQuestions(registry: links.registry, window: window, texts: .init(
+                title: strings["shell.question.title"], back: strings["shell.question.back"], next: strings["shell.question.next"],
+                open: strings["shell.question.open"], elsewhere: strings["shell.question.elsewhere"],
+                notSent: strings["shell.question.not_sent"]
+            )) { [weak engine] in engine?.claudePages(of: $0) ?? [] }
+            hub.questions?.start()
+        }
         engine.side = side
         weather = WeatherService(root: root, language: strings.language) { strings[$0, $1] }
-        displaySettings = DeckDisplaySettingsService(root: root, registry: links.registry)
+        displaySettings = DeckDisplaySettingsService(root: root, registry: links.registry, language: strings.language)
+        firmware = FirmwareUpdater(registry: links.registry, library: FirmwareLibrary(folder: Self.firmwareFolder))
         engine.weather = weather
         actions = engine
         plugins = hub
@@ -225,6 +284,7 @@ final class AppModel {
     }
 
     func stopPlugins() {
+        plugins.questions?.stop()
         pluginLauncher.stop()
         plugins.stop()
     }
@@ -253,15 +313,21 @@ final class AppModel {
         let actions = actions
         let plugins = plugins
         let wifi = links.wifi
+        let display = displaySettings
+        let registry = links.registry
         let info = EditorBridge.AppInfo(appVersion: Self.appVersion, language: strings.language)
         let controller = EditorWindowController(
             files: files, devServer: devServer, title: strings["shell.editor.title"],
             makeBridge: { post in
                 EditorBridge(sync: layouts, actions: actions, plugins: plugins, listApps: { InstalledApps.list() }, info: info,
+                             isLight: { display.isLight($0) },
+                             tiles: { Array((registry.tileValues[$0] ?? [:]).values) },
                              forgetKey: { deviceId in try await wifi.forget(deviceId: deviceId) }, post: post)
             })
         controller.onClose = { [weak self] in self?.editor = nil }
         editor = controller
+        registry.onTileValues = { [weak self] in self?.editor?.bridge.tilesChanged($0) }
+        display.onAppearanceChange = { [weak self] in self?.editor?.bridge.appearanceChanged() }
         controller.show(selecting: deviceId)
     }
 
@@ -289,6 +355,28 @@ final class AppModel {
             settingsWindow = window
         }
         settingsWindow?.makeKeyAndOrderFront(nil)
+        NSApplication.shared.activate()
+    }
+
+    /// A tablet or phone as a deck. `existing`: the code of one that is known already.
+    func openWebDeck(existing: String? = nil) {
+        webDeckWindow?.close()
+        let view = WebDeckView(model: self, existing: existing) { [weak self] in self?.webDeckWindow?.close() }
+        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+        window.title = strings["webdeck.title"]
+        window.styleMask = [.titled, .closable]
+        window.isReleasedWhenClosed = false
+        window.center()
+        // Closing drops the view and with it the code.
+        let handler = WindowCloseHandler { [weak self] in
+            self?.webDeckWindow?.contentViewController = nil
+            self?.webDeckWindow = nil
+            self?.closeHandlers["webdeck"] = nil
+        }
+        window.delegate = handler
+        closeHandlers["webdeck"] = handler
+        webDeckWindow = window
+        window.makeKeyAndOrderFront(nil)
         NSApplication.shared.activate()
     }
 
@@ -333,10 +421,13 @@ struct MenuBarIcon: View {
     var body: some View {
         let mode = model.preferences.value.menuBarIcon
         // A hidden icon is there only while something waits: then it shows the dot.
-        let waiting = mode != .connection && !model.plugins.requests.waiting.isEmpty
+        let request = !model.plugins.requests.waiting.isEmpty
+        let refused = KeyPermission.shared.refused
+        let waiting = mode != .connection && (request || refused)
         let connected = !model.links.registry.devices.isEmpty
         Image(nsImage: Self.image(waiting: waiting, connected: connected))
-            .accessibilityLabel(model.strings[waiting ? "menu.icon.waiting" : connected ? "app.name" : "menu.icon.no_deck"])
+            .accessibilityLabel(model.strings[
+                waiting ? (request ? "menu.icon.waiting" : "menu.icon.keys_refused") : connected ? "app.name" : "menu.icon.no_deck"])
     }
 
     /// Drawn by hand: a menu bar label shows only template images, and those have no color. A filled grid: a deck is

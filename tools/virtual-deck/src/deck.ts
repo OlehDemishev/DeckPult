@@ -6,7 +6,11 @@ import {
   type Envelope,
   EnvelopeSchema,
   ErrorCode,
+  EncoderEventSchema,
   ErrorSchema,
+  FirmwareProblem,
+  FirmwareState,
+  FirmwareStatusSchema,
   type HelloAck,
   type HidAction,
   IconChunkSchema,
@@ -19,6 +23,11 @@ import {
   PongSchema,
   PressType,
   ProtocolVersion,
+  type Question,
+  QuestionAction,
+  QuestionAnswerSchema,
+  SwipeAction,
+  SwipeDirection,
   type Tile,
   TileKind,
   Transport,
@@ -26,7 +35,8 @@ import {
   WifiState,
   WifiStatusSchema,
 } from "./gen/deckpult_pb.js";
-import { type BoardProfile, type HelloOptions, helloFromBoard } from "./board.js";
+import { type BoardProfile, FIRMWARE_VERSION, type HelloOptions, helloFromBoard } from "./board.js";
+import { FirmwareReceiver } from "./firmware.js";
 import { encodeUsbFrame, UsbFrameReader } from "./link/usb.js";
 import { type LinkTiming, linkTiming } from "./link/timing.js";
 import { WifiClient } from "./link/wifi-client.js";
@@ -54,6 +64,8 @@ export interface TileView {
   valueText: string;
   progress: number; // < 0 = hidden
   on: boolean;
+  /** Dials: the layer a tap chose, 0..2. */
+  layer: number;
 }
 
 /** A HID action list the device ran locally (it would go out over USB/BLE HID on a real board). */
@@ -70,16 +82,18 @@ export interface Settings {
   screensaver?: string;
   hostSwitchMode?: string;
   language?: string;
+  light?: boolean;
 }
 
 /** Live values set by TileUpdate; undefined = not set, use the layout's value. */
-interface TileLive {
+export interface TileLive {
   label?: string;
   iconId?: string;
   bgColor?: number;
   valueText?: string;
   progress?: number;
   on: boolean;
+  layer?: number;
 }
 
 /** What a transport gives a link: a way to send one encoded Envelope and to end the link. */
@@ -97,12 +111,13 @@ export class DeckLink {
   /** Last `ack` the host sent on this link, i.e. the last of our seqs it has seen. */
   hostAck = 0;
   helloAck: HelloAck | undefined;
-  /** HelloAck carried another protocol version: only Hello, HelloAck, Ping, Pong and Error are exchanged (rule 4). */
+  /** HelloAck carried another protocol version: only rule 2 and Firmware messages are exchanged (rule 4). */
   mismatch = false;
   /** USB: false until the host opens a session with an Envelope of seq 1. Wi-Fi: true from the start. */
   started: boolean;
   closed = false;
   /** @internal */ staged: { begin: LayoutBegin; pages: (Page | undefined)[] } | undefined;
+  /** @internal */ committed = false;
   /** @internal */ pendingIcons = new Map<string, { data: Uint8Array; received: number }>();
   /** @internal */ idleTimer: ReturnType<typeof setTimeout> | undefined;
   /** @internal */ onHelloAck: (() => void) | undefined;
@@ -131,10 +146,21 @@ export interface UsbAttachment {
 
 export interface DeckOptions extends HelloOptions {
   board: BoardProfile;
+  /** The deck takes updates signed with this key (public, 65 bytes) over USB. Without it, it takes none. */
+  firmwareKey?: Uint8Array;
+  /** A new firmware does not work: the deck restarts into the one before. */
+  firmwareGoesBack?: boolean;
   /** Wi-Fi: the deck's 32-byte link key. Never logged. */
   linkKey?: Uint8Array;
   /** Wi-Fi: plain envelopes without encryption, a test mode refused for anything but loopback URLs. */
   insecure?: boolean;
+  /** The deck cannot act as a keyboard (web deck, D-090): keys of HID tiles and swipes go to the host, which types them. */
+  hostKeys?: boolean;
+  /**
+   * The pages are only borrowed from the host: every link begins as if there were none, so the host sends them again.
+   * Otherwise a page left open for days would hand its old layout back, over what was edited since (web deck, D-091).
+   */
+  borrowsLayout?: boolean;
   /** Bytes of icons the deck can store; more answers STORAGE_FULL. Default: no limit. */
   iconSpace?: number;
   /** WebSocket constructor; defaults to the global one (browsers, Node >= 22). */
@@ -145,11 +171,28 @@ export interface DeckOptions extends HelloOptions {
   timing?: Partial<LinkTiming>;
   /** Called for every envelope sent ("out") or received ("in"), e.g. for logging. Contains secrets: see redact(). */
   onEnvelope?: (direction: "in" | "out", envelope: Envelope, transport: Transport) => void;
+  /** A link ended, for whatever reason. */
+  onLinkLost?: () => void;
   /** Log lines like a board's (never with passwords or keys). On USB they are also written into the stream. */
   onLog?: (line: string) => void;
 }
 
 const RULE_2 = new Set<Body["case"]>(["hello", "helloAck", "ping", "pong", "error"]);
+const FIRMWARE = new Set<Body["case"]>(["firmwareBegin", "firmwareChunk", "firmwareFinish"]);
+
+/** What a swipe does on the current page: `pageId` is the page it leads to. */
+export interface SwipeEffect {
+  action: SwipeAction;
+  pageId?: string;
+}
+
+/** Key ids of swipes that press keys, for a deck whose host types them. The same names as in the firmware. */
+const SWIPE_KEYS: Partial<Record<SwipeDirection, string>> = {
+  [SwipeDirection.LEFT]: "swipe_left",
+  [SwipeDirection.RIGHT]: "swipe_right",
+  [SwipeDirection.UP]: "swipe_up",
+  [SwipeDirection.DOWN]: "swipe_down",
+};
 
 /** Reserved page id of the side strips' messages (docs/ARCHITECTURE.md, "Side strips"). */
 export const SIDE_PAGE = "@side";
@@ -163,10 +206,15 @@ export class VirtualDeck {
   /** The weather report last received, by field. */
   readonly weather = new Map<string, { label: string; value: string; icon: string }>();
   layout: Layout | undefined;
+  /** Of the running firmware; an update changes it. */
+  firmwareVersion: string;
   currentPageId = "";
   settings: Settings = {};
   /** False after the host's ScreenPower { on: false }, until ScreenPower { on: true }. */
   screenOn = true;
+  /** The host's question (D-071), and whether an answer to it was sent: only "back" works then. */
+  question: Question | undefined;
+  questionWaiting = false;
   readonly icons = new Map<string, Uint8Array>();
   readonly hidLog: HidRecord[] = [];
   readonly received: Envelope[] = [];
@@ -175,6 +223,7 @@ export class VirtualDeck {
   /** The Wi-Fi set-up last received by WifiConfig (kept in memory only). Contains the password and link key. */
   wifiConfig: WifiConfig | undefined;
 
+  private readonly firmware: FirmwareReceiver | undefined;
   private live = new Map<string, TileLive>();
   private openedFrom: string[] = []; // pages to go back to, newest last
   private readonly timing: LinkTiming;
@@ -189,6 +238,8 @@ export class VirtualDeck {
 
   constructor(private readonly options: DeckOptions) {
     this.timing = linkTiming(options.timing);
+    this.firmwareVersion = options.firmwareVersion ?? FIRMWARE_VERSION;
+    this.firmware = options.firmwareKey && new FirmwareReceiver(options.firmwareKey);
     // Fail early on a bad board, slot or device id.
     helloFromBoard(options.board, options);
   }
@@ -327,7 +378,9 @@ export class VirtualDeck {
     this.links.splice(this.links.indexOf(link), 1);
     this.log(`link ${transportName(link.transport)} lost`);
     this.reportWifi();
+    if (!this.bestLink) this.question = undefined;
     if (wasBest && this.bestLink) this.sendLayoutState(this.bestLink);
+    this.options.onLinkLost?.();
   }
 
   /** Ends every link and stops joining Wi-Fi. */
@@ -348,7 +401,7 @@ export class VirtualDeck {
     if (!view) throw new Error(`no tile "${keyId}" on page "${pageId || "(none)"}"`);
     const { tile } = view;
 
-    if (tile.kind === TileKind.HID) {
+    if (tile.kind === TileKind.HID && !this.options.hostKeys) {
       this.hidLog.push({ pageId, keyId, actions: tile.hidActions, delaysMs: tile.delaysMs });
       return;
     }
@@ -362,7 +415,7 @@ export class VirtualDeck {
       this.currentPageId = tile.targetPageId;
       return;
     }
-    if (tile.kind === TileKind.TOGGLE && isHidToggle(tile)) {
+    if (tile.kind === TileKind.TOGGLE && isHidToggle(tile) && !this.options.hostKeys) {
       // Switching on runs Tile.hid_actions, switching off runs ToggleOn.hid_actions; the device flips the state.
       const live = this.liveState(pageId, keyId);
       const source = live.on ? tile.toggleOn : tile;
@@ -371,15 +424,88 @@ export class VirtualDeck {
       return;
     }
     // Everything else (host tiles, host toggles, widgets, encoders) is handled by the host, on the best link.
+    this.sendKey(pageId, keyId, options.long);
+  }
+
+  private sendKey(pageId: string, keyId: string, long = false): void {
     const link = this.bestLink;
     if (!link) {
       this.log(`press ${keyId}: no computer connected`);
       return;
     }
-    const presses = options.long
+    const presses = long
       ? [PressType.DOWN, PressType.LONG, PressType.UP]
       : [PressType.DOWN, PressType.UP];
     for (const press of presses) this.sendOn(link, { case: "keyEvent", value: create(KeyEventSchema, { pageId, keyId, press }) });
+  }
+
+  /** Turns a dial by `delta` steps; with `pressed` it is a tap, which goes to its next layer. */
+  turn(keyId: string, delta: number, pressed = false): void {
+    const pageId = this.currentPageId;
+    if (this.tile(pageId, keyId)?.tile.kind !== TileKind.ENCODER) throw new Error(`no dial "${keyId}" on page "${pageId}"`);
+    const live = this.liveState(pageId, keyId);
+    if (pressed) live.layer = ((live.layer ?? 0) + 1) % 3;
+    const value = create(EncoderEventSchema, { pageId, encoderId: keyId, delta, layer: live.layer ?? 0, pressed });
+    if (this.bestLink) this.sendOn(this.bestLink, { case: "encoderEvent", value });
+  }
+
+  /** What a swipe would do on the current page (deck_swipe_preview of the firmware); undefined = nothing. */
+  swipeEffect(direction: SwipeDirection): SwipeEffect | undefined {
+    const pages = this.layout?.pages ?? [];
+    const at = pages.findIndex((p) => p.pageId === this.currentPageId);
+    if (at < 0) return undefined;
+    const own = pages[at]!.swipes.find((s) => s.direction === direction);
+    let action = own?.action ?? SwipeAction.UNSPECIFIED;
+    if (action === SwipeAction.UNSPECIFIED) {
+      if (direction === SwipeDirection.LEFT) action = SwipeAction.NEXT_PAGE;
+      if (direction === SwipeDirection.RIGHT) action = SwipeAction.PREV_PAGE;
+    }
+    let pageId: string | undefined;
+    if (action === SwipeAction.NEXT_PAGE) pageId = pages[(at + 1) % pages.length]!.pageId;
+    else if (action === SwipeAction.PREV_PAGE) pageId = pages[(at + pages.length - 1) % pages.length]!.pageId;
+    else if (action === SwipeAction.BACK) pageId = this.openedFrom.at(-1) ?? this.startPageId;
+    else if (action === SwipeAction.OPEN_PAGE) pageId = own!.targetPageId;
+    else if (action === SwipeAction.HID) return own!.hidActions.length ? { action } : undefined;
+    return pageId && pageId !== this.currentPageId && this.page(pageId) ? { action, pageId } : undefined;
+  }
+
+  /** Swipes on the current page. Returns false if that does nothing. */
+  swipe(direction: SwipeDirection): boolean {
+    const effect = this.swipeEffect(direction);
+    if (!effect) return false;
+    const from = this.currentPageId;
+    if (effect.action === SwipeAction.HID) {
+      if (this.options.hostKeys) this.sendKey(from, SWIPE_KEYS[direction]!);
+      else {
+        const { hidActions, delaysMs } = this.page(from)!.swipes.find((s) => s.direction === direction)!;
+        this.hidLog.push({ pageId: from, keyId: SWIPE_KEYS[direction]!, actions: hidActions, delaysMs });
+      }
+      return true;
+    }
+    if (effect.action === SwipeAction.OPEN_PAGE) this.openedFrom.push(from);
+    else if (effect.action === SwipeAction.BACK) this.openedFrom.pop();
+    else this.openedFrom = [];
+    this.currentPageId = effect.pageId!;
+    return true;
+  }
+
+  get startPageId(): string {
+    return this.layout?.startPageId || this.layout?.pages[0]?.pageId || "";
+  }
+
+  /** Simulates a key of the question. Throws if the question has no such key now. */
+  answerQuestion(action: QuestionAction): void {
+    const q = this.question;
+    const close = action === QuestionAction.CLOSE;
+    const has =
+      (action === QuestionAction.FIRST && q && q.answers.length > 0) ||
+      (action === QuestionAction.SECOND && q && q.answers.length > 1) ||
+      (action === QuestionAction.OPEN && q && q.answers.length === 0 && q.open) ||
+      (action === QuestionAction.NEXT && q?.next) ||
+      close;
+    if (!q || !has || (this.questionWaiting && !close)) throw new Error(`the question has no key ${QuestionAction[action]} now`);
+    if (!close) this.questionWaiting = true;
+    if (this.bestLink) this.sendOn(this.bestLink, { case: "questionAnswer", value: create(QuestionAnswerSchema, { id: q.id, action }) });
   }
 
   page(pageId: string): Page | undefined {
@@ -389,7 +515,7 @@ export class VirtualDeck {
   tile(pageId: string, keyId: string): TileView | undefined {
     const tile = this.page(pageId)?.tiles.find((t) => t.keyId === keyId);
     if (!tile) return undefined;
-    const live = this.live.get(`${pageId}/${keyId}`) ?? { on: false };
+    const live = this.live.get(`${pageId}/${keyId}`) ?? ({ on: false } as TileLive);
     const base = live.on && tile.toggleOn ? tile.toggleOn : tile;
     return {
       tile,
@@ -399,7 +525,13 @@ export class VirtualDeck {
       valueText: live.valueText ?? "",
       progress: live.progress ?? -1,
       on: live.on,
+      layer: live.layer ?? 0,
     };
+  }
+
+  /** What the host set on a tile, without the layout's own values. */
+  liveOf(pageId: string, keyId: string): Readonly<TileLive> | undefined {
+    return this.live.get(`${pageId}/${keyId}`);
   }
 
   /** A log line like ESP-IDF's, e.g. "I (1234) deckpult: link usb: session started". */
@@ -421,7 +553,12 @@ export class VirtualDeck {
     link.started = true;
     this.touch(link);
     this.log(`link ${transportName(link.transport)}: session started`);
-    this.sendOn(link, { case: "hello", value: helloFromBoard(this.options.board, { ...this.options, transport: link.transport }) });
+    this.sendOn(link, { case: "hello", value: helloFromBoard(this.options.board, {
+      ...this.options,
+      transport: link.transport,
+      firmwareVersion: this.firmwareVersion,
+      firmwareUpdate: this.firmware !== undefined,
+    }) });
   }
 
   /** Forgets everything of the link's session; a half-sent layout is discarded. */
@@ -435,7 +572,10 @@ export class VirtualDeck {
     link.mismatch = false;
     link.staged = undefined;
     link.pendingIcons.clear();
-    if (link.transport === Transport.USB) link.started = false;
+    if (link.transport === Transport.USB) {
+      link.started = false;
+      this.firmware?.stop();
+    }
   }
 
   /** Something valid arrived: restart the idle timer (rule 3). */
@@ -468,7 +608,7 @@ export class VirtualDeck {
   }
 
   private handle(link: DeckLink, { seq, body }: Envelope): void {
-    if ((!link.helloAck || link.mismatch) && !RULE_2.has(body.case)) {
+    if ((!link.helloAck || link.mismatch) && !RULE_2.has(body.case) && !(link.mismatch && FIRMWARE.has(body.case))) {
       const why = link.mismatch ? "protocol version mismatch" : "expected helloAck";
       return this.fail(link, ErrorCode.UNEXPECTED_MESSAGE, `${why}, got ${body.case ?? "empty body"}`, seq);
     }
@@ -556,6 +696,7 @@ export class VirtualDeck {
         if (s.screensaver !== undefined) this.settings.screensaver = s.screensaver;
         if (s.hostSwitchMode !== undefined) this.settings.hostSwitchMode = s.hostSwitchMode;
         if (s.language !== undefined) this.settings.language = s.language;
+        if (s.light !== undefined) this.settings.light = s.light;
         return;
       }
       case "iconChunk":
@@ -578,8 +719,17 @@ export class VirtualDeck {
         this.sendOn(link, { case: "iconChunk", value: create(IconChunkSchema, { iconId, offset, totalSize: icon.length, data }) });
         return;
       }
+      case "firmwareBegin":
+      case "firmwareChunk":
+      case "firmwareFinish":
+        void this.firmwareMessage(link, body, seq);
+        return;
       case "screenPower":
         this.screenOn = body.value.on;
+        return;
+      case "question":
+        this.question = body.value.id ? body.value : undefined;
+        this.questionWaiting = false;
         return;
       case "activePage":
         if (!this.page(body.value.pageId)) return this.fail(link, ErrorCode.UNKNOWN_PAGE, `unknown page ${body.value.pageId}`, seq);
@@ -613,13 +763,47 @@ export class VirtualDeck {
     }
     if (![0, 90, 180, 270].includes(rotation)) return this.fail(link, ErrorCode.BAD_LAYOUT, `rotation ${rotation}`, seq);
     this.layout = { layoutId, revision, startPageId, rotation, wallpaper, transition, pages };
-    this.currentPageId = startPageId || pages[0]!.pageId;
-    this.openedFrom = [];
+    link.committed = true;
+    if (!this.options.borrowsLayout || !this.page(this.currentPageId)) {
+      this.currentPageId = startPageId || pages[0]!.pageId;
+      this.openedFrom = [];
+    }
+    this.openedFrom = this.openedFrom.filter((id) => this.page(id));
     this.live.clear();
     const used = this.usedIcons();
     for (const id of this.icons.keys()) if (!used.has(id)) this.icons.delete(id);
     this.log(`layout ${layoutId} revision ${revision} active (${pages.length} pages)`);
     this.sendLayoutState(link);
+  }
+
+  private async firmwareMessage(link: DeckLink, body: Body, seq: number): Promise<void> {
+    const firmware = this.firmware;
+    if (!firmware) return this.fail(link, ErrorCode.UNEXPECTED_MESSAGE, "this firmware takes no updates", seq);
+    let problem = FirmwareProblem.UNEXPECTED;
+    if (link.transport === Transport.USB) {
+      if (body.case === "firmwareBegin") problem = await firmware.begin(body.value.header, this.options.board.id, this.firmwareVersion);
+      if (body.case === "firmwareChunk") problem = firmware.chunk(body.value.offset, body.value.data);
+      if (body.case === "firmwareFinish") problem = await firmware.finish();
+    }
+    if (link.closed || !link.started) return; // the link went away meanwhile
+    const good = problem === FirmwareProblem.UNSPECIFIED;
+    const restart = good && body.case === "firmwareFinish";
+    const state = restart ? FirmwareState.RESTARTING : good ? FirmwareState.RECEIVING : FirmwareState.REFUSED;
+    this.sendOn(link, { case: "firmwareStatus", value: create(FirmwareStatusSchema, { state, written: firmware.written, problem }) });
+    if (restart) {
+      if (!this.options.firmwareGoesBack) this.firmwareVersion = firmware.version;
+      this.log(`update: restarting, firmware ${this.firmwareVersion}`);
+      for (const l of [...this.links]) {
+        if (l.transport === Transport.USB) {
+          this.resetSession(l); // silent until the host opens a session again
+        } else {
+          l.port.close();
+          this.linkLost(l);
+        }
+      }
+    } else if (!good && link.transport === Transport.USB) {
+      firmware.stop();
+    }
   }
 
   /** Uploaded icons the layout uses, in the order of their first use. */
@@ -634,6 +818,7 @@ export class VirtualDeck {
   }
 
   private sendLayoutState(link: DeckLink): void {
+    if (this.options.borrowsLayout && !link.committed) return void this.sendOn(link, { case: "layoutState", value: create(LayoutStateSchema) });
     this.sendOn(link, {
       case: "layoutState",
       value: create(LayoutStateSchema, {

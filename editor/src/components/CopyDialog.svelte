@@ -1,14 +1,13 @@
 <script lang="ts">
-  // Copy another deck's pages onto this one, re-flowed for this screen.
-  import type { ReflowResult } from "../lib/model/reflow";
-  import type { Editor } from "../lib/store/editor.svelte";
+  // Copy another deck's pages and what their keys do onto this one, re-flowed for this screen.
+  import type { DeckCopy, Editor } from "../lib/store/editor.svelte";
   import Dialog from "./Dialog.svelte";
 
   let { ed, onclose }: { ed: Editor; onclose: () => void } = $props();
 
   const others = $derived(ed.devices.filter((d) => d.deviceId !== ed.deviceId));
   let source = $state("");
-  let result = $state<ReflowResult | null>(null);
+  let result = $state<DeckCopy | null>(null);
   let loading = $state(false);
 
   $effect(() => {
@@ -29,6 +28,7 @@
   });
 
   const tiles = $derived(result ? result.doc.pages.reduce((n, p) => n + (p.tiles ?? []).length, 0) : 0);
+  const keys = $derived(result ? Object.keys(result.actions.bindings).length : 0);
 </script>
 
 <Dialog title={ed.t("editor.copy.title", { name: ed.device?.name ?? "" })} {onclose}>
@@ -44,6 +44,9 @@
     <p class="hint">{ed.t("editor.copy.loading")}</p>
   {:else if result}
     <p>{ed.t("editor.copy.summary", { pages: result.doc.pages.length, tiles })}</p>
+    {#if keys || result.actions.appRules.length}
+      <p>{ed.t("editor.copy.actions", { keys, rules: result.actions.appRules.length })}</p>
+    {/if}
     {#if result.extraPages}<p class="hint warn">{ed.t("editor.copy.extra_pages", { n: result.extraPages })}</p>{/if}
     {#if result.droppedPages}<p class="hint error">{ed.t("editor.copy.dropped_pages", { n: result.droppedPages })}</p>{/if}
     <p class="hint">{ed.t(ed.doc ? "editor.copy.replaces" : "editor.copy.creates")}</p>
@@ -54,7 +57,7 @@
       class="btn primary"
       disabled={!result}
       onclick={() => {
-        if (result) ed.applyCopy(result);
+        if (result) void ed.copyDeck(result);
         onclose();
       }}>{ed.t("editor.copy.apply")}</button
     >

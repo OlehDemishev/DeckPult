@@ -1,6 +1,7 @@
 import AppKit
 import Darwin
 import DeckPultLayouts
+import DeckPultProtocol
 import Foundation
 import os
 
@@ -10,6 +11,11 @@ struct MacOSActionExecutor: HostActionExecutor {
 
     /// Longest time a widget's command or an AppleScript may take.
     private static let readTimeout: Duration = .seconds(10)
+
+    func press(_ action: DPHidAction) async throws {
+        try await MacKeys.check()
+        try await MacKeys().press(action)
+    }
 
     private static let locator = AppLocator { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
 

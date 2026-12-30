@@ -112,6 +112,10 @@ public sealed class AppsAndProcessTests : IDisposable
         Assert.Equal("/d /s /c \"echo \"a b\" & dir\"", info.Arguments);
         Assert.Equal(@"C:\work", info.WorkingDirectory);
         Assert.Equal("", ProcessRunner.ForCmd("x", null).WorkingDirectory);
+        var output = ProcessRunner.ForCmdOutput("echo \"a&b\"", @"C:\work");
+        Assert.DoesNotContain("a&b", output.Arguments); // the outer cmd would cut it
+        Assert.Equal("echo \"a&b\"", output.Environment["DECKPULT_COMMAND"]);
+        Assert.Equal(@"C:\work", output.WorkingDirectory);
     }
 
     private static ProcessStartInfo Sh(string script)

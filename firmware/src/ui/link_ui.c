@@ -3,15 +3,16 @@
 #include <stdio.h>
 
 #include "deck_strings.h"  // generated from i18n/en.json (scripts/gen_strings.py)
+#include "deck_theme.h"
 #include "fonts/deck_fonts.h"
 #include "proto/deckpult.pb.h"  // WifiState
 
-#define COLOR_BG lv_color_hex(0x0D0F12)
-#define COLOR_TEXT lv_color_hex(0xE6EBF0)
-#define COLOR_MUTED lv_color_hex(0x7D8994)
-#define COLOR_ACCENT lv_color_hex(0x4C9AFF)
-#define COLOR_HINT_BG lv_color_hex(0x242B36)
-#define COLOR_WARN lv_color_hex(0xFFB020)
+#define COLOR_BG lv_color_hex(deck_theme->bg)
+#define COLOR_TEXT lv_color_hex(deck_theme->text)
+#define COLOR_MUTED lv_color_hex(deck_theme->muted)
+#define COLOR_ACCENT lv_color_hex(deck_theme->accent)
+#define COLOR_HINT_BG lv_color_hex(deck_theme->box)
+#define COLOR_WARN lv_color_hex(deck_theme->warn)
 #define HINT_MS 2000
 
 // Same screen-class selection as deck_ui.c: the firmware links the fonts of its own class only.
@@ -28,24 +29,23 @@
 #endif
 
 typedef struct {
-    const lv_font_t *icon, *title, *text;
+    const lv_font_t *icon, *title, *text, *number;
 } fonts_t;
 
-// The code itself is LVGL's Montserrat 48 on every screen (digits only are used).
 static fonts_t fonts_for(deck_screen_class_t screen_class) {
     (void)screen_class;
 #ifdef UI_LARGE
-    if (screen_class == DECK_SCREEN_LARGE) return (fonts_t){&lv_font_montserrat_48, &deck_font_28, &deck_font_20};
+    if (screen_class == DECK_SCREEN_LARGE) return (fonts_t){&deck_icon_56, &deck_font_28, &deck_font_20, &deck_num_80};
 #endif
 #ifdef UI_MEDIUM
-    if (screen_class == DECK_SCREEN_MEDIUM) return (fonts_t){&lv_font_montserrat_28, &deck_font_20, &deck_font_14};
+    if (screen_class == DECK_SCREEN_MEDIUM) return (fonts_t){&deck_icon_34, &deck_font_20, &deck_font_13, &deck_num_40};
 #endif
 #ifdef UI_SMALL
-    return (fonts_t){&lv_font_montserrat_20, &deck_font_16, &deck_font_16};
+    return (fonts_t){&deck_icon_24, &deck_font_16, &deck_font_16, &deck_num_40};
 #elif defined(UI_MEDIUM)
-    return (fonts_t){&lv_font_montserrat_28, &deck_font_20, &deck_font_14};
+    return (fonts_t){&deck_icon_34, &deck_font_20, &deck_font_13, &deck_num_40};
 #else
-    return (fonts_t){&lv_font_montserrat_48, &deck_font_28, &deck_font_20};
+    return (fonts_t){&deck_icon_56, &deck_font_28, &deck_font_20, &deck_num_80};
 #endif
 }
 
@@ -60,6 +60,8 @@ static struct {
     lv_obj_t *pairing;              // overlay with the code
     uint32_t code;                  // the code it shows
     lv_timer_t *awake_timer;        // keeps the screen from sleeping while the code is shown
+    lv_obj_t *update, *update_title, *update_bar;  // overlay of a firmware update
+    int update_percent;
     lv_obj_t *hint;
     lv_timer_t *hint_timer;
 } s;
@@ -106,8 +108,17 @@ void link_ui_resized(int32_t width, int32_t height) {
     if (width == s.cfg.width && height == s.cfg.height) return;
     s.cfg.width = width;
     s.cfg.height = height;
+    link_ui_restyle();
+}
+
+void link_ui_restyle(void) {
     if (s.hint) hint_hide(NULL);
     if (s.pairing) link_ui_pairing_show(s.code);  // the code stays readable
+    if (s.update) {
+        lv_obj_delete(s.update);
+        s.update = NULL;
+        link_ui_update_show(s.update_percent);
+    }
 }
 
 // ---- Status icons -------------------------------------------------------------------------------------------------
@@ -168,6 +179,10 @@ lv_obj_t *link_ui_status_icons(lv_obj_t *parent, const lv_font_t *font) {
 
 lv_obj_t *link_ui_status_icons_preview(lv_obj_t *parent, const lv_font_t *font) {
     return build_status_icons(parent, font, false);
+}
+
+bool link_ui_connected(void) {
+    return s.usb || s.usb_data || s.ble || s.wifi == deckpult_v0_WifiState_WIFI_STATE_CONNECTED;
 }
 
 void link_ui_set_links(bool usb, bool ble) {
@@ -237,6 +252,20 @@ void link_ui_hint_no_computer(void) {
 
 bool link_ui_hint_visible(void) { return s.hint != NULL; }
 
+// Covers the page and takes its touches: the page must not get presses meant for this screen.
+static lv_obj_t *full_screen(void) {
+    lv_obj_t *o = overlay_obj();
+    lv_obj_set_size(o, s.cfg.width, s.cfg.height);
+    lv_obj_set_clickable(o, true);
+    lv_obj_set_style_bg_color(o, COLOR_BG, 0);
+    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+    if (s.cfg.round) lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_flex_flow(o, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(o, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(o, lv_font_get_line_height(s.f.text) / 2, 0);
+    return o;
+}
+
 // ---- Pairing code -------------------------------------------------------------------------------------------------
 
 static void keep_awake(lv_timer_t *t) {
@@ -251,16 +280,7 @@ void link_ui_pairing_show(uint32_t code) {
     s.code = code;
     if (s.hint) hint_hide(NULL);
 
-    // Covers the page and takes its touches: the page must not get presses meant for the code screen.
-    s.pairing = overlay_obj();
-    lv_obj_set_size(s.pairing, s.cfg.width, s.cfg.height);
-    lv_obj_set_clickable(s.pairing, true);
-    lv_obj_set_style_bg_color(s.pairing, COLOR_BG, 0);
-    lv_obj_set_style_bg_opa(s.pairing, LV_OPA_COVER, 0);
-    if (s.cfg.round) lv_obj_set_style_radius(s.pairing, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_flex_flow(s.pairing, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(s.pairing, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_row(s.pairing, lv_font_get_line_height(s.f.text) / 2, 0);
+    s.pairing = full_screen();
 
     text(s.pairing, LV_SYMBOL_BLUETOOTH, s.f.icon, COLOR_ACCENT);
     lv_obj_t *title = text(s.pairing, DECK_STR_PAIRING_TITLE, s.f.title, COLOR_TEXT);
@@ -270,7 +290,7 @@ void link_ui_pairing_show(uint32_t code) {
     // Two groups of three digits read back more easily than six in a row.
     char digits[8];
     snprintf(digits, sizeof(digits), "%03lu %03lu", (unsigned long)(code / 1000 % 1000), (unsigned long)(code % 1000));
-    lv_obj_t *code_label = text(s.pairing, digits, &lv_font_montserrat_48, COLOR_TEXT);
+    lv_obj_t *code_label = text(s.pairing, digits, s.f.number, COLOR_TEXT);
     lv_obj_set_style_text_letter_space(code_label, s.cfg.round ? 0 : 4, 0);  // round: keep clear of the edge
 
     lv_obj_t *hint = text(s.pairing, DECK_STR_PAIRING_ENTER_CODE, s.f.text, COLOR_MUTED);
@@ -292,3 +312,51 @@ void link_ui_pairing_hide(bool failed) {
 }
 
 bool link_ui_pairing_visible(void) { return s.pairing != NULL; }
+
+// ---- Firmware update ------------------------------------------------------------------------------------------------
+
+void link_ui_update_show(int percent) {
+    percent = LV_CLAMP(0, percent, 100);
+    if (!s.update) {
+        if (s.wake) s.wake();
+        if (s.hint) hint_hide(NULL);
+        s.update = full_screen();
+        text(s.update, LV_SYMBOL_DOWNLOAD, s.f.icon, COLOR_ACCENT);
+        s.update_title = text(s.update, "", s.f.title, COLOR_TEXT);
+        lv_label_set_long_mode(s.update_title, LV_LABEL_LONG_MODE_WRAP);
+        lv_obj_set_width(s.update_title, text_width());
+        // Two plain boxes: no animation, and drawn in one go between two pieces of the image.
+        int32_t h = LV_MAX(lv_font_get_line_height(s.f.text) / 2, 6);
+        lv_obj_t *track = lv_obj_create(s.update);
+        lv_obj_remove_style_all(track);
+        lv_obj_set_size(track, text_width(), h);
+        lv_obj_set_style_radius(track, h / 2, 0);
+        lv_obj_set_style_bg_color(track, COLOR_HINT_BG, 0);
+        lv_obj_set_style_bg_opa(track, LV_OPA_COVER, 0);
+        s.update_bar = lv_obj_create(track);
+        lv_obj_remove_style_all(s.update_bar);
+        lv_obj_set_style_radius(s.update_bar, h / 2, 0);
+        lv_obj_set_style_bg_color(s.update_bar, COLOR_ACCENT, 0);
+        lv_obj_set_style_bg_opa(s.update_bar, LV_OPA_COVER, 0);
+        lv_obj_t *keep = text(s.update, DECK_STR_UPDATE_KEEP, s.f.text, COLOR_MUTED);
+        lv_label_set_long_mode(keep, LV_LABEL_LONG_MODE_WRAP);
+        lv_obj_set_width(keep, text_width());
+        s.update_percent = -1;
+        changed();
+    }
+    lv_display_trigger_activity(NULL);  // no sleep meanwhile
+    if (percent == s.update_percent) return;
+    s.update_percent = percent;
+    lv_label_set_text(s.update_title, percent == 100 ? DECK_STR_UPDATE_RESTARTING : DECK_STR_UPDATE_TITLE);
+    int32_t h = LV_MAX(lv_font_get_line_height(s.f.text) / 2, 6);
+    lv_obj_set_size(s.update_bar, LV_MAX(text_width() * percent / 100, h), h);
+}
+
+void link_ui_update_hide(void) {
+    if (!s.update) return;
+    lv_obj_delete(s.update);
+    s.update = NULL;
+    changed();
+}
+
+bool link_ui_update_visible(void) { return s.update != NULL; }

@@ -93,6 +93,28 @@ export interface PluginRequest {
   expiresInMs: number;
 }
 
+/**
+ * A question on Claude's screen (D-071). The app shows it on the decks and answers it in Claude's window, if that session
+ * is in view there; the plugin takes it back when the session goes on.
+ */
+export interface PluginQuestion {
+  /** At most 23 bytes. A changed question gets a new id. */
+  id: string;
+  /** Claude Code's session id, as its hooks name it. */
+  sessionId: string;
+  /** Folder name of the session's project. May be empty. */
+  project: string;
+  text: string;
+  /**
+   * One or two, in the order of Claude's buttons. `text` is for the deck. `label` is what the button says, or `action`
+   * names a button of Claude's own; the other one is empty.
+   */
+  answers: Array<{ text: string; label: string; action: string }>;
+}
+
+/** What an app can do beyond the first version of these messages; it names them in `registered`. */
+export type HostFeature = "questions";
+
 export interface RequestAnswerEvent {
   requestId: string;
   verdict: "allow" | "deny";
@@ -109,6 +131,11 @@ export interface PluginContext {
   holdPage(deviceId: string, pageId: string | null): void;
   /** Shows what waits on the user in the app, or (null) that nothing waits any more. */
   showRequest(request: PluginRequest | null): void;
+  hostHas(feature: HostFeature): boolean;
+  /** All questions that wait now, oldest first. For an app with `questions`. */
+  showQuestions(questions: PluginQuestion[]): void;
+  /** Opens the waiting question on this deck, whatever page it shows. */
+  openQuestion(deviceId: string): void;
   getSettings(): Record<string, unknown>;
   /**
    * Saves the given fields; the others stay as they are. A field whose name starts with `_` is for the plugin only: the
@@ -137,7 +164,7 @@ export interface DeckPultPlugin {
 
 /** Messages sent from host app -> plugin host over local WebSocket. */
 export type HostToPluginMessage =
-  | { event: "registered"; language?: string; devices: Array<{ deviceId: string; name: string }>; settings: Record<string, Record<string, unknown>> }
+  | { event: "registered"; language?: string; features?: string[]; devices: Array<{ deviceId: string; name: string }>; settings: Record<string, Record<string, unknown>> }
   | { event: "keyDown"; deviceId: string; pageId: string; keyId: string; pluginId: string; actionId: string; params: Record<string, unknown> }
   | { event: "keyUp"; deviceId: string; pageId: string; keyId: string; pluginId: string; actionId: string; params: Record<string, unknown> }
   | { event: "keyLong"; deviceId: string; pageId: string; keyId: string; pluginId: string; actionId: string; params: Record<string, unknown> }
@@ -154,4 +181,6 @@ export type PluginToHostMessage =
   | { event: "switchPage"; deviceId: string; pageId: string }
   | { event: "holdPage"; deviceId: string; pageId: string | null }
   | { event: "saveSettings"; pluginId: string; settings: Record<string, unknown> }
-  | { event: "request"; pluginId: string; request: PluginRequest | null };
+  | { event: "request"; pluginId: string; request: PluginRequest | null }
+  | { event: "questions"; pluginId: string; questions: PluginQuestion[] }
+  | { event: "openQuestion"; pluginId: string; deviceId: string };

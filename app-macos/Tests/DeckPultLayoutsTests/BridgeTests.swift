@@ -11,16 +11,22 @@ final class BridgeRig {
     var posted: [JSONValue] = []
     var forgottenKeys: [String] = []
     var nextId = 1
+    var light = false
+    var tiles: [DPTileUpdate] = []
 
     init(records: [DeckRecord] = [DeckRecord(deviceId: "dp-a1b2c3d4e5f6")]) {
         let rig = Rig(records: records)
         self.rig = rig
         var posted: (JSONValue) -> Void = { _ in }
         var forget: (String) -> Void = { _ in }
+        var isLight: () -> Bool = { false }
+        var tiles: () -> [DPTileUpdate] = { [] }
         bridge = EditorBridge(
             sync: rig.sync, info: .init(appVersion: "1.2.3", language: "de"),
-            forgetKey: { forget($0) }, post: { posted(try! JSONValue.parse($0)) })
+            isLight: { _ in isLight() }, tiles: { _ in tiles() }, forgetKey: { forget($0) }, post: { posted(try! JSONValue.parse($0)) })
         posted = { [unowned self] in self.posted.append($0) }
+        isLight = { [unowned self] in self.light }
+        tiles = { [unowned self] in self.tiles }
         forget = { [unowned self] in self.forgottenKeys.append($0) }
     }
 
@@ -62,6 +68,43 @@ final class BridgeRig {
         #expect(b.events("devices.changed").count == 1)
     }
 
+    @Test func theEditorLearnsWhetherADeckIsLight() async throws {
+        let b = BridgeRig()
+        _ = await b.call("app.info")
+        func light(_ devices: JSONValue?) -> JSONValue? {
+            guard case .array(let decks) = devices else { return nil }
+            return decks.first?["light"]
+        }
+        #expect(light(await b.call("devices.list")["result"]?["devices"]) == false)
+        b.light = true
+        b.bridge.appearanceChanged()
+        #expect(light(b.events("devices.changed").last?["params"]?["devices"]) == true)
+    }
+
+    @Test func liveValuesGoToTheEditorForTheDeckItShows() async throws {
+        let b = BridgeRig()
+        _ = await b.call("app.info")
+        b.tiles = [.with { $0.pageID = "desk"; $0.keyID = "cpu"; $0.valueText = "29%"; $0.progress = 0.5 }]
+        b.bridge.tilesChanged("dp-a1b2c3d4e5f6")  // nobody asked yet
+        let answer = await b.call("tiles.get", ["deviceId": deviceId])
+        #expect(answer["result"] == ["tiles": [["pageId": "desk", "keyId": "cpu", "valueText": "29%", "progress": .number(0.5)]]])
+        #expect(await b.call("tiles.get", ["deviceId": deviceId, "x": 1])["error"]?["code"] == "bad_request")
+
+        b.tiles = [.with { $0.pageID = "desk"; $0.keyID = "mic"; $0.toggleState = true; $0.bgColor = 5; $0.iconID = "sym:mute"; $0.label = "Off" }]
+        b.bridge.tilesChanged("dp-000000000002")
+        for _ in 0..<3 { b.bridge.tilesChanged("dp-a1b2c3d4e5f6") }
+        #expect(await eventually { !b.events("tiles.changed").isEmpty })
+        #expect(b.events("tiles.changed").map { $0["params"] } == [[
+            "deviceId": deviceId,
+            "tiles": [["pageId": "desk", "keyId": "mic", "on": true, "bgColor": 5, "iconId": "sym:mute", "label": "Off"]],
+        ]])
+
+        b.bridge.tilesChanged("dp-a1b2c3d4e5f6")
+        b.bridge.close()
+        try await Task.sleep(for: .milliseconds(250))
+        #expect(b.events("tiles.changed").count == 1)
+    }
+
     @Test func smartHomeOpensOnceThePageIsThere() async throws {
         let b = BridgeRig()
         b.bridge.openSmartHome()
@@ -97,7 +140,7 @@ final class BridgeRig {
         #expect(desk == [
             "deviceId": "dp-a1b2c3d4e5f6", "name": "Desk", "boardId": "esp32-2424s012", "width": 240, "height": 240,
             "shape": "round", "usbHid": false, "ble": true, "wifi": false, "connected": false, "link": nil,
-            "firmwareVersion": "0.3.0", "firmwareMismatch": false,
+            "firmwareVersion": "0.3.0", "firmwareMismatch": false, "light": false,
             "sync": ["state": "none", "progress": nil, "error": nil],
         ])
     }

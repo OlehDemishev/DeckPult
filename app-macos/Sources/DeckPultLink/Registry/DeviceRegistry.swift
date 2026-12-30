@@ -61,6 +61,15 @@ public final class DeviceRegistry {
     /// Connected decks, sorted by device id.
     public private(set) var devices: [DeckDevice] = []
 
+    /// What each connected deck's tiles show from this computer (`TileUpdate`, later fields over earlier ones), by
+    /// "page/key". Forgotten when the deck forgets them: with a new layout, and when its last link ends.
+    @ObservationIgnored public private(set) var tileValues: [String: [String: DPTileUpdate]] = [:]
+    /// The pages each deck got from this computer since it connected. Forgotten when its last link ends.
+    @ObservationIgnored public private(set) var sentPages: [String: [DPPage]] = [:]
+    @ObservationIgnored private var stagedPages: [String: [DPPage]] = [:]
+    /// Runs when `tileValues` changed for a deck.
+    @ObservationIgnored public var onTileValues: ((String) -> Void)?
+
     /// Needed before the first `HelloAck` goes out; `adopt` refuses links until it is set.
     public var identity: HostIdentity?
 
@@ -210,7 +219,38 @@ public final class DeviceRegistry {
             throw .tooLarge
         }
         link.channel.send(bytes)
+        remember(body, for: deviceId)
         return SentMessage(link: link.id, kind: link.kind, seq: envelope.seq)
+    }
+
+    private func remember(_ body: DPEnvelope.OneOf_Body, for deviceId: String) {
+        switch body {
+        case .layoutBegin:
+            stagedPages[deviceId] = []
+        case .layoutPage(let message):
+            stagedPages[deviceId]?.append(message.page)
+        case .layoutCommit:
+            sentPages[deviceId] = stagedPages.removeValue(forKey: deviceId)
+            forgetTileValues(of: deviceId)
+        case .tileUpdate(let update) where !update.pageID.hasPrefix("@"):  // "@...": the deck's own panels
+            let key = "\(update.pageID)/\(update.keyID)"
+            var value = tileValues[deviceId]?[key] ?? update
+            if update.hasLabel { value.label = update.label }
+            if update.hasValueText { value.valueText = update.valueText }
+            if update.hasProgress { value.progress = update.progress }
+            if update.hasBgColor { value.bgColor = update.bgColor }
+            if update.hasIconID { value.iconID = update.iconID }
+            if update.hasToggleState { value.toggleState = update.toggleState }
+            guard tileValues[deviceId]?[key] != value else { return }
+            tileValues[deviceId, default: [:]][key] = value
+            onTileValues?(deviceId)
+        default:
+            break
+        }
+    }
+
+    private func forgetTileValues(of deviceId: String) {
+        if tileValues.removeValue(forKey: deviceId) != nil { onTileValues?(deviceId) }
     }
 
     /// The link a message to this deck would go out on now.
@@ -268,10 +308,15 @@ public final class DeviceRegistry {
         Log.registry.info(
             "\(link.id, privacy: .public) is \(deviceId, privacy: .public) over \(link.channel.name, privacy: .public), protocol \(hello.protocolVersion)")
         // A newer link of the same kind replaces the older one (on Wi-Fi only after it authenticated, which it did).
-        for other in links.values where other.id != link.id && other.kind == link.kind
-            && other.session.hello?.deviceID == deviceId {
-            finish(other, reason: .replaced, closeChannel: true)
+        // Two links can say Hello in the other order: then the older one, which came late, goes.
+        let others = links.values.filter {
+            $0.id != link.id && $0.kind == link.kind && $0.session.hello?.deviceID == deviceId
         }
+        if others.contains(where: { $0.adoptedAt > link.adoptedAt }) {
+            finish(link, reason: .replaced, closeChannel: true)
+            return
+        }
+        for other in others { finish(other, reason: .replaced, closeChannel: true) }
         rebuildDevices()
         publish(.linkUp(deviceId: deviceId, link: link.id, hello: hello))
         linkEstablishedHandlers.removeValue(forKey: link.id)?()
@@ -298,6 +343,11 @@ public final class DeviceRegistry {
         if closeChannel { link.channel.close(reason) }
         Log.registry.info("\(link.id, privacy: .public) closed: \(String(describing: reason), privacy: .public)")
         rebuildDevices()
+        if let deviceId, !devices.contains(where: { $0.id == deviceId }) {
+            forgetTileValues(of: deviceId)
+            sentPages[deviceId] = nil
+            stagedPages[deviceId] = nil
+        }
         if let deviceId { publish(.linkDown(deviceId: deviceId, link: link.id)) }
         linkEstablishedHandlers[link.id] = nil
         linkClosedHandlers.removeValue(forKey: link.id)?(reason)

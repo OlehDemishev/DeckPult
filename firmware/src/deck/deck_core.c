@@ -1,4 +1,5 @@
 #include "deck_core.h"
+#include "deck_text.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -51,8 +52,10 @@ struct deck {
     uint16_t current;
     deckpult_v0_Page page;  // the current page, the only one decoded
     uint16_t back[BACK_DEPTH];
+    int16_t back_tile[BACK_DEPTH];  // the folder tile on that page, -1 = opened another way
     uint8_t back_count;
     deck_trans_dir_t trans_dir;  // direction of the last page switch (consumed by UI)
+    int16_t trans_tile;          // deck_trans_tile()
 
     live_t *live;
     uint16_t live_count, live_cap;
@@ -75,6 +78,11 @@ struct deck {
     deckpult_v0_SettingsUpdate settings;
     deck_side_t side;
     deck_weather_t weather;
+    struct {
+        deckpult_v0_Question q;  // id "" = none
+        bool waiting;
+        char closed[DECK_ID_SIZE];  // the question the user closed: it does not open by itself again
+    } question;
 
     // Uploaded icons the active layout uses, in the order of their first use (computed at boot and at each commit).
     used_icon_t *used;
@@ -139,6 +147,7 @@ static void open_page(deck_t *d, uint16_t index) {
     pb_release(deckpult_v0_Page_fields, &d->page);
     memset(&d->page, 0, sizeof(d->page));
     d->current = index;
+    d->trans_tile = -1;  // the caller knows better if a folder was opened or closed
     if (load_page(d, index, &d->page)) return;
     if (!d->use_default) {
         deck_log("deck: cannot load page %u; switching to the default layout", index);
@@ -155,12 +164,16 @@ static void clear_live(deck_t *d) {
 }
 
 // The active layout decides how the deck stands; a quarter turn swaps width and height.
-static void open_start_page(deck_t *d) {
+static void take_orientation(deck_t *d) {
     d->screen = d->native;
     if (manifest(d)->rotation % 180) {
         d->screen.width = d->native.height;
         d->screen.height = d->native.width;
     }
+}
+
+static void open_start_page(deck_t *d) {
+    take_orientation(d);
     int start = find_page(d, manifest(d)->start_page_id);
     d->back_count = 0;
     open_page(d, start > 0 ? (uint16_t)start : 0);
@@ -291,6 +304,7 @@ static void merge_settings(deckpult_v0_SettingsUpdate *into, const deckpult_v0_S
     if (s->has_screensaver) COPY(into->screensaver, s->screensaver);
     if (s->has_host_switch_mode) COPY(into->host_switch_mode, s->host_switch_mode);
     if (s->has_language) COPY(into->language, s->language);
+    if (s->has_light) into->light = s->light;
 }
 
 // ---- Create / destroy ----------------------------------------------------------------------------------------------
@@ -307,6 +321,7 @@ deck_t *deck_create(deck_store_t *store, const deck_screen_t *screen, const deck
     deckpult_v0_SettingsUpdate stored;
     // Merged, so a file written by an older firmware with fewer fields still leaves every field set.
     if (deck_store_load_settings(store, &stored)) merge_settings(&d->settings, &stored);
+    deck_text_set_language(d->settings.language);
     d->use_default = store->gen == 0;
     if (d->use_default) deck_log("deck: no stored layout; using the default layout");
     open_start_page(d);
@@ -391,6 +406,41 @@ bool deck_layout_page(deck_t *d, const deckpult_v0_LayoutPage *msg, deckpult_v0_
     return true;
 }
 
+// Where the user is, by page id: the numbers of the pages change with the layout.
+typedef struct {
+    deck_page_id_t current;
+    deck_page_id_t back[BACK_DEPTH];
+    uint8_t back_count;
+} whereabouts_t;
+
+static whereabouts_t whereabouts(const deck_t *d) {
+    const deck_manifest_t *m = manifest(d);
+    whereabouts_t w = {.back_count = 0};
+    if (d->current < m->page_count) COPY(w.current, m->page_ids[d->current]);
+    for (uint8_t i = 0; i < d->back_count; i++)
+        if (d->back[i] < m->page_count) COPY(w.back[w.back_count++], m->page_ids[d->back[i]]);
+    return w;
+}
+
+// An edited layout keeps its open page and the way back, so that pages can be built while looking at them.
+static void reopen_page(deck_t *d, const whereabouts_t *w) {
+    int page = w->current[0] ? find_page(d, w->current) : -1;
+    if (page < 0) {
+        open_start_page(d);
+        return;
+    }
+    take_orientation(d);
+    d->back_count = 0;
+    open_page(d, (uint16_t)page);
+    if (d->use_default) return;  // the page could not be read
+    for (uint8_t i = 0; i < w->back_count; i++) {
+        int back = find_page(d, w->back[i]);
+        if (back < 0) continue;
+        d->back_tile[d->back_count] = -1;  // the folder may have moved
+        d->back[d->back_count++] = (uint16_t)back;
+    }
+}
+
 bool deck_layout_commit(deck_t *d, const deckpult_v0_LayoutCommit *msg, deckpult_v0_Error *error) {
     const deckpult_v0_ErrorCode bad = deckpult_v0_ErrorCode_ERROR_CODE_BAD_LAYOUT;
     if (!d->staged.active) return fail(error, bad, "LayoutCommit without LayoutBegin");
@@ -402,6 +452,7 @@ bool deck_layout_commit(deck_t *d, const deckpult_v0_LayoutCommit *msg, deckpult
                          .page_ids = d->staged.ids};
     COPY(m.layout_id, b->layout_id);
     COPY(m.wallpaper, b->wallpaper);
+    whereabouts_t before = {.back_count = 0};
     bool ok = false;
     char missing[64] = "";
     for (uint16_t i = 0; i < m.page_count; i++) {
@@ -428,6 +479,8 @@ bool deck_layout_commit(deck_t *d, const deckpult_v0_LayoutCommit *msg, deckpult
             for (uint16_t i = 0; i < m.page_count; i++) found |= strcmp(m.page_ids[i], m.start_page_id) == 0;
             if (!found) ok = fail(error, bad, "unknown start page %s", b->start_page_id);
         }
+        // Another layout starts at its beginning.
+        if (!d->use_default && strcmp(manifest(d)->layout_id, m.layout_id) == 0) before = whereabouts(d);
         if (ok && !deck_store_commit(d->store, &m)) {
             ok = fail(error, deckpult_v0_ErrorCode_ERROR_CODE_STORAGE_FULL, "cannot store the layout on flash");
         }
@@ -442,7 +495,7 @@ bool deck_layout_commit(deck_t *d, const deckpult_v0_LayoutCommit *msg, deckpult
     d->use_default = false;
     d->trans_dir = DECK_TRANS_NONE;
     clear_live(d);
-    open_start_page(d);
+    reopen_page(d, &before);
     collect_used_icons(d);
     remove_unused_icons(d);
     d->state_due = true;
@@ -731,7 +784,7 @@ bool deck_tile_update(deck_t *d, const deckpult_v0_TileUpdate *u, deckpult_v0_Er
 static bool settings_equal(const deckpult_v0_SettingsUpdate *a, const deckpult_v0_SettingsUpdate *b) {
     return a->brightness == b->brightness && a->sleep_after_s == b->sleep_after_s &&
            strcmp(a->screensaver, b->screensaver) == 0 && strcmp(a->host_switch_mode, b->host_switch_mode) == 0 &&
-           strcmp(a->language, b->language) == 0;
+           strcmp(a->language, b->language) == 0 && a->light == b->light;
 }
 
 bool deck_settings_update(deck_t *d, const deckpult_v0_SettingsUpdate *s, deckpult_v0_Error *error) {
@@ -740,6 +793,7 @@ bool deck_settings_update(deck_t *d, const deckpult_v0_SettingsUpdate *s, deckpu
     merge_settings(&next, s);
     if (settings_equal(&next, &d->settings)) return true;  // no flash write, no redraw
     d->settings = next;
+    deck_text_set_language(next.language);
     if (!deck_store_save_settings(d->store, &next)) deck_log("deck: cannot save settings; they last until reboot");
     notify(d, DECK_CHANGED_SETTINGS, NULL);
     return true;
@@ -758,6 +812,61 @@ bool deck_active_page(deck_t *d, const deckpult_v0_ActivePage *msg, deckpult_v0_
     return true;
 }
 
+// ---- The host's question (D-071) -----------------------------------------------------------------------------------
+
+const deckpult_v0_Question *deck_question(const deck_t *d) { return d->question.q.id[0] ? &d->question.q : NULL; }
+
+bool deck_question_waiting(const deck_t *d) { return d->question.waiting; }
+
+bool deck_question_here(const deck_t *d) {
+    const deckpult_v0_Question *q = &d->question.q;
+    if (!q->id[0] || strcmp(q->id, d->question.closed) == 0) return false;
+    for (pb_size_t i = 0; i < q->page_ids_count; i++)
+        if (strcmp(q->page_ids[i], d->page.page_id) == 0) return true;
+    return false;
+}
+
+static bool set_question(deck_t *d, const deckpult_v0_Question *q) {
+    if (!q->id[0]) {
+        deck_question_drop(d);
+        return true;
+    }
+    d->question.q = *q;
+    d->question.waiting = false;
+    if (q->show) d->question.closed[0] = 0;
+    notify(d, DECK_CHANGED_QUESTION, q->show ? "show" : NULL);
+    return true;
+}
+
+void deck_question_drop(deck_t *d) {
+    if (!d->question.q.id[0]) return;
+    memset(&d->question.q, 0, sizeof(d->question.q));
+    d->question.waiting = false;
+    notify(d, DECK_CHANGED_QUESTION, NULL);
+}
+
+bool deck_question_press(deck_t *d, deckpult_v0_QuestionAction action) {
+    const deckpult_v0_Question *q = &d->question.q;
+    bool close = action == deckpult_v0_QuestionAction_QUESTION_ACTION_CLOSE, has = false;
+    if (!q->id[0] || (d->question.waiting && !close)) return false;
+    switch (action) {
+        case deckpult_v0_QuestionAction_QUESTION_ACTION_FIRST: has = q->answers_count > 0; break;
+        case deckpult_v0_QuestionAction_QUESTION_ACTION_SECOND: has = q->answers_count > 1; break;
+        case deckpult_v0_QuestionAction_QUESTION_ACTION_OPEN: has = q->answers_count == 0 && q->open[0]; break;
+        case deckpult_v0_QuestionAction_QUESTION_ACTION_NEXT: has = q->next[0] != 0; break;
+        case deckpult_v0_QuestionAction_QUESTION_ACTION_CLOSE: has = true; break;
+        default: break;
+    }
+    if (!has) return false;
+    deckpult_v0_QuestionAnswer a = deckpult_v0_QuestionAnswer_init_zero;
+    COPY(a.id, q->id);
+    a.action = action;
+    if (close) COPY(d->question.closed, q->id);
+    else d->question.waiting = true;
+    if (d->sinks.send_question_answer) d->sinks.send_question_answer(d->sinks.ctx, &a);
+    return true;
+}
+
 bool deck_handle_host_message(deck_t *d, const deckpult_v0_Envelope *msg, deckpult_v0_Error *error) {
     switch (msg->which_body) {
         case deckpult_v0_Envelope_layout_begin_tag: return deck_layout_begin(d, &msg->body.layout_begin, error);
@@ -771,6 +880,7 @@ bool deck_handle_host_message(deck_t *d, const deckpult_v0_Envelope *msg, deckpu
         case deckpult_v0_Envelope_screen_power_tag:
             notify(d, DECK_CHANGED_SCREEN, msg->body.screen_power.on ? "on" : "off");
             return true;
+        case deckpult_v0_Envelope_question_tag: return msg->body.question && set_question(d, msg->body.question);
         default:
             return fail(error, deckpult_v0_ErrorCode_ERROR_CODE_UNEXPECTED_MESSAGE, "unexpected message %u",
                         (unsigned)msg->which_body);
@@ -796,11 +906,20 @@ static void send_key_event(deck_t *d, deckpult_v0_PressType press) {
     if (d->sinks.send_key_event) d->sinks.send_key_event(d->sinks.ctx, &d->press.event);
 }
 
-static void open_folder(deck_t *d, const char *target) {
+static int tile_index(const deckpult_v0_Page *page, const char *key_id) {
+    for (pb_size_t i = 0; key_id && i < page->tiles_count; i++)
+        if (strcmp(page->tiles[i].key_id, key_id) == 0) return (int)i;
+    return -1;
+}
+
+// `key_id`: the tile that was tapped, NULL = opened by a swipe.
+static void open_folder(deck_t *d, const char *target, const char *key_id) {
     if (!target[0]) {  // back to the page this one was opened from; nowhere to go = stay
         if (d->back_count == 0) return;
         d->trans_dir = DECK_TRANS_DOWN;
-        open_page(d, d->back[--d->back_count]);
+        d->back_count--;
+        open_page(d, d->back[d->back_count]);
+        d->trans_tile = d->back_tile[d->back_count];
         notify(d, DECK_CHANGED_PAGE, NULL);
         return;
     }
@@ -809,10 +928,17 @@ static void open_folder(deck_t *d, const char *target) {
         deck_log("deck: folder points to unknown page %s", target);
         return;
     }
-    if (d->back_count == BACK_DEPTH) memmove(d->back, d->back + 1, sizeof(d->back[0]) * --d->back_count);
-    d->back[d->back_count++] = d->current;
+    if (d->back_count == BACK_DEPTH) {
+        d->back_count--;
+        memmove(d->back, d->back + 1, sizeof(d->back[0]) * d->back_count);
+        memmove(d->back_tile, d->back_tile + 1, sizeof(d->back_tile[0]) * d->back_count);
+    }
     d->trans_dir = DECK_TRANS_UP;
+    int16_t tile = (int16_t)tile_index(deck_current_page(d), key_id);
+    d->back_tile[d->back_count] = tile;
+    d->back[d->back_count++] = d->current;
     open_page(d, (uint16_t)page);
+    d->trans_tile = tile;
     notify(d, DECK_CHANGED_PAGE, NULL);
 }
 
@@ -860,7 +986,7 @@ bool deck_press(deck_t *d, const char *key_id, deckpult_v0_PressType press) {
     if (press != deckpult_v0_PressType_PRESS_TYPE_UP) return false;
     d->press.active = false;
     if (d->press.host) send_key_event(d, press);
-    if (d->press.folder) open_folder(d, d->press.target);
+    if (d->press.folder) open_folder(d, d->press.target, d->press.event.key_id);
     return true;
 }
 
@@ -932,6 +1058,14 @@ static void side_key(deck_t *d, const char *key) {
 
 void deck_side_lock(deck_t *d) { side_key(d, "lock"); }
 
+void deck_side_light(deck_t *d, bool light) {
+    deckpult_v0_SettingsUpdate s = deckpult_v0_SettingsUpdate_init_zero;
+    s.has_light = true;
+    s.light = light;
+    deck_settings_update(d, &s, NULL);
+    side_key(d, light ? "light" : "dark");
+}
+
 void deck_side_media(deck_t *d, deckpult_v0_MediaKey key) {
     if (d->side.media_host) {
         side_key(d, key == deckpult_v0_MediaKey_MEDIA_KEY_NEXT ? "next" : "play");
@@ -946,10 +1080,12 @@ void deck_side_media(deck_t *d, deckpult_v0_MediaKey key) {
 
 void deck_side_home(deck_t *d) {
     int start = find_page(d, manifest(d)->start_page_id);
+    int tile = d->back_count && d->back[0] == start ? d->back_tile[0] : -1;  // home closes the folder as well
     d->back_count = 0;
     if (start < 0 || start == d->current) return;
     d->trans_dir = DECK_TRANS_DOWN;
     open_page(d, (uint16_t)start);
+    d->trans_tile = (int16_t)tile;
     notify(d, DECK_CHANGED_PAGE, NULL);
 }
 
@@ -1022,7 +1158,7 @@ bool deck_swipe(deck_t *d, deckpult_v0_SwipeDirection dir) {
         case deckpult_v0_SwipeAction_SWIPE_ACTION_BACK:
             if (d->back_count > 0) {
                 deck_press_cancel(d);
-                open_folder(d, "");
+                open_folder(d, "", NULL);
                 return true;
             }
             if (count > 1) {
@@ -1041,7 +1177,7 @@ bool deck_swipe(deck_t *d, deckpult_v0_SwipeDirection dir) {
             int target = find_page(d, b->target_page_id);
             if (target < 0 || (uint16_t)target == d->current) return false;
             deck_press_cancel(d);
-            open_folder(d, b->target_page_id);
+            open_folder(d, b->target_page_id, NULL);
             if (dir == deckpult_v0_SwipeDirection_SWIPE_DIRECTION_LEFT) d->trans_dir = DECK_TRANS_LEFT;
             else if (dir == deckpult_v0_SwipeDirection_SWIPE_DIRECTION_RIGHT) d->trans_dir = DECK_TRANS_RIGHT;
             else if (dir == deckpult_v0_SwipeDirection_SWIPE_DIRECTION_DOWN) d->trans_dir = DECK_TRANS_DOWN;
@@ -1131,9 +1267,14 @@ const char *deck_wallpaper(const deck_t *d) { return manifest(d)->wallpaper; }
 deckpult_v0_PageTransition deck_transition(const deck_t *d) {
     return (deckpult_v0_PageTransition)manifest(d)->transition;
 }
+int deck_trans_tile(const deck_t *d) { return d->trans_dir == DECK_TRANS_NONE ? -1 : d->trans_tile; }
+
+int deck_back_page(const deck_t *d) { return d->back_count ? d->back[d->back_count - 1] : -1; }
+
 deck_trans_dir_t deck_take_trans_dir(deck_t *d) {
     deck_trans_dir_t dir = d->trans_dir;
     d->trans_dir = DECK_TRANS_NONE;
+    d->trans_tile = -1;
     return dir;
 }
 bool deck_is_default_layout(const deck_t *d) { return d->use_default; }
@@ -1147,11 +1288,24 @@ deck_tile_view_t deck_tile_view_for_page(const deck_t *d, uint16_t page_index, c
         .label = live && live->has_label ? live->label : alt ? alt->label : t->label,
         .icon_id = live && live->has_icon_id ? live->icon_id : alt ? alt->icon_id : t->icon_id,
         .bg_color = live && live->has_bg_color ? live->bg_color : alt ? alt->bg_color : t->bg_color,
+        .live_color = live && live->has_bg_color,
         .value_text = live && live->has_value_text ? live->value_text : "",
         .progress = live && live->has_progress ? live->progress : -1.0f,
         .on = on,
         .encoder_layer = live ? live->layer : 0,
     };
+    // A play or mute key shows what the computer says about its music and sound (D-051): it is on while music plays, or
+    // while the sound is off.
+    if (!live && d->side.host && t->kind == deckpult_v0_TileKind_TILE_KIND_HID && t->hid_actions_count == 1 &&
+        t->hid_actions[0].which_kind == deckpult_v0_HidAction_media_tag) {
+        deckpult_v0_MediaKey key = t->hid_actions[0].kind.media;
+        if (key == deckpult_v0_MediaKey_MEDIA_KEY_PLAY_PAUSE && d->side.media == DECK_MEDIA_PLAYING) {
+            v.on = true;
+            if (strcmp(v.icon_id, "sym:play") == 0) v.icon_id = "sym:pause";
+        } else if (key == deckpult_v0_MediaKey_MEDIA_KEY_MUTE && d->side.muted) {
+            v.on = true;
+        }
+    }
     return v;
 }
 

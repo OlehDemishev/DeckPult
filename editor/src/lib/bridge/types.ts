@@ -37,7 +37,22 @@ export interface Device {
   link: LinkKind | null;
   firmwareVersion: string;
   firmwareMismatch: boolean;
+  /** The deck shows light colours (D-058). An app without that setting leaves it out. */
+  light?: boolean;
   sync: Sync;
+}
+
+/** What the computer shows on a tile of a connected deck, over the layout's own look (`TileUpdate`). */
+export interface LiveTile {
+  pageId: string;
+  keyId: string;
+  label?: string;
+  valueText?: string;
+  /** 0 to 1. */
+  progress?: number;
+  bgColor?: number;
+  iconId?: string;
+  on?: boolean;
 }
 
 export interface AppInfo {
@@ -134,6 +149,7 @@ export interface Methods {
   "devices.list": { params: Record<string, never>; result: { devices: Device[]; selected: string | null } };
   "device.rename": { params: { deviceId: string; name: string }; result: Record<string, never> };
   "device.forget": { params: { deviceId: string }; result: Record<string, never> };
+  "tiles.get": { params: { deviceId: string }; result: { tiles: LiveTile[] } };
   "layout.get": { params: { deviceId: string }; result: { layout: LayoutDoc | null; sync: Sync } };
   "layout.save": { params: { deviceId: string; layout: LayoutDoc }; result: { layout: LayoutDoc } };
   "layout.send": { params: { deviceId: string }; result: Record<string, never> };
@@ -158,6 +174,7 @@ export type Method = keyof Methods;
 
 export interface Events {
   "devices.changed": { devices: Device[] };
+  "tiles.changed": { deviceId: string; tiles: LiveTile[] };
   "device.select": { deviceId: string };
   "home.open": Record<string, never>;
   "layout.changed": { deviceId: string; layout: LayoutDoc };

@@ -5,7 +5,7 @@
   import type { MessageKey } from "../lib/i18n";
   import { ACCEPT_ATTR, type ConvertedIcon, convertFile, convertSvgText, isAccepted } from "../lib/icons/convert";
   import { type Library, iconSvg, loadLibrary, search, svgDataUrl } from "../lib/icons/lucide";
-  import { BRAND_SYMBOLS, SYMBOL_NAMES, symbolGlyph } from "../lib/icons/symbols";
+  import { SYMBOL_NAMES, symbolGlyph } from "../lib/icons/symbols";
   import { SWATCHES, css } from "../lib/geometry/colors";
   import type { Editor } from "../lib/store/editor.svelte";
   import Dialog from "./Dialog.svelte";
@@ -134,7 +134,7 @@
           aria-label={ed.t(`editor.symbol.${n}` as MessageKey)}
           onclick={() => onpick(`sym:${n}`)}
         >
-          <span class="glyph" class:brand={BRAND_SYMBOLS.has(n)}>{symbolGlyph(`sym:${n}`)}</span>
+          <span class="glyph">{symbolGlyph(`sym:${n}`)}</span>
         </button>
       {:else}
         <p class="hint">{ed.t("editor.icon.nothing_found")}</p>
@@ -251,12 +251,8 @@
   }
   .glyph {
     font-family: "Deck Symbols";
-    font-weight: 900;
-    font-size: 20px;
-  }
-  .glyph.brand {
-    font-family: "Deck Brands";
     font-weight: 400;
+    font-size: 20px;
   }
   .lib .cellbtn {
     background: #181c23;

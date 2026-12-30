@@ -46,6 +46,9 @@ typedef struct {
 // Returns 0, or -1 if `root` is too long.
 int deck_fs_posix_init(deck_fs_t *fs, deck_fs_posix_t *state, const char *root);
 
+// From now on nothing is changed: every write, rename, remove and mkdir through `fs` fails and does nothing.
+void deck_fs_read_only(deck_fs_t *fs);
+
 #ifdef __cplusplus
 }
 #endif

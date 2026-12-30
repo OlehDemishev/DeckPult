@@ -2,29 +2,56 @@
 
 <!-- summary:start -->
 **Stage:** Phases 0–5 merged into `main`; the Mac app has Settings and a menu bar panel. ES3C35P checked on the device; the
-7B and the ESP32-2424S012 never ran yet
-**Updated:** 2026-12-22
+7B runs at 36 frames a second since 2026-12-22 (pull/60); the ESP32-2424S012 never ran yet
+**Updated:** 2026-12-30
 
 **Now:**
-- Smart home from the deck (pull/50, pull/52): works on Oleh's lamp; the app built from `main` has not run with it yet
+- Building by dragging in the editor, changes on the deck at once (pull/88, merged, D-093); in the app 0.0.15 on Oleh's Mac, confirmed by Oleh on 2026-12-27. The ES3C35P stays on the open page meanwhile (pull/89, on the board since 2026-12-30)
+- Permissions that survive an update (pull/87, merged): local builds signed with a certificate; the first one is 0.0.15
+- Native app for iPhone and iPad (pull/86, merged, D-092): on Oleh's iPhone 17 Pro Max with the pages of the 7B, confirmed by
+  Oleh on 2026-12-27; not on the iPad yet
+- Web deck for iPad and phone (pull/85, Phase 3b): connected on the iPad mini; pages and swipes there not confirmed.
+  In the app 0.0.14 on Oleh's Mac since 2026-12-27, together with pull/80
+- Key for dark and light colours in the side strip, and a schedule in the Mac app (pull/79): on the ES3C35P with the
+  app 0.0.11, confirmed by Oleh on 2026-12-25; the 7B still needs the firmware
+- Phase 6 in order, at Oleh's request (2026-12-25): flashing a new board from the Mac app, first run, three computers for one deck
+- Live values in the editor preview (pull/78): in the installed app 0.0.10
+- Editor preview in the deck's light colours and with the month (pull/77, merged): in the installed app too
+- Light mode (pull/76, merged): on both of Oleh's decks with the app 0.0.8, confirmed by Oleh on 2026-12-23
+- Calendar and statistics page (pull/75, merged): on the ES3C35P with the app 0.0.7, confirmed by Oleh on 2026-12-23
+- Watch-like look: both parts are done and confirmed on the ES3C35P (pull/73, pull/74); on the 7B with pull/76
+- Claude's questions on the deck (pull/65, pull/66, merged): behind a setting that is off
+- Oleh's Mac runs the app 0.0.15 (main, pull/80, pull/88, pull/89) since 2026-12-27; the ES3C35P that of pull/89 since 2026-12-30, the 7B that of pull/76
+- Night work without Oleh (2026-12-23), merged: pull/67 to pull/70, small fixes and German and Ukrainian in the app and on the decks
+- Waveshare 7B (pull/60, merged): 36 frames a second, Oleh's pages are on it, confirmed by Oleh
+- Firmware updates from the Mac app (pull/59, merged): good update, crashing firmware and pulled cable passed on the ES3C35P, confirmed by Oleh
+- Smart home from the deck (pull/50, pull/52): works on Oleh's lamp, also with the app built from `main` (0.0.1, installed on their Mac)
 - Mac first: Oleh wants the Mac side finished before Windows goes on (2026-12-22). The Windows work ends with pull/45–48;
   no further Windows stage without asking him
 
 **Next:**
 - Mac app: the first release (`scripts/release-mac.sh`), once Oleh has the Apple credentials
-- Mac app: update the deck's firmware from the app
-- Hardware gates on the 7B and the ESP32-2424S012; then Phase 3b or Phase 6
+- Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
 **Needs Oleh:**
+- Approve D-093 (edits reach the deck without a button)
+- 🔧 Try the app on the iPad mini too: connect it to the Mac by cable. Approve D-092
+- 🔧 Try the web deck on the iPad mini or the Xiaomi 11T: pages and swipes. Approve D-091
+- 🔧 Later: the 7B still has the firmware of pull/76; a new one brings the colour key and keeps the open page
+- Decide whether the calendar shows appointments: the app then needs access to the Mac's calendar
+- Decide whether DeckPult may switch on Claude's accessibility mode by itself while a question waits (docs/CLAUDE-QUESTIONS.md)
+- Say which key of the main page gives way to the Claude tile
+- 🔧 Try the update button in the app's own window on the ES3C35P, once an installed app brings firmware
+- Before the first release: make the release key for firmware and keep it (docs/FIRMWARE-UPDATE.md, "Signature")
 - Say which key of the full main page gives way to the "Smart home" tile
 - Smart home, not tried yet: long press, the timer to its end, the timer with the Mac asleep, a second lamp
 - On GitHub, Settings > Security: turn on "Private vulnerability reporting" and Dependabot alerts (docs/SECURITY-AUDIT.md, 22 and 37)
-- Before Phase 3b starts: is the phone deck a store app or a web page, and should lamps work while the computer is off? (D-090)
+- Should lamps work from the phone while the computer is off? (D-090)
 - First Mac release (the Apple Developer account is there): a "Developer ID Application" certificate, `xcrun notarytool store-credentials`; then
   run the script and the `gh release create` command it prints (app-macos/README.md, "Release")
 - Try the released app in place of the hand-made one in `~/Applications`: macOS asks for its permissions once more
 - Decide on Tuya keys without a developer account: ask Tuya for an own client id? (docs/TUYA-KEYS.md, with a draft)
-- 🔧 Connect the 7B and ESP32-2424S012 and check them (pull/3, pull/4, pull/5 were merged on 2026-12-21 by Oleh's decision
+- 🔧 Connect the ESP32-2424S012 and check it (pull/3, pull/4, pull/5 were merged on 2026-12-21 by Oleh's decision
   with only the ES3C35P checked)
 - Look at the Mac app's Settings and menu bar panel; approve a Claude Code request from the panel; try brightness on the board
 - Try "next" on the side strips, the "open an application and switch to a page" key, and Matter with a real device
@@ -43,12 +70,357 @@
 - Before release: request an own USB product ID from Espressif (github.com/espressif/usb-pids)
 <!-- summary:end -->
 
+## 2026-12-30 — The open page is kept, checked on the ES3C35P (branch `feat/deck-keeps-page`)
+
+Done: the firmware of pull/89 is on the ES3C35P, after a copy of its flash; written and compared.
+Checked on the board over USB by the orchestrator session, at Oleh's word ("flash it and check it", by voice), without a look at the
+screen: the board's own log named the page it built. An edited layout keeps the open page, twice in a row and with the pages in
+another order; a deleted open page and another layout lead to the start page. Oleh's layout was put back and read back the same.
+Left: the way back out of folders was tested in the simulator only (it needs a touch). The 7B was not flashed.
+
+## 2026-12-27 — The boards stay on the open page while a layout is edited (branch `feat/deck-keeps-page`)
+
+Done: after a new revision of the same layout a board keeps the page it shows and the way back out of folders; before, it went to the
+start page every time, which the automatic sending of pull/88 would do on every change. A page that is gone, and another layout, still
+lead to the start page. The virtual deck and the iPhone app did this already.
+Checked: simulator and C++ tests (148, one new); firmware builds for all three boards.
+Confirmed by Oleh on 2026-12-27 in the installed app: building a page by dragging (pull/88). This firmware is not part of that.
+Installed: the app 0.0.15, signed, on Oleh's Mac with copies of the old app and data; the ES3C35P linked over Bluetooth.
+Pull/88: GitHub had no Mac for the iPhone and Mac release jobs; both passed locally on the same commit, so it was merged.
+Left: 🔧 not on a board yet. Live values are cleared until the computer sends them again, as before.
+
+## 2026-12-27 — Building pages by dragging (branch `feat/editor-drag-build`)
+
+Done: the editor works like Ulanzi Studio, at Oleh's request. A searchable list of actions on the right (keys, computer, pages and
+folders, live tiles, plugins, installed applications) is dragged onto the deck; on a tile it replaces the action. Tiles of any size make
+way for a moved or resized one. A tile goes to another page through the page list or a folder tile, and takes its computer action along.
+"New folder" makes its page with a way back. Changes go to the deck on their own about a second after the last one (D-093).
+Checked: editor 262 tests, check and build; web deck check and tests; translations; in a browser with the mock
+app: 7B landscape, ES3C35P portrait, round deck; drag, make way, replace, folder, page list, Escape.
+Pull/87: the Mac release job got no runner on GitHub; the same script had passed locally, so it was merged.
+Left: not tried in the installed app or on a real deck. The boards jump to the start page after every sent change; that needs a
+firmware change (next branch). No rearranging by finger on the iPhone or iPad yet.
+
+## 2026-12-27 — Keep the permissions over an update (branch `feat/stable-signature`)
+
+Done: `scripts/release-mac.sh <version> --local` signs with the "Apple Development" certificate in the keychain, found by itself; ad hoc
+with a warning when there is none. Releases (Developer ID, or unsigned) are made as before. Cause: the installed 0.0.14 is signed ad hoc,
+so its Accessibility entry fitted an earlier build only, and the keys of the iPhone deck did nothing. When macOS refuses a key press,
+the menu bar icon now shows the orange dot and the panel says why, with a button to System Settings.
+Checked: two builds of different code with `--local`: `codesign --verify --deep --strict` passes, their requirements are the same for the app
+and for Node.js and name no cdhash, and the second build meets the requirement of the first. Without a certificate the command warns
+and signs ad hoc. All Mac app tests, editor check and tests, translations. pull/86 was merged with two CI jobs that GitHub gave no
+computer; both were run on the Mac (tests and build of the iPhone app, Mac release build), without starting the released app.
+Left: not installed. The installed app also has pull/80, which is not in `main`: the next build for Oleh's Mac has to contain it. The deck
+itself does not show a refused key: the protocol has no message for it. A script of the user that fails for the same reason
+(`claude-say.js`) only gives an exit code, so it does not show the notice; the next refused key does. The notice was not seen on a
+screen yet.
+
+## 2026-12-27 — Native deck app for iPhone and iPad (branch `feat/ios-app`)
+
+Done: `app-ios/`, a SwiftUI app after the mock-up Oleh approved: pairs with the QR code of the Mac app, pages, folders that open out
+of their tile, dials, volume strip, dark and light, Claude's questions, list of pages, settings, dark screen. Own arrangement for
+iPad and iPhone in both orientations. Handshake and encryption moved into `DeckPultWire`, shared by both apps; no protocol change.
+Copying pages in the editor keeps a page of one widget (the calendar) over the whole screen; it became one small tile before.
+Checked: 17 tests on the Mac, five of them against the Mac app's real Wi-Fi server and registry (pairing key, pages, icon, live values, keys, swipes,
+reconnecting, a wrong key, a question); build for iOS 27.3, unsigned; pictures of all 14 pages of Oleh's layout at six screen sizes, with
+made-up values. Mac app, editor and translation checks pass.
+Installed on Oleh's iPhone 17 Pro Max (iOS 27.4) the same day, signed with their team's existing profile (valid until 2027-12-21).
+It connected at 15:44 by the QR code and took 15 pages; Oleh confirmed it on the screen ("на экране ок"). All 135 tiles of the 7B are there, with their 51 actions.
+Left: finding the computer by Bonjour is untested. For use outside
+the home network: `Pairing` keeps one host, `HostFinder` knows only Bonjour, and `HostAddress.excludedPrefixes` leaves out `utun`,
+so an address in a VPN is never offered. Put off by Oleh on 2026-12-27 ("only at home for now"); options for later:
+Tailscale, or a relay of our own before a public release. App Store release not prepared. No weather panel, no music keys. Copies of pages
+made before keep the small calendar.
+
+## 2026-12-27 — An iPad or phone as a deck (branch `feat/web-deck`)
+
+Done (D-090, D-091): the Mac app serves the page of `deck-web` and pairs it with a QR code (menu bar panel, or Settings, Decks). It shows the same
+pages, tiles and live values as a board, with swipes that follow the finger, folders that grow out of their tile, dials and long
+presses. The computer presses the keys, from the pages it sent itself. A web deck always takes its pages from the computer, so an
+old open page cannot overwrite newer edits. "Forget deck" works while it is connected. The protocol did not change.
+New dependency: `@noble/ciphers` 2.5.0 (MIT), because a page over HTTP has no WebCrypto.
+Checked: virtual deck 154 tests, web deck 10, editor 251, plugin host, all of `swift test`, translations. The real app code with a
+separate data folder and the page in macOS WebKit, at the sizes of an iPad mini, iPhone 17 Pro Max and iPhone 13 mini: drawing, swipes,
+folders, a dial, connecting through the QR code, coming back after a restart of the app, missing code, wrong key.
+Fixed on the way: opening the app while it runs (Finder, Spotlight) showed nothing; now it opens the settings. Tried in the
+installed app 0.0.14.
+Left: a real iPad or phone. That keys arrive in other applications (only the events are tested). No Claude questions, side strips, weather
+or full-screen calendar and statistics panels yet. The page cannot keep the screen on: Auto-Lock has to be Never. The Windows app does not
+serve it.
+
+## 2026-12-25 — Colour key on the deck, and a schedule (branch `feat/appearance-schedule`)
+
+Done, at Oleh's request (D-059): the right side strip has a fourth key, a half circle, that switches between dark and light colours at
+once, also without a computer. In the Mac app a deck's appearance is like the Mac, by hand, or on a schedule with two times (which may
+go over midnight). With the first or the last, the key on the deck holds until the next automatic change; the settings say so.
+Checked: simulator pictures of the 7B and the ES3C35P in dark and light, and its 148 tests; `swift test`; editor tests; translations; the
+firmware builds for all three boards.
+On the ES3C35P with the app 0.0.11: "on screen ok" from Oleh.
+Left: the 7B has the old firmware. Without the app the colours last only until it connects again. Upright
+and round decks have no strips, so no key. The Windows app ignores the key and has no schedule.
+
+## 2026-12-23 — Live values in the editor's preview (branch `feat/editor-live-values`)
+
+Done: the editor's preview shows what the computer shows on the deck: the clock, the rings of CPU, memory and SSD, levels as bars,
+live labels, icons, colours and the on state. The Mac app remembers the tile updates it sent to each connected deck and forgets
+them when the deck does; the editor asks with `tiles.get` and follows `tiles.changed` (docs/EDITOR.md). The protocol and the
+firmware did not change. The test `refusalsAndLostLinks` of the firmware update waited only 0.2 s for an answer and failed on
+GitHub's busy Macs, on `main` too; it now waits 2 s where the answer is missing.
+Checked: editor check, 251 tests and build; `swift test`; translations; the same three pages in the editor and in the simulator,
+as the 7B and as the ES3C35P in landscape, in light colours: rings, clock, bars and texts match.
+The app 0.0.10 with it runs on Oleh's Mac with both decks linked.
+Left: nobody looked at the preview in the installed app yet; portrait, dark colours and a round deck were not compared by picture. The
+Windows app sends no values, so its preview stays without them.
+
+## 2026-12-23 — Editor preview in light colours, with the month (branch `feat/editor-preview-light`)
+
+Done: the preview has the colours of the deck it shows, dark or light, and follows a change at once (`Device.light` in the bridge,
+from the Mac app's setting; missing = dark, as in the Windows app). A tile with the calendar shows this month, a page-wide one
+with year and arrows, a one-cell one the day over the month's name: ports of `deck_theme.c`, `deck_calendar.c` and `month_draw()`.
+Checked: editor check, 245 tests (colours compared with the firmware's source) and build; all Mac tests; virtual deck tests; the
+same pages in the editor and in the simulator side by side, 7B and ES3C35P, light and dark, with and without a wallpaper.
+Left: the clock and the rings are still empty in the preview, they need the live values. Not tried in the installed app.
+
+## 2026-12-23 — Light mode (branch `feat/light-mode`)
+
+Done, at Oleh's request: the deck has light colours (D-058) on every screen: tiles, calendar, weather, overview, questions, pairing,
+update. The Mac app's settings offer dark, light, or the same as the Mac for each deck, and follow the Mac when it changes.
+Protocol: one optional field, `SettingsUpdate.light`; generated code and fixtures updated.
+Checked: simulator (148 tests; pictures on all boards, changed while a question is open), Mac app (256 tests), virtual deck,
+generated code, translations, firmware builds for all three boards.
+On 2026-12-23 both decks were flashed (whole flash copied first, writing verified) and set to light; the 7B also got the pages Desk,
+Computer and Calendar, and with them the app's unsent edit, an empty key "123" on the Claude page. Both link again.
+Oleh, 2026-12-23, on both decks: «На экране ок».
+Left: speed on the 7B with this look not measured. The editor's preview stays dark, and the Windows app has no switch for it.
+
+## 2026-12-23 — Calendar and statistics of the computer (branch `feat/calendar-and-stats`)
+
+Done, at Oleh's request: folder tiles show live values (D-057). A calendar tile (2 x 2) opens a full page with arrows to the other
+months; CPU, memory and disk open a page with all figures. New in `system-media` 0.7.0: disk, graphics, swap, memory and disk in GB,
+network speed, uptime, busiest app, calendar; every figure is read once per round, and only changes are sent. The editor can switch
+live values on for a folder tile. A picture of a page whose values change keeps for 15 s, so that its folder still opens smoothly.
+Checked: simulator (145 tests, pictures on all boards), plugin host (typecheck, 106 tests), editor (check, 220 tests), the plugin's
+real readings on the Mac mini, firmware builds for all three boards.
+Oleh, 2026-12-23, on the ES3C35P: «На экране ок».
+Left: the 7B still has the old firmware. Right after a restart of the deck the first sending of the pages was refused ("LayoutPage
+without LayoutBegin", while Bluetooth connected); the second one, after a restart of the app, went through. Cause not looked into.
+The editor's preview shows a calendar tile without the month. No appointments: that needs access to the
+Mac's calendar. Processor temperature needs administrator rights and is left out.
+
+## 2026-12-23 — Folders grow, and the deck matches the mock-up (branch `feat/folder-grows`)
+
+Done: a folder's page grows out of its tile and shrinks back (D-055), with the page behind darkened; a touch meanwhile is not lost.
+Oleh asked why the deck did not look like the mock-up. In the firmware: larger icons on the 3.5" screen, new icons `camera`,
+`lightbulb`, `microphone`, `microphone_off`, round side buttons with a longer volume track, the date under a clock in orange, play
+and mute keys that light up (D-056). In `system-media`: a clock with the date and a microphone key. The rest is Oleh's own layout:
+the wallpaper "graphite" shows through the tiles, and the start page has neither levels nor a clock. A start page "Desk" as in the
+mock-up is prepared outside the repository.
+Checked: simulator tests (141), editor (check, 220 tests, build), plugin host (typecheck, 104 tests), pictures of the animation and of
+the page on all boards in both orientations, firmware builds for all three boards. GitHub runs checks
+for pull requests again.
+On the ES3C35P, with the measuring firmware: at first the page grew at 33 frames/s, because the new page was built and drawn
+meanwhile. Now the animation starts from the pictures and the page is built afterwards; colours are blended once per run of equal
+pixels. Result: about 54 frames/s (3-4 dropped of some 20), first frame after 36-70 ms, 130 ms right after a restart. Swipes as before (61).
+Then the normal firmware, app 0.0.6 and the page "Desk" went to Oleh's ES3C35P; the app sent the layout (revision 43).
+Oleh, 2026-12-23: «На экране ок».
+Left: the 7B is not flashed; there the page is uncovered, not scaled.
+The microphone key was not confirmed separately on a real microphone. The ESP32-C3 keeps its old page change.
+
+## 2026-12-23 — A look like a watch (branch `feat/watch-look`)
+
+Done: the firmware UI and the editor's preview follow the mock-up Oleh approved (D-054). Black background, large corners,
+tiles in a dark tint of their colour and in the full colour while on; levels as rings with the number inside; large digits;
+page dots in the status bar; link icons only while no computer is connected; side strips as pills. A key shrinks under the
+finger and springs back. Inter (OFL-1.1) and Phosphor (MIT) replace Montserrat and Font Awesome in the firmware and the editor.
+Checked: simulator pictures of all three boards (3.5" upright and on its side), panels, a question, a dial; ctest 137 of 137
+(geometry files regenerated; the round picture check now looks for the page name, as the background is black); editor check,
+220 tests and build, preview looked at in a browser for the three mock decks; firmware builds for all three boards;
+translations and board profiles. macOS and Windows apps are unchanged, their tests were not run here.
+On the ES3C35P (flashed with Oleh's yes, only the active app slot, whole flash copied first): boots, keeps its layout (revision 42), links
+over USB and Bluetooth. Measured with `es3c35p-perf`, which now taps a key too: page swipes about 16.2 ms a frame (61 a second) with
+a few frames lost in the first swipe; one frame of a key press takes about 14 ms of work. A press shows only some 12 frames, on average 35 ms
+apart: the key moves 3 pixels a side, so probably there is often no new picture to draw.
+Oleh confirmed the look on the screen ("на экране ок", 2026-12-23). GitHub ran no checks for this PR; all of them except the Windows tests ran on the Mac.
+Left: the rings' animation was not measured. After a restart the board twice did not come back
+through a USB hub ("persistent enumeration failures" in the Mac's log) until the cable was plugged in again. Folders do not grow out of their tile yet. No
+light look. The mock-up showed the time in the status bar; the deck has no clock, so the bar has none.
+
+## 2026-12-23 — App 0.0.5 installed, ES3C35P flashed (branch `docs/small-deck-confirmed`)
+
+Done: with Oleh's yes, 0.0.5 replaced 0.0.2 on Oleh's Mac, and the ES3C35P got the firmware of the same build (`aa0da3a`). Only the active
+app slot was written, so pairing, settings and layout stayed. App, its data and the deck's whole flash were copied first.
+Checked: the flash was verified after writing; the deck links over USB and Bluetooth without new pairing and accepted its layout again
+(revision 42); the app's data was unchanged after its first start. Oleh confirmed that the deck works.
+Left: the 7B is not flashed, no data cable. This firmware has no update key, so the ES3C35P takes updates over the cable only, not from the
+app. The setting for Claude's questions stays off.
+
+## 2026-12-23 — "Not connected" readable in the smallest editor window (branch `fix/deck-list-not-connected`)
+
+Done: in a narrow window the list of decks is 16 points wider, "not connected" takes two lines, and the screen size goes when "Bluetooth" needs the room.
+Checked: in a browser at 900 × 560 and 1100 × 760 in Ukrainian, at 900 × 560 in German; editor tests.
+Left: nothing.
+
+## 2026-12-23 — The firmware's own screens in German and Ukrainian (branch `feat/firmware-languages`)
+
+Done: pairing code, "pairing failed", "no computer", firmware update and "no weather yet" are built into the firmware in English, German and Ukrainian.
+The Mac app tells every deck its language when it connects (`SettingsUpdate.language`, a field the protocol already had); the deck keeps it. On
+the round screen a long "no weather" text ran over its icon: then the icon is left out.
+Checked: simulator on all three screens in both languages (new test, fails on a letter the font lacks) and by eye on the screenshots; 137 simulator
+tests, 254 Mac app tests; all three boards build. Image size before and after, bytes: 7B 2,022,912 and 2,023,856; ES3C35P 2,009,840 and
+2,010,768; ESP32-2424S012 1,336,416 and 1,337,424 (72 percent of its slot).
+Left: not flashed to a deck. A new deck pairs in English until it has met the app once. The labels of the default layout stay English. The Windows
+app does not send the language yet.
+
+## 2026-12-23 — German and Ukrainian texts read through (branch `fix/german-ukrainian-texts`)
+
+Done: all 999 texts read in both languages. Ukrainian: one word for the deck ("пульт", used in 72 texts; "дек" in 24 is gone) and one for a session
+("сеанс"), Apple's names for the macOS settings ("Доступність", "Автозапуск"), one apostrophe. German: the direct form of address everywhere,
+a space before "…". In all languages: the text that said the app cannot update the deck's firmware. Cut-off words in the editor, the menu bar
+panel and the Wi-Fi window: shorter words or a layout that gives way. The editor window can no longer be made smaller than its page (900 × 560).
+Checked: the editor in a browser in both languages at 1100 and 900 points with a script that looks for cut texts; the Mac windows by measuring
+the texts, not by eye; editor, plugin host and Mac app tests.
+Left: at the smallest window "not connected" in the deck list is still cut. Matters of taste are listed in the pull request. The firmware's own
+screens are always English (next branch).
+
+## 2026-12-23 — Long Cyrillic text in a command widget reaches the deck (branch `fix/widget-text-bytes`)
+
+Done: the Mac app cut a widget's text after 31 characters, but the deck's field has 31 bytes and a Cyrillic letter takes two; the deck dropped the
+whole message and the tile stayed as it was. Now the text is cut by bytes, between characters, as in the Windows app.
+Checked: a new test with a Ukrainian line; all Mac app tests.
+Left: not seen on a deck.
+
+## 2026-12-23 — A device's new name reaches its page on every deck (branch `fix/names-on-every-deck`)
+
+Done: a new name given to a lamp in the "Smart home" window renamed its page only on the deck open in the editor. Now all decks follow; the
+others are saved in the app and wait for "Send to deck". This was the second cause of the trouble of 2026-12-22, when a name stayed on the
+big deck only; the first, a refused save because of tiles without a size, was fixed in pull/64 (not in the installed 0.0.2 yet).
+Checked: a new test that fails with the old code; editor check, all editor tests and build.
+Left: not tried in the running app or on a deck.
+
+## 2026-12-22 — Answer Claude's questions through its window (branch `feat/claude-window`)
+
+Done: the part of D-071 that was missing: `ClaudeAppWindow` finds the session in Claude's window, opens it by link and presses the
+button. A setting "Show Claude's questions on the deck", off by default. Claude's accessibility mode is on only while a question waits.
+Checked: a trial with the real Claude app by a small program (allowed by Oleh); the finished code against a web page in Claude's
+place, also with a long page and a minimised window; Mac app tests; the hook's fields.
+Left: the finished code has not run with the real Claude app or on a deck. Nothing installed or flashed.
+
+## 2026-12-22 — Claude's questions on the deck (branch `feat/claude-questions`)
+
+Done: D-071. New optional messages `Question` / `QuestionAnswer`; a question panel in the firmware for every screen; the Claude Code
+plugin reports the question at the end of a turn and its Status tile turns orange; the Mac app shows it on the decks and passes the
+answer on through one interface, `ClaudeWindow`. The virtual deck and the simulator speak the messages. docs/CLAUDE-QUESTIONS.md.
+Checked: fixtures in C, Swift, TypeScript and C#; the simulator's 131 tests, with a script of taps on all three boards; virtual deck,
+plugin host and Mac app tests (Mac with a stand-in for Claude's window); all three firmwares build. Not on a deck, not with Claude.
+Left: the real `ClaudeWindow`. Until Oleh decides how the app may look into Claude's window, it has none and the feature stays off.
+
+## 2026-12-22 — A layout with tiles without a size can be saved again (branch `fix/tile-spans`)
+
+Done: scripts had written the lamp pages of Oleh's small deck without `colSpan` / `rowSpan`. The deck and the editor showed them as one cell, but the
+app refused every later save of that deck. Both apps now read a missing span as 1, wherever pages come from. When the app refuses a layout and
+the editor finds no problem itself, it shows the app's reason, in the full-width line instead of the toolbar, which cut it off.
+Checked: new tests for macOS, Windows (Core, on the Mac) and the editor; the refused document from the backup is accepted now.
+Left: in Oleh's installed app from the next build on. That small deck works again since the pages were copied from the big one.
+
+## 2026-12-22 — What the first run on a real Windows laptop found (branch `fix/windows-first-run`)
+
+Oleh's RedmiBook, Russian Windows 11: the app builds and starts there; nobody has looked at its windows yet and no deck was connected to it.
+Done: the Claude hook works in Git Bash when the user's folder has letters outside the system's code page (it goes to `~/.deckpult` first; Git's curl
+cannot open such a path). A widget command's output keeps letters outside the console's code page ("Grüße, Київ"). The plug-in host retries and
+gives up when a connection fails without a "close" event (Node.js 22.23.5 there), so it no longer stays behind. An older link that says Hello late no
+longer replaces the newer one, as on the Mac.
+Checked on that laptop: all Windows, Core and hook tests; on the Mac: Core, plug-in host and editor tests.
+Left: the app in `D:\Apps\DeckPult` there is still the build of c6dfb1a. Hook settings made before keep the old command, which works for most users.
+
+## 2026-12-22 — The newer link of a deck stays (branch `fix/newest-link-wins`)
+
+Done: when a deck is unplugged and plugged in again at once, the Hello of the old link could be handled after that of the new one; the old link then
+replaced the new one, closed, and the deck was gone from the app. Now the older link goes. Found by the test
+`aDeckWithAnotherProtocolVersionIsUpdatedToo`, which failed in about half of its runs.
+Checked: a new test that fails with the old code; the old test 20 times in a row; all app tests (238) on Oleh's Mac.
+Left: the Windows app has the same rule (`DeckRegistry.OnEstablished`), not changed here.
+
+## 2026-12-22 — First run of the 7B: jerky and dark (branch `fix/waveshare-7b-display`)
+
+On the board, with `main` at cddad2e: picture, touch controller (GT911) found, USB link to the app up. Oleh: the menu is very jerky; the
+brightness was normal on the UART1 connector and dropped a lot after the cable moved to USB. Touch accuracy is not confirmed.
+Done, jerky: page pictures move instead of redrawing 1024x600 for every step. A DMA channel copies each frame from PSRAM: by the CPU the slowest
+strip took 2082 us of the 1155 us there are, and 12 % came late in a self-test of 150 s. The interrupts run on core 0.
+Done, faster: 36 frames a second instead of 26 (1200 x 620 clocks at 26.67 MHz). The shorter blanking is not Waveshare's; it lies within the limits of
+another 1024x600 panel's datasheet (boards/, "notes"). Alone, the DMA channel takes 0.55 ms for a strip, beside a busy core 1 up to 2.3 ms, so a
+timer on core 1 now holds it when a strip would come late. 40 frames ran clean too, but a page then took no presses for up to 0.52 s after a swipe.
+60 is out of reach: it needs more than the 72 MB/s this PSRAM delivers.
+Done, black or without touch: writes to the IO expander without a pause get lost (0 to 15 of 20 rounds in nine self-tests; none with 10 ms between them).
+Writes now keep 10 ms apart, pin levels and PWM value are read back after switching on and every 5 s and written again if they differ, and the GT911
+starts again when it stops answering. The dim screen is not explained: the expander held full brightness each time it was read.
+Done: files are read in pieces of 512 bytes, a flash read holds back the panel's interrupt.
+Done, if DMA ever fails for good: the CPU copies the frames (0.89 ms for a strip on average, 2.1 at most) and the pixel clock is halved, or core 0 would get
+to nothing else.
+Checked: simulator and C++ tests; all firmwares build; two independent reviews, findings fixed. Self-tests on the 7B: 10 minutes and, with the last
+fixes, 2 minutes: 36 frames a second, no slips, no lost interrupts, no wrong picture rows, no DMA failures, no late strip while a page moves; presses are
+taken at most 0.34 s after a swipe. DMA given up on purpose: 90 s without a restart, about 18 frames a second, some interrupts lost. Five chip resets
+(before the last fixes): light and touch came up each time. Oleh saw the test screen: "Абсолютно все работает. Я вижу цвета."
+Checked by Oleh: after moving the cable to the USB connector the screen came on by itself ("Да, переставил, работает"); with their pages on the deck,
+asked whether the screen is all right and the firmware can be merged: "Да, вливай". They did not mention the four edges separately.
+GitHub had no macOS runner for "Generated code + macOS app"; its steps ran on Oleh's Mac. All passed but one test, which has nothing to do with this
+branch (same app code as `main`): `aDeckWithAnotherProtocolVersionIsUpdatedToo` fails in about half of its runs. Suspected: in `DeviceRegistry` an older
+link that says Hello late replaces the newer one.
+Left: why the screen was dim at first; the fix for the test above, in a branch of its own.
+
+## 2026-12-22 — "Copy from another deck" takes the key actions along (branch `feat/copy-with-actions`)
+
+Done: the copy also brings what the keys do and which application opens which page; both move to the new page when a page is split. Undo and redo
+take pages and actions together. A page with a finer grid of its own keeps it where the keys stay at least 80 px; a page that is split takes swipes.
+Checked: editor tests, type check, build; a dry run on Oleh's ES3C35P pages for the 7B: 12 pages, all 37 actions and 7 rules, no problems.
+Merged at 73fe794 with GitHub's "Generated code + macOS app" still waiting for a runner; its steps passed on Oleh's Mac instead: `gen-proto.sh --check`,
+builds of editor, virtual deck and plugin host, `swift build`, `swift test` (237 tests).
+Copied to the 7B on 2026-12-22 with the editor's own functions while the app was closed (12 pages, 126 tiles, 37 actions, 7 rules); the deck confirmed it.
+Left: the way through the editor's window: Oleh's first try did not work, and no editor window appears in the log.
+
+## 2026-12-22 — Firmware updates from the Mac app (branch `feat/firmware-update`)
+
+Done: steps 1 to 5 of [FIRMWARE-UPDATE.md](FIRMWARE-UPDATE.md). The deck takes a signed update over USB into its second slot, starts it on trial and goes back by
+itself if display, touch, storage or links fail or the firmware hangs in its first 20 seconds. Settings > Decks and the menu bar panel
+offer the update and say how it went. Scripts build and sign the files. New protocol messages, `PROTOCOL_VERSION` stays 1.
+Checked: here, not on a deck: update logic with every reason to refuse and every failing step; the update screen in the simulator for all
+boards; `swift test` with the virtual deck checking a real signature (good, goes back, wrong key); the signing script against the deck's own
+code; all three firmwares build.
+An independent review by a second agent approved the protocol change and found mistakes in the code, now fixed. The worst: with about every
+second update the 20-second trial ended at once, so a bad firmware would have stayed. Also: a firmware on trial could delete a layout it
+cannot read, the update screen could stay for good, and the app could report success after a cable pulled during the trial.
+On the ES3C35P (2026-12-22, D-053 accepted by Oleh that day): its flash was copied, and the old firmware came back from the copy over USB.
+An update to 0.0.2 took 42 s and was kept after its trial; 0.0.3, built to crash after 12 s, gave way to 0.0.2 by itself, and the app
+code said so. The layout stayed. Oleh pulled the cable 19 s into an update to 0.0.4: the deck came back with 0.0.2 and its layout, and the same update then went through
+(53 s). This ran the app's USB and update code without its window. The deck now runs the test build 0.0.4-dev, which takes updates
+signed with this Mac's test key.
+Oleh confirmed the screen ("на экране ок").
+Left: 🔧 the button in the app's window on the deck; power lost during the 20-second trial; the other two boards. No release key exists, so normal builds take no updates.
+Windows does not offer updates.
+
+## 2026-12-22 — Plan for firmware updates from the app (branch `feat/firmware-update`)
+
+Done: proposal D-053 with [FIRMWARE-UPDATE.md](FIRMWARE-UPDATE.md): source of the firmware, signature checked by the deck, what happens when cable or power go,
+the way back.
+Checked: against the repository and the ESP32 core in use: all boards have two slots, the core is built with rollback in the bootloader.
+Left: approval, then the code. No code yet, nothing tried on a deck.
+
+## 2026-12-22 — The app built from `main` runs with the deck and the lamp (branch `docs/main-build-confirmed`)
+
+Done: `scripts/release-mac.sh 0.0.1`, signed for this Mac only, replaced the hand-made app in Oleh's `~/Applications`. Not published.
+Checked: the script's own checks; deck (USB) and lamp connect, the plugin host runs on the bundled Node.js, a Claude hook without the key is refused (403).
+Oleh confirmed the lamp on the deck with this build.
+Left: a Claude Code request answered on the deck was not confirmed with this build. Not tried: long press, the timer to its end, the timer with
+the Mac asleep, a second lamp. `listensLaterWhenThePortWasTakenAtFirst` failed once in CI on `main` and passed when repeated (12 of 12 runs here
+passed); the cause is not known, perhaps another test took the freed port.
+
 ## 2026-12-22 — The phone as a deck without a board: goal written down (branch `docs/phone-as-deck`)
 
-Done: D-090 and Phase 3b say what Oleh wants from it: everything the deck can do, lamps included. Two open questions are noted.
+Done: D-090 and Phase 3b say what Oleh wants from it: everything the deck can do, lamps included. Two open questions are noted (the first, store app or web page,
+was answered on 2026-12-27 by D-092).
 The order does not change: the Mac comes first.
 Checked: documents only.
-Left: Oleh's answers, before Phase 3b starts.
+Left: Oleh's answer about lamps while the computer is off.
 
 ## 2026-12-22 — Smart home confirmed on the real lamp (branch `docs/smart-home-confirmed`)
 

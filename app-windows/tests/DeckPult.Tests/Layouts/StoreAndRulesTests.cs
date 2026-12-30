@@ -63,7 +63,8 @@ public class LayoutRulesTests
         Assert.NotNull(Problem(_ => { }, start: "nowhere"));
         Assert.NotNull(Problem(p => p[0].Tiles[1].KeyId = p[0].Tiles[0].KeyId));
         Assert.NotNull(Problem(p => p[0].Tiles[0].ColSpan = 3));
-        Assert.NotNull(Problem(p => p[0].Tiles[0].RowSpan = 0));
+        Assert.NotNull(Problem(p => p[0].Tiles[0].RowSpan = 3));
+        Assert.Null(Problem(p => p[0].Tiles[0].ColSpan = p[0].Tiles[0].RowSpan = 0)); // no span = one cell
         Assert.Null(Problem(p => p[0].Tiles[0].Col = 4));
         Assert.NotNull(Problem(p => { p[0].Tiles[0].Col = 4; p[0].Tiles[0].ColSpan = 2; })); // outside the 5 columns
         Assert.NotNull(Problem(p => p[0].Tiles[1].Col = 0)); // overlaps tile 0

@@ -87,7 +87,31 @@ PB_BIND(deckpult_v0_ActivePage, deckpult_v0_ActivePage, AUTO)
 PB_BIND(deckpult_v0_ScreenPower, deckpult_v0_ScreenPower, AUTO)
 
 
+PB_BIND(deckpult_v0_Question, deckpult_v0_Question, 2)
+
+
+PB_BIND(deckpult_v0_QuestionAnswer, deckpult_v0_QuestionAnswer, AUTO)
+
+
+PB_BIND(deckpult_v0_FirmwareBegin, deckpult_v0_FirmwareBegin, AUTO)
+
+
+PB_BIND(deckpult_v0_FirmwareChunk, deckpult_v0_FirmwareChunk, AUTO)
+
+
+PB_BIND(deckpult_v0_FirmwareFinish, deckpult_v0_FirmwareFinish, AUTO)
+
+
+PB_BIND(deckpult_v0_FirmwareStatus, deckpult_v0_FirmwareStatus, AUTO)
+
+
 PB_BIND(deckpult_v0_Error, deckpult_v0_Error, AUTO)
+
+
+
+
+
+
 
 
 

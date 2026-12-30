@@ -1,3 +1,4 @@
+@_exported import DeckPultWire
 import Foundation
 import os
 
@@ -18,20 +19,6 @@ public enum LinkKind: Int, Sendable, Hashable, Comparable, CaseIterable {
         case .wifi: "link.wifi"
         }
     }
-}
-
-/// Size limits from docs/LINK.md.
-public enum LinkLimits {
-    /// An encoded `Envelope` is at most this long; longer ones are dropped without being buffered.
-    public static let maxEnvelopeSize = 33_024
-    /// CRC-32 after the envelope in a USB frame.
-    static let crcSize = 4
-    /// AES-GCM tag after the envelope in a Wi-Fi packet.
-    static let tagSize = 16
-    /// Longest Wi-Fi packet (one WebSocket message).
-    public static let maxWifiPacket = maxEnvelopeSize + tagSize
-    /// Longest COBS-encoded USB frame body (envelope + CRC, plus one code byte per 254 bytes and one more).
-    static let maxCOBSPiece = (maxEnvelopeSize + crcSize) + (maxEnvelopeSize + crcSize) / 254 + 1
 }
 
 /// Why a link ended. Transports use it to decide what to do with the port or connection.

@@ -1,4 +1,5 @@
 import DeckPultLink
+import DeckPultProtocol
 import Foundation
 import os
 
@@ -51,6 +52,11 @@ public final class EditorBridge {
     private let plugins: PluginHub?
     private let listApps: @MainActor () -> [InstalledAppInfo]
     private let info: AppInfo
+    private let isLight: @MainActor (String) -> Bool
+    private let tiles: @MainActor (String) -> [DPTileUpdate]
+    /// The deck whose live values the editor asked for, and the event with the next ones.
+    private var watched: String?
+    private var tilesTask: Task<Void, Never>?
     private let forgetKey: @MainActor (String) async throws -> Void
     private let post: @MainActor (String) -> Void
     private var observer: UUID?
@@ -63,17 +69,23 @@ public final class EditorBridge {
     static let log = Logger(subsystem: "org.deckpult.app", category: "bridge")
 
     /// - Parameters:
+    ///   - isLight: whether a deck shows light colours; call `appearanceChanged()` when an answer changes.
+    ///   - tiles: the live values of a deck's tiles; call `tilesChanged(_:)` when they change.
     ///   - forgetKey: deletes the deck's Wi-Fi key (`device.forget`).
     ///   - post: sends one text message to the editor.
     public init(sync: LayoutSync, actions: ActionEngine? = nil, plugins: PluginHub? = nil,
                 listApps: @escaping @MainActor () -> [InstalledAppInfo] = { [] },
-                info: AppInfo, forgetKey: @escaping @MainActor (String) async throws -> Void,
+                info: AppInfo, isLight: @escaping @MainActor (String) -> Bool = { _ in false },
+                tiles: @escaping @MainActor (String) -> [DPTileUpdate] = { _ in [] },
+                forgetKey: @escaping @MainActor (String) async throws -> Void,
                 post: @escaping @MainActor (String) -> Void) {
         self.sync = sync
         self.actions = actions
         self.plugins = plugins
         self.listApps = listApps
         self.info = info
+        self.isLight = isLight
+        self.tiles = tiles
         self.forgetKey = forgetKey
         self.post = post
         observer = sync.observe { [weak self] event in self?.forward(event) }
@@ -84,10 +96,44 @@ public final class EditorBridge {
         if let observer { sync.removeObserver(observer) }
         observer = nil
         ready = false
+        stopTiles()
     }
 
     /// The page (re)loaded: it has to ask for `app.info` again before it gets events.
-    public func pageLoaded() { ready = false }
+    public func pageLoaded() {
+        ready = false
+        stopTiles()
+    }
+
+    private func stopTiles() {
+        watched = nil
+        tilesTask?.cancel()
+        tilesTask = nil
+    }
+
+    /// Live values of a deck's tiles changed. Several changes in a row become one event, for the deck in the preview only.
+    public func tilesChanged(_ deviceId: String) {
+        guard ready, deviceId == watched, tilesTask == nil else { return }
+        tilesTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard let self, !Task.isCancelled else { return }
+            tilesTask = nil
+            if let watched { send(event: "tiles.changed", ["deviceId": .string(watched), "tiles": tilesJSON(watched)]) }
+        }
+    }
+
+    private func tilesJSON(_ deviceId: String) -> JSONValue {
+        .array(tiles(deviceId).sorted { ($0.pageID, $0.keyID) < ($1.pageID, $1.keyID) }.map { tile in
+            var fields: [String: JSONValue] = ["pageId": .string(tile.pageID), "keyId": .string(tile.keyID)]
+            if tile.hasLabel { fields["label"] = .string(tile.label) }
+            if tile.hasValueText { fields["valueText"] = .string(tile.valueText) }
+            if tile.hasProgress { fields["progress"] = .number(Double(tile.progress)) }
+            if tile.hasBgColor { fields["bgColor"] = .number(Double(tile.bgColor)) }
+            if tile.hasIconID { fields["iconId"] = .string(tile.iconID) }
+            if tile.hasToggleState { fields["on"] = .bool(tile.toggleState) }
+            return .object(fields)
+        })
+    }
 
     /// The user chose "Smart home" in the app: its window opens in the editor, once the page is there.
     public func openSmartHome() {
@@ -99,6 +145,11 @@ public final class EditorBridge {
     public func select(_ deviceId: String?) {
         selected = deviceId
         if let deviceId, ready { send(event: "device.select", ["deviceId": .string(deviceId)]) }
+    }
+
+    /// A deck changed between dark and light: the preview follows.
+    public func appearanceChanged() {
+        send(event: "devices.changed", ["devices": devicesJSON()])
     }
 
     // MARK: - Requests
@@ -193,6 +244,13 @@ public final class EditorBridge {
             }
             try Self.map { () throws(SyncError) in try sync.rename(deviceId, to: name) }
             return [:]
+
+        case "tiles.get":
+            try Self.check(params, required: ["deviceId"])
+            let deviceId = try Self.deviceId(params)
+            stopTiles()
+            watched = deviceId
+            return ["tiles": tilesJSON(deviceId)]
 
         case "layout.get":
             try Self.check(params, required: ["deviceId"])
@@ -401,7 +459,8 @@ public final class EditorBridge {
             try Self.check(params, required: ["deviceId"])
             let deviceId = try Self.deviceId(params)
             guard let deck = sync.deck(deviceId) else { throw Failure(.notFound) }
-            guard !deck.connected else { throw Failure(.busy, "the deck is connected") }
+            // A lost phone may stay connected for ever; without its key it is gone at once and has no pages of its own.
+            guard !deck.connected || deck.isWebDeck else { throw Failure(.busy, "the deck is connected") }
             do {
                 try await forgetKey(deviceId)
             } catch {
@@ -462,7 +521,11 @@ public final class EditorBridge {
     // MARK: - Output
 
     private func devicesJSON() -> JSONValue {
-        .array(sync.decks.map { $0.json() })
+        .array(sync.decks.map { deck in
+            guard case .object(var fields) = deck.json() else { return deck.json() }
+            fields["light"] = .bool(isLight(deck.deviceId))
+            return .object(fields)
+        })
     }
 
     private func respond(_ id: JSONValue, result: JSONValue) {

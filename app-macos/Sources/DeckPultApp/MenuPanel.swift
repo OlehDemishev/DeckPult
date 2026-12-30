@@ -24,6 +24,7 @@ struct MenuPanel: View {
                     model.plugins.answer(request, allow: allow)
                 }
             }
+            if KeyPermission.shared.refused { keysRefused }
             if devices.count > 1 {
                 Picker(strings["settings.decks.deck"], selection: Binding(get: { device?.id ?? "" }, set: { chosen = $0 })) {
                     ForEach(devices) { Text(model.name(of: $0.id)).tag($0.id) }
@@ -73,11 +74,37 @@ struct MenuPanel: View {
                 Label(strings["editor.home.button"], systemImage: "house")
             }
             .buttonStyle(.borderless)
+            if model.links.wifi.hasWebDeck {
+                Button {
+                    closePanel()
+                    model.openWebDeck()
+                } label: {
+                    Label(strings["webdeck.menu"], systemImage: "ipad")
+                }
+                .buttonStyle(.borderless)
+            }
             footer
         }
         .padding(14)
         .frame(width: 340)
         .background(WindowReader(found: panel))
+        .onAppear { KeyPermission.shared.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in KeyPermission.shared.refresh() }
+    }
+
+    private var keysRefused: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(strings["menu.keys_refused"], systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            Text(strings["menu.keys_refused.hint"]).font(.caption).foregroundStyle(.secondary)
+            Button(strings["settings.permissions.open"]) {
+                closePanel()
+                if let pane = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+                    NSWorkspace.shared.open(pane)
+                }
+            }
+            .controlSize(.small)
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     /// First-party plugins name an i18n key, a third-party one its own text.
@@ -105,6 +132,15 @@ struct MenuPanel: View {
                     }
                 }
                 Spacer(minLength: 0)
+            }
+            if let state = model.firmware.states[device.id], state.isRunning {
+                FirmwareStateView(state: state, strings: strings).font(.callout)
+            } else if model.firmware.offer(for: device.id) != nil {
+                Button(strings["firmware.menu"]) {
+                    closePanel()
+                    model.openSettings(at: .decks)
+                }
+                .controlSize(.small)
             }
             if !device.firmwareMismatch && pages.count > 1 {
                 Menu {
@@ -134,9 +170,9 @@ struct MenuPanel: View {
             // Sent when let go: the deck writes its settings to flash on every change.
             Slider(value: Binding(get: { brightness ?? Double(current.brightness) }, set: { brightness = $0 }), in: 5...100) { editing in
                 guard !editing, let value = brightness else { return }
-                model.displaySettings.set(
-                    DeckDisplaySettings(brightness: Int((value / 5).rounded() * 5), sleepAfterSeconds: current.sleepAfterSeconds),
-                    for: deviceId)
+                var settings = model.displaySettings.settings(for: deviceId)
+                settings.brightness = Int((value / 5).rounded() * 5)
+                model.displaySettings.set(settings, for: deviceId)
                 brightness = nil
             }
             .accessibilityLabel(strings["settings.decks.brightness"])

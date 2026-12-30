@@ -48,6 +48,8 @@ computer with a deck. On Windows `system-media` cannot read or control anything 
 | `setTile` | `{ deviceId, pageId, keyId, label?, iconId?, bgColor?, valueText?, progress?, toggleState? }` | Sends `TileUpdate` to the connected deck. A field left out stays as it was; `bgColor` 0 is the deck's own colour. The app cuts `valueText` to 31 and `label` to 47 bytes of UTF-8; a Cyrillic letter takes two |
 | `switchPage` | `{ deviceId, pageId }` | Sends `ActivePage` to the connected deck |
 | `holdPage` | `{ deviceId, pageId \| null }` | Opens a page and keeps it while the plugin waits for the user: app rules do not switch away. With `null`, or when the connection ends, the deck returns to the page the app knows last (an app rule, a "go to page" action or a pressed host key; decks do not report swipes) |
+| `questions` | `{ pluginId, questions: [{ id, sessionId, project, text, answers: [{ text, label, action }] }] }` | Claude Code plugin only, and only if `registered` lists the feature `questions`: every question that waits in Claude now, oldest first (docs/CLAUDE-QUESTIONS.md) |
+| `openQuestion` | `{ pluginId, deviceId }` | Likewise: opens the waiting question on that deck |
 | `saveSettings` | `{ pluginId, settings }` | Stores the given fields; the others stay as they are (the same holds for the editor) |
 | `request` | `{ pluginId, request: { id, title, source, detail, position, count, expiresInMs } \| null }` | What the plugin waits on the user for, shown as a card in the macOS menu bar panel with Deny and Approve; `null` once nothing waits. One per plugin, the newest replaces the one before. Texts are final, in the app's language; the app cuts `title` and `source` to 120 and `detail` to 500 characters. Gone when the plugin's connection ends |
 
@@ -55,7 +57,7 @@ computer with a deck. On Windows `system-media` cannot read or control anything 
 
 | `event` | Payload | Purpose |
 |---|---|---|
-| `registered` | `{ language, devices: DeviceSummary[], settings: Record<pluginId, object> }` | Confirms registration; the app's language (`en`, `de` or `uk`), current devices and this connection's settings |
+| `registered` | `{ language, features: string[], devices: DeviceSummary[], settings: Record<pluginId, object> }` | Confirms registration; the app's language (`en`, `de` or `uk`), what it can do beyond the first version (`questions`), current devices and this connection's settings |
 | `keyDown` | `{ deviceId, pageId, keyId, pluginId, actionId, params }` | A tile bound to a plugin action was pressed |
 | `encoder` | `{ deviceId, pageId, keyId, pluginId, actionId, delta, layer, pressed, params }` | A virtual encoder bound to a plugin action was turned or tapped |
 | `willAppear` | as `keyDown` | A tile is bound to the action on a connected deck. Sent after `registered`, a saved change and a new layout, possibly again for the same tile |
@@ -97,7 +99,7 @@ catalogs with each other.
 1. **`claude-code`** — session status, Confirm / Cancel / Stop when Claude Code asks for permission (`D-069`), optional AI Hub Bar limits (`D-062`); see below.
 2. **`gemini`** — Gemini CLI status from a JSON file, and the generic quick AI prompt action (`D-063`). Nothing writes that file yet:
    Gemini CLI does not, so the tile shows Ready until a hook or script does.
-3. **`system-media`** — CPU, RAM, volume, now playing, and playback controls. CPU is the busy share of time between two readings;
+3. **`system-media`** — CPU, RAM, disk, graphics, swap, network speed, uptime, busiest app, volume, clock with the date, calendar (the deck draws the month, D-057), microphone off/on (macOS), now playing, and playback controls. CPU is the busy share of time between two readings;
    RAM on macOS counts app memory, wired and compressed from `vm_stat`, as Activity Monitor does. Spotify and Music each get a script of
    their own, asked only while running: a script that names an application that is not installed does not compile. Browsers are not asked.
 4. **`window-management`** — halves, thirds, maximize, next display, minimize all, cycle app windows (`D-065`). On macOS a window is placed
@@ -187,7 +189,8 @@ The plugin listens on `127.0.0.1:47832` (setting `hookPort`). The editor's Plugi
 `~/.claude/settings.json`; they post each hook's input with `curl`.
 
 On Windows, Claude Code runs a hook in Git Bash or, where that is not installed, in PowerShell. The editor's Windows snippet means
-the same in both: it calls `curl.exe`, quotes `"$HOME"` and ends with `; exit 0`. CI runs it in both shells on a real Windows
+the same in both: it goes to `"$HOME/.deckpult"` (Git's curl cannot open a path with letters outside the system's code page), calls
+`curl.exe` and ends with `; exit 0`. CI runs it in both shells on a real Windows
 (`plugin-host/test/windows-hook.test.ts`).
 
 - **Secret.** On every start the plugin writes a new random token to `~/.deckpult/claude-hook.header` (folder 0700, file 0600), or for a

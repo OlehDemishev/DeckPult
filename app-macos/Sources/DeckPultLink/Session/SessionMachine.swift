@@ -49,7 +49,7 @@ public struct HostIdentity: Sendable, Equatable {
 public enum LinkError: Error, Sendable, Equatable {
     /// No live link to that deck (or none of the allowed kinds).
     case notConnected
-    /// The deck runs another protocol version; only Hello, HelloAck, Ping, Pong and Error may be sent.
+    /// The deck runs another protocol version; only what `allowedOnMismatch` says may be sent.
     case firmwareMismatch
     /// The encoded envelope is longer than `LinkLimits.maxEnvelopeSize`.
     case tooLarge
@@ -171,7 +171,7 @@ public struct SessionMachine: Sendable {
                 // Pong is delivered for its `ack`: it confirms a large message (docs/LINK.md, Session rule 7).
                 return [.deliver(envelope)]
             default:
-                guard compatible else {
+                guard compatible || Self.allowedOnMismatch(body) else {
                     return [.send(error(.unexpectedMessage, "protocol version mismatch", inReplyTo: envelope.seq))]
                 }
                 return [.deliver(envelope)]
@@ -220,7 +220,7 @@ public struct SessionMachine: Sendable {
     /// Builds an envelope the app wants to send (numbering it). Rejects what this link may not carry.
     public mutating func outgoing(_ body: DPEnvelope.OneOf_Body) throws(LinkError) -> DPEnvelope {
         guard case .established(_, let compatible) = phase else { throw .notConnected }
-        if !compatible, !Self.allowedBeforeHelloAck(body) { throw .firmwareMismatch }
+        if !compatible, !Self.allowedOnMismatch(body) { throw .firmwareMismatch }
         return make(body)
     }
 
@@ -240,11 +240,19 @@ public struct SessionMachine: Sendable {
         return bytes.dropFirst(3).allSatisfy { (0x30...0x39).contains($0) || (0x61...0x66).contains($0) }
     }
 
-    /// docs/LINK.md, Session rule 2: the only messages valid before `HelloAck` and on a version mismatch.
+    /// docs/LINK.md, Session rule 2: the only messages valid before `HelloAck`.
     public static func allowedBeforeHelloAck(_ body: DPEnvelope.OneOf_Body) -> Bool {
         switch body {
         case .hello, .helloAck, .ping, .pong, .error: true
         default: false
+        }
+    }
+
+    /// On a version mismatch the update that ends it is allowed too (docs/FIRMWARE-UPDATE.md).
+    public static func allowedOnMismatch(_ body: DPEnvelope.OneOf_Body) -> Bool {
+        switch body {
+        case .firmwareBegin, .firmwareChunk, .firmwareFinish, .firmwareStatus: true
+        default: allowedBeforeHelloAck(body)
         }
     }
 

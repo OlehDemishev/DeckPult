@@ -4,11 +4,13 @@
   import { type ActionKind, type LookTarget, actionKind, setActionKind, setLook, setSteps, updateTile } from "../lib/model/commands";
   import { MAX_TEXT_BYTES, findPage, placeOf, stepsOf, setField, tileKind } from "../lib/model/doc";
   import { KIND, type Tile } from "../lib/model/types";
-  import { symbolGlyph, BRAND_SYMBOLS } from "../lib/icons/symbols";
+  import { symbolGlyph } from "../lib/icons/symbols";
   import type { Editor } from "../lib/store/editor.svelte";
   import ColorField from "./ColorField.svelte";
   import HostActionEditor from "./HostActionEditor.svelte";
+  import { defaultParams } from "../lib/host/plugins";
   import IconPicker from "./IconPicker.svelte";
+  import PluginBinding from "./PluginBinding.svelte";
   import StepsEditor from "./StepsEditor.svelte";
   import TextField from "./TextField.svelte";
   import WidgetEncoderEditor from "./WidgetEncoderEditor.svelte";
@@ -58,6 +60,17 @@
         change((t) => setSteps(t, "off", [{ action: { hotkey: {} }, delayMs: 0 }]));
       }
     }
+  }
+  // A folder tile can show live values, such as a level or a calendar; the tap stays the folder's (D-057).
+  const live = $derived.by(() => {
+    const b = ed.hostBinding(pageId, key);
+    return b?.kind === "plugin" ? b : null;
+  });
+  function setLive(on: boolean) {
+    const plugin = (ed.plugins ?? []).find((p) => p.actions.some((a) => a.isWidget));
+    const action = plugin?.actions.find((a) => a.isWidget);
+    if (!on) ed.setHostBinding(pageId, key, null);
+    else if (plugin && action) ed.setHostBinding(pageId, key, { kind: "plugin", pluginId: plugin.id, actionId: action.id, params: defaultParams(action) });
   }
   const iconId = $derived(source.iconId);
   const glyph = $derived(symbolGlyph(iconId));
@@ -128,7 +141,7 @@
     >
       <button class="icon-well" onclick={() => (picking = true)} aria-label={ed.t("editor.icon.change")}>
         {#if glyph}
-          <span class="glyph" class:brand={BRAND_SYMBOLS.has(iconId?.slice(4) ?? "")}>{glyph}</span>
+          <span class="glyph">{glyph}</span>
         {:else if iconId}
           <img src={ed.iconUrl(iconId)} alt="" />
         {:else}
@@ -205,6 +218,17 @@
     <p class="hint">{ed.t("editor.action.none_hint")}</p>
   {/if}
 
+  {#if kind === "folder" || kind === "back"}
+    <label class="live">
+      <input type="checkbox" checked={live !== null} disabled={!live && !(ed.plugins ?? []).length} onchange={(e) => setLive((e.currentTarget as HTMLInputElement).checked)} />
+      {ed.t("editor.folder.live")}
+    </label>
+    <p class="hint">{ed.t("editor.folder.live_hint")}</p>
+    {#if live}
+      <PluginBinding {ed} binding={live} current={() => live!} onchange={(next) => ed.setHostBinding(pageId, key, next)} />
+    {/if}
+  {/if}
+
   <hr />
   <div class="actions">
     <button class="btn small" onclick={() => ed.duplicateSelected()}>{ed.t("editor.tile.duplicate")}</button>
@@ -231,6 +255,11 @@
 {/if}
 
 <style>
+  .live {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
   .icon-row {
     display: flex;
     gap: 10px;
@@ -263,12 +292,8 @@
   }
   .glyph {
     font-family: "Deck Symbols";
-    font-weight: 900;
-    font-size: 24px;
-  }
-  .glyph.brand {
-    font-family: "Deck Brands";
     font-weight: 400;
+    font-size: 24px;
   }
   .none {
     font-size: 10px;

@@ -1,7 +1,9 @@
 // Deck core (firmware/src/deck/deck_core.c) against the cases of tools/virtual-deck/test/session.test.ts, plus what
 // only the device has: flash, the default layout, presses that outlive a page change.
 // Usage: deck_core_test <tests/protocol-fixtures/pb>
+#include "deck/deck_calendar.h"
 #include "deck/deck_core.h"
+#include "deck_strings.h"
 
 #include "test_util.h"
 
@@ -51,6 +53,14 @@ static void send_encoder_event(void *ctx, const deckpult_v0_EncoderEvent *event)
     g_encs[g_enc_count++ % 32] = *event;
 }
 
+static deckpult_v0_QuestionAnswer g_answers[8];
+static int g_answer_count, g_question_changes;
+
+static void send_question_answer(void *ctx, const deckpult_v0_QuestionAnswer *answer) {
+    (void)ctx;
+    g_answers[g_answer_count++ % 8] = *answer;
+}
+
 static void changed(void *ctx, deck_change_t what, const char *key_id) {
     (void)ctx;
     (void)key_id;
@@ -59,6 +69,7 @@ static void changed(void *ctx, deck_change_t what, const char *key_id) {
     if (what == DECK_CHANGED_SIDE) g_side_changes++;
     if (what == DECK_CHANGED_WEATHER) g_weather_changes++;
     if (what == DECK_CHANGED_SETTINGS) g_settings_changes++;
+    if (what == DECK_CHANGED_QUESTION) g_question_changes++;
     if (what == DECK_CHANGED_SCREEN) snprintf(g_screen, sizeof(g_screen), "%s", key_id ? key_id : "");
     if (what == DECK_CHANGED_OTHER_PAGE) {
         g_other_page_changes++;
@@ -66,7 +77,7 @@ static void changed(void *ctx, deck_change_t what, const char *key_id) {
     }
 }
 
-static const deck_sinks_t k_sinks = {NULL, run_hid, send_key_event, changed, send_encoder_event};
+static const deck_sinks_t k_sinks = {NULL, run_hid, send_key_event, changed, send_encoder_event, send_question_answer};
 static const deck_screen_t k_round = {240, 240, true, DECK_SCREEN_SMALL};
 
 // ---- Fixture layout: "desk" revision 42, pages main (HID, widget, folder) and claude (host, toggles, encoder) ----
@@ -310,19 +321,125 @@ static void test_bad_layouts(void) {
 
 // ---- presses -------------------------------------------------------------------------------------------------------
 
-static void test_folder_back(void) {
+// The fixture pages again, in another order, as layout `id`: what the editor sends after a change.
+static void send_again(env_t *e, const char *id, uint32_t revision, bool with_claude) {
+    deckpult_v0_LayoutBegin b = begin_msg(id, revision, with_claude ? 2 : 1, "main");
+    CHECK(deck_layout_begin(e->deck, &b, &e->error));
+    for (uint32_t i = 0; i < b.page_count; i++) {
+        deckpult_v0_LayoutPage p = (with_claude && i == 0 ? g_page_claude : g_page_main).body.layout_page;
+        p.revision = revision;
+        p.index = i;
+        CHECK(deck_layout_page(e->deck, &p, &e->error));
+    }
+    CHECK(commit(e, revision));
+}
+
+static void test_edited_layout_keeps_page(void) {
     env_t e;
     setup(&e, true);
     tap(&e, "k4");  // main -> claude
+    g_page_changes = 0;
+    send_again(&e, "desk", 43, true);
     CHECK_STR(current(&e), "claude");
+    CHECK(deck_current_page_index(e.deck) == 0 && deck_back_page(e.deck) == 1);  // the pages changed places
+    CHECK(g_page_changes == 1);
     tap(&e, "back");
     CHECK_STR(current(&e), "main");
+
+    tap(&e, "k4");
+    send_again(&e, "desk", 44, false);  // the open page is gone
+    CHECK_STR(current(&e), "main");
+    CHECK(deck_back_page(e.deck) == -1);
+
+    send_again(&e, "desk", 45, true);
+    tap(&e, "k4");
+    CHECK_STR(current(&e), "claude");
+    send_again(&e, "other", 46, true);  // another layout starts at its beginning
+    CHECK_STR(current(&e), "main");
+    CHECK(deck_back_page(e.deck) == -1);
+    teardown(&e);
+}
+
+static void test_folder_back(void) {
+    env_t e;
+    setup(&e, true);
+    CHECK(deck_trans_tile(e.deck) == -1 && deck_back_page(e.deck) == -1);
+    int main_page = deck_current_page_index(e.deck), folder = -1;
+    for (int i = 0; i < (int)deck_current_page(e.deck)->tiles_count; i++)
+        if (strcmp(deck_current_page(e.deck)->tiles[i].key_id, "k4") == 0) folder = i;
+    tap(&e, "k4");  // main -> claude
+    CHECK_STR(current(&e), "claude");
+    CHECK(folder >= 0 && deck_trans_tile(e.deck) == folder && deck_back_page(e.deck) == main_page);
+    CHECK(deck_take_trans_dir(e.deck) == DECK_TRANS_UP && deck_trans_tile(e.deck) == -1);
+    tap(&e, "back");
+    CHECK_STR(current(&e), "main");
+    CHECK(deck_trans_tile(e.deck) == folder && deck_back_page(e.deck) == -1);  // back into the same tile
+    CHECK(deck_take_trans_dir(e.deck) == DECK_TRANS_DOWN);
+    tap(&e, "k4");
+    deck_take_trans_dir(e.deck);
+    deck_side_home(e.deck);  // home closes the folder as well
+    CHECK_STR(current(&e), "main");
+    CHECK(deck_trans_tile(e.deck) == folder);
+    CHECK(active_page(&e, "claude"));
+    CHECK(deck_trans_tile(e.deck) == -1);
+    CHECK(active_page(&e, "main"));
     CHECK(active_page(&e, "claude"));
     CHECK_STR(current(&e), "claude");
     tap(&e, "back");  // nowhere to go back to
     CHECK_STR(current(&e), "claude");
     CHECK(g_key_count == 0);
     teardown(&e);
+}
+
+// A play key is on while the computer plays music, a mute key while its sound is off (D-051's messages).
+static void test_media_keys_follow(void) {
+    env_t e;
+    setup(&e, true);
+    deckpult_v0_HidAction media = deckpult_v0_HidAction_init_zero;
+    media.which_kind = deckpult_v0_HidAction_media_tag;
+    media.kind.media = deckpult_v0_MediaKey_MEDIA_KEY_PLAY_PAUSE;
+    deckpult_v0_Tile t = deckpult_v0_Tile_init_zero;
+    t.kind = deckpult_v0_TileKind_TILE_KIND_HID;
+    snprintf(t.key_id, sizeof t.key_id, "play");
+    snprintf(t.icon_id, sizeof t.icon_id, "sym:play");
+    t.hid_actions = &media;
+    t.hid_actions_count = 1;
+    CHECK(!deck_tile_view(e.deck, &t).on);
+    deckpult_v0_TileUpdate u = deckpult_v0_TileUpdate_init_zero;
+    snprintf(u.page_id, sizeof u.page_id, "%s", DECK_SIDE_PAGE);
+    snprintf(u.key_id, sizeof u.key_id, "media");
+    u.has_value_text = true;
+    snprintf(u.value_text, sizeof u.value_text, "playing");
+    CHECK(deck_tile_update(e.deck, &u, NULL));
+    CHECK(deck_tile_view(e.deck, &t).on);
+    CHECK_STR(deck_tile_view(e.deck, &t).icon_id, "sym:pause");
+    media.kind.media = deckpult_v0_MediaKey_MEDIA_KEY_MUTE;
+    CHECK(!deck_tile_view(e.deck, &t).on);
+    snprintf(u.key_id, sizeof u.key_id, "volume");
+    u.has_value_text = false;
+    u.has_toggle_state = u.toggle_state = true;
+    CHECK(deck_tile_update(e.deck, &u, NULL));
+    CHECK(deck_tile_view(e.deck, &t).on);
+    teardown(&e);
+}
+
+static void test_calendar(void) {
+    deck_calendar_day_t d;
+    CHECK(deck_calendar_parse("month:2026-12-23/0", &d) && d.year == 2026 && d.month == 12 && d.day == 23 && d.first_wday == 0);
+    CHECK(!deck_calendar_parse("10:09", &d) && !deck_calendar_parse("", &d) && !deck_calendar_parse("month:2026-02-29/0", &d));
+    CHECK(!deck_calendar_parse("month:2026-12-23/7", &d) && !deck_calendar_parse("month:2026-12-23/0x", &d));
+    CHECK(deck_calendar_days(2024, 2) == 29 && deck_calendar_days(2100, 2) == 28 && deck_calendar_days(2026, 12) == 31);
+    CHECK(deck_calendar_wday(2026, 12, 23) == 2 && deck_calendar_wday(2024, 2, 29) == 3 && deck_calendar_wday(2027, 1, 1) == 4);
+    int32_t y = 2026, m = 12;
+    deck_calendar_shift(&y, &m, 1);
+    CHECK(y == 2027 && m == 1);
+    deck_calendar_shift(&y, &m, -13);
+    CHECK(y == 2025 && m == 12);
+    char name[8];
+    deck_calendar_name("one,two,three", 1, name, sizeof(name));
+    CHECK_STR(name, "two");
+    deck_calendar_name("one,two,three", 5, name, sizeof(name));
+    CHECK_STR(name, "");
 }
 
 static void test_key_events(void) {
@@ -520,6 +637,8 @@ static void test_settings_merge(void) {
     strcpy(s.screensaver, "clock");
     s.has_language = true;
     strcpy(s.language, "uk");
+    s.has_light = s.light = true;
+    CHECK(!deck_settings(e.deck)->light);  // default: dark
     CHECK(deck_settings_update(e.deck, &s, &e.error));
     s = (deckpult_v0_SettingsUpdate)deckpult_v0_SettingsUpdate_init_zero;
     s.has_brightness = true;
@@ -549,6 +668,21 @@ static void test_settings_merge(void) {
     e.deck = deck_create(&e.store, &k_round, &k_sinks);
     CHECK(deck_settings(e.deck)->brightness == 100);
     CHECK_STR(deck_settings(e.deck)->language, "uk");
+    CHECK(deck_settings(e.deck)->light);
+    CHECK(strstr(DECK_STR_PAIRING_TITLE, "Bluetooth") != NULL);
+
+    // The firmware's own texts follow the language, also after the reboot; one it does not have means English.
+    char uk[200], de[200];
+    snprintf(uk, sizeof(uk), "%s", DECK_STR_UPDATE_TITLE);
+    s = (deckpult_v0_SettingsUpdate)deckpult_v0_SettingsUpdate_init_zero;
+    s.has_language = true;
+    strcpy(s.language, "de");
+    CHECK(deck_settings_update(e.deck, &s, &e.error));
+    snprintf(de, sizeof(de), "%s", DECK_STR_UPDATE_TITLE);
+    strcpy(s.language, "xx");
+    CHECK(deck_settings_update(e.deck, &s, &e.error));
+    CHECK(strcmp(uk, de) != 0 && strcmp(uk, DECK_STR_UPDATE_TITLE) != 0 && strcmp(de, DECK_STR_UPDATE_TITLE) != 0);
+    CHECK_STR(DECK_STR_UPDATE_TITLE, "Updating");
     teardown(&e);
 }
 
@@ -627,6 +761,44 @@ static void test_envelope_dispatch(void) {
     load_fixture("ping", &env);
     CHECK(!deck_handle_host_message(e.deck, &env, &e.error) &&
           error_is(&e, deckpult_v0_ErrorCode_ERROR_CODE_UNEXPECTED_MESSAGE));
+    pb_release(deckpult_v0_Envelope_fields, &env);
+    teardown(&e);
+}
+
+// The host's question (D-071): one answer per message, and it opens by itself on its pages until the user closes it.
+static void test_question(void) {
+    env_t e;
+    setup(&e, true);
+    g_answer_count = g_question_changes = 0;
+    deckpult_v0_Envelope env;
+    load_fixture("question", &env);
+    CHECK(deck_handle_host_message(e.deck, &env, &e.error));
+    CHECK(g_question_changes == 1);
+    const deckpult_v0_Question *q = deck_question(e.deck);
+    CHECK(q && q->answers_count == 2 && strcmp(q->id, "q7") == 0);
+    CHECK(!deck_question_here(e.deck));  // the current page is "main"
+    CHECK(!deck_question_press(e.deck, deckpult_v0_QuestionAction_QUESTION_ACTION_OPEN));
+    CHECK(deck_question_press(e.deck, deckpult_v0_QuestionAction_QUESTION_ACTION_SECOND));
+    CHECK(deck_question_waiting(e.deck));
+    CHECK(!deck_question_press(e.deck, deckpult_v0_QuestionAction_QUESTION_ACTION_FIRST));
+    CHECK(g_answer_count == 1 && g_answers[0].action == deckpult_v0_QuestionAction_QUESTION_ACTION_SECOND);
+    CHECK_STR(g_answers[0].id, "q7");
+
+    deckpult_v0_ActivePage to = {"claude"};
+    CHECK(deck_active_page(e.deck, &to, &e.error));
+    CHECK(deck_question_here(e.deck));
+    CHECK(deck_question_press(e.deck, deckpult_v0_QuestionAction_QUESTION_ACTION_CLOSE));
+    CHECK(!deck_question_here(e.deck) && deck_question(e.deck));
+    env.body.question->show = false;
+    CHECK(deck_handle_host_message(e.deck, &env, &e.error));
+    CHECK(!deck_question_here(e.deck) && !deck_question_waiting(e.deck));  // closed stays closed
+    env.body.question->show = true;
+    CHECK(deck_handle_host_message(e.deck, &env, &e.error));
+    CHECK(deck_question_here(e.deck));
+
+    env.body.question->id[0] = 0;
+    CHECK(deck_handle_host_message(e.deck, &env, &e.error));
+    CHECK(!deck_question(e.deck) && !deck_question_press(e.deck, deckpult_v0_QuestionAction_QUESTION_ACTION_CLOSE));
     pb_release(deckpult_v0_Envelope_fields, &env);
     teardown(&e);
 }
@@ -773,6 +945,12 @@ static void test_side_strips(void) {
     CHECK(g_key_count == 2 && strcmp(g_keys[0].page_id, "@side") == 0 && strcmp(g_keys[0].key_id, "lock") == 0);
     CHECK(g_keys[0].press == deckpult_v0_PressType_PRESS_TYPE_DOWN);
     CHECK(g_keys[1].press == deckpult_v0_PressType_PRESS_TYPE_UP);
+    g_key_count = 0;
+    deck_side_light(e.deck, true);  // changed here at once, and the computer hears what was chosen
+    CHECK(deck_settings(e.deck)->light && g_key_count == 2 && strcmp(g_keys[0].key_id, "light") == 0);
+    deck_side_light(e.deck, false);
+    CHECK(!deck_settings(e.deck)->light && g_key_count == 4 && strcmp(g_keys[2].key_id, "dark") == 0);
+    CHECK(strcmp(g_keys[2].page_id, "@side") == 0);
     deck_side_media(e.deck, deckpult_v0_MediaKey_MEDIA_KEY_NEXT);
     CHECK(g_hid_count == 1 && g_hid[0].first.kind.media == deckpult_v0_MediaKey_MEDIA_KEY_NEXT);
     CHECK(side(&e, "media", 0, true, "playing") && s->media_host);  // the host takes the music keys
@@ -819,7 +997,10 @@ int main(int argc, char **argv) {
     test_bad_layouts();
     test_side_strips();
     test_panels();
+    test_edited_layout_keeps_page();
     test_folder_back();
+    test_media_keys_follow();
+    test_calendar();
     test_key_events();
     test_hid_tiles_run_on_device();
     test_hid_toggle();
@@ -833,6 +1014,7 @@ int main(int argc, char **argv) {
     test_layout_survives_reboot();
     test_default_layout();
     test_envelope_dispatch();
+    test_question();
     test_rotation();
     test_virtual_encoder();
 

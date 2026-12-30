@@ -96,6 +96,7 @@ deck_ui_config_t load_profile(const std::string &path, const std::string &board_
     g_caps.touch_points = points.is_number_integer() ? points.get<uint32_t>() : 0;
     const json &psram = p.value(ptr("/memory/psram_mb"), json(0));
     g_caps.psram = psram.is_number() && psram.get<double>() > 0;
+    g_caps.questions = true;
 
     deck_ui_config_t cfg{};
     cfg.width = w.get<int32_t>();
@@ -207,6 +208,13 @@ void send_encoder_event(void *, const deckpult_v0_EncoderEvent *e) {
     std::printf("encoder_event %s/%s delta=%ld layer=%u pressed=%d\n", e->page_id, e->encoder_id, (long)e->delta,
                 (unsigned)e->layer, e->pressed ? 1 : 0);
     if (!sim_link_encoder_event(e)) link_ui_hint_no_computer();
+}
+
+int g_answer_count;
+void send_question_answer(void *, const deckpult_v0_QuestionAnswer *a) {
+    g_answer_count++;
+    std::printf("question_answer %s %d\n", a->id, (int)a->action);
+    if (!sim_link_question_answer(a)) link_ui_hint_no_computer();
 }
 
 bool g_ui_ready;
@@ -570,6 +578,10 @@ void point_of(const json &target, int32_t *x, int32_t *y) {
             if (!deck_ui_side_center(key.c_str() + 5, x, y)) throw std::runtime_error("no side control '" + key + "'");
             return;
         }
+        if (key.rfind("question:", 0) == 0) {  // "question:first", "second", "open", "next", "back" (deck_ui_question_center)
+            if (!deck_ui_question_center(key.c_str() + 9, x, y)) throw std::runtime_error("no question key '" + key + "'");
+            return;
+        }
         if (key.rfind("panel:", 0) == 0) {  // "panel:<page id>": a button of the pages panel
             if (!deck_ui_panel_center(key.c_str() + 6, x, y)) throw std::runtime_error("no page button '" + key + "'");
             return;
@@ -603,16 +615,23 @@ int check(const json &want) {
         float volume = deck_side(g_deck)->volume;
         expect("volume", volume < 0 ? -1 : (int)std::lround(volume * 100));
         json side = json::array();  // the side controls on screen
-        for (const char *name : {"volume", "mute", "top", "middle", "off"}) {
+        for (const char *name : {"volume", "mute", "top", "middle", "theme", "off"}) {
             int32_t x, y;
             if (deck_ui_side_center(name, &x, &y)) side.push_back(name);
         }
         expect("side", side);
         expect("panel", deck_ui_panel());
+        json keys = json::array();  // the keys of the question on screen
+        for (const char *name : {"first", "second", "open", "next", "back"}) {
+            int32_t x, y;
+            if (deck_ui_question_center(name, &x, &y)) keys.push_back(name);
+        }
+        expect("question", keys);
     }
     expect("hid", g_hid_count);
     expect("keyEvents", g_key_count);
     expect("encoderEvents", g_encoder_count);
+    expect("answers", g_answer_count);
     expect("encoderTurn", g_encoder_turn);
     expect("sleeping", deck_ui_sleeping());
     expect("backlight", g_backlight);
@@ -622,6 +641,7 @@ int check(const json &want) {
     expect("idle", hid_engine_idle(&g_engine));
     expect("hint", link_ui_hint_visible());
     expect("pairing", link_ui_pairing_visible());
+    expect("update", link_ui_update_visible());
     expect("sent", sim_link_sent());
     expect("ready", sim_link_ready());
     expect("usbClean", sim_link_usb_clean());
@@ -701,6 +721,10 @@ int run_script(const json &steps, const deck_ui_config_t &cfg, bool headless, co
         } else if (step.contains("pairing")) {  // the 6-digit code the BLE stack asks the deck to show
             link_event(LINK_EVENT_PAIRING_CODE, step["pairing"].get<uint32_t>());
             advance(20);
+        } else if (step.contains("update")) {  // a firmware update at this percentage; negative = it ended
+            int percent = step["update"].get<int>();
+            if (percent < 0) link_ui_update_hide();
+            else link_ui_update_show(percent);
         } else if (step.contains("pairingEnd")) {  // true = paired, false = failed / timed out / disconnected
             link_event(LINK_EVENT_PAIRING_ENDED, step["pairingEnd"].get<bool>() ? 1 : 0);
             advance(20);
@@ -971,7 +995,7 @@ int main(int argc, char **argv) {
     deck_store_open(&store, &flash);
     g_store = &store;
     const deck_screen_t screen = {cfg.width, cfg.height, cfg.round, cfg.screen_class};
-    const deck_sinks_t sinks = {nullptr, run_hid, send_key_event, changed, send_encoder_event};
+    const deck_sinks_t sinks = {nullptr, run_hid, send_key_event, changed, send_encoder_event, send_question_answer};
     g_deck = deck_create(&store, &screen, &sinks);
     int failures = 0;
     if (!g_deck) return 1;

@@ -50,7 +50,7 @@ Every rectangle is `{"x", "y", "w", "h"}` in screen pixels, (0, 0) at the top le
 visible circle is inscribed in the square). Carousel cards are given as laid out before any swipe: the first card is
 centred and the others follow to the right, partly or fully off screen.
 
-Icon sizes are those of the built-in symbols (LVGL's Montserrat glyphs); labels are measured with the deck's fonts.
+Icon sizes are those of the built-in symbols (the deck's icon fonts); labels are measured with the deck's fonts.
 A port that measures text differently should compare tile rectangles exactly and parts with a small tolerance.
 
 ## Updating

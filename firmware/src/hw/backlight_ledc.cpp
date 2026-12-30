@@ -26,8 +26,8 @@ esp_err_t backlight_init() {
     return ESP_OK;
 }
 
-void backlight_set(uint8_t percent) {
-    ledcWrite(board::kBacklightGpio, deck_backlight_ledc_duty(percent, kMaxDuty, kHighIsOn));
+bool backlight_set(uint8_t percent) {
+    return ledcWrite(board::kBacklightGpio, deck_backlight_ledc_duty(percent, kMaxDuty, kHighIsOn));
 }
 
 }  // namespace hw

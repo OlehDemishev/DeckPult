@@ -19,6 +19,8 @@ import {
   PageSchema,
   PingSchema,
   PressType,
+  QuestionAction,
+  QuestionSchema,
   ScreenShape,
   ScreenPowerSchema,
   SettingsUpdateSchema,
@@ -386,6 +388,18 @@ describe("host updates", () => {
     await expect.poll(() => deck.screenOn).toBe(false);
     host.send({ case: "screenPower", value: create(ScreenPowerSchema, { on: true }) });
     await expect.poll(() => deck.screenOn).toBe(true);
+  });
+
+  it("shows a question and sends one answer", async () => {
+    await setup();
+    host.send({ case: "question", value: create(QuestionSchema, { id: "q1", text: "Merge it?", answers: ["Merge", "Not yet"] }) });
+    await expect.poll(() => deck.question?.text).toBe("Merge it?");
+    expect(() => deck.answerQuestion(QuestionAction.OPEN)).toThrow("no key OPEN");
+    deck.answerQuestion(QuestionAction.SECOND);
+    expect(() => deck.answerQuestion(QuestionAction.FIRST)).toThrow("no key FIRST");
+    deck.answerQuestion(QuestionAction.CLOSE);
+    host.send({ case: "question", value: create(QuestionSchema) });
+    await expect.poll(() => deck.question).toBeUndefined();
   });
 
   it("applies SettingsUpdate field by field", async () => {

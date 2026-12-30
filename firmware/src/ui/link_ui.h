@@ -21,6 +21,11 @@ void link_ui_init(const deck_ui_config_t *cfg, void (*wake)(void));
 void link_ui_on_change(void (*changed)(void));
 // The deck was turned: the code is laid out again, a hint goes. Nothing happens if the size is the same.
 void link_ui_resized(int32_t width, int32_t height);
+// The colours changed (deck_theme.h): the same.
+void link_ui_restyle(void);
+
+// A computer is connected over any link.
+bool link_ui_connected(void);
 
 // Status icons in a row: USB, Bluetooth, Wi-Fi. Dim = not connected, bright = connected. USB is bright while a
 // computer uses the deck as a USB keyboard or the app talks to it over USB. Wi-Fi: dim = off, blue = joining the
@@ -38,6 +43,11 @@ void link_ui_pairing_show(uint32_t code);
 // Removes the code; `failed` shows a short "pairing failed" hint.
 void link_ui_pairing_hide(bool failed);
 bool link_ui_pairing_visible(void);
+
+// A firmware update over the current page, which gets no touches meanwhile. Call again for each step.
+void link_ui_update_show(int percent);  // 0..100; 100 = restarting
+void link_ui_update_hide(void);         // it ended without a restart
+bool link_ui_update_visible(void);
 
 // "No computer connected" near the bottom for a moment; repeated calls keep it up.
 void link_ui_hint_no_computer(void);

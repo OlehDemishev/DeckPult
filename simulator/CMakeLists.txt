@@ -88,8 +88,9 @@ set(GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
 add_custom_command(OUTPUT "${GEN_DIR}/deck_strings.h"
     COMMAND Python3::Interpreter "${REPO_DIR}/firmware/scripts/gen_strings.py" "${DECKPULT_I18N_DIR}"
             "${GEN_DIR}/deck_strings.h"
-    DEPENDS "${DECKPULT_I18N_DIR}/en.json" "${REPO_DIR}/firmware/scripts/gen_strings.py"
-    COMMENT "Generating deck_strings.h from ${DECKPULT_I18N_DIR}/en.json")
+    DEPENDS "${DECKPULT_I18N_DIR}/en.json" "${DECKPULT_I18N_DIR}/de.json" "${DECKPULT_I18N_DIR}/uk.json"
+            "${REPO_DIR}/firmware/scripts/gen_strings.py"
+    COMMENT "Generating deck_strings.h from ${DECKPULT_I18N_DIR}")
 
 # --- Deck core (firmware/src/deck) + nanopb: plain C, shared by the simulator and the unit tests --------------------
 set(NANOPB_SOURCES
@@ -99,6 +100,8 @@ set(NANOPB_SOURCES
     "${FIRMWARE_SRC}/proto/nanopb/pb_encode.c")
 set(DECK_SOURCES ${NANOPB_SOURCES}
     "${FIRMWARE_SRC}/deck/deck_core.c"
+    "${FIRMWARE_SRC}/deck/deck_text.c"
+    "${FIRMWARE_SRC}/deck/deck_calendar.c"
     "${FIRMWARE_SRC}/deck/deck_store.c"
     "${FIRMWARE_SRC}/deck/deck_fs_posix.c"
     "${FIRMWARE_SRC}/deck/deck_default.c"
@@ -116,6 +119,12 @@ set(LINK_SOURCES
     "${FIRMWARE_SRC}/link/link_manager.c"
     "${FIRMWARE_SRC}/link/wifi_logic.c")
 
+# --- Firmware update (firmware/src/update): the signed header, the order of the messages, the check of the image ------
+set(UPDATE_SOURCES
+    "${FIRMWARE_SRC}/update/fw_signature_mbedtls.c"
+    "${FIRMWARE_SRC}/update/fw_trial.c"
+    "${FIRMWARE_SRC}/update/fw_update.c")
+
 # --- Simulator ----------------------------------------------------------------------------------------------------
 
 file(GLOB DECK_FONTS CONFIGURE_DEPENDS "${FIRMWARE_SRC}/ui/fonts/*.c")
@@ -123,7 +132,7 @@ file(GLOB DECK_FONTS CONFIGURE_DEPENDS "${FIRMWARE_SRC}/ui/fonts/*.c")
 set(HID_SOURCES "${FIRMWARE_SRC}/hid/hid_engine.c")
 add_executable(deckpult-sim src/main.cpp src/json_proto.cpp src/png_write.c src/sim_link.cpp ${DECK_SOURCES}
     ${DECK_FONTS} ${HID_SOURCES} ${LINK_SOURCES}
-    "${FIRMWARE_SRC}/hid/hid_link.c" "${FIRMWARE_SRC}/ui/deck_ui.c" "${FIRMWARE_SRC}/ui/deck_wallpaper.c" "${FIRMWARE_SRC}/ui/link_ui.c"
+    "${FIRMWARE_SRC}/hid/hid_link.c" "${FIRMWARE_SRC}/ui/deck_ui.c" "${FIRMWARE_SRC}/ui/deck_theme.c" "${FIRMWARE_SRC}/ui/deck_wallpaper.c" "${FIRMWARE_SRC}/ui/link_ui.c"
     "${FIRMWARE_SRC}/ui/test_screen.c" "${FIRMWARE_SRC}/hw/hw_logic.c"
     "${FIRMWARE_SRC}/ui/deck_curve.c" "${FIRMWARE_SRC}/ui/deck_pagecache.c" "${FIRMWARE_SRC}/ui/deck_present.c")
 target_include_directories(deckpult-sim PRIVATE ${DECK_INCLUDES} "${nlohmann_json_SOURCE_DIR}/single_include")
@@ -167,7 +176,8 @@ add_test(NAME hw_logic COMMAND hw_logic_test)
 
 # Page presenter, pure parts (firmware/src/ui): settle curve, page-picture cache, geometry and row composition.
 add_executable(presenter_logic_test tests/presenter_logic_test.c "${FIRMWARE_SRC}/hw/hw_logic.c"
-    "${FIRMWARE_SRC}/ui/deck_curve.c" "${FIRMWARE_SRC}/ui/deck_pagecache.c" "${FIRMWARE_SRC}/ui/deck_present.c")
+    "${FIRMWARE_SRC}/ui/deck_curve.c" "${FIRMWARE_SRC}/ui/deck_pagecache.c" "${FIRMWARE_SRC}/ui/deck_present.c"
+    "${FIRMWARE_SRC}/ui/deck_theme.c")
 target_include_directories(presenter_logic_test PRIVATE "${FIRMWARE_SRC}/hw" "${FIRMWARE_SRC}/ui")
 if(NOT MSVC)
     target_link_libraries(presenter_logic_test PRIVATE m)
@@ -180,8 +190,8 @@ add_test(NAME presenter_logic COMMAND presenter_logic_test)
 
 # Deck core and layout store (firmware/src/deck): the virtual deck's session cases, power loss at every flash step,
 # corrupt files, settings merge. ASan + UBSan.
-foreach(test deck_core_test deck_store_test deck_icons_test)
-    add_executable(${test} tests/${test}.c ${DECK_SOURCES})
+foreach(test deck_core_test deck_store_test deck_icons_test fw_update_test)
+    add_executable(${test} tests/${test}.c ${DECK_SOURCES} ${UPDATE_SOURCES})
     target_include_directories(${test} PRIVATE ${DECK_INCLUDES})
     target_compile_definitions(${test} PRIVATE PB_ENABLE_MALLOC)
     target_link_libraries(${test} PRIVATE mbedcrypto)
@@ -194,6 +204,9 @@ foreach(test deck_core_test deck_store_test deck_icons_test)
         target_link_options(${test} PRIVATE -fsanitize=address,undefined)
     endif()
 endforeach()
+# Every way an update can fail; the slot is started only after its content was checked.
+add_test(NAME fw_update COMMAND fw_update_test)
+add_test(NAME sign_firmware COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/sign_firmware_test.sh ${CMAKE_CURRENT_SOURCE_DIR}/.. $<TARGET_FILE:fw_update_test>)
 add_test(NAME deck_core COMMAND deck_core_test "${REPO_DIR}/tests/protocol-fixtures/pb")
 
 # HID engine: report sequences and timing, stuck-key safety, invalid layout data, US text mapping, link choice.
@@ -274,9 +287,20 @@ endforeach()
 # Bluetooth pairing code over the current page, on every board (round included); it wakes a sleeping screen.
 foreach(profile ${BOARD_PROFILES})
     get_filename_component(board "${profile}" NAME_WE)
+    # A firmware update over the current page: wakes the screen, keeps it awake, takes the touches.
+    add_test(NAME script_update_${board}
+        COMMAND deckpult-sim --board ${board} --script "${SCRIPTS}/update.json"
+                --screenshot "${SHOTS}/update-${board}.png")
     add_test(NAME script_pairing_${board}
         COMMAND deckpult-sim --board ${board} --script "${SCRIPTS}/pairing.json"
                 --screenshot "${SHOTS}/pairing-${board}.png")
+    # The firmware's own screens in the other languages the computer can name.
+    foreach(lang de uk)
+        add_test(NAME script_language_${lang}_${board}
+            COMMAND deckpult-sim --board ${board} --script "${SCRIPTS}/language_${lang}.json"
+                    --screenshot "${SHOTS}/language-${lang}-${board}.png")
+        set_tests_properties(script_language_${lang}_${board} PROPERTIES FAIL_REGULAR_EXPRESSION "glyph")  # a letter the font lacks
+    endforeach()
     # Test screen: the Cmd+Space button goes through the chosen link; no link shows the hint.
     add_test(NAME script_test_screen_hotkey_${board}
         COMMAND deckpult-sim --board ${board} --test-screen --script "${SCRIPTS}/test_screen_hotkey.json"
@@ -311,6 +335,36 @@ endforeach()
 add_test(NAME script_panels_presenter
     COMMAND deckpult-sim --board lcdwiki-es3c35p --presenter --layout "${SCRIPTS}/../layouts/showcase.json"
             --script "${SCRIPTS}/panels.json" --screenshot "${SHOTS}/panels-presenter.png")
+# A folder grows out of its tile and shrinks back; also interrupted by the host and by the next tap.
+foreach(board lcdwiki-es3c35p waveshare-esp32-s3-touch-lcd-7b esp32-2424s012)
+    add_test(NAME script_folder_grows_${board}
+        COMMAND deckpult-sim --board ${board} --layout "${SCRIPTS}/../layouts/folder.json"
+                --script "${SCRIPTS}/folder_grows.json" --screenshot "${SHOTS}/folder-grows-${board}.png")
+endforeach()
+add_test(NAME script_folder_grows_presenter
+    COMMAND deckpult-sim --board lcdwiki-es3c35p --presenter --layout "${SCRIPTS}/../layouts/folder.json"
+            --script "${SCRIPTS}/folder_grows.json" --screenshot "${SHOTS}/folder-grows-presenter.png")
+# Folder tiles that show live values: a calendar, small and on its own page, and a level (D-057).
+foreach(board lcdwiki-es3c35p waveshare-esp32-s3-touch-lcd-7b esp32-2424s012)
+    add_test(NAME script_calendar_${board}
+        COMMAND deckpult-sim --board ${board} --layout "${SCRIPTS}/../layouts/calendar.json"
+                --script "${SCRIPTS}/calendar.json" --screenshot "${SHOTS}/calendar-${board}.png")
+endforeach()
+add_test(NAME script_calendar_presenter
+    COMMAND deckpult-sim --board lcdwiki-es3c35p --presenter --layout "${SCRIPTS}/../layouts/calendar.json"
+            --script "${SCRIPTS}/calendar.json" --screenshot "${SHOTS}/calendar-presenter.png")
+# The host's question (D-071): opens by itself only on its pages, answers once, closes with "back", its end and the link.
+foreach(board lcdwiki-es3c35p waveshare-esp32-s3-touch-lcd-7b esp32-2424s012)
+    add_test(NAME script_question_${board}
+        COMMAND deckpult-sim --board ${board} --layout "${SCRIPTS}/../layouts/showcase.json"
+                --script "${SCRIPTS}/question.json" --screenshot "${SHOTS}/question-${board}.png")
+endforeach()
+# Light and dark colours, changed while the question is open (D-058).
+foreach(board lcdwiki-es3c35p waveshare-esp32-s3-touch-lcd-7b esp32-2424s012)
+    add_test(NAME script_light_mode_${board}
+        COMMAND deckpult-sim --board ${board} --layout "${SCRIPTS}/../layouts/showcase.json"
+                --script "${SCRIPTS}/light_mode.json" --screenshot "${SHOTS}/light-mode-${board}.png")
+endforeach()
 # Link choice and stuck-key safety with the deck: USB before BLE, hint without a computer, link lost mid-text.
 add_test(NAME script_hid_links_usb
     COMMAND deckpult-sim --board lcdwiki-es3c35p --layout "${SCRIPTS}/../layouts/hid.json"

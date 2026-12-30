@@ -14,6 +14,7 @@ public final class LinkCoordinator {
     @ObservationIgnored private let monitor = USBSerialMonitor()
     @ObservationIgnored private let appVersion: String
     @ObservationIgnored private var started = false
+    @ObservationIgnored private let boards: Bool
 
     private static let lastPortKey = "wifi.lastPort"
     /// Developer setting: one extra serial path (for example the pseudo terminal of the virtual deck) opened like an
@@ -22,7 +23,9 @@ public final class LinkCoordinator {
     /// IORegistry entry IDs are never this large.
     static let extraPortID = UInt64.max
 
+    /// - Parameter boards: false leaves USB and Bluetooth alone; only decks on Wi-Fi connect then.
     public init(store: any LinkKeyStore = KeychainLinkKeyStore(), defaults: UserDefaults = .standard,
+                webDeck: WebDeckFiles? = nil, boards: Bool = true,
                 appVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
                     ?? "0.0.0-dev") {
         let vault = LinkKeyVault(store: store)
@@ -30,13 +33,14 @@ public final class LinkCoordinator {
         self.vault = vault
         self.registry = registry
         self.appVersion = appVersion
+        self.boards = boards
         // 47800, then the port used last time (decks may still know it), then any free port.
         let lastPort = UInt16(clamping: defaults.integer(forKey: Self.lastPortKey))
         var ports: [UInt16] = [WifiServer.defaultPort]
         if lastPort != 0, lastPort != WifiServer.defaultPort { ports.append(lastPort) }
         ports.append(0)
         self.wifi = WifiService(
-            vault: vault, registry: registry, configuration: .init(ports: ports),
+            vault: vault, registry: registry, configuration: .init(ports: ports, webDeck: webDeck),
             portChanged: { port in defaults.set(Int(port), forKey: Self.lastPortKey) })
         self.usb = USBManager(registry: registry, opener: { [weak self] path in
             // The host id is created (and stored) only when a deck is about to need it.
@@ -57,6 +61,7 @@ public final class LinkCoordinator {
         guard !started else { return }
         started = true
         if let hostId = await vault.existingHostId() { setIdentity(hostId) }
+        guard boards else { return await wifi.refresh() }
         usb.run(monitor.events())
         if let path = ProcessInfo.processInfo.environment[Self.serialPathVariable], !path.isEmpty {
             Log.usb.notice("developer setting \(Self.serialPathVariable, privacy: .public): also opening \(path, privacy: .public)")
@@ -64,6 +69,12 @@ public final class LinkCoordinator {
         }
         bluetoothManager.start()
         await wifi.refresh()
+    }
+
+    /// A new web deck for a tablet or phone (`WifiService.invite`).
+    public func inviteWebDeck() async throws(WifiService.SetupError) -> WebDeckInvitation {
+        guard await ensureIdentity() else { throw .noListener }
+        return try await wifi.invite()
     }
 
     /// Ends every link (app quits).

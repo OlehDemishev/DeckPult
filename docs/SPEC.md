@@ -9,7 +9,7 @@ features.
 
 Target users: anyone with an ESP32 touch board — developers, creators, smart-home users.
 Hosts: macOS and Windows (full app). iPad and any other device: works as a Bluetooth/USB keyboard only (no app).
-Decks: ESP32 boards, plus any tablet or phone through the web deck (PWA, Phase 3b).
+Decks: ESP32 boards, plus iPhone and iPad with an app of their own and any other tablet or phone through the web deck (Phase 3b).
 
 ## 2. v1 scope
 
@@ -58,7 +58,7 @@ Media & audio, Smart home & lights.
 English (source), German, Ukrainian. No Russian. Later: ES, ZH-Hans, FR, PT, JA (fonts for CJK loaded per language).
 
 ### Out of scope for v1
-iPad as a controlled host (the iPad as a *deck* is in scope as the PWA, Phase 3b); native SwiftUI deck app; native HomeKit (impossible outside Mac App Store — use Matter); Google Home APIs (mobile-only — use Matter);
+iPad as a controlled host (the iPad as a *deck* is in scope, Phase 3b); native HomeKit (impossible outside Mac App Store — use Matter); Google Home APIs (mobile-only — use Matter);
 Xiaomi Mi Home (next batch); creative-app and office presets (next batch); physical encoders (protocol already supports
 them); battery operation; Windows code signing; Stream Deck plugin compatibility; the 3D-printed case (separate project).
 
@@ -73,7 +73,7 @@ in parallel. 🔧 = hardware gate (Oleh confirms on the real board before merge)
 | **1. Firmware base** 🔧 | Board profile loader; display + touch on all three Tier 1 boards (RGB / QSPI / SPI); tile grid; settings storage; HID over USB (S3) and BLE (all) | On each Tier 1 board: grid visible, touch accurate, one tile sends ⌘+Space over USB (S3 boards) and over BLE (all) |
 | **2. Link + shells** 🔧 | Protocol over USB, BLE GATT, Wi-Fi WebSocket; transport auto-select; macOS and Windows shells connect and exchange Hello/Ping; **risk test R1: GATT data while macOS/Windows hold the HID connection** | Both apps show the connected device on all three transports; R1 answered with evidence |
 | **3. Editor + layout** 🔧 | Svelte editor in both shells; device preview with real shape; layout + icon upload; per-device layouts; multiple devices | Layout edited on Mac and on Windows appears correctly on all Tier 1 boards |
-| **3b. Web deck (PWA)** | After Phase 3, parallel to 4–6: browser/PWA deck for iPad, Android tablets, old phones; built on the virtual DeckPult + editor components; all actions run on the host. Goal: a phone replaces the ESP32 board for people who do not want hardware, with everything the deck can do, the smart home included (device list, lamp page, brightness, white, colours, timers); devices and keys stay in the desktop app. Open: store app or web page, and lamps while the computer is off (D-090) | On Oleh's iPad mini the PWA shows his layout and every press reaches the Mac app (D-090) |
+| **3b. Web deck (PWA)** | After Phase 3, parallel to 4–6: browser/PWA deck for iPad, Android tablets, old phones; built on the virtual DeckPult + editor components; all actions run on the host. Goal: a phone replaces the ESP32 board for people who do not want hardware, with everything the deck can do, the smart home included (device list, lamp page, brightness, white, colours, timers); devices and keys stay in the desktop app. Then a native app for iPhone and iPad (D-092). Open: lamps while the computer is off (D-090) | On Oleh's iPad mini the deck shows his layout and every press reaches the Mac app (D-090) |
 | **4. Actions** (partly 🔧) | All 9 action types, pages/folders, toggles, widgets, virtual encoders, per-app profiles, macro recorder, command allowlist, preset export/import | Each action type has an automated test (virtual deck) and a manual check on one board |
 | **5. Plugins** (🔧 lights) | Plugin host; plugins: system/media, Claude Code, Gemini, mail, windows, Matter, Tuya, Home Assistant | Each plugin passes tests against mocks; Tuya verified on Oleh's LSC lights |
 | **6. Product polish** 🔧 | 3 host slots + switching modes, OTA, built-in + web flasher, first-run flow, presets, DE/UK translations, screen behaviour settings, docs | A fresh user goes from unboxing to working deck on Mac and Windows following only the app |

@@ -10,7 +10,7 @@
   import Sidebar from "./components/Sidebar.svelte";
   import SyncBadge from "./components/SyncBadge.svelte";
   import Toasts from "./components/Toasts.svelte";
-  import { boardById } from "./lib/boards";
+  import { boardById, WEB_DECK } from "./lib/boards";
   import type { MessageKey } from "./lib/i18n";
   import { Editor } from "./lib/store/editor.svelte";
 
@@ -39,6 +39,9 @@
     if (sending) return ed.t("editor.send.sending");
     return ed.device.connected ? ed.t("editor.send.button") : ed.t("editor.send.when_connected");
   });
+
+  /** Changes go to the deck on their own (D-093); the button is for what is still waiting. */
+  const needsSend = $derived(!ed.sendSoon && ["none", "draft", "failed"].includes(ed.sync.state));
 
   const syncNote = $derived.by(() => {
     const s = ed.sync;
@@ -155,16 +158,14 @@
       <div class="right">
         {#if ed.device}
           <span class="save-state" aria-live="polite">
-            {#if ed.saveError}
-              <span class="error">{ed.saveError}</span>
-            {:else if ed.saving}
+            {#if ed.saving}
               {ed.t("editor.save.saving")}
             {/if}
           </span>
           <SyncBadge {ed} sync={ed.sync} />
           {#if ed.sync.state === "conflict"}
             <button class="btn" onclick={() => (ed.conflictOpen = true)}>{ed.t("editor.conflict.resolve")}</button>
-          {:else}
+          {:else if needsSend || sending}
             <button
               class="btn primary send"
               class:busy={sending}
@@ -181,10 +182,17 @@
       </div>
     </header>
 
-    {#if syncNote || (errorIssues && ed.doc)}
-      <div class="notice" class:bad={ed.sync.state === "failed" || ed.sync.state === "conflict" || errorIssues > 0} role="status">
+    {#if syncNote || ed.saveError || (errorIssues && ed.doc)}
+      <div
+        class="notice"
+        class:bad={!!ed.saveError || ed.sync.state === "failed" || ed.sync.state === "conflict" || errorIssues > 0}
+        role="status"
+      >
         {#if errorIssues && ed.doc}
           <span id="send-blocked">{ed.t("editor.send.fix_first", { n: errorIssues })}</span>
+        {:else if ed.saveError}
+          <!-- Here and not in the toolbar, which cuts long texts off. -->
+          <span>{ed.saveError}</span>
         {:else}
           <span>{syncNote}</span>
         {/if}
@@ -205,7 +213,7 @@
         {:else if !ed.doc}
           <div class="empty-state">
             <h1>{ed.t("editor.empty.no_layout_title")}</h1>
-            <p>{ed.t(ed.device.connected ? "editor.empty.no_layout_connected" : "editor.empty.no_layout_text")}</p>
+            <p>{ed.t(ed.device.boardId === WEB_DECK ? "editor.empty.no_layout_web" : ed.device.connected ? "editor.empty.no_layout_connected" : "editor.empty.no_layout_text")}</p>
             <div class="row">
               <button class="btn primary" onclick={() => ed.createLayout()}>{ed.t("editor.empty.create")}</button>
               <button class="btn" onclick={() => (pickingPreset = true)}>{ed.t("editor.presets.button")}</button>
@@ -228,7 +236,7 @@
             <span class="meta">
               {ed.t(`editor.mode.${ed.mode}` as MessageKey)}{#if ed.mode === "grid"} · {ed.grid.cols} × {ed.grid.rows}{/if}
             </span>
-            {#if ed.device.usbHid === false}
+            {#if ed.device.usbHid === false && ed.device.boardId !== WEB_DECK}
               <span class="chip" title={ed.t("device.usb_hid_unavailable")}>{ed.t("editor.deck.ble_only")}</span>
             {/if}
             {#if ed.device.firmwareMismatch}
@@ -308,7 +316,8 @@
     flex: none;
     height: 48px;
     display: grid;
-    grid-template-columns: 1fr auto 1fr;
+    /* The state and the send button keep their words; the deck's name gives way. */
+    grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
     align-items: center;
     gap: 12px;
     padding: 0 12px 0 16px;
@@ -376,6 +385,7 @@
     text-overflow: ellipsis;
   }
   .board {
+    flex-shrink: 1000; /* goes before the deck's own name */
     color: var(--faint);
     font-size: 12px;
     white-space: nowrap;
@@ -385,9 +395,6 @@
   .save-state {
     font-size: 12px;
     color: var(--faint);
-  }
-  .save-state .error {
-    color: var(--danger);
   }
   .send {
     position: relative;
@@ -548,7 +555,7 @@
   }
   @media (max-width: 960px) {
     .body {
-      grid-template-columns: 184px minmax(0, 1fr) 264px;
+      grid-template-columns: 200px minmax(0, 1fr) 264px;
     }
   }
 </style>

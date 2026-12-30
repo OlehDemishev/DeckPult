@@ -304,6 +304,11 @@ void deck_store_open(deck_store_t *s, const deck_fs_t *fs) {
     }
 }
 
+bool deck_store_unusable(const deck_store_t *s) {
+    size_t size;
+    return s->gen == 0 && s->fs->size(s->fs->ctx, MANIFEST, &size) == 0;
+}
+
 void deck_store_close(deck_store_t *s) {
     deck_manifest_free(&s->manifest);
     s->gen = 0;

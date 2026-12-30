@@ -31,6 +31,8 @@ public final class PluginHub {
     public var connectedClients: Int { sessions.values.filter(\.authenticated).count }
     /// What plugins wait on the user for (the menu bar panel shows it).
     public let requests = PluginRequests()
+    /// Claude's questions on the decks (D-071). Nil: this app cannot answer them, and plugins are not told of the feature.
+    public var questions: DeckQuestions?
     /// Why there are no plugins, if the app knows (`PluginHostProcess.Problem`).
     public var hostProblem: (@MainActor () -> String?)?
 
@@ -249,6 +251,7 @@ public final class PluginHub {
             session.sendText(JSONValue.object([
                 "event": .string("registered"),
                 "language": .string(language),
+                "features": .array(questions == nil ? [] : [.string("questions")]),
                 "devices": .array(devices),
                 "settings": .object(settings),
             ]).text())
@@ -310,10 +313,25 @@ public final class PluginHub {
             let request = obj["request"]?.objectValue.flatMap { PluginRequest(pluginId: pluginId, json: $0, now: .now) }
             requests.set(request, for: pluginId)
 
+        case "questions":
+            guard let pluginId = obj["pluginId"]?.stringValue, session.pluginIds.contains(pluginId), pluginId == Self.claudePlugin,
+                  case .array(let list)? = obj["questions"]
+            else { return }
+            questions?.set(list.prefix(32).compactMap(ClaudeQuestion.init(json:)))
+
+        case "openQuestion":
+            guard let pluginId = obj["pluginId"]?.stringValue, session.pluginIds.contains(pluginId), pluginId == Self.claudePlugin,
+                  let deviceId = obj["deviceId"]?.stringValue
+            else { return }
+            Task { await questions?.open(on: deviceId) }
+
         default:
             break
         }
     }
+
+    /// The only plugin whose questions the app answers in Claude's window.
+    private static let claudePlugin = "claude-code"
 
     private func accept(_ conn: NWConnection) {
         let waiting = sessions.values.filter { !$0.authenticated }.count
@@ -330,7 +348,10 @@ public final class PluginHub {
         }, onClosed: { [weak self] in
             Task { @MainActor [weak self] in
                 // Nobody is left to answer what its plugins asked.
-                if let gone = self?.sessions[id] { self?.requests.remove(pluginIds: gone.pluginIds) }
+                if let gone = self?.sessions[id] {
+                    self?.requests.remove(pluginIds: gone.pluginIds)
+                    if gone.pluginIds.contains(Self.claudePlugin) { self?.questions?.set([]) }
+                }
                 self?.onHoldPage?(id, nil, nil)
                 self?.sessions[id] = nil
             }

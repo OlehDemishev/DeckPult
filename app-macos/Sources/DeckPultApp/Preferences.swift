@@ -10,11 +10,14 @@ final class Preferences {
     private(set) var value: AppPreferences
     /// The language the texts were loaded in at launch; another one takes a restart.
     let launchLanguage: String
+    /// Whether this run shows Claude's questions; a change takes a restart.
+    let launchClaudeQuestions: Bool
     @ObservationIgnored private let root: URL
 
     init(root: URL, value: AppPreferences, launchLanguage: String) {
         self.root = root
         self.value = value
+        launchClaudeQuestions = value.claudeQuestions
         self.launchLanguage = launchLanguage
     }
 

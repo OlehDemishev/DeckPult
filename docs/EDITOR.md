@@ -64,6 +64,7 @@ rule 7). It succeeded when `LayoutState` with this id and revision arrives; that
 An `Error` with `in_reply_to` of one of these messages, or a lost link, fails it: the document stays `sendRequested` and
 the app tries again on the next `LayoutState` (that is, after a reconnect) or when the user sends again, not in a loop and not on
 `layout.save`. Edits saved during a send stay `edited`; `layout.send` during a send is remembered and runs after it.
+After a commit of the same `layout_id` the deck stays on its open page if that still exists; another layout opens its start page.
 
 **Icons.** After the commit the deck lists `missing_icons`. While that list holds an icon the app has and has not failed to send on
 this link, it uploads the first such icon (chunks of at most 4 096 bytes, each confirmed as in rule 7) and waits for the
@@ -116,7 +117,8 @@ Text messages, each one JSON object. Editor to app: `window.webkit.messageHandle
 
 Requests are answered in any order. Events sent before `app.info` was answered are dropped: the editor asks for the state first.
 Error codes: `bad_request`, `unknown_method`, `not_found`, `invalid_layout`, `invalid_icon`, `storage`, `busy`.
-An error may carry `detail` (English, for logs only, never shown).
+An error may carry `detail` (English, for logs). The editor shows it only for `invalid_layout` when it finds no problem itself.
+A tile without `colSpan` or `rowSpan` takes one cell: the app fills in 1 wherever it reads pages.
 
 | Method | Params | Result |
 |---|---|---|
@@ -124,6 +126,7 @@ An error may carry `detail` (English, for logs only, never shown).
 | `devices.list` | – | `{devices: [Device], selected: deviceId or null}` |
 | `device.rename` | `deviceId, name` (1 to 40 characters after trimming; empty = back to the default name) | `{}` |
 | `device.forget` | `deviceId` | `{}` — deletes document, name and Wi-Fi key; `busy` while the deck is connected |
+| `tiles.get` | `deviceId` | `{tiles: [LiveTile]}`; from then on `tiles.changed` comes for this deck only |
 | `layout.get` | `deviceId` | `{layout: document or null, sync: Sync}` |
 | `layout.save` | `deviceId, layout` | `{layout}` — stored, not sent. Unknown fields: `invalid_layout` |
 | `layout.send` | `deviceId` | `{}` — requested; progress comes as events. Not connected: sent on the next connection. `busy` during a conflict |
@@ -139,6 +142,7 @@ An error may carry `detail` (English, for logs only, never shown).
 | Event | Params |
 |---|---|
 | `devices.changed` | `{devices}` |
+| `tiles.changed` | `{deviceId, tiles}`: all live values of the deck, not only the changed ones; several changes in a row are one event |
 | `device.select` | `{deviceId}` — the user chose a deck in the app's menu |
 | `home.open` | `{}` — the user chose "Smart home" in the app (macOS) |
 | `layout.changed` | `{deviceId, layout}` — replaced by a pull |
@@ -146,18 +150,25 @@ An error may carry `detail` (English, for logs only, never shown).
 
 ```
 Device {deviceId, name, boardId, width, height, shape: "rect" or "round", usbHid, ble, wifi, connected,
-        link: "usb" or "bluetooth" or "wifi" or null, firmwareVersion, firmwareMismatch, sync: Sync}
+        link: "usb" or "bluetooth" or "wifi" or null, firmwareVersion, firmwareMismatch, light, sync: Sync}
 Sync   {state: "none" | "draft" | "pending" | "sending" | "pulling" | "synced" | "conflict" | "failed",
         progress: 0..1 or null,
         error: null or "link" | "rejected" | "storage_full" | "timeout"}
 ```
+`LiveTile`: what the computer shows on a tile now, over the layout's own look: `{pageId, keyId, label?, valueText?, progress?,
+bgColor?, iconId?, on?}`; a missing field was never sent. The list is empty while the deck is not connected and after a new
+layout, until the values come again. An app without `tiles.get` (Windows) answers `unknown_method`: the preview shows no values.
+
+`light`: the deck shows light colours (D-058), the preview too; missing (Windows app) = dark. A change comes as `devices.changed`.
 The default name of a deck is "DeckPult " + the last 4 digits of its id in upper case. Icon uploads do not change `state`.
 `none`: no document and nothing to read yet. `draft`: stored here, not on the deck. `pending`: will be sent when the deck is
 connected. `failed`: the last send or pull failed (`error` says why) and waits for a reconnect or the user.
 `devices` holds every deck the app knows, connected or not; the app remembers the data of `Hello`.
 
 **Saving.** The editor calls `layout.save` about half a second after the last change and before `layout.send`, so closing the
-window loses nothing. `layout.send` runs only when the user presses "Send to deck".
+window loses nothing. Another 0.7 s later it calls `layout.send` on its own (D-093), so the deck follows the editor.
+It does not while the layout has errors or a conflict waits, and during a transfer it waits for the end. Changes from before the editor
+was opened wait for the next change or for the "Send to deck" button, which shows only while something waits.
 
 ## App side
 - Files under the app's data folder (`~/Library/Application Support/DeckPult`, `%APPDATA%\DeckPult`): `decks/<device_id>.json` (document, name, last
@@ -175,6 +186,10 @@ window loses nothing. `layout.send` runs only when the user presses "Send to dec
 - Phase 3 edits: pages (add, rename, reorder, delete, grid, mode, start page), tiles (add, move, resize, delete, label, icon,
   colour), hotkey, text and media actions in sequence with delays, folders and back, two-state toggles of these. Tiles for apps, URLs,
   scripts, widgets and encoders arrive in Phase 4; the editor keeps such tiles unchanged and shows them as not editable.
+- Building by dragging: actions from the list on the right onto a cell (a new tile) or a tile (replaces what it does, with undo); tiles to
+  another cell, where the others make way by the shortest path (`makeWay` in `model/commands.ts`: first into the place left, so two of a
+  size swap); onto a page in the list or the middle of a folder tile. Resting there for 0.7 s opens the page. What the computer does for a
+  key moves along (`actions.save`), and undo takes both back. Escape cancels.
 - "Copy from another deck" copies pages and re-flows tiles that do not fit the new grid, in reading order, onto further pages.
 - The preview draws the deck's real shape with the geometry of `firmware/src/ui/deck_ui.c`. `tests/ui-geometry/` holds tile
   rectangles written by the simulator; the editor's tests compare against them.

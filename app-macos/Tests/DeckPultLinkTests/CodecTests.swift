@@ -248,6 +248,36 @@ import Testing
         #expect(WebSocketUpgrade.evaluate(request(extra: "Sec-WebSocket-Origin: x\r\n")) == .reject(.origin))
     }
 
+    @Test func letsOnlyItsOwnPageConnect() {
+        func result(_ origin: String, host: String = "192.168.1.2:47800") -> WebSocketUpgrade.Result {
+            let text = String(decoding: request(extra: "Origin: \(origin)\r\n"), as: UTF8.self)
+            return WebSocketUpgrade.evaluate(Data(text.replacingOccurrences(of: "192.168.1.2:47800", with: host).utf8), webDeck: true)
+        }
+        for host in ["192.168.1.2:47800", "Mac-mini.local:47800", "localhost:47800"] {
+            guard case .accept = result("http://\(host.lowercased())", host: host) else {
+                Issue.record("\(host) refused")
+                continue
+            }
+        }
+        for origin in ["http://evil.example", "null", "https://192.168.1.2:47800", "http://192.168.1.2", "http://192.168.1.2:80"] {
+            #expect(result(origin) == .reject(.origin))
+        }
+        // A web site whose name leads to this computer (DNS rebinding).
+        for host in ["evil.example:47800", "192.168.1.2.evil.example", ".local", "1.2.3", "1.2.3.400"] {
+            #expect(result("http://\(host)", host: host) == .reject(.origin))
+        }
+    }
+
+    @Test func servesThePageOnlyWithAWebDeck() {
+        func get(_ path: String, host: String = "Mac-mini.local:47800") -> Data {
+            Data("GET \(path) HTTP/1.1\r\nHost: \(host)\r\n\r\n".utf8)
+        }
+        #expect(WebSocketUpgrade.evaluate(get("/a.js"), webDeck: true) == .page(path: "/a.js"))
+        #expect(WebSocketUpgrade.evaluate(get("/a.js")) == .reject(.wrongPath))
+        #expect(WebSocketUpgrade.evaluate(get("/", host: "evil.example"), webDeck: true) == .reject(.badRequest))
+        #expect(WebSocketUpgrade.evaluate(get("/deck"), webDeck: true) == .reject(.badRequest))
+    }
+
     @Test(arguments: ["/", "/deck/", "/deck?x=1", "/Deck", "/other", "http://host/deck"])
     func refusesOtherPaths(_ path: String) {
         #expect(WebSocketUpgrade.evaluate(request(path: path)) == .reject(.wrongPath))

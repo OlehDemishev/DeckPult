@@ -153,13 +153,24 @@ public sealed class DeckRegistry : IDeckLinks
     {
         var deviceId = session.DeviceId!;
         List<HostSession> replaced;
+        var late = false;
         lock (_gate)
         {
             if (!_links.TryGetValue(deviceId, out var links)) _links[deviceId] = links = [];
             // The newest link of a kind wins (LINK.md: an authenticated Wi-Fi link replaces the older one).
             replaced = links.Where(s => s != session && s.Kind == session.Kind).ToList();
-            links.RemoveAll(replaced.Contains);
-            if (!links.Contains(session)) links.Add(session);
+            // Two links can say Hello in the other order: then the older one, which came late, goes.
+            if (replaced.Any(s => s.Id > session.Id)) late = true;
+            else
+            {
+                links.RemoveAll(replaced.Contains);
+                if (!links.Contains(session)) links.Add(session);
+            }
+        }
+        if (late)
+        {
+            session.Close(CloseReason.Replaced);
+            return;
         }
         foreach (var old in replaced) old.Close(CloseReason.Replaced);
         _log.Write(LogLevel.Info, $"deck {deviceId}: {session.Kind} link up");

@@ -200,9 +200,7 @@
   .dir-val {
     font-size: 11px;
     color: var(--muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
   .dir-card.custom .dir-val {
     color: var(--text);

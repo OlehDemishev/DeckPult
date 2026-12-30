@@ -124,7 +124,7 @@ public sealed class WindowsActions : IHostActionExecutor
     {
         var comspec = Path.Combine(Environment.SystemDirectory, "cmd.exe");
         var (code, output) = await ProcessRunner
-            .RunForOutputAsync(ProcessRunner.ForCmd(command, workingDir, comspec), ProcessRunner.ReadTimeout, ct)
+            .RunForOutputAsync(ProcessRunner.ForCmdOutput(command, workingDir, comspec), ProcessRunner.ReadTimeout, ct)
             .ConfigureAwait(false);
         if (code != 0) throw new InvalidOperationException($"exit code {code}");
         return ProcessRunner.Decode(output, WindowsLoad.ConsoleEncoding);

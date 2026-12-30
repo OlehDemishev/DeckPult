@@ -28,7 +28,7 @@ approval), `InstanceLock` (one copy per data folder). With `DECKPULT_DATA_DIR` p
 | `Sources/DeckPultApp/` | The menu-bar app (SwiftUI `MenuBarExtra`, accessory activation policy: no Dock icon), the Wi-Fi set-up window, the Edit menu. |
 | `Support/` | Info.plist linked into the `swift run` executable (Bluetooth usage description), Info.plist and entitlements of the `.app` (see "Release"). |
 | `Plugins/BundleI18n/` | Build-tool plugin: copies `<repo>/i18n/*.json` into `DeckPultCore`'s resource bundle at build time. |
-| `Plugins/BundleEditor/` | Build-tool plugin: copies `<repo>/editor/dist` (if built) into `DeckPultEditorHost`'s resources as `Editor/`. |
+| `Plugins/BundleEditor/` | Build-tool plugin: copies `<repo>/editor/dist` and `<repo>/deck-web/dist` (if built) into `DeckPultEditorHost`'s resources as `Editor/` and `WebDeck/`. |
 | `Tests/DeckPultTests/` | Swift Testing: protocol fixtures (`tests/protocol-fixtures/`) and i18n. |
 | `Tests/DeckPultLayoutsTests/` | Swift Testing: every row of the decision table, sends, pulls, icons, failures and conflicts against a fake deck through the real registry; files and corruption; the bridge; golden icons (`tests/icons/`); the virtual deck end to end over a pseudo terminal (when Node and `npm ci` in `tools/virtual-deck` are there). |
 | `Tests/DeckPultEditorHostTests/` | Swift Testing: file serving and path checks; a fixture page in a real WKWebView that drives the bridge, tries an iframe message, navigation and a new window. |
@@ -165,6 +165,10 @@ Design notes:
 - `DECKPULT_OPEN_EDITOR=1` opens the editor window at launch.
 - `DECKPULT_OPEN_SETTINGS=1` opens the Settings window at launch; a section name (`decks`, `pagesByApp`, `plugins`, `weather`,
   `commands`, `permissions`) opens that section.
+- `DECKPULT_FIRMWARE_DIR=<folder>` offers decks the update files in it (docs/FIRMWARE-UPDATE.md, "Trying it in development").
+- `DECKPULT_WEB_DECK=<device id>.<key>` tries the web deck without touching USB, Bluetooth or the Keychain: open
+  `http://localhost:47800/#<device id>.<key>` (`dp-02` and ten hex digits; 32 bytes in base64url). Use it with a data folder of its own.
+- `DECKPULT_OPEN_WEB_DECK=1` opens the window with a new web deck's code.
 - `DECKPULT_SHOW_MENU_PANEL=1` shows the menu bar panel in an ordinary window, so it can be captured.
 
 ## Developer setting: extra serial path
@@ -220,10 +224,17 @@ plus Node 22.13 or newer. Macs with Apple silicon only.
 
   The script then signs with a timestamp, has Apple notarize the image, staples the ticket and asks Gatekeeper. An "Apple
   Development" certificate works as an identity too, for this Mac only.
+- **A build for this Mac only:** `scripts/release-mac.sh 1.0.0 --local` signs with the first "Apple Development" certificate in the
+  keychain (or `DECKPULT_SIGN_IDENTITY`). macOS ties a permission such as Accessibility to the signature: that of an ad-hoc build
+  is its own hash, so after an update DeckPult still stands in the list, switched on, and may press no key. A certificate stays the
+  same from build to build. Without one the command warns and signs ad hoc. Never publish such a build: the certificate has your
+  name in it. Going from an ad-hoc build to a signed one needs the permissions once more, and the Keychain may ask again.
 - **Hardened runtime** is on in every case, so an unsigned build behaves like a signed one. Rights: `Support/*.entitlements`. Permission
   texts: `macos.*` in `i18n/`, for macOS in the user's system language.
 - **Update check.** Settings asks GitHub for the latest release, compares its tag (`v1.2.3`) with the app's version and offers it only if it
   has a file ending in `-mac-arm64.dmg`. Drafts and pre-releases are not offered.
+- **Firmware for decks** (docs/FIRMWARE-UPDATE.md) goes into the app when `DECKPULT_FIRMWARE_KEY` names the keychain item with the
+  release key. This needs PlatformIO. Without the key the script says WITHOUT FIRMWARE, and that app cannot update decks.
 - **Licences** of what is inside are in `Contents/Resources/Licenses`, those of fonts, symbols and matter.js next to their files.
 
 Build output goes to `app-macos/.build/` and `app-macos/dist/` (both gitignored).

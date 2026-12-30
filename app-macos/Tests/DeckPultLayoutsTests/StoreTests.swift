@@ -92,6 +92,8 @@ import Testing
         #expect(refused(document([page("a", tiles: [wide])])) != nil)
         var zero = tile("z")
         zero.rowSpan = 0
+        #expect(refused(document([page("a", tiles: [zero])])) == nil, "no span = one cell")
+        zero.rowSpan = 3
         #expect(refused(document([page("a", tiles: [zero])])) != nil)
         #expect(refused(document([page("a", tiles: [tile("t", label: String(repeating: "x", count: 48))])])) != nil)
         var toggle = tile("t")
@@ -103,6 +105,17 @@ import Testing
         #expect(refused(document([page("a", tiles: [folder])])) != nil)
         let many = (0..<65).map { tile("t\($0)", col: UInt32($0 % 8), row: UInt32($0 / 8)) }
         #expect(refused(document([page("a", tiles: many, cols: 8, rows: 8)])) != nil)
+    }
+
+    @Test func tilesWithoutSpansTakeOneCell() throws {
+        // Written by hand or by a script: proto3 JSON leaves out zeros, and this blocked every later save of the deck.
+        let json: JSONValue = ["format": 1, "layoutId": "x", "startPageId": "a", "pages": [
+            ["pageId": "a", "cols": 3, "rows": 2, "tiles": [["keyId": "t", "kind": "TILE_KIND_HID"], ["keyId": "u", "col": 1, "colSpan": 2]]],
+        ]]
+        let document = try LayoutDocument(json: json)
+        #expect(refused(document) == nil)
+        #expect(document.pages[0].tiles.map(\.colSpan) == [1, 2])
+        #expect(document.pages[0].tiles.map(\.rowSpan) == [1, 1])
     }
 
     @Test func aPageMustFitOneMessage() {

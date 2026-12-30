@@ -1,12 +1,14 @@
 <script lang="ts">
   // Procedural abstract wallpaper renderer matching firmware/src/ui/deck_wallpaper.c 1-to-1.
+  // `ground`: on a light deck the same shapes lie on its light background.
   import { hexColor, wallpaperById } from "../lib/wallpapers";
 
   let {
     wallpaper,
     width = 480,
     height = 320,
-  }: { wallpaper: string | undefined; width?: number; height?: number } = $props();
+    ground,
+  }: { wallpaper: string | undefined; width?: number; height?: number; ground?: number } = $props();
 
   const wp = $derived(wallpaperById(wallpaper));
   const side = $derived(Math.max(width, height));
@@ -14,7 +16,7 @@
 </script>
 
 {#if wp}
-  {@const bg = hexColor(wp.bg)}
+  {@const bg = hexColor(ground ?? wp.bg)}
   {@const c1 = hexColor(wp.c1)}
   {@const c2 = hexColor(wp.c2)}
   {@const c3 = hexColor(wp.c3)}
