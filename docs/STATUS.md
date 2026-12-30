@@ -3,20 +3,23 @@
 <!-- summary:start -->
 **Stage:** Phases 0–5 merged into `main`; the Mac app has Settings and a menu bar panel. ES3C35P checked on the device; the
 7B runs at 36 frames a second since 2026-12-22 (pull/60); the ESP32-2424S012 never ran yet
+**Updated:** 2026-12-26
 **Updated:** 2026-12-30
 
 **Now:**
-- Choosing between computers on the deck (`feat/choose-computer`, on top of pull/81): built, not on a deck yet
+- Up to three computers over Bluetooth at once (pull/83, on top of pull/82): on the 7B, screen confirmed by Oleh on
+  2026-12-26; two computers at once not confirmed yet
+- Choosing between computers on the deck (pull/82, on top of pull/81): built, not on a deck yet
 - Setup guide for the first run (pull/81, on top of pull/80): pictures approved by Oleh, not installed yet
 - Set up a new board from the Mac app (pull/80): in the installed app 0.0.12, not tried on a real board yet
+- Key for dark and light colours in the side strip, and a schedule in the Mac app (pull/79, merged): on the ES3C35P with the
+  app 0.0.11, confirmed by Oleh on 2026-12-25; on the 7B with pull/83
 - Building by dragging in the editor, changes on the deck at once (pull/88, merged, D-093); in the app 0.0.15 on Oleh's Mac, confirmed by Oleh on 2026-12-27. The ES3C35P stays on the open page meanwhile (pull/89, on the board since 2026-12-30)
 - Permissions that survive an update (pull/87, merged): local builds signed with a certificate; the first one is 0.0.15
 - Native app for iPhone and iPad (pull/86, merged, D-092): on Oleh's iPhone 17 Pro Max with the pages of the 7B, confirmed by
   Oleh on 2026-12-27; not on the iPad yet
 - Web deck for iPad and phone (pull/85, Phase 3b): connected on the iPad mini; pages and swipes there not confirmed.
   In the app 0.0.14 on Oleh's Mac since 2026-12-27, together with pull/80
-- Key for dark and light colours in the side strip, and a schedule in the Mac app (pull/79): on the ES3C35P with the
-  app 0.0.11, confirmed by Oleh on 2026-12-25; the 7B still needs the firmware
 - Phase 6 in order, at Oleh's request (2026-12-25): flashing a new board from the Mac app, first run, three computers for one deck
 - Live values in the editor preview (pull/78): in the installed app 0.0.10
 - Editor preview in the deck's light colours and with the month (pull/77, merged): in the installed app too
@@ -33,7 +36,7 @@
   no further Windows stage without asking him
 
 **Next:**
-- Several computers over Bluetooth at once (second part of "three computers for one deck")
+- Try pull/82 and pull/83 on the 7B with two real computers
 - Mac app: the first release (`scripts/release-mac.sh`), once Oleh has the Apple credentials
 - Hardware gate on the ESP32-2424S012; then Phase 3b or Phase 6
 
@@ -154,6 +157,19 @@ installed app 0.0.14.
 Left: a real iPad or phone. That keys arrive in other applications (only the events are tested). No Claude questions, side strips, weather
 or full-screen calendar and statistics panels yet. The page cannot keep the screen on: Auto-Lock has to be Never. The Windows app does not
 serve it.
+
+## 2026-12-26 — Several computers over Bluetooth at once (branch `feat/several-bluetooth`)
+
+Done: the deck holds up to three Bluetooth connections, each with its own session, reports and data (D-074, proposed). It goes on
+advertising only while a paired computer is away or pairing is open, and never beside a connection that has not authenticated.
+A computer that connects does not take over from the one in use. A full subscription store no longer unpairs a computer, and a
+fourth pairing replaces the oldest bond whose computer is away. Also fixed, from pull/82: a key held while another computer
+is chosen is now released on the first one; before, it would have stayed pressed there.
+Checked: all 152 simulator tests, among them the new `script_computers_ble_*` and new checks in `link_manager` and `hid_engine`;
+the firmware builds for all three boards and their test builds; pictures of both rectangular boards with three computers.
+On the 7B: it starts and links to the Mac app 0.0.12 over USB; Oleh confirmed the screen ("На экране ок", 2026-12-26).
+Left: 🔧 the Bluetooth driver on a board: pairing the 7B, two real computers at once, reconnecting
+after sleep, free memory (above all on the ESP32-C3). The steps are in firmware/README.md. No switching tile, no automatic mode.
 
 ## 2026-12-25 — Choose the active computer on the deck (branch `feat/choose-computer`)
 

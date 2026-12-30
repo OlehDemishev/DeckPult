@@ -1002,6 +1002,65 @@ void choosing_a_computer() {
     world_free(w);
 }
 
+void ready_on(World &w, link_id_t link, const char *host_id) {
+    link_manager_up(&w.m, link, w.now);
+    w.host_seq[link] = 0;
+    host_send(w, link, ping(1));
+    host_send(w, link, hello_ack(host_id));
+    CHECK(link_manager_ready(&w.m, link));
+}
+
+void several_on_bluetooth() {
+    std::printf("several computers on Bluetooth\n");
+    World w;
+    world_init(w);
+    link_host_t hosts[LINK_COUNT];
+    ready_on(w, LINK_BLE_2, "host-b");
+    CHECK_EQ(link_manager_best(&w.m), (int)LINK_BLE_2);
+    // The active computer has a Bluetooth link: slots without a session are other computers.
+    CHECK(link_manager_hid_allowed(&w.m, LINK_BLE_2) && !link_manager_hid_allowed(&w.m, LINK_BLE) &&
+          !link_manager_hid_allowed(&w.m, LINK_BLE_3));
+
+    // A computer that arrives in a lower slot does not take over from the one in use, and is refused.
+    int lost = w.lost_calls;
+    ready_on(w, LINK_BLE, "host-a");
+    ready_on(w, LINK_BLE_3, "host-c");
+    CHECK_EQ(link_manager_best(&w.m), (int)LINK_BLE_2);
+    CHECK_EQ(w.lost_calls, lost);
+    CHECK_EQ(link_manager_hosts(&w.m, hosts), 3);
+    CHECK(!hosts[0].active && hosts[1].active && !hosts[2].active);
+    clear_out(w);
+    host_send(w, LINK_BLE, active_page("home"));
+    CHECK(last(w, deckpult_v0_Envelope_error_tag) && last(w, deckpult_v0_Envelope_error_tag)->link == LINK_BLE);
+
+    // Each choice moves key events and reports to that computer's connection alone.
+    const link_id_t links[] = {LINK_BLE, LINK_BLE_3, LINK_BLE_2};
+    const char *ids[] = {"host-a", "host-c", "host-b"};
+    for (int i = 0; i < 3; i++) {
+        clear_out(w);
+        link_manager_choose(&w.m, ids[i]);
+        CHECK_EQ(link_manager_best(&w.m), (int)links[i]);
+        CHECK_EQ(count(w, links[i], deckpult_v0_Envelope_layout_state_tag), 1);
+        for (int l = LINK_BLE; l < LINK_BLE + LINK_BLE_COUNT; l++)
+            CHECK_EQ(link_manager_hid_allowed(&w.m, (link_id_t)l), l == (int)links[i]);
+    }
+
+    // The chosen one goes: another takes over and stays until the chosen one is back, in whatever slot.
+    link_manager_down(&w.m, LINK_BLE_2);
+    CHECK_EQ(link_manager_best(&w.m), (int)LINK_BLE);
+    link_manager_down(&w.m, LINK_BLE);
+    CHECK_EQ(link_manager_best(&w.m), (int)LINK_BLE_3);
+    ready_on(w, LINK_BLE, "host-b");
+    CHECK_EQ(link_manager_best(&w.m), (int)LINK_BLE);
+
+    // The active computer also on USB: USB carries its messages, its own Bluetooth link may still carry keys.
+    ready_on(w, LINK_USB, "host-b");
+    CHECK_EQ(link_manager_best(&w.m), (int)LINK_USB);
+    CHECK(link_manager_hid_allowed(&w.m, LINK_BLE) && !link_manager_hid_allowed(&w.m, LINK_BLE_2) &&
+          !link_manager_hid_allowed(&w.m, LINK_BLE_3));
+    world_free(w);
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) {
         std::printf("usage: link_manager_test <tests/icons>\n");
@@ -1015,6 +1074,7 @@ int main(int argc, char **argv) {
     interrupted_upload();
     wifi_config_rules();
     choosing_a_computer();
+    several_on_bluetooth();
     editor_answers();
     firmware_messages();
     return test_summary("link_manager");

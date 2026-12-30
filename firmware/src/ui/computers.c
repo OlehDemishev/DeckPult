@@ -6,6 +6,7 @@
 #include "hid/hid_link.h"
 
 _Static_assert(DECK_UI_COMPUTERS >= LINK_COUNT, "every link may lead to another computer");
+_Static_assert(HID_BLE_LINKS == LINK_BLE_COUNT, "a Bluetooth connection carries keys and data");
 
 static struct {
     link_manager_t *links;
@@ -40,5 +41,8 @@ void computers_changed(void) {
         if (s.hosts[i].active) active = i;
     }
     deck_ui_set_computers(names, s.count, active);
-    hid_link_allow(link_manager_hid_allowed(s.links, LINK_USB), link_manager_hid_allowed(s.links, LINK_BLE));
+    uint32_t ble = 0;
+    for (int i = 0; i < LINK_BLE_COUNT; i++)
+        if (link_manager_hid_allowed(s.links, (link_id_t)(LINK_BLE + i))) ble |= 1u << i;
+    hid_link_allow(link_manager_hid_allowed(s.links, LINK_USB), ble);
 }

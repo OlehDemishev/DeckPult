@@ -415,6 +415,34 @@ static void test_link_lost_mid_press(void) {
     EXPECT_NO_REPORTS();
 }
 
+static void test_several_bluetooth_links(void) {
+    reset(false, false);
+    for (int l = HID_LINK_BLE; l < HID_LINK_COUNT; l++) g_budget[l] = -1;
+    hid_engine_set_links(&e, false, 0x6);
+    CHECK(hid_engine_link(&e) == HID_LINK_BLE_2);  // the lowest slot
+    hid_engine_set_links(&e, false, 0x7);
+    CHECK(hid_engine_link(&e) == HID_LINK_BLE_2);  // the one in use stays
+    // Another computer is chosen with a key held: the key is released where it was pressed, nothing moves over.
+    g_budget[HID_LINK_BLE_2] = 1;
+    CHECK(run1(media(deckpult_v0_MediaKey_MEDIA_KEY_PLAY_PAUSE)) == HID_RUN_QUEUED);
+    poll_until(0);
+    CHECK(g_n == 1);
+    g_n = 0;
+    g_budget[HID_LINK_BLE_2] = -1;
+    hid_engine_allow(&e, false, 0x4);  // the other connections are still there
+    CHECK(hid_engine_link(&e) == HID_LINK_BLE_3);
+    poll_until(1);
+    CHECK(g_n == 1);
+    g_n = 0;
+    CHECK(hid_engine_idle(&e));
+    hid_engine_set_links(&e, true, 0x7);
+    CHECK(hid_engine_link(&e) == HID_LINK_BLE_3);  // USB leads to another computer
+    hid_engine_allow(&e, false, 0);
+    CHECK(hid_engine_link(&e) == HID_LINK_NONE);
+    hid_engine_allow(&e, true, 0x7);
+    CHECK(hid_engine_link(&e) == HID_LINK_USB);
+}
+
 static void test_cancel(void) {
     reset(true, false);
     g_budget[HID_LINK_USB] = 1;
@@ -472,6 +500,7 @@ int main(void) {
     test_queue_full();
     test_link_choice();
     test_link_lost_mid_press();
+    test_several_bluetooth_links();
     test_cancel();
     test_stall();
     return test_summary("hid_engine");

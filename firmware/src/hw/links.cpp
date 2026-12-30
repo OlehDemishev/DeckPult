@@ -25,10 +25,11 @@ bool usb_mounted() {
 #endif
 }
 
-bool ble_connected() {
+bool ble_connected(int slot) {
 #if DECKPULT_BLE
-    return ble_hid_connected();
+    return ble_hid_connected(slot);
 #else
+    (void)slot;
     return false;
 #endif
 }
@@ -49,12 +50,13 @@ bool link_event_next(link_event_t *out) {
         // Events were dropped: hand out the current state instead. A lost pairing code cannot be recovered; the
         // computer's pairing then times out.
         deck_log("links: event queue overflowed; link state re-read");
-        resync = 2;
+        resync = 1 + HID_BLE_LINKS;
     }
-    if (resync == 2) {
+    if (resync > HID_BLE_LINKS) {
         *out = {(uint8_t)(usb_mounted() ? LINK_EVENT_USB_MOUNTED : LINK_EVENT_USB_UNMOUNTED), 0};
-    } else if (resync == 1) {
-        *out = {(uint8_t)(ble_connected() ? LINK_EVENT_BLE_CONNECTED : LINK_EVENT_BLE_DISCONNECTED), 0};
+    } else if (resync > 0) {
+        int slot = resync - 1;
+        *out = {(uint8_t)(ble_connected(slot) ? LINK_EVENT_BLE_CONNECTED : LINK_EVENT_BLE_DISCONNECTED), (uint32_t)slot};
     } else {
         return false;
     }
@@ -68,7 +70,9 @@ bool link_send(void *, hid_link_t link, const hid_report_t *report) {
         case HID_LINK_USB: return usb_hid_send(report);
 #endif
 #if DECKPULT_BLE
-        case HID_LINK_BLE: return ble_hid_send(report);
+        case HID_LINK_BLE:
+        case HID_LINK_BLE_2:
+        case HID_LINK_BLE_3: return ble_hid_send(link - HID_LINK_BLE, report);
 #endif
         default: return false;
     }

@@ -68,15 +68,15 @@ int usb_link_port_event(void);
 uint32_t usb_link_dropped(void);  // received frames dropped for lack of memory or queue space
 
 // ---- Bluetooth (ble_hid.c, boards with capabilities.ble) --------------------------------------------------------------
-// The data service on the keyboard's connection (link/link_ble.h). Call ble_link_start() before ble_hid_start(); until
+// The data service on the keyboard's connection (link/link_ble.h), one per slot (0 .. LINK_BLE_COUNT - 1). Call ble_link_start() before ble_hid_start(); until
 // then (and in the hardware test envs, which never call it) the transport never opens and writes are ignored.
 void ble_link_start(void);
 // Loop task: transport changes (down before up) and received envelopes of the current connection, at most `max`.
-void ble_link_poll(size_t max, const link_ble_sink_t *sink);
+void ble_link_poll(int slot, size_t max, const link_ble_sink_t *sink);
 // Loop task: one envelope as one frame into the TX queue; false if the transport is down or the queue is full.
-bool ble_link_send(const uint8_t *envelope, size_t len);
+bool ble_link_send(int slot, const uint8_t *envelope, size_t len);
 // Loop task: a large envelope, framed piece by piece while it is sent (link_ble_send_owned); frees it in any case.
-bool ble_link_send_owned(uint8_t *envelope, size_t len);
+bool ble_link_send_owned(int slot, uint8_t *envelope, size_t len);
 // Loop task, after the HID engine: sends queued pieces as far as the stack takes them now, keeping buffers for HID.
 void ble_link_pump(void);
 
