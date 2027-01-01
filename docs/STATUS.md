@@ -3,34 +3,43 @@
 <!-- summary:start -->
 **Stage:** preparing the first Mac release 0.1.0; a local signed build of it runs on the Mac mini. Phases 0–5 are in `main`; the
 ESP32-2424S012 never ran yet
-**Updated:** 2026-12-30
+**Updated:** 2027-01-01
 
 **Now:**
-- First Mac release, `docs/LEFT-MAC.md`: everything an agent can do is done (branch `claude/finish-mac-4184b0`)
-- 0.1.0 (local build, without firmware) is in `~/Applications`; copy of 0.0.15 with its data in
-  `~/Library/Application Support/DeckPult-backup-2026-12-30-0.0.15`
-- The ES3C35P runs the firmware of pull/83, the 7B that of pull/76
+- First Mac release, `docs/LEFT-MAC.md`: everything an agent can do is done
+- In `main` after 0.1.0, not in the installed app: window management pack, night dimming, time on the deck and clock screensaver
+- The installed app is 0.1.0; the ES3C35P runs the firmware of pull/89, the 7B that of pull/76
 - Mac first: no further Windows stage without asking Oleh
 
 **Next:**
-- Oleh's part of `docs/LEFT-MAC.md`, then publish 0.1.0
-- Hardware check of the ESP32-2424S012; then Phase 3b or Phase 6
+- Oleh's part of `docs/LEFT-MAC.md`, then publish 0.1.0 (the build then includes the above)
+- Hardware check of the ESP32-2424S012 when it is connected; flash the clock firmware together with the next app build
 
-**Needs Oleh:**
-- Release, in this order: firmware release key; "Developer ID Application" certificate and `notarytool store-credentials`;
-  private vulnerability reporting and Dependabot on GitHub; USB product ID from Espressif before boards are handed out
-  (docs/LEFT-MAC.md)
-- 🔧 Once: System Settings > Bluetooth > DeckPult > Connect (do not remove the pairing). Then the app remembers the deck;
-  switch it off and on and see that it comes back
-- 🔧 By hand: the menu panel, Settings and a key of the deck in 0.1.0; "next" on the side strips; the "open an application
-  and switch page" key; approve a Claude request from the panel
-- 🔧 With other devices: the 7B on USB (new firmware), two computers on Bluetooth, the web deck and the iPad app on the
-  iPad mini, the ESP32-2424S012, Matter with a real device, the web flasher with a board that may be erased
-- To choose: where the web flasher page is published; lamps with the computer off (D-090); appointments in the calendar;
-  Claude's accessibility mode; which main-page keys give way to the Claude and Smart home tiles; Tuya client id
-  (docs/TUYA-KEYS.md)
-- Windows, when its turn comes: hand checks on the RedmiBook, .NET 8 (D-040), the licence permission for the Windows SDK
+**Needs Oleh** (hand checks, one list):
+- 🔧 Release: firmware key, "Developer ID Application" certificate and `notarytool store-credentials`, vulnerability reporting
+  and Dependabot on GitHub, USB product ID from Espressif (docs/LEFT-MAC.md)
+- 🔧 In the app: connect the deck once in System Settings > Bluetooth; menu panel, Settings, a deck key; "next" on the side
+  strips; the "open application and switch page" key; approve a Claude request from the panel
+- 🔧 After the next install and flash: the time in the deck's status bar and asleep; night dimming; the window pack
+- 🔧 Plug in the ESP32-2424S012 (USB-A – USB-C cable). With other devices: 7B on USB, two computers on Bluetooth, web deck and
+  iPad app, Matter, web flasher
+- To choose: where the web flasher page is published; lamps with the computer off (D-090); calendar appointments; Claude's
+  accessibility mode; main-page keys for the Claude and Smart home tiles; Tuya client id
+- Free space on the Mac mini: 6–7 GB on 2027-01-01, below the 10 GB the builds need
 <!-- summary:end -->
+
+## 2027-01-01 — SPEC gaps for the Mac and the boards, window review (branches `feat/window-pack`, `feat/night-dimming`, `feat/deck-clock`, `fix/mac-windows`)
+
+Done: window management pack; night dimming per deck; the computer tells the deck the time (D-094), status bar clock and clock
+screensaver; in the editor the deck name is no longer cut at the smallest window; window pictures now include Settings and the
+menu panel; a narrower Decks icon.
+Checked: Mac tests, editor, virtual deck, simulator and C++ fixtures, firmware for the three boards, translations; pictures of the
+editor (mock app), the Mac windows (a sandboxed copy without USB or Bluetooth) and the simulated deck. Not in the installed app.
+Board: only the ES3C35P was on USB. It was not flashed: the installed app holds its port and does not send the time yet, so the
+new firmware would show nothing new. The ESP32-2424S012 was not connected; its hardware check is still open.
+Left: not built from SPEC v1 and why: `claude_status` and `photo` screensavers (nothing carries their content to the deck);
+switching computers by swipe or automatically (D-022: swipe down is the weather panel, "automatic" has no decided signal);
+GitHub preset gallery (publishing). Seen, not changed: the permission rows place their button differently with and without a state.
 
 ## 2026-12-30 — Ready for the first Mac release, issue 91 (branch `claude/finish-mac-4184b0`)
 
