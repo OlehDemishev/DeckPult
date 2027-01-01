@@ -167,6 +167,70 @@ struct DeckDisplaySettingsTests {
         #expect(again.isLight(id))
     }
 
+    @Test @MainActor func overNightADeckGetsLessLightAndItsOwnInTheMorning() async throws {
+        let root = scratchFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let registry = DeviceRegistry(identity: testIdentity, autoTick: false)
+        var minute = 12 * 60
+        let service = DeckDisplaySettingsService(root: root, registry: registry, minuteOfDay: { minute })
+        let deck = FakeDeck(layout: .init(layoutId: "l", revision: 1, startPageId: "home", pages: [page("home")]))
+        func brightness() -> [UInt32] {
+            deck.received.compactMap { if case .settingsUpdate(let u) = $0.body, u.hasBrightness { u.brightness } else { nil } }
+        }
+        _ = deck.connect(registry, kind: .usb)
+        #expect(await eventually { registry.devices.count == 1 })
+        service.set(DeckDisplaySettings(brightness: 80, sleepAfterSeconds: 0,
+                                        nightDim: NightDim(brightness: 20, from: 22 * 60, to: 7 * 60)), for: deck.deviceId)
+        #expect(await eventually { brightness().last == 80 })
+        let sent = brightness().count
+        service.checkSchedules()
+        #expect(brightness().count == sent)
+        minute = 22 * 60
+        service.checkSchedules()
+        #expect(await eventually { brightness().last == 20 })
+        minute = 7 * 60
+        service.checkSchedules()
+        #expect(await eventually { brightness().last == 80 })
+
+        // The hours are kept, and a run that starts at night starts dim.
+        minute = 3 * 60
+        let again = DeckDisplaySettingsService(root: root, registry: registry, minuteOfDay: { minute })
+        #expect(again.settings(for: deck.deviceId).brightness(at: minute) == 20)
+        // Night never makes a deck brighter than the day.
+        #expect(DeckDisplaySettings(brightness: 10, sleepAfterSeconds: 0, nightDim: .standard).brightness(at: minute) == 10)
+    }
+
+    @Test @MainActor func aDeckIsToldTheTimeAndWhatToShowAsleep() async throws {
+        let root = scratchFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let registry = DeviceRegistry(identity: testIdentity, autoTick: false)
+        var second = 14 * 3600 + 5 * 60
+        let service = DeckDisplaySettingsService(root: root, registry: registry, secondOfDay: { second })
+        let deck = FakeDeck(layout: .init(layoutId: "l", revision: 1, startPageId: "home", pages: [page("home")]))
+        func updates() -> [DPSettingsUpdate] {
+            deck.received.compactMap { if case .settingsUpdate(let u) = $0.body { u } else { nil } }
+        }
+        _ = deck.connect(registry, kind: .usb)
+        #expect(await eventually { registry.devices.count == 1 })
+        service.set(DeckDisplaySettings(brightness: 80, sleepAfterSeconds: 60, clockWhenIdle: true), for: deck.deviceId)
+        #expect(await eventually { updates().last?.screensaver == "clock" && updates().last?.clockS == UInt32(second) })
+
+        // While the deck's own count is right, nothing is sent.
+        let sent = updates().count
+        service.checkClocks()
+        #expect(updates().count == sent)
+        // Summer time: told again at once, with nothing but the time.
+        second += 3600
+        service.checkClocks()
+        #expect(await eventually { updates().count == sent + 1 })
+        #expect(updates().last?.clockS == UInt32(second))
+        #expect(updates().last?.hasBrightness == false)
+        // And after an hour in any case.
+        second += 3600
+        service.checkClocks(at: .now + .seconds(3600))
+        #expect(await eventually { updates().count == sent + 2 })
+    }
+
     @Test func theLightHoursMayGoOverMidnight() throws {
         let night = LightHours(lightFrom: 22 * 60, darkFrom: 6 * 60)
         #expect(night.isLight(at: 23 * 60) && night.isLight(at: 0) && !night.isLight(at: 6 * 60) && !night.isLight(at: 12 * 60))

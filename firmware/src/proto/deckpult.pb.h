@@ -382,13 +382,17 @@ typedef struct _deckpult_v0_SettingsUpdate {
     bool has_sleep_after_s;
     uint32_t sleep_after_s;
     bool has_screensaver;
-    char screensaver[16]; /* "clock" | "claude_status" | "photo" | "off" */
+    char screensaver[16]; /* "clock" | "claude_status" | "photo" | "off"; only "clock" and "off" are drawn */
     bool has_host_switch_mode;
     char host_switch_mode[8]; /* "tile" | "shade" | "auto" */
     bool has_language;
     char language[8]; /* "en" | "de" | "uk" */
     bool has_light;
     bool light; /* light instead of dark colours; older firmware ignores it (D-058) */
+    /* The computer's local time in seconds since midnight (0..86399). The deck counts on by itself and shows it in the
+ status bar and in the clock screensaver. Not stored: a deck that restarted shows no time until it hears one. */
+    bool has_clock_s;
+    uint32_t clock_s;
 } deckpult_v0_SettingsUpdate;
 
 /* host -> device: switch page (e.g. per-app profile) */
@@ -631,7 +635,7 @@ extern "C" {
 #define deckpult_v0_IconRequest_init_default     {"", 0}
 #define deckpult_v0_TileUpdate_init_default      {"", "", false, "", false, "", false, 0, false, 0, false, "", false, 0}
 #define deckpult_v0_IconChunk_init_default       {"", 0, 0, NULL}
-#define deckpult_v0_SettingsUpdate_init_default  {false, 0, false, 0, false, "", false, "", false, "", false, 0}
+#define deckpult_v0_SettingsUpdate_init_default  {false, 0, false, 0, false, "", false, "", false, "", false, 0, false, 0}
 #define deckpult_v0_ActivePage_init_default      {""}
 #define deckpult_v0_ScreenPower_init_default     {0}
 #define deckpult_v0_Question_init_default        {"", "", "", "", 0, {"", ""}, "", "", "", 0, 0, {"", "", "", ""}}
@@ -665,7 +669,7 @@ extern "C" {
 #define deckpult_v0_IconRequest_init_zero        {"", 0}
 #define deckpult_v0_TileUpdate_init_zero         {"", "", false, "", false, "", false, 0, false, 0, false, "", false, 0}
 #define deckpult_v0_IconChunk_init_zero          {"", 0, 0, NULL}
-#define deckpult_v0_SettingsUpdate_init_zero     {false, 0, false, 0, false, "", false, "", false, "", false, 0}
+#define deckpult_v0_SettingsUpdate_init_zero     {false, 0, false, 0, false, "", false, "", false, "", false, 0, false, 0}
 #define deckpult_v0_ActivePage_init_zero         {""}
 #define deckpult_v0_ScreenPower_init_zero        {0}
 #define deckpult_v0_Question_init_zero           {"", "", "", "", 0, {"", ""}, "", "", "", 0, 0, {"", "", "", ""}}
@@ -794,6 +798,7 @@ extern "C" {
 #define deckpult_v0_SettingsUpdate_host_switch_mode_tag 4
 #define deckpult_v0_SettingsUpdate_language_tag  5
 #define deckpult_v0_SettingsUpdate_light_tag     6
+#define deckpult_v0_SettingsUpdate_clock_s_tag   7
 #define deckpult_v0_ActivePage_page_id_tag       1
 #define deckpult_v0_ScreenPower_on_tag           1
 #define deckpult_v0_Question_id_tag              1
@@ -1123,7 +1128,8 @@ X(a, STATIC,   OPTIONAL, UINT32,   sleep_after_s,     2) \
 X(a, STATIC,   OPTIONAL, STRING,   screensaver,       3) \
 X(a, STATIC,   OPTIONAL, STRING,   host_switch_mode,   4) \
 X(a, STATIC,   OPTIONAL, STRING,   language,          5) \
-X(a, STATIC,   OPTIONAL, BOOL,     light,             6)
+X(a, STATIC,   OPTIONAL, BOOL,     light,             6) \
+X(a, STATIC,   OPTIONAL, UINT32,   clock_s,           7)
 #define deckpult_v0_SettingsUpdate_CALLBACK NULL
 #define deckpult_v0_SettingsUpdate_DEFAULT NULL
 
@@ -1290,7 +1296,7 @@ extern const pb_msgdesc_t deckpult_v0_Error_msg;
 #define deckpult_v0_QuestionAnswer_size          27
 #define deckpult_v0_Question_size                744
 #define deckpult_v0_ScreenPower_size             2
-#define deckpult_v0_SettingsUpdate_size          49
+#define deckpult_v0_SettingsUpdate_size          55
 #define deckpult_v0_TileUpdate_size              170
 #define deckpult_v0_WifiConfig_size              228
 #define deckpult_v0_WifiStatus_size              83

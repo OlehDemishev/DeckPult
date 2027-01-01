@@ -118,82 +118,82 @@ namespace DeckPult.Protocol {
             "Bl9sYWJlbEINCgtfdmFsdWVfdGV4dEILCglfcHJvZ3Jlc3NCCwoJX2JnX2Nv",
             "bG9yQgoKCF9pY29uX2lkQg8KDV90b2dnbGVfc3RhdGUiTgoJSWNvbkNodW5r",
             "Eg8KB2ljb25faWQYASABKAkSDgoGb2Zmc2V0GAIgASgNEhIKCnRvdGFsX3Np",
-            "emUYAyABKA0SDAoEZGF0YRgEIAEoDCKGAgoOU2V0dGluZ3NVcGRhdGUSFwoK",
+            "emUYAyABKA0SDAoEZGF0YRgEIAEoDCKoAgoOU2V0dGluZ3NVcGRhdGUSFwoK",
             "YnJpZ2h0bmVzcxgBIAEoDUgAiAEBEhoKDXNsZWVwX2FmdGVyX3MYAiABKA1I",
             "AYgBARIYCgtzY3JlZW5zYXZlchgDIAEoCUgCiAEBEh0KEGhvc3Rfc3dpdGNo",
             "X21vZGUYBCABKAlIA4gBARIVCghsYW5ndWFnZRgFIAEoCUgEiAEBEhIKBWxp",
-            "Z2h0GAYgASgISAWIAQFCDQoLX2JyaWdodG5lc3NCEAoOX3NsZWVwX2FmdGVy",
-            "X3NCDgoMX3NjcmVlbnNhdmVyQhMKEV9ob3N0X3N3aXRjaF9tb2RlQgsKCV9s",
-            "YW5ndWFnZUIICgZfbGlnaHQiHQoKQWN0aXZlUGFnZRIPCgdwYWdlX2lkGAEg",
-            "ASgJIhkKC1NjcmVlblBvd2VyEgoKAm9uGAEgASgIIp4BCghRdWVzdGlvbhIK",
-            "CgJpZBgBIAEoCRINCgV0aXRsZRgCIAEoCRIOCgZzb3VyY2UYAyABKAkSDAoE",
-            "dGV4dBgEIAEoCRIPCgdhbnN3ZXJzGAUgAygJEgwKBG9wZW4YBiABKAkSDAoE",
-            "bmV4dBgHIAEoCRIMCgRiYWNrGAggASgJEgwKBHNob3cYCSABKAgSEAoIcGFn",
-            "ZV9pZHMYCiADKAkiSQoOUXVlc3Rpb25BbnN3ZXISCgoCaWQYASABKAkSKwoG",
-            "YWN0aW9uGAIgASgOMhsuZGVja3B1bHQudjAuUXVlc3Rpb25BY3Rpb24iHwoN",
-            "RmlybXdhcmVCZWdpbhIOCgZoZWFkZXIYASABKAwiLQoNRmlybXdhcmVDaHVu",
-            "axIOCgZvZmZzZXQYASABKA0SDAoEZGF0YRgCIAEoDCIQCg5GaXJtd2FyZUZp",
-            "bmlzaCJ7Cg5GaXJtd2FyZVN0YXR1cxIpCgVzdGF0ZRgBIAEoDjIaLmRlY2tw",
-            "dWx0LnYwLkZpcm13YXJlU3RhdGUSDwoHd3JpdHRlbhgCIAEoDRItCgdwcm9i",
-            "bGVtGAMgASgOMhwuZGVja3B1bHQudjAuRmlybXdhcmVQcm9ibGVtIlMKBUVy",
-            "cm9yEiQKBGNvZGUYASABKA4yFi5kZWNrcHVsdC52MC5FcnJvckNvZGUSDwoH",
-            "bWVzc2FnZRgCIAEoCRITCgtpbl9yZXBseV90bxgDIAEoDSpRCg9Qcm90b2Nv",
-            "bFZlcnNpb24SIAocUFJPVE9DT0xfVkVSU0lPTl9VTlNQRUNJRklFRBAAEhwK",
-            "GFBST1RPQ09MX1ZFUlNJT05fQ1VSUkVOVBABKmAKCVRyYW5zcG9ydBIZChVU",
-            "UkFOU1BPUlRfVU5TUEVDSUZJRUQQABIRCg1UUkFOU1BPUlRfVVNCEAESEQoN",
-            "VFJBTlNQT1JUX0JMRRACEhIKDlRSQU5TUE9SVF9XSUZJEAMqWgoLU2NyZWVu",
-            "U2hhcGUSHAoYU0NSRUVOX1NIQVBFX1VOU1BFQ0lGSUVEEAASFQoRU0NSRUVO",
-            "X1NIQVBFX1JFQ1QQARIWChJTQ1JFRU5fU0hBUEVfUk9VTkQQAirQAQoJV2lm",
-            "aVN0YXRlEhoKFldJRklfU1RBVEVfVU5TUEVDSUZJRUQQABISCg5XSUZJX1NU",
-            "QVRFX09GRhABEhkKFVdJRklfU1RBVEVfQ09OTkVDVElORxACEh0KGVdJRklf",
-            "U1RBVEVfV1JPTkdfUEFTU1dPUkQQAxIgChxXSUZJX1NUQVRFX05FVFdPUktf",
-            "Tk9UX0ZPVU5EEAQSHQoZV0lGSV9TVEFURV9TRUFSQ0hJTkdfSE9TVBAFEhgK",
-            "FFdJRklfU1RBVEVfQ09OTkVDVEVEEAYqZAoJUHJlc3NUeXBlEhoKFlBSRVNT",
-            "X1RZUEVfVU5TUEVDSUZJRUQQABITCg9QUkVTU19UWVBFX0RPV04QARIRCg1Q",
-            "UkVTU19UWVBFX1VQEAISEwoPUFJFU1NfVFlQRV9MT05HEAMqrwEKCE1lZGlh",
-            "S2V5EhkKFU1FRElBX0tFWV9VTlNQRUNJRklFRBAAEhgKFE1FRElBX0tFWV9Q",
-            "TEFZX1BBVVNFEAESEgoOTUVESUFfS0VZX05FWFQQAhISCg5NRURJQV9LRVlf",
-            "UFJFVhADEhcKE01FRElBX0tFWV9WT0xVTUVfVVAQBBIZChVNRURJQV9LRVlf",
-            "Vk9MVU1FX0RPV04QBRISCg5NRURJQV9LRVlfTVVURRAGKqUBCghUaWxlS2lu",
-            "ZBIZChVUSUxFX0tJTkRfVU5TUEVDSUZJRUQQABIRCg1USUxFX0tJTkRfSElE",
-            "EAESEgoOVElMRV9LSU5EX0hPU1QQAhIUChBUSUxFX0tJTkRfRk9MREVSEAMS",
-            "FAoQVElMRV9LSU5EX1RPR0dMRRAEEhQKEFRJTEVfS0lORF9XSURHRVQQBRIV",
-            "ChFUSUxFX0tJTkRfRU5DT0RFUhAGKoIBCghQYWdlTW9kZRIZChVQQUdFX01P",
-            "REVfVU5TUEVDSUZJRUQQABISCg5QQUdFX01PREVfR1JJRBABEhIKDlBBR0Vf",
-            "TU9ERV9SSU5HEAISFgoSUEFHRV9NT0RFX0NBUk9VU0VMEAMSGwoXUEFHRV9N",
-            "T0RFX1NJTkdMRV9XSURHRVQQBCqYAQoOU3dpcGVEaXJlY3Rpb24SHwobU1dJ",
-            "UEVfRElSRUNUSU9OX1VOU1BFQ0lGSUVEEAASGAoUU1dJUEVfRElSRUNUSU9O",
-            "X0xFRlQQARIZChVTV0lQRV9ESVJFQ1RJT05fUklHSFQQAhIWChJTV0lQRV9E",
-            "SVJFQ1RJT05fVVAQAxIYChRTV0lQRV9ESVJFQ1RJT05fRE9XThAEKsMBCgtT",
-            "d2lwZUFjdGlvbhIcChhTV0lQRV9BQ1RJT05fVU5TUEVDSUZJRUQQABIVChFT",
-            "V0lQRV9BQ1RJT05fTk9ORRABEhoKFlNXSVBFX0FDVElPTl9ORVhUX1BBR0UQ",
-            "AhIaChZTV0lQRV9BQ1RJT05fUFJFVl9QQUdFEAMSFQoRU1dJUEVfQUNUSU9O",
-            "X0JBQ0sQBBIaChZTV0lQRV9BQ1RJT05fT1BFTl9QQUdFEAUSFAoQU1dJUEVf",
-            "QUNUSU9OX0hJRBAGKpoBCg5QYWdlVHJhbnNpdGlvbhIfChtQQUdFX1RSQU5T",
-            "SVRJT05fVU5TUEVDSUZJRUQQABIZChVQQUdFX1RSQU5TSVRJT05fU0xJREUQ",
-            "ARIYChRQQUdFX1RSQU5TSVRJT05fRkFERRACEhgKFFBBR0VfVFJBTlNJVElP",
-            "Tl9aT09NEAMSGAoUUEFHRV9UUkFOU0lUSU9OX05PTkUQBCq3AQoOUXVlc3Rp",
-            "b25BY3Rpb24SHwobUVVFU1RJT05fQUNUSU9OX1VOU1BFQ0lGSUVEEAASGQoV",
-            "UVVFU1RJT05fQUNUSU9OX0ZJUlNUEAESGgoWUVVFU1RJT05fQUNUSU9OX1NF",
-            "Q09ORBACEhgKFFFVRVNUSU9OX0FDVElPTl9PUEVOEAMSGAoUUVVFU1RJT05f",
-            "QUNUSU9OX05FWFQQBBIZChVRVUVTVElPTl9BQ1RJT05fQ0xPU0UQBSqIAQoN",
-            "RmlybXdhcmVTdGF0ZRIeChpGSVJNV0FSRV9TVEFURV9VTlNQRUNJRklFRBAA",
-            "EhwKGEZJUk1XQVJFX1NUQVRFX1JFQ0VJVklORxABEh0KGUZJUk1XQVJFX1NU",
-            "QVRFX1JFU1RBUlRJTkcQAhIaChZGSVJNV0FSRV9TVEFURV9SRUZVU0VEEAMq",
-            "swIKD0Zpcm13YXJlUHJvYmxlbRIgChxGSVJNV0FSRV9QUk9CTEVNX1VOU1BF",
-            "Q0lGSUVEEAASHwobRklSTVdBUkVfUFJPQkxFTV9VTkVYUEVDVEVEEAESHwob",
-            "RklSTVdBUkVfUFJPQkxFTV9CQURfSEVBREVSEAISIgoeRklSTVdBUkVfUFJP",
-            "QkxFTV9CQURfU0lHTkFUVVJFEAMSIAocRklSTVdBUkVfUFJPQkxFTV9XUk9O",
-            "R19CT0FSRBAEEhoKFkZJUk1XQVJFX1BST0JMRU1fT0xERVIQBRIeChpGSVJN",
-            "V0FSRV9QUk9CTEVNX1RPT19MQVJHRRAGEh4KGkZJUk1XQVJFX1BST0JMRU1f",
-            "QkFEX0lNQUdFEAcSGgoWRklSTVdBUkVfUFJPQkxFTV9GTEFTSBAIKvgBCglF",
-            "cnJvckNvZGUSGgoWRVJST1JfQ09ERV9VTlNQRUNJRklFRBAAEiEKHUVSUk9S",
-            "X0NPREVfVU5FWFBFQ1RFRF9NRVNTQUdFEAESGwoXRVJST1JfQ09ERV9VTktO",
-            "T1dOX1BBR0UQAhIbChdFUlJPUl9DT0RFX1VOS05PV05fVElMRRADEh0KGUVS",
-            "Uk9SX0NPREVfQkFEX0lDT05fQ0hVTksQBBIZChVFUlJPUl9DT0RFX0JBRF9M",
-            "QVlPVVQQBRIbChdFUlJPUl9DT0RFX1NUT1JBR0VfRlVMTBAGEhsKF0VSUk9S",
-            "X0NPREVfVU5LTk9XTl9JQ09OEAdCGaoCEURlY2tQdWx0LlByb3RvY29sugIC",
-            "RFBiBnByb3RvMw=="));
+            "Z2h0GAYgASgISAWIAQESFAoHY2xvY2tfcxgHIAEoDUgGiAEBQg0KC19icmln",
+            "aHRuZXNzQhAKDl9zbGVlcF9hZnRlcl9zQg4KDF9zY3JlZW5zYXZlckITChFf",
+            "aG9zdF9zd2l0Y2hfbW9kZUILCglfbGFuZ3VhZ2VCCAoGX2xpZ2h0QgoKCF9j",
+            "bG9ja19zIh0KCkFjdGl2ZVBhZ2USDwoHcGFnZV9pZBgBIAEoCSIZCgtTY3Jl",
+            "ZW5Qb3dlchIKCgJvbhgBIAEoCCKeAQoIUXVlc3Rpb24SCgoCaWQYASABKAkS",
+            "DQoFdGl0bGUYAiABKAkSDgoGc291cmNlGAMgASgJEgwKBHRleHQYBCABKAkS",
+            "DwoHYW5zd2VycxgFIAMoCRIMCgRvcGVuGAYgASgJEgwKBG5leHQYByABKAkS",
+            "DAoEYmFjaxgIIAEoCRIMCgRzaG93GAkgASgIEhAKCHBhZ2VfaWRzGAogAygJ",
+            "IkkKDlF1ZXN0aW9uQW5zd2VyEgoKAmlkGAEgASgJEisKBmFjdGlvbhgCIAEo",
+            "DjIbLmRlY2twdWx0LnYwLlF1ZXN0aW9uQWN0aW9uIh8KDUZpcm13YXJlQmVn",
+            "aW4SDgoGaGVhZGVyGAEgASgMIi0KDUZpcm13YXJlQ2h1bmsSDgoGb2Zmc2V0",
+            "GAEgASgNEgwKBGRhdGEYAiABKAwiEAoORmlybXdhcmVGaW5pc2giewoORmly",
+            "bXdhcmVTdGF0dXMSKQoFc3RhdGUYASABKA4yGi5kZWNrcHVsdC52MC5GaXJt",
+            "d2FyZVN0YXRlEg8KB3dyaXR0ZW4YAiABKA0SLQoHcHJvYmxlbRgDIAEoDjIc",
+            "LmRlY2twdWx0LnYwLkZpcm13YXJlUHJvYmxlbSJTCgVFcnJvchIkCgRjb2Rl",
+            "GAEgASgOMhYuZGVja3B1bHQudjAuRXJyb3JDb2RlEg8KB21lc3NhZ2UYAiAB",
+            "KAkSEwoLaW5fcmVwbHlfdG8YAyABKA0qUQoPUHJvdG9jb2xWZXJzaW9uEiAK",
+            "HFBST1RPQ09MX1ZFUlNJT05fVU5TUEVDSUZJRUQQABIcChhQUk9UT0NPTF9W",
+            "RVJTSU9OX0NVUlJFTlQQASpgCglUcmFuc3BvcnQSGQoVVFJBTlNQT1JUX1VO",
+            "U1BFQ0lGSUVEEAASEQoNVFJBTlNQT1JUX1VTQhABEhEKDVRSQU5TUE9SVF9C",
+            "TEUQAhISCg5UUkFOU1BPUlRfV0lGSRADKloKC1NjcmVlblNoYXBlEhwKGFND",
+            "UkVFTl9TSEFQRV9VTlNQRUNJRklFRBAAEhUKEVNDUkVFTl9TSEFQRV9SRUNU",
+            "EAESFgoSU0NSRUVOX1NIQVBFX1JPVU5EEAIq0AEKCVdpZmlTdGF0ZRIaChZX",
+            "SUZJX1NUQVRFX1VOU1BFQ0lGSUVEEAASEgoOV0lGSV9TVEFURV9PRkYQARIZ",
+            "ChVXSUZJX1NUQVRFX0NPTk5FQ1RJTkcQAhIdChlXSUZJX1NUQVRFX1dST05H",
+            "X1BBU1NXT1JEEAMSIAocV0lGSV9TVEFURV9ORVRXT1JLX05PVF9GT1VORBAE",
+            "Eh0KGVdJRklfU1RBVEVfU0VBUkNISU5HX0hPU1QQBRIYChRXSUZJX1NUQVRF",
+            "X0NPTk5FQ1RFRBAGKmQKCVByZXNzVHlwZRIaChZQUkVTU19UWVBFX1VOU1BF",
+            "Q0lGSUVEEAASEwoPUFJFU1NfVFlQRV9ET1dOEAESEQoNUFJFU1NfVFlQRV9V",
+            "UBACEhMKD1BSRVNTX1RZUEVfTE9ORxADKq8BCghNZWRpYUtleRIZChVNRURJ",
+            "QV9LRVlfVU5TUEVDSUZJRUQQABIYChRNRURJQV9LRVlfUExBWV9QQVVTRRAB",
+            "EhIKDk1FRElBX0tFWV9ORVhUEAISEgoOTUVESUFfS0VZX1BSRVYQAxIXChNN",
+            "RURJQV9LRVlfVk9MVU1FX1VQEAQSGQoVTUVESUFfS0VZX1ZPTFVNRV9ET1dO",
+            "EAUSEgoOTUVESUFfS0VZX01VVEUQBiqlAQoIVGlsZUtpbmQSGQoVVElMRV9L",
+            "SU5EX1VOU1BFQ0lGSUVEEAASEQoNVElMRV9LSU5EX0hJRBABEhIKDlRJTEVf",
+            "S0lORF9IT1NUEAISFAoQVElMRV9LSU5EX0ZPTERFUhADEhQKEFRJTEVfS0lO",
+            "RF9UT0dHTEUQBBIUChBUSUxFX0tJTkRfV0lER0VUEAUSFQoRVElMRV9LSU5E",
+            "X0VOQ09ERVIQBiqCAQoIUGFnZU1vZGUSGQoVUEFHRV9NT0RFX1VOU1BFQ0lG",
+            "SUVEEAASEgoOUEFHRV9NT0RFX0dSSUQQARISCg5QQUdFX01PREVfUklORxAC",
+            "EhYKElBBR0VfTU9ERV9DQVJPVVNFTBADEhsKF1BBR0VfTU9ERV9TSU5HTEVf",
+            "V0lER0VUEAQqmAEKDlN3aXBlRGlyZWN0aW9uEh8KG1NXSVBFX0RJUkVDVElP",
+            "Tl9VTlNQRUNJRklFRBAAEhgKFFNXSVBFX0RJUkVDVElPTl9MRUZUEAESGQoV",
+            "U1dJUEVfRElSRUNUSU9OX1JJR0hUEAISFgoSU1dJUEVfRElSRUNUSU9OX1VQ",
+            "EAMSGAoUU1dJUEVfRElSRUNUSU9OX0RPV04QBCrDAQoLU3dpcGVBY3Rpb24S",
+            "HAoYU1dJUEVfQUNUSU9OX1VOU1BFQ0lGSUVEEAASFQoRU1dJUEVfQUNUSU9O",
+            "X05PTkUQARIaChZTV0lQRV9BQ1RJT05fTkVYVF9QQUdFEAISGgoWU1dJUEVf",
+            "QUNUSU9OX1BSRVZfUEFHRRADEhUKEVNXSVBFX0FDVElPTl9CQUNLEAQSGgoW",
+            "U1dJUEVfQUNUSU9OX09QRU5fUEFHRRAFEhQKEFNXSVBFX0FDVElPTl9ISUQQ",
+            "BiqaAQoOUGFnZVRyYW5zaXRpb24SHwobUEFHRV9UUkFOU0lUSU9OX1VOU1BF",
+            "Q0lGSUVEEAASGQoVUEFHRV9UUkFOU0lUSU9OX1NMSURFEAESGAoUUEFHRV9U",
+            "UkFOU0lUSU9OX0ZBREUQAhIYChRQQUdFX1RSQU5TSVRJT05fWk9PTRADEhgK",
+            "FFBBR0VfVFJBTlNJVElPTl9OT05FEAQqtwEKDlF1ZXN0aW9uQWN0aW9uEh8K",
+            "G1FVRVNUSU9OX0FDVElPTl9VTlNQRUNJRklFRBAAEhkKFVFVRVNUSU9OX0FD",
+            "VElPTl9GSVJTVBABEhoKFlFVRVNUSU9OX0FDVElPTl9TRUNPTkQQAhIYChRR",
+            "VUVTVElPTl9BQ1RJT05fT1BFThADEhgKFFFVRVNUSU9OX0FDVElPTl9ORVhU",
+            "EAQSGQoVUVVFU1RJT05fQUNUSU9OX0NMT1NFEAUqiAEKDUZpcm13YXJlU3Rh",
+            "dGUSHgoaRklSTVdBUkVfU1RBVEVfVU5TUEVDSUZJRUQQABIcChhGSVJNV0FS",
+            "RV9TVEFURV9SRUNFSVZJTkcQARIdChlGSVJNV0FSRV9TVEFURV9SRVNUQVJU",
+            "SU5HEAISGgoWRklSTVdBUkVfU1RBVEVfUkVGVVNFRBADKrMCCg9GaXJtd2Fy",
+            "ZVByb2JsZW0SIAocRklSTVdBUkVfUFJPQkxFTV9VTlNQRUNJRklFRBAAEh8K",
+            "G0ZJUk1XQVJFX1BST0JMRU1fVU5FWFBFQ1RFRBABEh8KG0ZJUk1XQVJFX1BS",
+            "T0JMRU1fQkFEX0hFQURFUhACEiIKHkZJUk1XQVJFX1BST0JMRU1fQkFEX1NJ",
+            "R05BVFVSRRADEiAKHEZJUk1XQVJFX1BST0JMRU1fV1JPTkdfQk9BUkQQBBIa",
+            "ChZGSVJNV0FSRV9QUk9CTEVNX09MREVSEAUSHgoaRklSTVdBUkVfUFJPQkxF",
+            "TV9UT09fTEFSR0UQBhIeChpGSVJNV0FSRV9QUk9CTEVNX0JBRF9JTUFHRRAH",
+            "EhoKFkZJUk1XQVJFX1BST0JMRU1fRkxBU0gQCCr4AQoJRXJyb3JDb2RlEhoK",
+            "FkVSUk9SX0NPREVfVU5TUEVDSUZJRUQQABIhCh1FUlJPUl9DT0RFX1VORVhQ",
+            "RUNURURfTUVTU0FHRRABEhsKF0VSUk9SX0NPREVfVU5LTk9XTl9QQUdFEAIS",
+            "GwoXRVJST1JfQ09ERV9VTktOT1dOX1RJTEUQAxIdChlFUlJPUl9DT0RFX0JB",
+            "RF9JQ09OX0NIVU5LEAQSGQoVRVJST1JfQ09ERV9CQURfTEFZT1VUEAUSGwoX",
+            "RVJST1JfQ09ERV9TVE9SQUdFX0ZVTEwQBhIbChdFUlJPUl9DT0RFX1VOS05P",
+            "V05fSUNPThAHQhmqAhFEZWNrUHVsdC5Qcm90b2NvbLoCAkRQYgZwcm90bzM="));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { },
           new pbr::GeneratedClrTypeInfo(new[] {typeof(global::DeckPult.Protocol.ProtocolVersion), typeof(global::DeckPult.Protocol.Transport), typeof(global::DeckPult.Protocol.ScreenShape), typeof(global::DeckPult.Protocol.WifiState), typeof(global::DeckPult.Protocol.PressType), typeof(global::DeckPult.Protocol.MediaKey), typeof(global::DeckPult.Protocol.TileKind), typeof(global::DeckPult.Protocol.PageMode), typeof(global::DeckPult.Protocol.SwipeDirection), typeof(global::DeckPult.Protocol.SwipeAction), typeof(global::DeckPult.Protocol.PageTransition), typeof(global::DeckPult.Protocol.QuestionAction), typeof(global::DeckPult.Protocol.FirmwareState), typeof(global::DeckPult.Protocol.FirmwareProblem), typeof(global::DeckPult.Protocol.ErrorCode), }, null, new pbr::GeneratedClrTypeInfo[] {
@@ -221,7 +221,7 @@ namespace DeckPult.Protocol {
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.IconRequest), global::DeckPult.Protocol.IconRequest.Parser, new[]{ "IconId", "Offset" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.TileUpdate), global::DeckPult.Protocol.TileUpdate.Parser, new[]{ "PageId", "KeyId", "Label", "ValueText", "Progress", "BgColor", "IconId", "ToggleState" }, new[]{ "Label", "ValueText", "Progress", "BgColor", "IconId", "ToggleState" }, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.IconChunk), global::DeckPult.Protocol.IconChunk.Parser, new[]{ "IconId", "Offset", "TotalSize", "Data" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.SettingsUpdate), global::DeckPult.Protocol.SettingsUpdate.Parser, new[]{ "Brightness", "SleepAfterS", "Screensaver", "HostSwitchMode", "Language", "Light" }, new[]{ "Brightness", "SleepAfterS", "Screensaver", "HostSwitchMode", "Language", "Light" }, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.SettingsUpdate), global::DeckPult.Protocol.SettingsUpdate.Parser, new[]{ "Brightness", "SleepAfterS", "Screensaver", "HostSwitchMode", "Language", "Light", "ClockS" }, new[]{ "Brightness", "SleepAfterS", "Screensaver", "HostSwitchMode", "Language", "Light", "ClockS" }, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.ActivePage), global::DeckPult.Protocol.ActivePage.Parser, new[]{ "PageId" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.ScreenPower), global::DeckPult.Protocol.ScreenPower.Parser, new[]{ "On" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::DeckPult.Protocol.Question), global::DeckPult.Protocol.Question.Parser, new[]{ "Id", "Title", "Source", "Text", "Answers", "Open", "Next", "Back", "Show", "PageIds" }, null, null, null, null),
@@ -10418,6 +10418,7 @@ namespace DeckPult.Protocol {
       hostSwitchMode_ = other.hostSwitchMode_;
       language_ = other.language_;
       light_ = other.light_;
+      clockS_ = other.clockS_;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -10493,7 +10494,7 @@ namespace DeckPult.Protocol {
     private string screensaver_;
     /**
      * <summary>
-     *  "clock" | "claude_status" | "photo" | "off"
+     *  "clock" | "claude_status" | "photo" | "off"; only "clock" and "off" are drawn
      * </summary>
      */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -10611,6 +10612,39 @@ namespace DeckPult.Protocol {
       _hasBits0 &= ~4;
     }
 
+    /// <summary>Field number for the "clock_s" field.</summary>
+    public const int ClockSFieldNumber = 7;
+    private readonly static uint ClockSDefaultValue = 0;
+
+    private uint clockS_;
+    /**
+     * <summary>
+     *  The computer's local time in seconds since midnight (0..86399). The deck counts on by itself and shows it in the
+     *  status bar and in the clock screensaver. Not stored: a deck that restarted shows no time until it hears one.
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint ClockS {
+      get { if ((_hasBits0 & 8) != 0) { return clockS_; } else { return ClockSDefaultValue; } }
+      set {
+        _hasBits0 |= 8;
+        clockS_ = value;
+      }
+    }
+    /// <summary>Gets whether the "clock_s" field is set</summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool HasClockS {
+      get { return (_hasBits0 & 8) != 0; }
+    }
+    /// <summary>Clears the value of the "clock_s" field</summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void ClearClockS() {
+      _hasBits0 &= ~8;
+    }
+
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override bool Equals(object other) {
@@ -10632,6 +10666,7 @@ namespace DeckPult.Protocol {
       if (HostSwitchMode != other.HostSwitchMode) return false;
       if (Language != other.Language) return false;
       if (Light != other.Light) return false;
+      if (ClockS != other.ClockS) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -10645,6 +10680,7 @@ namespace DeckPult.Protocol {
       if (HasHostSwitchMode) hash ^= HostSwitchMode.GetHashCode();
       if (HasLanguage) hash ^= Language.GetHashCode();
       if (HasLight) hash ^= Light.GetHashCode();
+      if (HasClockS) hash ^= ClockS.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -10687,6 +10723,10 @@ namespace DeckPult.Protocol {
         output.WriteRawTag(48);
         output.WriteBool(Light);
       }
+      if (HasClockS) {
+        output.WriteRawTag(56);
+        output.WriteUInt32(ClockS);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -10721,6 +10761,10 @@ namespace DeckPult.Protocol {
         output.WriteRawTag(48);
         output.WriteBool(Light);
       }
+      if (HasClockS) {
+        output.WriteRawTag(56);
+        output.WriteUInt32(ClockS);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -10748,6 +10792,9 @@ namespace DeckPult.Protocol {
       }
       if (HasLight) {
         size += 1 + 1;
+      }
+      if (HasClockS) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(ClockS);
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -10778,6 +10825,9 @@ namespace DeckPult.Protocol {
       }
       if (other.HasLight) {
         Light = other.Light;
+      }
+      if (other.HasClockS) {
+        ClockS = other.ClockS;
       }
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
@@ -10822,6 +10872,10 @@ namespace DeckPult.Protocol {
             Light = input.ReadBool();
             break;
           }
+          case 56: {
+            ClockS = input.ReadUInt32();
+            break;
+          }
         }
       }
     #endif
@@ -10863,6 +10917,10 @@ namespace DeckPult.Protocol {
           }
           case 48: {
             Light = input.ReadBool();
+            break;
+          }
+          case 56: {
+            ClockS = input.ReadUInt32();
             break;
           }
         }

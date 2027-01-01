@@ -349,10 +349,13 @@ message IconChunk {
 message SettingsUpdate {
   optional uint32 brightness = 1;          // 0..100
   optional uint32 sleep_after_s = 2;
-  optional string screensaver = 3;         // "clock" | "claude_status" | "photo" | "off"
+  optional string screensaver = 3;         // "clock" | "claude_status" | "photo" | "off"; only "clock" and "off" are drawn
   optional string host_switch_mode = 4;    // "tile" | "shade" | "auto"
   optional string language = 5;            // "en" | "de" | "uk"
   optional bool light = 6;                 // light instead of dark colours; older firmware ignores it (D-058)
+  // The computer's local time in seconds since midnight (0..86399). The deck counts on by itself and shows it in the
+  // status bar and in the clock screensaver. Not stored: a deck that restarted shows no time until it hears one.
+  optional uint32 clock_s = 7;
 }
 
 // host -> device: switch page (e.g. per-app profile)

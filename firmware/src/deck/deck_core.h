@@ -22,6 +22,7 @@ typedef enum {
     DECK_CHANGED_PAGE,      // another page (or layout) is current: rebuild everything
     DECK_CHANGED_TILE,      // one tile of the current page shows something else (key_id given)
     DECK_CHANGED_SETTINGS,  // settings changed (brightness, sleep, ...)
+    DECK_CHANGED_CLOCK,     // the host told the time (deck_clock)
     DECK_CHANGED_ICON,      // an uploaded icon was stored (key_id = its icon id): tiles showing it can draw it now
     DECK_CHANGED_OTHER_PAGE,  // a tile of a page that is NOT shown changed (key_id = that page's id): its picture is stale
     DECK_CHANGED_SIDE,      // the side strips show something else (volume, mute, music, computer gone)
@@ -186,6 +187,8 @@ deck_tile_view_t deck_tile_view(const deck_t *deck, const deckpult_v0_Tile *tile
 deck_tile_view_t deck_tile_view_for_page(const deck_t *deck, uint16_t page_index, const deckpult_v0_Tile *tile);
 const deck_manifest_t *deck_manifest(const deck_t *deck);  // of the layout in use (default layout included)
 const deckpult_v0_SettingsUpdate *deck_settings(const deck_t *deck);  // every field set
+// The time of day the host told last, in seconds since midnight; -1 before it told one. The UI counts on from there.
+int32_t deck_clock(const deck_t *deck);
 const deck_screen_t *deck_screen(const deck_t *deck);  // as it stands now: width and height follow deck_rotation()
 typedef enum {
     DECK_TRANS_NONE = 0,

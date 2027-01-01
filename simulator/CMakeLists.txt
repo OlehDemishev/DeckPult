@@ -280,6 +280,8 @@ foreach(board lcdwiki-es3c35p esp32-2424s012)
                 --screenshot "${SHOTS}/page-change-held-${board}.png")
     add_test(NAME script_sleep_${board}
         COMMAND deckpult-sim --board ${board} --script "${SCRIPTS}/sleep.json" --screenshot "${SHOTS}/sleep-${board}.png")
+    add_test(NAME script_clock_${board}
+        COMMAND deckpult-sim --board ${board} --script "${SCRIPTS}/clock.json" --screenshot "${SHOTS}/clock-${board}.png")
     add_test(NAME script_swipes_${board}
         COMMAND deckpult-sim --board ${board} --layout "${SCRIPTS}/../layouts/swipes.json"
                 --script "${SCRIPTS}/swipes.json" --screenshot "${SHOTS}/swipes-${board}.png")

@@ -30,6 +30,27 @@ public struct LightHours: Sendable, Equatable, Codable {
     }
 }
 
+/// Less light over night: from `from` to `to` (minutes after midnight, usually over midnight) the deck gets `brightness`
+/// in place of its own, if that is lower.
+public struct NightDim: Sendable, Equatable, Codable {
+    public var brightness: Int
+    public var from: Int
+    public var to: Int
+
+    public static let standard = NightDim(brightness: 20, from: 22 * 60, to: 7 * 60)
+
+    public init(brightness: Int, from: Int, to: Int) {
+        self.brightness = min(100, max(5, brightness))
+        self.from = min(24 * 60 - 1, max(0, from))
+        self.to = min(24 * 60 - 1, max(0, to))
+    }
+
+    /// Two equal times mean all day.
+    func isNight(at minute: Int) -> Bool {
+        LightHours(lightFrom: from, darkFrom: to).isLight(at: minute)
+    }
+}
+
 /// What the Settings window sets on a deck's screen. The firmware applies these (`SettingsUpdate`); the deck does not
 /// report them back, so this Mac keeps what it last set and sends it again whenever the deck connects.
 public struct DeckDisplaySettings: Sendable, Equatable, Codable {
@@ -42,15 +63,22 @@ public struct DeckDisplaySettings: Sendable, Equatable, Codable {
     /// Set while the user's own choice on the deck stands against the automatic one: the automatic value they switched
     /// away from. It ends when the automatic value changes, as with the switch in macOS's Control Center.
     public var switchedFrom: Bool?
+    /// nil = the same brightness day and night.
+    public var nightDim: NightDim?
+    /// A sleeping deck shows the time, dimmed, in place of a dark screen.
+    public var clockWhenIdle: Bool
 
     public static let firmwareDefault = DeckDisplaySettings(brightness: 100, sleepAfterSeconds: 0)
     public static let sleepChoices = [0, 60, 300, 600, 1800, 3600]
 
     public init(brightness: Int, sleepAfterSeconds: Int, appearance: DeckAppearance = .dark,
-                lightHours: LightHours = .standard, switchedFrom: Bool? = nil) {
+                lightHours: LightHours = .standard, switchedFrom: Bool? = nil, nightDim: NightDim? = nil,
+                clockWhenIdle: Bool = false) {
         self.appearance = appearance
         self.lightHours = lightHours
         self.switchedFrom = switchedFrom
+        self.nightDim = nightDim
+        self.clockWhenIdle = clockWhenIdle
         self.brightness = min(100, max(5, brightness))
         self.sleepAfterSeconds = min(24 * 3600, max(0, sleepAfterSeconds))
     }
@@ -66,13 +94,24 @@ public struct DeckDisplaySettings: Sendable, Equatable, Codable {
                   lightHours: (try values.decodeIfPresent(LightHours.self, forKey: .lightHours)).map {
                       LightHours(lightFrom: $0.lightFrom, darkFrom: $0.darkFrom)
                   } ?? .standard,
-                  switchedFrom: try values.decodeIfPresent(Bool.self, forKey: .switchedFrom))
+                  switchedFrom: try values.decodeIfPresent(Bool.self, forKey: .switchedFrom),
+                  nightDim: (try values.decodeIfPresent(NightDim.self, forKey: .nightDim)).map {
+                      NightDim(brightness: $0.brightness, from: $0.from, to: $0.to)
+                  },
+                  clockWhenIdle: try values.decodeIfPresent(Bool.self, forKey: .clockWhenIdle) ?? false)
     }
 
-    func update(light: Bool) -> DPSettingsUpdate {
+    /// What the screen is set to at this minute of the day.
+    func brightness(at minute: Int) -> Int {
+        guard let nightDim, nightDim.isNight(at: minute) else { return brightness }
+        return min(brightness, nightDim.brightness)
+    }
+
+    func update(light: Bool, minute: Int) -> DPSettingsUpdate {
         .with {
-            $0.brightness = UInt32(brightness)
+            $0.brightness = UInt32(brightness(at: minute))
             $0.sleepAfterS = UInt32(sleepAfterSeconds)
+            $0.screensaver = clockWhenIdle ? "clock" : "off"
             $0.light = light
         }
     }
@@ -90,10 +129,15 @@ public final class DeckDisplaySettingsService {
     @ObservationIgnored private let registry: DeviceRegistry
     @ObservationIgnored private let language: String?
     @ObservationIgnored private let minuteOfDay: @MainActor () -> Int
+    @ObservationIgnored private let secondOfDay: @MainActor () -> Int
+    /// What time each deck was last told, and when: a deck counts on by itself.
+    @ObservationIgnored private var told: [String: (second: Int, at: ContinuousClock.Instant)] = [:]
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var clock: Task<Void, Never>?
     /// What each deck on a schedule was last told, before the user's own switch.
     @ObservationIgnored private var scheduled: [String: Bool] = [:]
+    /// The brightness each deck with night hours was last given.
+    @ObservationIgnored private var dimmed: [String: Int] = [:]
     public private(set) var stored: [String: DeckDisplaySettings] = [:]
     /// Whether this Mac shows light colours. The app keeps it current; decks set to `system` follow at once.
     @ObservationIgnored public var macIsLight = false {
@@ -107,11 +151,13 @@ public final class DeckDisplaySettingsService {
     @ObservationIgnored public var onAppearanceChange: (() -> Void)?
 
     /// `language` ("en", "de", "uk"): what the deck's own screens speak, such as the pairing code and an update.
-    /// `minuteOfDay`: the clock for decks on a schedule, a fake in tests.
+    /// `minuteOfDay`: the clock for decks on a schedule, `secondOfDay`: the time the decks are told; fakes in tests.
     public init(root: URL, registry: DeviceRegistry, language: String? = nil,
-                minuteOfDay: @escaping @MainActor () -> Int = DeckDisplaySettingsService.currentMinute) {
+                minuteOfDay: @escaping @MainActor () -> Int = DeckDisplaySettingsService.currentMinute,
+                secondOfDay: @escaping @MainActor () -> Int = DeckDisplaySettingsService.currentSecond) {
         self.language = language
         self.minuteOfDay = minuteOfDay
+        self.secondOfDay = secondOfDay
         file = root.appending(path: "deck-settings.json", directoryHint: .notDirectory)
         self.registry = registry
         stored = Self.load(from: file)
@@ -119,11 +165,32 @@ public final class DeckDisplaySettingsService {
             // Without a switch by the user there is nothing to compare; with one, it holds until the next change.
             scheduled[deviceId] = settings.switchedFrom ?? settings.lightHours.isLight(at: minuteOfDay())
         }
+        for (deviceId, settings) in stored where settings.nightDim != nil {
+            dimmed[deviceId] = settings.brightness(at: minuteOfDay())
+        }
     }
 
     public static func currentMinute() -> Int {
         let now = Calendar.current.dateComponents([.hour, .minute], from: Date())
         return (now.hour ?? 0) * 60 + (now.minute ?? 0)
+    }
+
+    public static func currentSecond() -> Int {
+        let now = Calendar.current.dateComponents([.hour, .minute, .second], from: Date())
+        return (now.hour ?? 0) * 3600 + (now.minute ?? 0) * 60 + (now.second ?? 0)
+    }
+
+    /// Tells a deck the time again after an hour, or as soon as its own count is off: another time zone, summer time,
+    /// a clock set by hand.
+    public func checkClocks(at instant: ContinuousClock.Instant = .now) {
+        let second = secondOfDay()
+        for (deviceId, last) in told {
+            let passed = Int(last.at.duration(to: instant).components.seconds)
+            let apart = abs((last.second + passed - second) % 86400)
+            if passed >= 3600 || min(apart, 86400 - apart) > 5 {
+                send(DPSettingsUpdate(), to: deviceId)
+            }
+        }
     }
 
     public func start() {
@@ -153,6 +220,7 @@ public final class DeckDisplaySettingsService {
         clock = Task { [weak self] in
             while !Task.isCancelled {
                 self?.checkSchedules()
+                self?.checkClocks()
                 try? await Task.sleep(for: .seconds(10))
             }
         }
@@ -173,6 +241,12 @@ public final class DeckDisplaySettingsService {
             guard scheduled[deviceId] != light else { continue }
             scheduled[deviceId] = light
             automaticChanged(for: [deviceId], to: light)
+        }
+        for (deviceId, settings) in stored where settings.nightDim != nil {
+            let brightness = settings.brightness(at: minute)
+            guard dimmed[deviceId] != brightness else { continue }
+            dimmed[deviceId] = brightness
+            send(to: deviceId)
         }
     }
 
@@ -219,6 +293,7 @@ public final class DeckDisplaySettingsService {
         let wasLight = isLight(deviceId)
         stored[deviceId] = settings
         scheduled[deviceId] = settings.appearance == .schedule ? automaticIsLight(settings) : nil
+        dimmed[deviceId] = settings.nightDim == nil ? nil : settings.brightness(at: minuteOfDay())
         save()
         send(to: deviceId)
         if isLight(deviceId) != wasLight { onAppearanceChange?() }
@@ -237,13 +312,24 @@ public final class DeckDisplaySettingsService {
 
     /// A deck this Mac never set anything on keeps its own values and only learns the app's language.
     private func send(to deviceId: String) {
-        var update = stored[deviceId]?.update(light: isLight(deviceId)) ?? DPSettingsUpdate()
+        var update = stored[deviceId]?.update(light: isLight(deviceId), minute: minuteOfDay()) ?? DPSettingsUpdate()
         if let language { update.language = language }
-        guard stored[deviceId] != nil || language != nil,
-              registry.devices.contains(where: { $0.id == deviceId && !$0.firmwareMismatch })
-        else { return }
+        guard stored[deviceId] != nil || language != nil else { return }
+        send(update, to: deviceId)
+    }
+
+    /// Every update carries the time.
+    private func send(_ settings: DPSettingsUpdate, to deviceId: String) {
+        guard registry.devices.contains(where: { $0.id == deviceId && !$0.firmwareMismatch }) else {
+            told[deviceId] = nil
+            return
+        }
+        var update = settings
+        let second = secondOfDay()
+        update.clockS = UInt32(second)
         do {
             try registry.send(.settingsUpdate(update), to: deviceId)
+            told[deviceId] = (second, .now)
         } catch {
             Self.log.debug("cannot send settings to \(deviceId, privacy: .public): \(String(describing: error), privacy: .public)")
         }

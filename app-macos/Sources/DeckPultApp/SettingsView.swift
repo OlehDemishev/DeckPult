@@ -269,11 +269,17 @@ private struct DeckSettings: View {
                                 .monospacedDigit().frame(width: 44, alignment: .trailing)
                         }
                     } }
+                    if !deck.isWebDeck { night(deck, current) }
                     appearance(deck, current)
                     Picker(strings["settings.decks.sleep"], selection: Binding(
                         get: { current.sleepAfterSeconds },
                         set: { seconds in change(deck) { $0.sleepAfterSeconds = seconds } })) {
                         ForEach(sleepChoices(including: current.sleepAfterSeconds), id: \.self) { Text(sleepTitle($0)).tag($0) }
+                    }
+                    if !deck.isWebDeck && current.sleepAfterSeconds > 0 {
+                        Toggle(strings["settings.decks.sleep.clock"], isOn: Binding(
+                            get: { current.clockWhenIdle },
+                            set: { on in change(deck) { $0.clockWhenIdle = on } }))
                     }
                     if deck.connected {
                         HStack {
@@ -374,6 +380,23 @@ private struct DeckSettings: View {
         }
     }
 
+    /// A switch, and with it on the hours and the brightness for them.
+    @ViewBuilder
+    private func night(_ deck: KnownDeck, _ current: DeckDisplaySettings) -> some View {
+        Toggle(strings["settings.decks.night"], isOn: Binding(
+            get: { current.nightDim != nil },
+            set: { on in change(deck) { $0.nightDim = on ? .standard : nil } }))
+        if let dim = current.nightDim {
+            clockPicker("settings.decks.night.from", minute: dim.from) { minute in change(deck) { $0.nightDim?.from = minute } }
+            clockPicker("settings.decks.night.to", minute: dim.to) { minute in change(deck) { $0.nightDim?.to = minute } }
+            Picker(strings["settings.decks.night.brightness"], selection: Binding(
+                get: { dim.brightness },
+                set: { value in change(deck) { $0.nightDim?.brightness = value } })) {
+                ForEach(Array(Set([5, 10, 20, 30, 40, 50, dim.brightness])).sorted(), id: \.self) { Text("\($0) %").tag($0) }
+            }
+        }
+    }
+
     private func appearanceBinding(_ deck: KnownDeck, _ current: DeckDisplaySettings) -> Binding<DeckAppearance> {
         Binding(get: { current.appearance }, set: { value in
             change(deck) {
@@ -384,16 +407,22 @@ private struct DeckSettings: View {
     }
 
     private func time(_ title: String, _ deck: KnownDeck, _ part: WritableKeyPath<LightHours, Int>) -> some View {
+        clockPicker(title, minute: model.displaySettings.settings(for: deck.deviceId).lightHours[keyPath: part]) { minute in
+            change(deck) {
+                $0.lightHours[keyPath: part] = minute
+                $0.switchedFrom = nil
+            }
+        }
+    }
+
+    /// A time of day, kept as minutes after midnight.
+    private func clockPicker(_ title: String, minute: Int, set: @escaping (Int) -> Void) -> some View {
         let calendar = Calendar.current
-        let minute = model.displaySettings.settings(for: deck.deviceId).lightHours[keyPath: part]
         return DatePicker(strings[title], selection: Binding(
             get: { calendar.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: Date()) ?? Date() },
             set: { date in
                 let time = calendar.dateComponents([.hour, .minute], from: date)
-                change(deck) {
-                    $0.lightHours[keyPath: part] = (time.hour ?? 0) * 60 + (time.minute ?? 0)
-                    $0.switchedFrom = nil
-                }
+                set((time.hour ?? 0) * 60 + (time.minute ?? 0))
             }), displayedComponents: .hourAndMinute)
     }
 
