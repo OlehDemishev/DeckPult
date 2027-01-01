@@ -68,7 +68,7 @@ enum SettingsSection: String, Identifiable, Hashable, CaseIterable {
     var symbol: String {
         switch self {
         case .general: "gearshape"
-        case .decks: "square.grid.3x2"
+        case .decks: "square.grid.2x2"
         case .pagesByApp: "macwindow.on.rectangle"
         case .plugins: "puzzlepiece.extension"
         case .weather: "cloud.sun"

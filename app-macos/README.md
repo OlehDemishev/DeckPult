@@ -167,7 +167,8 @@ Design notes:
 - `DECKPULT_OPEN_SETTINGS=1` opens the Settings window at launch; a section name (`decks`, `pagesByApp`, `plugins`, `weather`,
   `commands`, `permissions`) opens that section.
 - `DECKPULT_FIRMWARE_DIR=<folder>` offers decks the update files in it (docs/FIRMWARE-UPDATE.md, "Trying it in development").
-- `DECKPULT_WINDOW_PICTURES=<folder>` writes the setup guide and the new-board window as PNG files and quits. With an empty
+- `DECKPULT_WINDOW_PICTURES=<folder>` writes the setup guide, the new-board window, every Settings
+  section and the menu bar panel as PNG files and quits. With an empty
   `DECKPULT_DATA_DIR` Bluetooth stays off, so such a copy does not touch a real deck.
 - `DECKPULT_WEB_DECK=<device id>.<key>` tries the web deck without touching USB, Bluetooth or the Keychain: open
   `http://localhost:47800/#<device id>.<key>` (`dp-02` and ten hex digits; 32 bytes in base64url). Use it with a data folder of its own.
