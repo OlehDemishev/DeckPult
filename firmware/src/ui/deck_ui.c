@@ -310,6 +310,12 @@ static struct {
     uint16_t ring_page;      // ring mode: which part of an overfull ring is shown
     uint16_t ring_pages;     // ring mode: how many parts there are (1 in other modes)
     lv_obj_t *bar, *bar_title, *bar_icons;  // status bar of the current page (NULL if it has none)
+    lv_obj_t *bar_clock;     // the time at its right end (NULL until the host told one)
+    int32_t bar_clock_w;     // the room it takes there, the gap before it included
+    int32_t clock_base;      // seconds since midnight as the host told them, -1 = never
+    uint32_t clock_tick;     // when it told them
+    int32_t clock_minute;    // the minute that is drawn
+    lv_obj_t *saver;         // the time on the sleeping screen; NULL = the screen is off
     lv_obj_t *link_icons;    // of the current page, in the status bar or in the middle of a ring
     struct {                 // side strips of the current page (NULL = not shown)
         lv_obj_t *track, *fill, *mute, *top, *middle, *theme, *off;
@@ -1189,9 +1195,21 @@ static lv_obj_t *status_icons(lv_obj_t *parent, bool live) {
     return icons;
 }
 
-static void bar_title_fit(lv_obj_t *name, lv_obj_t *icons, int32_t inset) {
+static void bar_title_fit(lv_obj_t *name, lv_obj_t *icons, int32_t inset, int32_t clock_w) {
     int32_t taken = lv_obj_is_hidden(icons) ? 0 : lv_obj_get_width(icons);
-    lv_obj_set_size(name, ui.cfg.width - 2 * inset - taken - ui.m.gap, lv_font_get_line_height(ui.m.title));
+    lv_obj_set_size(name, ui.cfg.width - 2 * inset - taken - clock_w - ui.m.gap, lv_font_get_line_height(ui.m.title));
+}
+
+// ---- The time of day: the host tells it, the deck counts on -------------------------------------------------------
+
+// Seconds since midnight, -1 while unknown.
+static int32_t clock_now(void) {
+    if (ui.clock_base < 0) return -1;
+    return (int32_t)(((uint32_t)ui.clock_base + lv_tick_elaps(ui.clock_tick) / 1000u) % 86400u);
+}
+
+static void clock_format(char text[6], int32_t seconds) {
+    lv_snprintf(text, 6, "%02d:%02d", (int)(seconds / 3600 % 24), (int)(seconds / 60 % 60));
 }
 
 // A link came or went.
@@ -1199,7 +1217,7 @@ static void links_changed(void) {
     if (ui.link_icons) lv_obj_set_hidden(ui.link_icons, link_ui_connected());
     if (ui.bar_title) {
         lv_obj_update_layout(ui.bar_icons);
-        bar_title_fit(ui.bar_title, ui.bar_icons, lv_obj_get_style_pad_left(ui.bar, 0));
+        bar_title_fit(ui.bar_title, ui.bar_icons, lv_obj_get_style_pad_left(ui.bar, 0), ui.bar_clock_w);
     }
     pic_drop_all();
 }
@@ -1219,14 +1237,30 @@ static void status_bar_in(lv_obj_t *parent, const char *title, int32_t inset, in
     lv_obj_set_style_pad_hor(bar, inset, 0);
     lv_obj_t *icons = status_icons(bar, live);
     int32_t computer_w = 0;
-    lv_obj_align(icons, LV_ALIGN_RIGHT_MID, 0, 0);
+    int32_t clock_w = 0, now = clock_now();
+    lv_obj_t *clock = NULL;
+    if (now >= 0) {
+        char text[6];
+        clock_format(text, now);
+        lv_point_t size;
+        lv_text_get_size(&size, "00:00", ui.m.text, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        clock_w = size.x + 2;
+        clock = line_of(bar, text, ui.m.text, lv_color_hex(COLOR_TEXT), clock_w);
+        lv_obj_align(clock, LV_ALIGN_RIGHT_MID, 0, 0);
+        clock_w += ui.m.gap;
+    }
+    if (live) {
+        ui.bar_clock = clock;
+        ui.bar_clock_w = clock_w;
+    }
+    lv_obj_align(icons, LV_ALIGN_RIGHT_MID, -clock_w, 0);
     lv_obj_update_layout(icons);
     if (s_computers.count > 1 && link_ui_connected()) {  // in the place of the link icons, which are hidden now
         const char *text = s_computers.names[s_computers.active];
         lv_point_t size;
         lv_text_get_size(&size, text, ui.m.text, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
         computer_w = LV_MIN(size.x + 2, ui.cfg.width / 4);
-        lv_obj_align(line_of(bar, text, ui.m.text, lv_color_hex(deck_theme->accent), computer_w), LV_ALIGN_RIGHT_MID, 0, 0);
+        lv_obj_align(line_of(bar, text, ui.m.text, lv_color_hex(deck_theme->accent), computer_w), LV_ALIGN_RIGHT_MID, -clock_w, 0);
         computer_w += ui.m.gap;
     }
     lv_obj_t *name = label(bar, title, ui.m.title, lv_color_hex(COLOR_TEXT));
@@ -1235,8 +1269,8 @@ static void status_bar_in(lv_obj_t *parent, const char *title, int32_t inset, in
         ui.bar_title = name;
     }
     lv_label_set_long_mode(name, LV_LABEL_LONG_MODE_DOTS);
-    bar_title_fit(name, icons, inset);
-    if (computer_w) lv_obj_set_width(name, ui.cfg.width - 2 * inset - computer_w - ui.m.gap);
+    bar_title_fit(name, icons, inset, clock_w);
+    if (computer_w) lv_obj_set_width(name, ui.cfg.width - 2 * inset - computer_w - clock_w - ui.m.gap);
     lv_obj_align(name, LV_ALIGN_LEFT_MID, 0, 0);
 
     // Dots in the middle, one per page of the layout, where the name leaves room for them.
@@ -1247,6 +1281,7 @@ static void status_bar_in(lv_obj_t *parent, const char *title, int32_t inset, in
     lv_text_get_size(&size, title, ui.m.title, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     int32_t x = (ui.cfg.width - dots_w) / 2 - inset;
     if (n < 2 || page >= n || size.x + ui.m.gap > x) return;
+    if (clock_w && x + dots_w + ui.m.gap > ui.cfg.width - 2 * inset - clock_w - computer_w) return;
     for (int32_t i = 0; i < n; i++) {
         lv_obj_t *o = plain_obj(bar);
         lv_obj_set_size(o, i == page ? dot * 5 / 2 : dot, dot);
@@ -1267,7 +1302,7 @@ static void status_bar_in(lv_obj_t *parent, const char *title, int32_t inset, in
 enum { SIDE_MIN_W = 34, SIDE_MAX_W = 72, SIDE_SLOP = 8, SIDE_SEND_MS = 40 };
 enum { SIDE_TOP, SIDE_MIDDLE, SIDE_THEME, SIDE_OFF, SIDE_MUTE, SIDE_RIGHT_KEYS = SIDE_OFF + 1 };
 
-static void sleep_now(void);
+static void sleep_now(bool saver);
 
 static int32_t side_percent(void) {
     float v = deck_side(ui.deck)->volume;
@@ -1298,7 +1333,7 @@ static void side_button_event(lv_event_t *e) {
                     else deck_side_lock(ui.deck);
                     break;
                 case SIDE_THEME: deck_side_light(ui.deck, !deck_settings(ui.deck)->light); break;
-                case SIDE_OFF: sleep_now(); break;
+                case SIDE_OFF: sleep_now(false); break;
                 case SIDE_MUTE: deck_side_mute(ui.deck); break;
             }
             break;
@@ -3700,7 +3735,8 @@ static void build_page_impl(void) {
     memset(ui.page_buttons, 0, sizeof(ui.page_buttons));
     memset(ui.computer_keys, 0, sizeof(ui.computer_keys));
     memset(ui.question_keys, 0, sizeof(ui.question_keys));
-    ui.bar = ui.bar_title = ui.bar_icons = ui.link_icons = ui.ring_centre = NULL;
+    ui.bar = ui.bar_title = ui.bar_icons = ui.bar_clock = ui.link_icons = ui.ring_centre = NULL;
+    ui.bar_clock_w = 0;
     ui.ring_pages = 1;
     ui.deferred = false;
     ui.swipe_tracking = false;
@@ -3756,6 +3792,22 @@ static void set_backlight(uint8_t percent) {
     if (ui.backlight) ui.backlight(percent);
 }
 
+// With the clock on it the screen stays this dark, or darker if the deck itself is set darker.
+enum { SAVER_BRIGHTNESS = 15 };
+
+static uint8_t saver_brightness(void) {
+    return (uint8_t)LV_MIN((uint32_t)SAVER_BRIGHTNESS, deck_settings(ui.deck)->brightness);
+}
+
+// Another place every minute, so that the digits do not burn in.
+static void saver_show_time(void) {
+    char text[6];
+    int32_t now = clock_now(), step = ui.m.gap * 2;
+    clock_format(text, now);
+    lv_label_set_text(ui.saver, text);
+    lv_obj_align(ui.saver, LV_ALIGN_CENTER, (now / 60 % 3 - 1) * step, (now / 60 % 5 - 2) * step);
+}
+
 static void blocker_event(lv_event_t *e) {
     lv_event_code_t code = lv_event_get_code(e);
     if (code == LV_EVENT_PRESSED) {
@@ -3763,25 +3815,63 @@ static void blocker_event(lv_event_t *e) {
     } else if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
         ui.sleeping = false;
         lv_obj_delete_async(ui.blocker);  // the touch ends here: it is not passed on to a tile
-        ui.blocker = NULL;
+        ui.blocker = ui.saver = NULL;
     }
 }
 
-static void sleep_now(void) {
-    if (ui.sleeping) return;
+// `saver`: the deck fell asleep by itself and may show the clock; "screen off" means off.
+static void sleep_now(bool saver) {
+    if (ui.sleeping) {
+        if (saver || !ui.saver) return;
+        lv_obj_delete(ui.saver);
+        ui.saver = NULL;
+        lv_obj_set_style_bg_opa(ui.blocker, LV_OPA_TRANSP, 0);
+        set_backlight(0);
+        return;
+    }
     ui.sleeping = true;
     deck_press_cancel(ui.deck);
-    set_backlight(0);
     ui.blocker = plain_obj(lv_layer_top());
     lv_obj_set_size(ui.blocker, lv_pct(100), lv_pct(100));
     lv_obj_set_clickable(ui.blocker, true);
     lv_obj_add_event_cb(ui.blocker, blocker_event, LV_EVENT_ALL, NULL);
+    if (saver && clock_now() >= 0 && strcmp(deck_settings(ui.deck)->screensaver, "clock") == 0) {
+        lv_obj_set_style_bg_color(ui.blocker, lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(ui.blocker, LV_OPA_COVER, 0);
+        ui.saver = label(ui.blocker, "", ui.m.number, lv_color_white());
+        saver_show_time();
+        set_backlight(saver_brightness());
+    } else {
+        set_backlight(0);
+    }
 }
 
 static void sleep_timer(lv_timer_t *timer) {
     (void)timer;
     uint32_t after_s = deck_settings(ui.deck)->sleep_after_s;
-    if (after_s != 0 && lv_display_get_inactive_time(NULL) >= after_s * 1000u) sleep_now();
+    if (after_s != 0 && lv_display_get_inactive_time(NULL) >= after_s * 1000u) sleep_now(true);
+}
+
+// The minute on screen follows the clock. Not while a page moves: its pictures would change under it.
+static void clock_timer(lv_timer_t *timer) {
+    (void)timer;
+    int32_t now = clock_now();
+    if (now < 0 || now / 60 == ui.clock_minute) return;
+    if (ui.trans_overlay || ui.drag_active || ui.pres_on || ui.rebuild_pending) return;
+    ui.clock_minute = now / 60;
+    if (ui.saver) saver_show_time();
+    if (ui.cfg.round) return;  // no status bar, no time on the page
+    pic_drop_all();
+    snaps_invalidate();
+    if (ui.bar_clock) {
+        char text[6];
+        clock_format(text, now);
+        lv_label_set_text(ui.bar_clock, text);
+        schedule_snap_capture();
+    } else {  // the first time the host told
+        ui.rebuild_pending = true;
+        lv_async_call(rebuild_async, NULL);
+    }
 }
 
 bool deck_ui_sleeping(void) { return ui.sleeping; }
@@ -3792,7 +3882,7 @@ void deck_ui_wake(void) {
     ui.sleeping = false;
     set_backlight((uint8_t)deck_settings(ui.deck)->brightness);
     if (ui.blocker) lv_obj_delete(ui.blocker);
-    ui.blocker = NULL;
+    ui.blocker = ui.saver = NULL;
 }
 
 // ---- Public -------------------------------------------------------------------------------------------------------
@@ -3809,6 +3899,7 @@ void deck_ui_build(lv_obj_t *screen, const deck_ui_config_t *cfg, deck_t *deck, 
     ui.grow_last.folder = -1;
     ui.moving_picture = -1;
     ui.grow_shot = -1;
+    ui.clock_base = ui.clock_minute = -1;
     ui.pres = s_pres_ops;
     ui.screen = screen;
     ui.cfg = *cfg;
@@ -3835,6 +3926,7 @@ void deck_ui_build(lv_obj_t *screen, const deck_ui_config_t *cfg, deck_t *deck, 
     }
     build_page();
     lv_timer_create(sleep_timer, 250, NULL);
+    lv_timer_create(clock_timer, 500, NULL);
 }
 
 static void theme_changed(void) {
@@ -3911,12 +4003,18 @@ void deck_ui_changed(deck_change_t what, const char *key_id) {
             break;
         }
         case DECK_CHANGED_SCREEN:  // the same as the side strip's key, or a touch that wakes it
-            if (key_id && strcmp(key_id, "off") == 0) sleep_now();
+            if (key_id && strcmp(key_id, "off") == 0) sleep_now(false);
             else deck_ui_wake();
+            break;
+        case DECK_CHANGED_CLOCK:
+            ui.clock_base = deck_clock(ui.deck);
+            ui.clock_tick = lv_tick_get();
+            ui.clock_minute = -1;  // the clock timer draws it
             break;
         case DECK_CHANGED_SETTINGS:
             pic_drop_all();
             if (!ui.sleeping) set_backlight((uint8_t)deck_settings(ui.deck)->brightness);
+            else if (ui.saver) set_backlight(saver_brightness());
             if (deck_theme->light != deck_settings(ui.deck)->light) theme_changed();
             else if (ui.panel == PANEL_WEATHER) panel_set(ui.panel, DECK_TRANS_NONE);  // its text may have a new language
             break;

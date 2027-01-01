@@ -76,6 +76,7 @@ struct deck {
     } press;
 
     deckpult_v0_SettingsUpdate settings;
+    int32_t clock_s;  // what the host told last, -1 = nothing yet
     deck_side_t side;
     deck_weather_t weather;
     struct {
@@ -317,6 +318,7 @@ deck_t *deck_create(deck_store_t *store, const deck_screen_t *screen, const deck
     d->sinks = *sinks;
     deck_default_manifest(&d->default_manifest);
     deck_default_settings(&d->settings);
+    d->clock_s = -1;
     d->side.volume = -1;
     deckpult_v0_SettingsUpdate stored;
     // Merged, so a file written by an older firmware with fewer fields still leaves every field set.
@@ -789,6 +791,10 @@ static bool settings_equal(const deckpult_v0_SettingsUpdate *a, const deckpult_v
 
 bool deck_settings_update(deck_t *d, const deckpult_v0_SettingsUpdate *s, deckpult_v0_Error *error) {
     (void)error;
+    if (s->has_clock_s) {  // not a setting: nothing is stored for it
+        d->clock_s = (int32_t)(s->clock_s % 86400u);
+        notify(d, DECK_CHANGED_CLOCK, NULL);
+    }
     deckpult_v0_SettingsUpdate next = d->settings;  // every field is set
     merge_settings(&next, s);
     if (settings_equal(&next, &d->settings)) return true;  // no flash write, no redraw
@@ -1260,6 +1266,7 @@ const deckpult_v0_Page *deck_current_page(const deck_t *d) { return &d->page; }
 uint16_t deck_current_page_index(const deck_t *d) { return d->current; }
 const deck_manifest_t *deck_manifest(const deck_t *d) { return manifest(d); }
 const deckpult_v0_SettingsUpdate *deck_settings(const deck_t *d) { return &d->settings; }
+int32_t deck_clock(const deck_t *d) { return d->clock_s; }
 const deck_screen_t *deck_screen(const deck_t *d) { return &d->screen; }
 
 uint16_t deck_rotation(const deck_t *d) { return manifest(d)->rotation; }

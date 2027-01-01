@@ -943,6 +943,7 @@
   "settings.decks.screen_off": "Turn Screen Off Now",
   "settings.decks.sent_later": "The deck gets these settings when it connects again.",
   "settings.decks.sleep": "Screen off after",
+  "settings.decks.sleep.clock": "Show the time while asleep",
   "settings.decks.sleep.hours": "{n} h",
   "settings.decks.sleep.minutes": "{n} min",
   "settings.decks.sleep.never": "Never",

@@ -943,6 +943,7 @@
   "settings.decks.screen_off": "Bildschirm jetzt ausschalten",
   "settings.decks.sent_later": "Das Deck bekommt diese Einstellungen, sobald es wieder verbunden ist.",
   "settings.decks.sleep": "Bildschirm aus nach",
+  "settings.decks.sleep.clock": "Im Ruhezustand die Uhrzeit zeigen",
   "settings.decks.sleep.hours": "{n} Std.",
   "settings.decks.sleep.minutes": "{n} Min.",
   "settings.decks.sleep.never": "Nie",

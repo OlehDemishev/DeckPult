@@ -661,6 +661,17 @@ static void test_settings_merge(void) {
     CHECK(deck_settings_update(e.deck, &s, &e.error));
     CHECK(deck_settings(e.deck)->brightness == 100);
 
+    // The time of day is not a setting: told, kept in memory only, gone after a reboot.
+    CHECK(deck_clock(e.deck) == -1);
+    writes = e.store.writes;
+    int changes = g_settings_changes;
+    deckpult_v0_SettingsUpdate clock = deckpult_v0_SettingsUpdate_init_zero;
+    clock.has_clock_s = true;
+    clock.clock_s = 86400 + 3600;  // out of range: wraps into the day
+    CHECK(deck_settings_update(e.deck, &clock, &e.error));
+    CHECK(deck_clock(e.deck) == 3600);
+    CHECK(e.store.writes == writes && g_settings_changes == changes);
+
     // Kept across a reboot.
     deck_destroy(e.deck);
     deck_store_close(&e.store);

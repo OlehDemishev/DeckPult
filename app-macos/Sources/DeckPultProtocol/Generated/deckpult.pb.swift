@@ -1776,7 +1776,7 @@ public nonisolated struct DPSettingsUpdate: Sendable {
   /// Clears the value of `sleepAfterS`. Subsequent reads from it will return its default value.
   public mutating func clearSleepAfterS() {self._sleepAfterS = nil}
 
-  /// "clock" | "claude_status" | "photo" | "off"
+  /// "clock" | "claude_status" | "photo" | "off"; only "clock" and "off" are drawn
   public var screensaver: String {
     get {_screensaver ?? String()}
     set {_screensaver = newValue}
@@ -1816,6 +1816,17 @@ public nonisolated struct DPSettingsUpdate: Sendable {
   /// Clears the value of `light`. Subsequent reads from it will return its default value.
   public mutating func clearLight() {self._light = nil}
 
+  /// The computer's local time in seconds since midnight (0..86399). The deck counts on by itself and shows it in the
+  /// status bar and in the clock screensaver. Not stored: a deck that restarted shows no time until it hears one.
+  public var clockS: UInt32 {
+    get {_clockS ?? 0}
+    set {_clockS = newValue}
+  }
+  /// Returns true if `clockS` has been explicitly set.
+  public var hasClockS: Bool {self._clockS != nil}
+  /// Clears the value of `clockS`. Subsequent reads from it will return its default value.
+  public mutating func clearClockS() {self._clockS = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1826,6 +1837,7 @@ public nonisolated struct DPSettingsUpdate: Sendable {
   fileprivate var _hostSwitchMode: String? = nil
   fileprivate var _language: String? = nil
   fileprivate var _light: Bool? = nil
+  fileprivate var _clockS: UInt32? = nil
 }
 
 /// host -> device: switch page (e.g. per-app profile)
@@ -3819,7 +3831,7 @@ nonisolated extension DPIconChunk: SwiftProtobuf.Message, SwiftProtobuf._Message
 
 nonisolated extension DPSettingsUpdate: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SettingsUpdate"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}brightness\0\u{3}sleep_after_s\0\u{1}screensaver\0\u{3}host_switch_mode\0\u{1}language\0\u{1}light\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}brightness\0\u{3}sleep_after_s\0\u{1}screensaver\0\u{3}host_switch_mode\0\u{1}language\0\u{1}light\0\u{3}clock_s\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3833,6 +3845,7 @@ nonisolated extension DPSettingsUpdate: SwiftProtobuf.Message, SwiftProtobuf._Me
       case 4: try { try decoder.decodeSingularStringField(value: &self._hostSwitchMode) }()
       case 5: try { try decoder.decodeSingularStringField(value: &self._language) }()
       case 6: try { try decoder.decodeSingularBoolField(value: &self._light) }()
+      case 7: try { try decoder.decodeSingularUInt32Field(value: &self._clockS) }()
       default: break
       }
     }
@@ -3861,6 +3874,9 @@ nonisolated extension DPSettingsUpdate: SwiftProtobuf.Message, SwiftProtobuf._Me
     try { if let v = self._light {
       try visitor.visitSingularBoolField(value: v, fieldNumber: 6)
     } }()
+    try { if let v = self._clockS {
+      try visitor.visitSingularUInt32Field(value: v, fieldNumber: 7)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -3871,6 +3887,7 @@ nonisolated extension DPSettingsUpdate: SwiftProtobuf.Message, SwiftProtobuf._Me
     if lhs._hostSwitchMode != rhs._hostSwitchMode {return false}
     if lhs._language != rhs._language {return false}
     if lhs._light != rhs._light {return false}
+    if lhs._clockS != rhs._clockS {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

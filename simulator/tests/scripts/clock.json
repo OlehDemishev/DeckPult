@@ -1,0 +1,19 @@
+[
+  {"host": {"settingsUpdate": {"clockS": 50700, "screensaver": "clock", "sleepAfterS": 60}}},
+  {"wait": 1200},
+  {"screenshot": "bar"},
+  {"wait": 61000},
+  {"expect": {"sleeping": true, "backlight": 15}},
+  {"screenshot": "saver"},
+  {"wait": 60000},
+  {"expect": {"sleeping": true, "backlight": 15}},
+  {"host": {"screenPower": {"on": false}}},
+  {"wait": 300},
+  {"expect": {"sleeping": true, "backlight": 0}},
+  {"host": {"screenPower": {"on": true}}},
+  {"wait": 1000},
+  {"expect": {"sleeping": false, "backlight": 100}},
+  {"host": {"settingsUpdate": {"screensaver": "off"}}},
+  {"wait": 61000},
+  {"expect": {"sleeping": true, "backlight": 0}}
+]

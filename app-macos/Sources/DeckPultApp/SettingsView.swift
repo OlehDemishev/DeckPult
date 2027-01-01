@@ -276,6 +276,11 @@ private struct DeckSettings: View {
                         set: { seconds in change(deck) { $0.sleepAfterSeconds = seconds } })) {
                         ForEach(sleepChoices(including: current.sleepAfterSeconds), id: \.self) { Text(sleepTitle($0)).tag($0) }
                     }
+                    if !deck.isWebDeck && current.sleepAfterSeconds > 0 {
+                        Toggle(strings["settings.decks.sleep.clock"], isOn: Binding(
+                            get: { current.clockWhenIdle },
+                            set: { on in change(deck) { $0.clockWhenIdle = on } }))
+                    }
                     if deck.connected {
                         HStack {
                             Button(strings["settings.decks.screen_off"]) {

@@ -6,6 +6,7 @@
     "screensaver": "clock",
     "hostSwitchMode": "shade",
     "language": "uk",
-    "light": true
+    "light": true,
+    "clockS": 50700
   }
 }

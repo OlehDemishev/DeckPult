@@ -943,6 +943,7 @@
   "settings.decks.screen_off": "Вимкнути екран зараз",
   "settings.decks.sent_later": "Пульт отримає ці налаштування, щойно під’єднається знову.",
   "settings.decks.sleep": "Вимикати екран через",
+  "settings.decks.sleep.clock": "Показувати час під час сну",
   "settings.decks.sleep.hours": "{n} год",
   "settings.decks.sleep.minutes": "{n} хв",
   "settings.decks.sleep.never": "Ніколи",

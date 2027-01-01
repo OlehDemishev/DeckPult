@@ -247,9 +247,13 @@ void body(const json &j, deckpult_v0_Envelope *e) {
         o->brightness = u32(s, "brightness", &o->has_brightness);
         o->sleep_after_s = u32(s, "sleepAfterS", &o->has_sleep_after_s);
         str(s, "screensaver", o->screensaver, &o->has_screensaver);
+        o->clock_s = u32(s, "clockS", &o->has_clock_s);
         str(s, "hostSwitchMode", o->host_switch_mode, &o->has_host_switch_mode);
         str(s, "language", o->language, &o->has_language);
         if (s.contains("light")) o->has_light = true, o->light = s["light"].get<bool>();
+    } else if (j.contains("screenPower")) {
+        e->which_body = deckpult_v0_Envelope_screen_power_tag;
+        e->body.screen_power.on = j["screenPower"].value("on", false);
     } else if (j.contains("activePage")) {
         e->which_body = deckpult_v0_Envelope_active_page_tag;
         str(j["activePage"], "pageId", e->body.active_page.page_id);
