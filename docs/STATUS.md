@@ -25,7 +25,7 @@ ESP32-2424S012 never ran yet
   iPad app, Matter, web flasher
 - To choose: where the web flasher page is published; lamps with the computer off (D-090); calendar appointments; Claude's
   accessibility mode; main-page keys for the Claude and Smart home tiles; Tuya client id
-- Free space on the Mac mini: 6–7 GB on 2027-01-01, below the 10 GB the builds need
+- Free space on the Mac mini went between 6 and 14 GB on 2027-01-01; builds need 10
 <!-- summary:end -->
 
 ## 2027-01-01 — SPEC gaps for the Mac and the boards, window review (branches `feat/window-pack`, `feat/night-dimming`, `feat/deck-clock`, `fix/mac-windows`)
@@ -35,6 +35,8 @@ screensaver; in the editor the deck name is no longer cut at the smallest window
 menu panel; a narrower Decks icon.
 Checked: Mac tests, editor, virtual deck, simulator and C++ fixtures, firmware for the three boards, translations; pictures of the
 editor (mock app), the Mac windows (a sandboxed copy without USB or Bluetooth) and the simulated deck. Not in the installed app.
+GitHub often had no macOS runner that day (also on `main`): where a job never started, `swift test` and
+`scripts/release-mac.sh 0.0.1` were run here instead.
 Board: only the ES3C35P was on USB. It was not flashed: the installed app holds its port and does not send the time yet, so the
 new firmware would show nothing new. The ESP32-2424S012 was not connected; its hardware check is still open.
 Left: not built from SPEC v1 and why: `claude_status` and `photo` screensavers (nothing carries their content to the deck);
