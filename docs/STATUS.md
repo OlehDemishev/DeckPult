@@ -19,8 +19,8 @@ ESP32-2424S012 never ran yet
   and Dependabot on GitHub, USB product ID from Espressif (docs/LEFT-MAC.md)
 - 🔧 In the app: connect the deck once in System Settings > Bluetooth; menu panel, Settings, a deck key; "next" on the side
   strips; the "open application and switch page" key; approve a Claude request from the panel
-- 🔧 New: the time in the deck's status bar; Settings > Decks: "Show the time while asleep" (needs a sleep time) and
-  "Dim at night"; the window management pack
+- 🔧 New (the time in the status bar is confirmed, 2027-01-01): Settings > Decks: "Show the time while asleep" (needs a
+  sleep time) and "Dim at night"; the window management pack
 - 🔧 Plug in the ESP32-2424S012 (USB-A – USB-C cable). With other devices: 7B on USB, two computers on Bluetooth, web deck and
   iPad app, Matter, web flasher
 - To choose: where the web flasher page is published; lamps with the computer off (D-090); calendar appointments; Claude's
