@@ -31,6 +31,7 @@ const ORDER: readonly string[] = [
   "prof-ai-workflow",
   "prof-office-meetings",
   "prof-system-media",
+  "prof-window-management",
   "home-smart",
 ];
 
