@@ -2,7 +2,8 @@
 import AppKit
 import SwiftUI
 
-/// Developer setting `DECKPULT_WINDOW_PICTURES=<folder>`: writes the setup windows as PNG files and quits. They are drawn
+/// Developer setting `DECKPULT_WINDOW_PICTURES=<folder>`: writes the setup windows, every Settings section and the menu
+/// bar panel as PNG files and quits. They are drawn
 /// by the app itself, so this needs no screen recording permission.
 @MainActor
 enum WindowPictures {
@@ -14,6 +15,11 @@ enum WindowPictures {
             await write(GuideView(model: model, dismiss: {}, step: step), to: folder.appending(path: "guide-\(step).png"))
         }
         await write(BoardSetupView(model: model, dismiss: {}), to: folder.appending(path: "board.png"))
+        for section in SettingsSection.allCases {
+            await write(SettingsView(model: model, start: section).frame(width: 780, height: 620),
+                        to: folder.appending(path: "settings-\(section).png"))
+        }
+        await write(MenuPanel(model: model), to: folder.appending(path: "menu.png"))
         NSApplication.shared.terminate(nil)
     }
 
