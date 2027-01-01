@@ -16,6 +16,7 @@ Tier 1 board and automatically reflows to the target deck's screen size and orie
 - `prof-ai-workflow.json` — Claude Code & AI sessions (confirm, interrupt, `/compact`, `/diff`, `/clear`, clipboard & screenshots).
 - `prof-office-meetings.json` — Video calls (Zoom / Meet / Teams) & everyday office editing.
 - `prof-system-media.json` — Everyday OS shortcuts, clipboard, screenshots and media playback.
+- `prof-window-management.json` — halves and thirds, maximize, next display, cycle and minimize windows (the window plugin). Needs the computer.
 
 ### Home (`home`)
 - `home-smart.json` — devices of any brand: a tile per device, all lamps off, and a page per device with what it can do. Needs the computer.

@@ -42,6 +42,17 @@ describe("bundled preset packs", () => {
     }
   });
 
+  test("the window pack binds every tile to the window plugin, also on the small decks", () => {
+    const pack = PRESETS.find((p) => p.id === "prof-window-management")!;
+    for (const board of BOARDS) {
+      const screen = screenOf({ width: board.display.width, height: board.display.height, shape: board.display.shape, boardId: board.id });
+      const res = preparePreset(pack, "macos", screen, { layoutId: "test", revision: 1 }, split);
+      const keys = res.doc.pages.flatMap((p) => p.tiles ?? []).map((t) => t.keyId!);
+      expect(keys.length).toBe(9);
+      for (const key of keys) expect(pack.bindings?.[key]).toMatchObject({ kind: "plugin", pluginId: "window-management" });
+    }
+  });
+
   test("adapts Cmd shortcuts to Ctrl on Windows when enabled, and preserves OBS F-keys", () => {
     const screen = screenOf({ width: 1024, height: 600, shape: "rect", boardId: "waveshare-esp32-s3-touch-lcd-7b" });
     const dev = PRESETS.find((p) => p.id === "prof-developer")!;

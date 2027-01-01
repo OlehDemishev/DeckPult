@@ -910,6 +910,8 @@
   "preset.prof-office-meetings.title": "Meetings & Office",
   "preset.prof-system-media.desc": "Search, screenshots, copy/paste, browser tabs and full media & volume controls.",
   "preset.prof-system-media.title": "System & Media",
+  "preset.prof-window-management.desc": "Halves and thirds, maximize, next display, cycle and minimize windows. Needs the computer.",
+  "preset.prof-window-management.title": "Window Management",
   "security.allow_command": "Allow this command to run from DeckPult?",
   "settings.commands": "Approved commands",
   "settings.commands.explain": "A key runs a command only after it was approved on this Mac. A revoked command asks again the next time its key is pressed.",

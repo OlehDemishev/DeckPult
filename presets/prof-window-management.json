@@ -1,0 +1,151 @@
+{
+  "presetVersion": 1,
+  "id": "prof-window-management",
+  "category": "professions",
+  "apps": [
+    "macOS",
+    "Windows"
+  ],
+  "layout": {
+    "format": 1,
+    "startPageId": "windows",
+    "pages": [
+      {
+        "pageId": "windows",
+        "name": "Windows",
+        "cols": 4,
+        "rows": 3,
+        "tiles": [
+          {
+            "keyId": "left_half",
+            "col": 0,
+            "row": 0,
+            "kind": "TILE_KIND_HOST",
+            "label": "Left half",
+            "iconId": "sym:left"
+          },
+          {
+            "keyId": "right_half",
+            "col": 1,
+            "row": 0,
+            "kind": "TILE_KIND_HOST",
+            "label": "Right half",
+            "iconId": "sym:right"
+          },
+          {
+            "keyId": "maximize",
+            "col": 2,
+            "row": 0,
+            "kind": "TILE_KIND_HOST",
+            "label": "Maximize",
+            "iconId": "sym:up"
+          },
+          {
+            "keyId": "next_display",
+            "col": 3,
+            "row": 0,
+            "kind": "TILE_KIND_HOST",
+            "label": "Next display",
+            "iconId": "sym:next"
+          },
+          {
+            "keyId": "left_third",
+            "col": 0,
+            "row": 1,
+            "kind": "TILE_KIND_HOST",
+            "label": "Left third",
+            "iconId": "sym:left"
+          },
+          {
+            "keyId": "center_third",
+            "col": 1,
+            "row": 1,
+            "kind": "TILE_KIND_HOST",
+            "label": "Center third",
+            "iconId": "sym:list"
+          },
+          {
+            "keyId": "right_third",
+            "col": 2,
+            "row": 1,
+            "kind": "TILE_KIND_HOST",
+            "label": "Right third",
+            "iconId": "sym:right"
+          },
+          {
+            "keyId": "cycle",
+            "col": 3,
+            "row": 1,
+            "kind": "TILE_KIND_HOST",
+            "label": "Next window",
+            "iconId": "sym:loop"
+          },
+          {
+            "keyId": "minimize",
+            "col": 0,
+            "row": 2,
+            "kind": "TILE_KIND_HOST",
+            "label": "Hide others",
+            "iconId": "sym:down"
+          }
+        ]
+      }
+    ]
+  },
+  "bindings": {
+    "left_half": {
+      "kind": "plugin",
+      "pluginId": "window-management",
+      "actionId": "left_half",
+      "params": {}
+    },
+    "right_half": {
+      "kind": "plugin",
+      "pluginId": "window-management",
+      "actionId": "right_half",
+      "params": {}
+    },
+    "maximize": {
+      "kind": "plugin",
+      "pluginId": "window-management",
+      "actionId": "maximize",
+      "params": {}
+    },
+    "next_display": {
+      "kind": "plugin",
+      "pluginId": "window-management",
+      "actionId": "next_display",
+      "params": {}
+    },
+    "left_third": {
+      "kind": "plugin",
+      "pluginId": "window-management",
+      "actionId": "left_third",
+      "params": {}
+    },
+    "center_third": {
+      "kind": "plugin",
+      "pluginId": "window-management",
+      "actionId": "center_third",
+      "params": {}
+    },
+    "right_third": {
+      "kind": "plugin",
+      "pluginId": "window-management",
+      "actionId": "right_third",
+      "params": {}
+    },
+    "cycle": {
+      "kind": "plugin",
+      "pluginId": "window-management",
+      "actionId": "cycle_windows",
+      "params": {}
+    },
+    "minimize": {
+      "kind": "plugin",
+      "pluginId": "window-management",
+      "actionId": "minimize_all",
+      "params": {}
+    }
+  }
+}

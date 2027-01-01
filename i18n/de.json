@@ -910,6 +910,8 @@
   "preset.prof-office-meetings.title": "Meetings & Büro",
   "preset.prof-system-media.desc": "Suche, Screenshots, Kopieren/Einfügen, Browser-Tabs sowie Medien- und Lautstärkesteuerung.",
   "preset.prof-system-media.title": "System & Medien",
+  "preset.prof-window-management.desc": "Hälften und Drittel, maximieren, anderer Bildschirm, Fenster wechseln und minimieren. Braucht den Computer.",
+  "preset.prof-window-management.title": "Fensterverwaltung",
   "security.allow_command": "Diesen Befehl von DeckPult aus ausführen lassen?",
   "settings.commands": "Erlaubte Befehle",
   "settings.commands.explain": "Eine Taste führt einen Befehl erst aus, wenn er auf diesem Mac erlaubt wurde. Ein widerrufener Befehl fragt beim nächsten Tastendruck wieder.",

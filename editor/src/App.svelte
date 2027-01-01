@@ -233,7 +233,7 @@
             {/if}
             <span class="page-name">{ed.page.name || ed.t("editor.page.unnamed")}</span>
             <span class="meta">
-              {ed.t(`editor.mode.${ed.mode}` as MessageKey)}{#if ed.mode === "grid"} · {ed.grid.cols} × {ed.grid.rows}{/if}
+              {ed.t(`editor.mode.${ed.mode}` as MessageKey)}{#if ed.mode === "grid"}{" · "}{ed.grid.cols} × {ed.grid.rows}{/if}
             </span>
             {#if ed.device.usbHid === false && ed.device.boardId !== WEB_DECK}
               <span class="chip" title={ed.t("device.usb_hid_unavailable")}>{ed.t("editor.deck.ble_only")}</span>
@@ -384,7 +384,10 @@
     text-overflow: ellipsis;
   }
   .board {
-    flex-shrink: 1000; /* goes before the deck's own name */
+    /* Takes only what the deck's own name leaves: any shrink at all would already cut that name to "…". */
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: max-content;
     color: var(--faint);
     font-size: 12px;
     white-space: nowrap;

@@ -910,6 +910,8 @@
   "preset.prof-office-meetings.title": "Дзвінки та офіс",
   "preset.prof-system-media.desc": "Пошук, скриншоти, копіювання/вставка, вкладки браузера й керування медіа.",
   "preset.prof-system-media.title": "Система й медіа",
+  "preset.prof-window-management.desc": "Половини й третини, на весь екран, інший монітор, перемикання та згортання вікон. Потрібен комп’ютер.",
+  "preset.prof-window-management.title": "Керування вікнами",
   "security.allow_command": "Дозволити виконання цієї команди з DeckPult?",
   "settings.commands": "Дозволені команди",
   "settings.commands.explain": "Клавіша виконує команду лише після того, як її дозволили на цьому Mac. Відкликана команда знову запитає дозвіл під час наступного натискання.",
