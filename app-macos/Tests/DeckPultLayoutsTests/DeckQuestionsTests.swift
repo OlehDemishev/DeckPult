@@ -26,6 +26,8 @@ private final class StandInWindow: ClaudeWindow {
     }
 }
 
+@MainActor private final class Opened { var agents: [String] = [] }
+
 @MainActor
 @Suite(.serialized, .timeLimit(.minutes(2))) struct DeckQuestionsTests {
     @MainActor
@@ -34,12 +36,16 @@ private final class StandInWindow: ClaudeWindow {
         let deck = FakeDeck(deviceId: "dp-feedface0001")
         let window = StandInWindow()
         let questions: DeckQuestions
+        let opened: Opened
 
         init(capable: Bool = true) async {
+            let opens = Opened()
+            opened = opens
             questions = DeckQuestions(
                 registry: registry, window: window,
-                texts: .init(title: "Claude", back: "Back", next: "Next", open: "Open", elsewhere: "elsewhere", notSent: "Not sent"),
-                interval: .milliseconds(20), patience: .milliseconds(300), linger: .milliseconds(150)
+                texts: .init(title: "Claude", back: "Back", next: "Next", open: "Open", elsewhere: "elsewhere", notSent: "Not sent", openApp: "Open app"),
+                interval: .milliseconds(20), patience: .milliseconds(300), linger: .milliseconds(150),
+                openAgent: { opens.agents.append($0) }
             ) { _ in ["claude", "requests"] }
             deck.hello.capabilities.questions = capable
             questions.start()
@@ -118,6 +124,24 @@ private final class StandInWindow: ClaudeWindow {
         rig.press("q1", .first)
         #expect(await eventually { rig.shown.last?.source == "Not sent" })
         #expect(rig.window.pressed == ["alpha/0"] && rig.shown.last?.answers.count == 2)
+    }
+
+    @Test func aQuestionThatIsOnlyShownOpensItsAgentAndLeavesClaudeAlone() async throws {
+        let rig = await Rig()
+        let tea = ClaudeQuestion(id: "q3", agent: "antigravity", sessionId: "a1", project: "Antigravity · garden", text: "Tea?", answers: [])
+        rig.questions.set([tea])
+        #expect(await eventually { rig.shown.last?.open == "Open app" })
+        #expect(rig.shown.last?.answers.isEmpty == true && rig.shown.last?.source == "Antigravity · garden")
+        rig.press("q3", .first)  // no such key
+        rig.press("q3", .open)
+        #expect(await eventually { rig.opened.agents == ["antigravity"] })
+        #expect(rig.window.watched.isEmpty && rig.window.pressed.isEmpty)
+
+        // Beside one of Claude's, the window is watched; without it, let go again.
+        rig.questions.set([tea, merge])
+        #expect(await eventually { rig.window.watched == [true] })
+        rig.questions.set([tea])
+        #expect(await eventually { rig.window.watched == [true, false] })
     }
 
     @Test func severalQuestionsTakeTurns() async throws {

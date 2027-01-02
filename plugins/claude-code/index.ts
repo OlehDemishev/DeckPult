@@ -1,4 +1,5 @@
 // Claude Code plugin (D-062): local hook server for PermissionRequest Confirm/Cancel/Stop (D-069) + session status + AI Hub Bar limits.
+// Codex and Antigravity reach the same server; `agents.ts` holds what differs between them.
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -10,8 +11,9 @@ import type {
   PluginRequest,
 } from "../../plugin-host/src/sdk.js";
 import { fitValue } from "../../plugin-host/src/text.js";
+import { ASKING_TOOLS, hookBody, permissionOutput, type Agent } from "./agents.js";
 import { Approvals, sessionId, toolRequest, type ApprovalOptions } from "./approvals.js";
-import { QUESTION_TOOL, Questions } from "./questions.js";
+import { QUESTION_TOOL, Questions, SHOWN_FOR_MS, sourceOf } from "./questions.js";
 import { DEFAULT_HOOK_PORT, startHookServer, type HookServer } from "./hook-server.js";
 
 export interface ClaudeCodeOptions {
@@ -26,7 +28,7 @@ export interface ClaudeCodeOptions {
 export const CLAUDE_CODE_MANIFEST: PluginManifest = {
   id: "claude-code",
   name: "plugin.claude-code.name",
-  version: "0.6.0",
+  version: "0.7.0",
   description: "plugin.claude-code.desc",
   actions: [
     { id: "status", name: "plugin.claude-code.action.status.name", description: "plugin.claude-code.action.status.desc", isWidget: true, params: [] },
@@ -42,11 +44,11 @@ export const CLAUDE_CODE_MANIFEST: PluginManifest = {
 };
 
 /** Claude's questions and plans need a choice or a text, not a yes. */
-const OWN_QUESTIONS = new Set(["AskUserQuestion", "ExitPlanMode"]);
+const OWN_QUESTIONS = new Set([...ASKING_TOOLS, "ExitPlanMode"]);
 
 export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPlugin & {
   readonly boundPort: number | null;
-  submitHookEvent(kind: string, body: Record<string, unknown>, aborted?: AbortSignal): Promise<object>;
+  submitHookEvent(kind: string, body: Record<string, unknown>, aborted?: AbortSignal, agent?: Agent): Promise<object>;
 } {
   let server: HookServer | null = null;
   let wantedPort = -1;
@@ -58,7 +60,8 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
   let limitsTimer: ReturnType<typeof setInterval> | undefined;
   const approvals = new Approvals({ ...opts.approvals, onChange: () => pushStatus() });
   const now = opts.approvals?.now ?? (() => performance.now());
-  const questions = new Questions();
+  const questions = new Questions(opts.approvals?.now);
+  let expiry: ReturnType<typeof setTimeout> | undefined;
   let shownRequest = "null";
   let shownQuestions = "[]";
   /** Decks that show their Confirm page because a request waits. */
@@ -119,6 +122,10 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
     if (!ctx.hostHas("questions")) return;
     const list = approvals.current ? [] : questions.waiting;
     const key = JSON.stringify(list);
+    // A shown question goes by itself when its hooks never end it.
+    clearTimeout(expiry);
+    if (list.some((q) => q.answers.length === 0)) expiry = setTimeout(() => pushStatus(), SHOWN_FOR_MS + 100);
+    expiry?.unref?.();
     if (key === shownQuestions) return;
     shownQuestions = key;
     ctx.showQuestions(list);
@@ -183,39 +190,47 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
   }
 
   /** The answer is Claude Code's hook output; `{}` means "no decision", and Claude asks in its own way. */
-  async function submitHookEvent(kind: string, body: Record<string, unknown>, aborted?: AbortSignal): Promise<object> {
+  async function submitHookEvent(
+    kind: string,
+    raw: Record<string, unknown>,
+    aborted?: AbortSignal,
+    agent: Agent = "claude",
+  ): Promise<object> {
+    const body = hookBody(agent, raw);
     const session = sessionId(body);
+    const tool = typeof body.tool_name === "string" ? body.tool_name : "";
+    if (kind === "pre-tool") {
+      // Only Antigravity: its question tool. `{}` leaves the call to the agent's own rules.
+      if (ASKING_TOOLS.has(tool)) {
+        approvals.working(session);
+        questions.shown(agent, session, body.cwd, tool, body.tool_input);
+        pushStatus();
+      }
+      return {};
+    }
     if (kind === "permission") {
-      if (confirmTiles.size === 0 || OWN_QUESTIONS.has(String(body.tool_name))) {
+      if (ASKING_TOOLS.has(tool)) questions.shown(agent, session, body.cwd, tool, body.tool_input);
+      if (confirmTiles.size === 0 || OWN_QUESTIONS.has(tool)) {
         // Nobody could press Confirm, or a yes alone would be no answer: the question stays in Claude only.
         approvals.working(session);
         return {};
       }
-      const answer = await approvals.ask(toolRequest(body), aborted);
+      // The agent's name tells the requests apart.
+      const answer = await approvals.ask({ ...toolRequest(body), project: sourceOf(agent, body.cwd) }, aborted);
       if (answer.verdict === "none" || !ctxRef) return {};
-      const { verdict } = answer;
-      const reason = ctxRef.t(answer.reason);
-      return {
-        hookSpecificOutput: {
-          hookEventName: "PermissionRequest",
-          decision:
-            verdict === "allow"
-              ? { behavior: "allow" }
-              : { behavior: "deny", message: reason, ...(verdict === "stop" ? { interrupt: true } : {}) },
-        },
-      };
+      return permissionOutput(agent, answer.verdict, ctxRef.t(answer.reason));
     }
     if (kind === "post-tool") {
-      if (body.tool_name === QUESTION_TOOL && ctxRef) questions.asked(session, body.cwd, body.tool_input, ctxRef.t);
-      else questions.goesOn(session);
-      approvals.ran(toolRequest(body));
+      if (agent === "claude" && tool === QUESTION_TOOL && ctxRef) questions.asked(session, body.cwd, body.tool_input, ctxRef.t);
+      else questions.goesOn(agent, session, tool);
+      approvals.ran({ ...toolRequest(body), project: sourceOf(agent, body.cwd) });
     } else if (kind === "prompt") {
-      questions.goesOn(session);
+      questions.goesOn(agent, session);
       approvals.prompted(session);
     } else if (kind === "stop") {
       // The end of a session posts here too.
-      if (body.hook_event_name === "SessionEnd") questions.gone(session);
-      else questions.turnEnded(session);
+      if (body.hook_event_name === "SessionEnd" || body.hook_event_name === "Interrupt") questions.gone(agent, session);
+      else questions.turnEnded(agent, session);
       approvals.ended(session);
     }
     else approvals.idle(session);
@@ -265,6 +280,7 @@ export function createClaudeCodePlugin(opts: ClaudeCodeOptions = {}): DeckPultPl
 
     async onStop() {
       clearInterval(limitsTimer);
+      clearTimeout(expiry);
       questions.clear();
       approvals.clear();
       if (ctxRef) {

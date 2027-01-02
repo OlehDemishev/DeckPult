@@ -36,6 +36,7 @@ public sealed class PluginHub : IAsyncDisposable
     private readonly object _gate = new();
     private readonly List<Session> _sessions = []; // in the order they came
     private readonly List<PluginRequest> _requests = [];
+    private readonly List<AgentQuestion> _questions = [];
     private readonly CancellationTokenSource _stopped = new();
     private TcpListener? _listener;
 
@@ -64,6 +65,18 @@ public sealed class PluginHub : IAsyncDisposable
 
     /// <summary><see cref="Requests"/> changed.</summary>
     public event Action? RequestsChanged;
+
+    /// <summary><see cref="Questions"/> changed.</summary>
+    public event Action? QuestionsChanged;
+
+    /// <summary>A plugin's tile asks for the waiting question on this deck.</summary>
+    public event Action<string>? OpenQuestion;
+
+    /// <summary>What agents ask on this computer, oldest first (D-071).</summary>
+    public IReadOnlyList<AgentQuestion> Questions
+    {
+        get { lock (_gate) return _questions.ToList(); }
+    }
 
     /// <summary>What plugins wait on the user for, at most one each, the oldest first.</summary>
     public IReadOnlyList<PluginRequest> Requests
@@ -283,6 +296,7 @@ public sealed class PluginHub : IAsyncDisposable
         lock (_gate)
         {
             _sessions.Remove(session);
+            if (session.Asks) _questions.Clear();
             // Nobody is left to answer what its plugins asked.
             waited = _requests.RemoveAll(r => session.Plugins.ContainsKey(r.PluginId)) > 0;
         }
@@ -351,6 +365,7 @@ public sealed class PluginHub : IAsyncDisposable
             session.Send(new JsonObject
             {
                 ["event"] = "registered",
+                ["features"] = new JsonArray("questions"),
                 ["language"] = _language,
                 ["devices"] = new JsonArray(_links.Decks.Select(d => (JsonNode)new JsonObject { ["deviceId"] = d.DeviceId, ["name"] = d.DeviceId }).ToArray()),
                 ["settings"] = settings,
@@ -407,6 +422,19 @@ public sealed class PluginHub : IAsyncDisposable
                 RequestsChanged?.Invoke();
                 break;
             }
+            // Only the Claude Code plugin asks; its list replaces the one before.
+            case "questions" when pluginId == "claude-code" && own && message["questions"] is JsonArray list:
+                lock (_gate)
+                {
+                    _questions.Clear();
+                    _questions.AddRange(list.Select(q => AgentQuestion.FromJson(q as JsonObject)).OfType<AgentQuestion>().Take(32));
+                    session.Asks = true;
+                }
+                QuestionsChanged?.Invoke();
+                break;
+            case "openQuestion" when own && deviceId is not null:
+                OpenQuestion?.Invoke(deviceId);
+                break;
         }
         return true;
     }
@@ -437,6 +465,8 @@ public sealed class PluginHub : IAsyncDisposable
 
         public Dictionary<string, JsonObject> Plugins { get; } = new(StringComparer.Ordinal);
         public bool Authenticated { get; set; }
+        /// <summary>The questions in the list are this connection's.</summary>
+        public bool Asks { get; set; }
         /// <summary><c>registered</c> is on its way.</summary>
         public bool Ready { get; set; }
         public ChannelReader<string> Outgoing => _outgoing.Reader;

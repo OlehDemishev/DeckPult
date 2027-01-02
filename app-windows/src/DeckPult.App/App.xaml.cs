@@ -64,6 +64,7 @@ public partial class App : System.Windows.Application
     private WindowsActions? _windowsActions;
     private ForegroundAppWatcher? _foreground;
     private PluginHub? _plugins;
+    private DeckQuestions? _questions;
     private PluginHostProcess? _pluginHost;
     /// <summary>When a waiting request came into the menu while it was open; 0 if it was there when it opened.</summary>
     private readonly Dictionary<string, long> _requestShownAt = new(StringComparer.Ordinal);
@@ -196,6 +197,15 @@ public partial class App : System.Windows.Application
                 MutedText = _strings["shell.tile.muted"],
             };
             _actions.Start();
+            var hub = _plugins;
+            var engine = _actions;
+            var apps = _windowsActions;
+            _questions = new DeckQuestions(_registry!, new(_strings["shell.question.title"], _strings["shell.question.back"],
+                    _strings["shell.question.next"], _strings["shell.question.open_app"]),
+                engine.QuestionPages, agent => OpenAgent(apps, agent));
+            var questions = _questions;
+            hub.QuestionsChanged += () => questions.Set(hub.Questions);
+            hub.OpenQuestion += questions.Open;
             StartPlugins(_plugins);
             var actions = _actions;
             // The watcher calls on this (UI) thread; the engine only looks up a rule and queues a message.
@@ -209,6 +219,20 @@ public partial class App : System.Windows.Application
     }
 
     /// <summary>Plugins are optional: without them the decks still work, and the editor says what is missing.</summary>
+    /// <summary>Opens the app of an agent by its Start menu name; a running one comes to the front.</summary>
+    private async void OpenAgent(WindowsActions apps, string agent)
+    {
+        var name = agent == "codex" ? "ChatGPT" : agent == "antigravity" ? "Antigravity" : "Claude";
+        try
+        {
+            await apps.OpenAppAsync(name);
+        }
+        catch (Exception ex)
+        {
+            _log?.Write(LogLevel.Error, $"the app of {agent} was not opened ({ex.GetType().Name})");
+        }
+    }
+
     private void StartPlugins(PluginHub hub)
     {
         try
@@ -613,6 +637,7 @@ public partial class App : System.Windows.Application
             if (_wifi is not null) await _wifi.DisposeAsync();
             if (_layouts is not null) await _layouts.DisposeAsync();
             await pluginHost; // its plugins may still save settings, so the hub goes last
+            _questions?.Dispose();
             if (_plugins is not null) await _plugins.DisposeAsync();
         });
         try

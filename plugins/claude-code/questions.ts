@@ -1,8 +1,11 @@
-// The question Claude's desktop app shows at the end of a turn (D-071, docs/CLAUDE-QUESTIONS.md). Claude asks it with a
-// tool call in the middle of the turn; the box, and so the question here, appears when the turn has ended.
+// Questions that wait on the screen of the computer (D-071, docs/CLAUDE-QUESTIONS.md), of two kinds:
+// - The box Claude's desktop app shows at the end of a turn. Claude asks it with a tool call in the middle of the turn;
+//   the box, and so the question here, appears when the turn has ended. The deck can answer it.
+// - A question tool of Claude Code or Antigravity. It waits at once, and the deck can only show it and open the app.
 import { basename } from "node:path";
 import type { PluginQuestion } from "../../plugin-host/src/sdk.js";
 import type { TextKey, Translate } from "../../plugin-host/src/text.js";
+import { AGENTS, askedText, type Agent } from "./agents.js";
 
 export const QUESTION_TOOL = "mcp__ccd_turn__wrap_up";
 
@@ -20,6 +23,18 @@ const APP_ACTIONS: Record<string, TextKey> = {
 };
 
 const MAX_SESSIONS = 32;
+/** A shown question whose hooks never say how it ended. */
+export const SHOWN_FOR_MS = 10 * 60_000;
+
+/** Tells the agents apart on the deck: the others are named, Claude's own stay as they were. */
+export function sourceOf(agent: Agent, cwd: unknown): string {
+  const project = typeof cwd === "string" ? basename(cwd) : "";
+  if (agent === "claude") return project;
+  return project ? `${AGENTS[agent]} · ${project}` : AGENTS[agent];
+}
+
+/** `open`: the question is on the computer's screen. `tool`: the asking tool of a shown question, until `until`. */
+type Held = PluginQuestion & { open: boolean; tool?: string; until?: number };
 
 function answers(actions: unknown, t: Translate): PluginQuestion["answers"] | undefined {
   let list = actions;
@@ -45,46 +60,69 @@ function answers(actions: unknown, t: Translate): PluginQuestion["answers"] | un
 }
 
 export class Questions {
-  /** By session, oldest question first. `open`: the turn has ended, the question is on Claude's screen. */
-  private readonly sessions = new Map<string, PluginQuestion & { open: boolean }>();
+  /** By agent and session, oldest question first. */
+  private readonly sessions = new Map<string, Held>();
   private nextId = 1;
 
-  /** Those the user can answer now. */
+  constructor(private readonly now: () => number = () => performance.now()) {}
+
+  /** Those the user can see now. */
   get waiting(): PluginQuestion[] {
-    return [...this.sessions.values()].filter((q) => q.open).map(({ open: _open, ...question }) => question);
+    const now = this.now();
+    for (const [key, q] of this.sessions) if (q.until !== undefined && q.until <= now) this.sessions.delete(key);
+    return [...this.sessions.values()].filter((q) => q.open).map(({ open: _open, tool: _tool, until: _until, ...question }) => question);
   }
 
-  /** The call that asks. A call without a question (or with one we cannot answer) ends the one before. */
+  /** The wrap-up call of Claude's app. A call without a question (or with one we cannot answer) ends the one before. */
   asked(session: string, cwd: unknown, input: unknown, t: Translate): void {
-    this.sessions.delete(session);
+    this.sessions.delete(`claude/${session}`);
     const fields = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
     const text = typeof fields.ask === "string" ? fields.ask.trim() : "";
     const found = answers(fields.actions, t);
     if (!session || !text || !found) return;
-    this.sessions.set(session, {
+    this.keep("claude", session, cwd, text, found, { open: false });
+  }
+
+  /** A question tool runs: shown without answers, they are given in the agent itself. */
+  shown(agent: Agent, session: string, cwd: unknown, tool: string, input: unknown): void {
+    const text = askedText(input);
+    if (!session || !text) return;
+    this.sessions.delete(`${agent}/${session}`);
+    this.keep(agent, session, cwd, text, [], { open: true, tool, until: this.now() + SHOWN_FOR_MS });
+  }
+
+  private keep(agent: Agent, session: string, cwd: unknown, text: string, found: PluginQuestion["answers"], state: Pick<Held, "open" | "tool" | "until">): void {
+    this.sessions.set(`${agent}/${session}`, {
       id: `q${this.nextId++}`,
+      agent,
       sessionId: session,
-      project: typeof cwd === "string" ? basename(cwd) : "",
+      project: sourceOf(agent, cwd),
       text,
       answers: found,
-      open: false,
+      ...state,
     });
     for (const old of this.sessions.keys()) if (this.sessions.size > MAX_SESSIONS) this.sessions.delete(old);
   }
 
-  /** The turn is over: the box is on the screen. */
-  turnEnded(session: string): void {
-    const question = this.sessions.get(session);
-    if (question) question.open = true;
+  /** The turn is over: Claude's box is on the screen, and no question tool runs any more. */
+  turnEnded(agent: Agent, session: string): void {
+    const question = this.sessions.get(`${agent}/${session}`);
+    if (question?.tool) this.sessions.delete(`${agent}/${session}`);
+    else if (question) question.open = true;
   }
 
-  /** The session goes on (a prompt, also one that a button sent) or works again: its open question is answered or old. */
-  goesOn(session: string): void {
-    if (this.sessions.get(session)?.open) this.sessions.delete(session);
+  /**
+   * The session goes on (a prompt, also one that a button sent) or works again: its question is answered or old.
+   * `ranTool`: a tool has run; a shown question ends only with its own tool, not with one that ran beside it.
+   */
+  goesOn(agent: Agent, session: string, ranTool?: string): void {
+    const question = this.sessions.get(`${agent}/${session}`);
+    if (!question?.open || (question.tool && ranTool !== undefined && ranTool !== question.tool)) return;
+    this.sessions.delete(`${agent}/${session}`);
   }
 
-  gone(session: string): void {
-    this.sessions.delete(session);
+  gone(agent: Agent, session: string): void {
+    this.sessions.delete(`${agent}/${session}`);
   }
 
   clear(): void {

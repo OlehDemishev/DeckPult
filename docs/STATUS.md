@@ -28,6 +28,15 @@ ESP32-2424S012 never ran yet
 - Free space on the Mac mini went between 6 and 14 GB on 2027-01-01; builds need 10
 <!-- summary:end -->
 
+## 2027-01-02 — Questions of Claude, Codex and Antigravity on the deck (branch `feat/agent-questions`)
+
+Done: one model in the plugin for the three agents; Codex permission requests answered from the deck; Antigravity and
+Claude Code questions shown with "Open app" (Mac and Windows); hook snippets for Codex and Antigravity in the editor.
+Table of what works per agent: docs/CLAUDE-QUESTIONS.md, "Other agents".
+Checked: plugin, editor, Mac and Windows core tests; one real `agy` run for the payload. Codex not run live; nothing seen
+on a deck.
+Left: Codex live; Antigravity permission prompts (no hook); answering Claude's box on Windows.
+
 ## 2027-01-02 — Icon and packaging for Windows (branch `feat/windows-package`)
 
 Done: the app's own icon (tray and exe); `scripts/package-windows.ps1` builds a self-contained folder and zip with its own

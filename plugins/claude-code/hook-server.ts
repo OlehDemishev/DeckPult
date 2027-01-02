@@ -5,6 +5,7 @@ import { chmod, mkdir, rename, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import type { Agent } from "./agents.js";
 
 export const HOOK_HEADER = "x-deckpult-token";
 /** A hook's input carries the whole tool input, for a file write the complete file. */
@@ -26,14 +27,14 @@ export function secretFileName(port: number): string {
   return port === DEFAULT_HOOK_PORT ? "claude-hook.header" : `claude-hook-${port}.header`;
 }
 
-export type HookHandler = (kind: string, body: Record<string, unknown>, aborted: AbortSignal) => Promise<object>;
+export type HookHandler = (kind: string, body: Record<string, unknown>, aborted: AbortSignal, agent: Agent) => Promise<object>;
 
 export interface HookServer {
   readonly port: number;
   close(): Promise<void>;
 }
 
-export const HOOK_KINDS = new Set(["permission", "post-tool", "prompt", "idle", "notification", "stop"]);
+export const HOOK_KINDS = new Set(["permission", "pre-tool", "post-tool", "prompt", "idle", "notification", "stop"]);
 
 /**
  * Binds to 127.0.0.1 and writes a new secret. Rejects when the port is taken; the secret file is then untouched.
@@ -106,7 +107,8 @@ async function handle(req: IncomingMessage, res: ServerResponse, secret: string,
   if (req.headers.origin !== undefined || (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`)) return refuse(403);
   if (!sameSecret(req.headers[HOOK_HEADER], secret)) return refuse(403);
 
-  const kind = /^\/hook\/([a-z-]+)$/.exec(req.url ?? "")?.[1];
+  // `/hook/<kind>` is Claude Code; the other agents name themselves in the path.
+  const [, agent = "claude", kind] = /^\/hook\/(?:(codex|antigravity)\/)?([a-z-]+)$/.exec(req.url ?? "") ?? [];
   if (req.method !== "POST" || !kind || !HOOK_KINDS.has(kind)) return refuse(404);
   if (Number(req.headers["content-length"] ?? 0) > MAX_HOOK_BODY) return refuse(413);
 
@@ -127,7 +129,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, secret: string,
 
   const gone = new AbortController();
   res.on("close", () => gone.abort());
-  const answer = await handler(kind, body as Record<string, unknown>, gone.signal);
+  const answer = await handler(kind, body as Record<string, unknown>, gone.signal, agent as Agent);
   if (res.destroyed) return;
   res.writeHead(200, { "content-type": "application/json", connection: "close" }).end(JSON.stringify(answer));
 }

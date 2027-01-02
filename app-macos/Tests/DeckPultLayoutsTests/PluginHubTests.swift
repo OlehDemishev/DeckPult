@@ -248,7 +248,7 @@ private final class PluginClient {
                       "main/status": .plugin(pluginId: "claude-code", actionId: "status", params: [:])])
         #expect(rig.engine.claudePages(of: rig.deck.deviceId) == ["requests"])
         let questions = DeckQuestions(registry: rig.registry, window: NoWindow(), texts: .init(
-            title: "Claude", back: "Back", next: "Next", open: "Open", elsewhere: "elsewhere", notSent: "Not sent"
+            title: "Claude", back: "Back", next: "Next", open: "Open", elsewhere: "elsewhere", notSent: "Not sent", openApp: "Open app"
         )) { rig.engine.claudePages(of: $0) }
         questions.start()
         defer { questions.stop() }

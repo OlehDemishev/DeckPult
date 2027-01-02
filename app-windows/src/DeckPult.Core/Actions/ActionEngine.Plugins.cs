@@ -69,6 +69,17 @@ public sealed partial class ActionEngine
 
     // ---- pages ----
 
+    /// <summary>Pages on which an agent's question opens by itself: those with a Confirm tile, and Claude's app rule.</summary>
+    public IReadOnlyList<string> QuestionPages(string deviceId)
+    {
+        var config = GetConfig(deviceId);
+        var confirm = config.Bindings.Where(b => b.Value.Kind == "plugin"
+                && b.Value.ToJson()["pluginId"]?.ToString() == "claude-code" && b.Value.ToJson()["actionId"]?.ToString() == "confirm")
+            .Select(b => b.Key[..b.Key.IndexOf('/')]);
+        var rules = config.AppRules.Where(r => r.Enabled && r.Matches("claude.exe", "Claude")).Select(r => r.PageId);
+        return confirm.Concat(rules).Distinct().Order(StringComparer.Ordinal).ToList();
+    }
+
     /// <summary>A key press tells which page the deck shows.</summary>
     private void NotePage(string deviceId, string pageId)
     {

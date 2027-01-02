@@ -340,7 +340,7 @@ test("a question comes up at the end of the turn and goes when the session goes 
   expect(lists().flat()).toEqual([]);
   await claude.submitHookEvent("stop", { session_id: "alpha", hook_event_name: "Stop" });
   expect(lists().at(-1)).toMatchObject([
-    { sessionId: "alpha", project: "alpha", text: "Merge it?", answers: [{ text: "Merge", label: "", action: "merge" }, { text: "Not yet", label: "Not yet", action: "" }] },
+    { agent: "claude", sessionId: "alpha", project: "alpha", text: "Merge it?", answers: [{ text: "Merge", label: "", action: "merge" }, { text: "Not yet", label: "Not yet", action: "" }] },
   ]);
   expect(shown()).toBe("Question · alpha");
   await press("status");
@@ -372,4 +372,75 @@ test("a call without a question, or with buttons we do not know, asks nothing", 
     await claude.submitHookEvent("stop", { session_id: "alpha", hook_event_name: "Stop" });
   }
   expect(sent.filter((m) => m.event === "questions")).toEqual([]);
+});
+
+const ask = (text: string) => ({ questions: [{ question: text, options: ["Tea", "Coffee"] }] });
+const antigravity = (name: string, id: string, args: unknown = ask("Tea or coffee?")) => ({
+  conversationId: id,
+  workspacePaths: ["/tmp/garden"],
+  toolCall: { name, args },
+});
+
+async function startWithQuestions() {
+  const s = await start();
+  await s.runtime.handleMessage({ event: "registered", features: ["questions"], devices: [], settings: {} });
+  const last = () => {
+    const m = s.sent.filter((m) => m.event === "questions").at(-1);
+    return m?.event === "questions" ? m.questions : [];
+  };
+  const hook = (path: string, body: object) => post(s.port, `/hook/${path}`, { "x-deckpult-token": s.token }, JSON.stringify(body));
+  return { ...s, last, hook };
+}
+
+test("Codex permission requests are answered like Claude's, and Stop sends it no interrupt", async () => {
+  const s = await start();
+  const ask = () => post(s.port, "/hook/codex/permission", { "x-deckpult-token": s.token },
+    JSON.stringify({ session_id: "c1", cwd: "/tmp/garden", tool_name: "Bash", tool_input: { command: "ls" } }));
+  const first = ask();
+  await until(() => s.shown()?.includes("Codex · garden") === true);
+  await s.press("confirm");
+  expect(decision(await first)).toBe("allow");
+  const second = ask();
+  await until(() => s.shown()?.includes("Bash") === true);
+  await s.press("stop");
+  const answer = (await second).json as { hookSpecificOutput: { decision: object } };
+  expect(answer.hookSpecificOutput.decision).toMatchObject({ behavior: "deny" });
+  expect(answer.hookSpecificOutput.decision).not.toHaveProperty("interrupt");
+});
+
+test("a question of Antigravity is shown without answers until its own tool has run", async () => {
+  const s = await startWithQuestions();
+  expect((await s.hook("antigravity/pre-tool", antigravity("run_command", "a1", {}))).json).toEqual({});
+  expect(s.last()).toEqual([]);
+  expect((await s.hook("antigravity/pre-tool", antigravity("ask_question", "a1"))).json).toEqual({});
+  await until(() => s.last().length === 1);
+  expect(s.last()[0]).toMatchObject({ agent: "antigravity", project: "Antigravity · garden", text: "Tea or coffee?", answers: [] });
+  await s.hook("antigravity/post-tool", antigravity("view_file", "a1", {}));
+  expect(s.last()).toHaveLength(1);
+  // Answered (or skipped) in Antigravity.
+  await s.hook("antigravity/post-tool", antigravity("ask_question", "a1"));
+  await until(() => s.last().length === 0);
+});
+
+test("questions of two agents wait side by side, and each ends with its own session", async () => {
+  const s = await startWithQuestions();
+  await s.hook("antigravity/pre-tool", antigravity("ask_question", "same"));
+  const claude = s.hook("permission", { session_id: "same", cwd: "/tmp/bench", tool_name: "AskUserQuestion", tool_input: ask("Blue?") });
+  expect((await claude).json).toEqual({});
+  await until(() => s.last().length === 2);
+  expect(s.last().map((q) => q.agent)).toEqual(["antigravity", "claude"]);
+  await s.hook("antigravity/stop", { conversationId: "same", hookEventName: "Stop" });
+  await until(() => s.last().length === 1);
+  await s.hook("prompt", { session_id: "same" });
+  await until(() => s.last().length === 0);
+});
+
+test("a shown question whose hooks say no more goes by itself", async () => {
+  let now = 0;
+  const { Questions, SHOWN_FOR_MS } = await import("../../plugins/claude-code/questions.js");
+  const questions = new Questions(() => now);
+  questions.shown("antigravity", "a1", "/tmp/garden", "ask_question", ask("Tea?"));
+  expect(questions.waiting).toHaveLength(1);
+  now = SHOWN_FOR_MS;
+  expect(questions.waiting).toEqual([]);
 });
