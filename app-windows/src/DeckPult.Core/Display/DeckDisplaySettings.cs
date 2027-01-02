@@ -97,6 +97,10 @@ public sealed record DeckDisplaySettings
     /// <summary>Dark or light changes without the user.</summary>
     public bool IsAutomatic => Appearance is DeckAppearance.System or DeckAppearance.Schedule;
 
+    /// <summary>The same settings with another brightness, kept in the deck's range.</summary>
+    public DeckDisplaySettings WithBrightness(int brightness) =>
+        new(brightness, SleepAfterSeconds, Appearance, LightHours, SwitchedFrom, NightDim, ClockWhenIdle);
+
     /// <summary>What the screen is set to at this minute of the day.</summary>
     public int BrightnessAt(int minute) =>
         NightDim is { } night && night.IsNight(minute) ? Math.Min(Brightness, night.Brightness) : Brightness;

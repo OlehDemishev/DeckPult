@@ -302,15 +302,78 @@ public partial class App : System.Windows.Application
             screen.DropDownItems.Add(_strings["menu.screen.off"], null, (_, _) => _ = DeckScreen.SetAsync(_registry!, deviceId, on: false));
             screen.DropDownItems.Add(_strings["menu.screen.wake"], null, (_, _) => _ = DeckScreen.SetAsync(_registry!, deviceId, on: true));
             item.DropDownItems.Add(screen);
+            AddDeckControls(item, deck);
             _menu.Items.Add(item);
             if (deck.VersionMismatch)
                 _menu.Items.Add(new ToolStripLabel(_strings.Get("device.update_needed", new Dictionary<string, string> { ["name"] = name })));
         }
 
         _menu.Items.Add(new ToolStripSeparator());
+        if (_layouts is not null) _menu.Items.Add(_strings["editor.home.button"], null, (_, _) => OpenSmartHome());
         _menu.Items.Add(_strings["weather.menu"], null, (_, _) => OpenSettings(weather: true));
         _menu.Items.Add(_strings["settings.menu"], null, (_, _) => OpenSettings());
         _menu.Items.Add(_strings["menu.quit"], null, (_, _) => Shutdown());
+    }
+
+    /// <summary>Brightness, pages by app and "show page", as the deck's card in the Mac app's panel.</summary>
+    private void AddDeckControls(ToolStripMenuItem item, DeckSnapshot deck)
+    {
+        var deviceId = deck.DeviceId;
+        if (_display is { } display && !deck.VersionMismatch)
+        {
+            var brightness = new ToolStripMenuItem(_strings["settings.decks.brightness"]);
+            brightness.DropDownOpening += (_, _) =>
+            {
+                var now = display.SettingsFor(deviceId).Brightness;
+                foreach (ToolStripMenuItem level in brightness.DropDownItems) level.Checked = (int)level.Tag! == now;
+            };
+            foreach (var percent in new[] { 10, 25, 50, 75, 100 })
+            {
+                var level = new ToolStripMenuItem($"{percent} %") { Tag = percent };
+                level.Click += (_, _) => display.Set(display.SettingsFor(deviceId).WithBrightness(percent), deviceId);
+                brightness.DropDownItems.Add(level);
+            }
+            item.DropDownItems.Add(brightness);
+        }
+        if (_actions is not { } actions) return;
+        var follow = new ToolStripMenuItem(_strings["menu.follow_apps"]) { Checked = actions.GetConfig(deviceId).AutoSwitchEnabled };
+        follow.Click += (_, _) =>
+        {
+            try
+            {
+                actions.SetFollowsApps(deviceId, !follow.Checked);
+                follow.Checked = !follow.Checked;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _log?.Write(LogLevel.Warning, "cannot save whether pages follow apps");
+            }
+        };
+        item.DropDownItems.Add(follow);
+        if (_layouts is not { } layouts || deck.VersionMismatch) return;
+        var show = new ToolStripMenuItem(_strings["menu.show_page"]);
+        // Filled when opened: the layout is read off the UI thread. The placeholder gives the item its arrow.
+        show.DropDownItems.Add(new ToolStripMenuItem("…") { Enabled = false });
+        show.DropDownOpening += async (_, _) =>
+        {
+            try
+            {
+                var (layout, _) = await layouts.GetLayoutAsync(deviceId);
+                if (layout is null) return;
+                show.DropDownItems.Clear();
+                foreach (var page in layout.Pages)
+                {
+                    var pageId = page.PageId;
+                    show.DropDownItems.Add(Verbatim(page.Name.Length > 0 ? page.Name : pageId), null,
+                        (_, _) => _ = actions.ShowPageAsync(deviceId, pageId));
+                }
+            }
+            catch (BridgeException)
+            {
+                // No layout for this deck.
+            }
+        };
+        item.DropDownItems.Add(show);
     }
 
     /// <summary>What plugins wait on the user for (a Claude Code tool call), with Approve and Deny.</summary>
