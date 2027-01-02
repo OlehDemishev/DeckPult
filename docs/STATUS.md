@@ -28,6 +28,12 @@ ESP32-2424S012 never ran yet
 - Free space on the Mac mini went between 6 and 14 GB on 2027-01-01; builds need 10
 <!-- summary:end -->
 
+## 2027-01-02 — First-run guide on Windows (branch `feat/windows-guide`)
+
+Done: three steps as on the Mac (deck, Bluetooth, ready-made pages); opens once, and again from Settings.
+Checked: CI builds it; the window was not looked at.
+Left: the "is the board new?" button comes with module 10.
+
 ## 2027-01-02 — The tray menu on Windows (branch `feat/windows-tray`)
 
 Done: per deck brightness, pages follow apps and "Show page"; "Smart home" in the menu; the brightness sliders in Settings

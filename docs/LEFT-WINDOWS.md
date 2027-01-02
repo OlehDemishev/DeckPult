@@ -14,7 +14,7 @@ have. Compared by code with `main` after pull/99. One module = one PR, in this o
 5. ~~**Weather panel**~~ (2027-01-02):: the service and its settings.
 6. ~~**Settings, the rest**~~ (2027-01-02):: pages by app, approved commands, plugins.
 7. ~~**Tray menu**~~ (2027-01-02):: show a page, brightness, follow apps, smart home.
-8. **First-run guide**.
+8. ~~**First-run guide**~~ (2027-01-02):.
 9. **Firmware update over USB**.
 10. **DeckPult on a new board** (esptool).
 11. **Web deck and iPad**: the app serves the page, and presses keys for decks without USB or Bluetooth keyboard.
