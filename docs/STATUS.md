@@ -28,6 +28,13 @@ ESP32-2424S012 never ran yet
 - Free space on the Mac mini went between 6 and 14 GB on 2027-01-01; builds need 10
 <!-- summary:end -->
 
+## 2027-01-02 — Settings window in the Windows app (branch `feat/windows-settings`)
+
+Done: a Settings window with General (open at login, language, version and update check, data folder) and Decks (screen
+settings, name, screen off and wake, pages follow apps). One copy of the app at a time. "Follow apps" is `SetFollowsApps`.
+Checked: `DeckPult.Tests` on the Mac; CI builds the window on a Windows server. Nobody has looked at it.
+Left: looking at it on the RedmiBook, which has no .NET 8.
+
 ## 2027-01-02 — Screen settings of decks in the Windows app (branch `feat/windows-deck-screen`)
 
 Done: the logic of the Mac app's screen settings, ported: brightness, sleep, colours (also as Windows or on a schedule), the

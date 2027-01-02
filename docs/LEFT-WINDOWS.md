@@ -7,7 +7,7 @@ have. Compared by code with `main` after pull/99. One module = one PR, in this o
 
 1. ~~**Deck screen settings**~~ (2027-01-02; logic in `DeckPult.Core`): brightness, sleep, language; dark, light, as Windows, or on a schedule; the
    colour key of the side strip; night dimming; the time for the status bar; the clock while asleep; `light` for the editor.
-2. **Settings window**: General (open at login, language, version and update check, data folder) and Decks (the above, screen
+2. ~~**Settings window**~~ (2027-01-02):: General (open at login, language, version and update check, data folder) and Decks (the above, screen
    off and wake, pages follow apps). Only one copy of the app runs.
 3. **Live values in the editor's preview** (`tiles.get`, `tiles.changed`).
 4. **`system-media` on Windows**: volume, microphone, the figures of the statistics pages, what plays.

@@ -86,6 +86,7 @@ public sealed class Strings
         return catalogs;
     }
 
-    /// <summary>The bundled catalogs in the user's Windows display language.</summary>
-    public static Strings System() => new(BundledCatalogs(), [CultureInfo.CurrentUICulture.Name]);
+    /// <summary>The bundled catalogs in the chosen language, else in the user's Windows display language.</summary>
+    public static Strings System(string chosen = "") =>
+        new(BundledCatalogs(), chosen.Length > 0 ? [chosen] : [CultureInfo.CurrentUICulture.Name]);
 }

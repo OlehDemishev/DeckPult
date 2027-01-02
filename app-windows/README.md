@@ -38,7 +38,11 @@ Plugins need Node.js 22.13 or later on the computer. The build copies `plugin-ho
 
 Screen settings of a deck (`DeckPult.Core/Display/`, file `%LOCALAPPDATA%\DeckPult\deck-settings.json`, the Mac app's
 format): brightness, sleep, dark, light, as Windows or on a schedule, the colour key of the side strip, less light over night,
-the time and the clock while asleep, the app's language. The Settings window that changes them is still to come.
+the time and the clock while asleep, the app's language.
+
+Settings (tray menu, double click on the icon, or starting the app again; only one copy runs): General (open at login
+through the user's Run key, language, version and update check, data folder) and Decks (the above, name, screen off and
+wake, whether pages follow the application in front).
 
 What else is missing: [docs/LEFT-WINDOWS.md](../docs/LEFT-WINDOWS.md). Not there on Windows yet: the weather panel. The app has not run on a real Windows computer; the
 logic in Core is tested on macOS, and CI runs parts of `DeckPult.Windows` on a Windows server (`tests/DeckPult.Windows.Tests`).

@@ -667,6 +667,14 @@ public sealed partial class ActionEngine : IDisposable
         return config;
     }
 
+    /// <summary>Whether this deck's pages follow the application in front (the rules stay either way).</summary>
+    public void SetFollowsApps(string deviceId, bool follows)
+    {
+        var config = GetConfig(deviceId);
+        if (config.AutoSwitchEnabled == follows) return;
+        SaveConfig(deviceId, new HostActionsConfig(config.Bindings, config.AppRules, follows));
+    }
+
     public void ForgetDevice(string deviceId)
     {
         _store.Delete(deviceId);
