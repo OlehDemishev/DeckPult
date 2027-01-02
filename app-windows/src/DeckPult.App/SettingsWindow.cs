@@ -476,10 +476,10 @@ internal sealed class SettingsWindow : Window
             _decks.Children.Add(follow);
         }
 
-        if (_context.Firmware is { } firmware && deck.Link is { } link)
+        if (_context.Firmware is { } firmware && deck.Link is { } linked)
         {
             Heading(T("firmware.title"));
-            var version = link.Hello.FirmwareVersion;
+            var version = linked.Hello.FirmwareVersion;
             _decks.Children.Add(Row(T("firmware.installed"), new TextBlock { Text = version.Length > 0 ? version : "—" }));
             var state = firmware.StateOf(id);
             if (state is not null) _decks.Children.Add(Note(FirmwareText.Of(_context.Strings, state)));
