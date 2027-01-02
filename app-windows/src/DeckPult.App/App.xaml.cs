@@ -39,6 +39,8 @@ public partial class App : System.Windows.Application
     private SettingsWindow? _settings;
     private GuideWindow? _guide;
     private FirmwareUpdater? _firmware;
+    private BoardFlasher? _flasher;
+    private BoardWindow? _boardWindow;
     private bool _restart;
     private NotifyIcon? _tray;
     private ContextMenuStrip? _menu;
@@ -157,6 +159,7 @@ public partial class App : System.Windows.Application
         _usb = new UsbLinkManager(_serialPorts, _registry, host, time, _log);
         _usb.DeviceLog += (port, line) => _log.Write(LogLevel.Debug, $"deck log {port}: {line}");
         _usb.Start();
+        StartBoardFlasher();
 
         StartBluetooth(host, time);
 
@@ -322,6 +325,7 @@ public partial class App : System.Windows.Application
 
         _menu.Items.Add(new ToolStripSeparator());
         if (_layouts is not null) _menu.Items.Add(_strings["editor.home.button"], null, (_, _) => OpenSmartHome());
+        if (_flasher is not null) _menu.Items.Add(_strings["board.menu"], null, (_, _) => OpenBoardSetup());
         _menu.Items.Add(_strings["weather.menu"], null, (_, _) => OpenSettings(weather: true));
         _menu.Items.Add(_strings["settings.menu"], null, (_, _) => OpenSettings());
         _menu.Items.Add(_strings["menu.quit"], null, (_, _) => Shutdown());
@@ -468,7 +472,8 @@ public partial class App : System.Windows.Application
                     OpenEditor(id);
                     _editor?.OpenPresets();
                 },
-                OpenEditor);
+                OpenEditor,
+                _flasher is null ? null : OpenBoardSetup);
             _guide.Closed += (_, _) => _guide = null;
         }
         _guide.Show();
@@ -489,6 +494,36 @@ public partial class App : System.Windows.Application
             _log?.Write(LogLevel.Warning, "cannot save that the guide was shown");
         }
         OpenGuide();
+    }
+
+    /// <summary>Only with images and esptool next to the app (or PlatformIO's esptool for a development build).</summary>
+    private void StartBoardFlasher()
+    {
+        var images = new BoardImages(Path.Combine(AppContext.BaseDirectory, "boards"));
+        if (images.Boards.Count == 0 || BoardFlasher.FindEsptool(AppContext.BaseDirectory) is not { } esptool || _usb is not { } usb) return;
+        _flasher = new BoardFlasher(images, BoardFlasher.Program(esptool), async hold =>
+        {
+            if (!hold) usb.Release();
+            else
+            {
+                await usb.HoldAsync();
+                // The app's own channel may still be closing the port.
+                await Task.Delay(300);
+            }
+        }, id => _layouts?.Knows(id) == true);
+    }
+
+    private void OpenBoardSetup()
+    {
+        if (_flasher is null || _registry is null || _usb is not { } usb) return;
+        if (_boardWindow is null)
+        {
+            _boardWindow = new BoardWindow(_strings, _flasher, _registry, usb.BoardPorts,
+                id => _layouts?.NameOf(id) ?? DeckNames.Default(id, _strings["shell.deck.default_name"]), OpenEditor);
+            _boardWindow.Closed += (_, _) => _boardWindow = null;
+        }
+        _boardWindow.Show();
+        _boardWindow.Activate();
     }
 
     private void OpenSmartHome()
