@@ -51,6 +51,9 @@ public sealed class DeckRegistry : IDeckLinks
 
     public DeckRegistry(ILinkLog log) => _log = log;
 
+    /// <summary>The live values each deck's tiles show from this computer.</summary>
+    public TileMemory Tiles { get; } = new();
+
     /// <summary>The set of decks or their links changed.</summary>
     public event Action? Changed;
 
@@ -114,6 +117,7 @@ public sealed class DeckRegistry : IDeckLinks
         foreach (var session in candidates)
         {
             result = await session.SendAsync(body, cancellationToken).ConfigureAwait(false);
+            if (result == SendResult.Sent) Tiles.Remember(deviceId, body);
             if (result is SendResult.Sent or SendResult.Failed) return result;
         }
         return result;
@@ -132,6 +136,7 @@ public sealed class DeckRegistry : IDeckLinks
         foreach (var session in candidates)
         {
             result = await session.SendTrackedAsync(body, cancellationToken).ConfigureAwait(false);
+            if (result.Result == SendResult.Sent) Tiles.Remember(deviceId, body);
             if (result.Result is SendResult.Sent or SendResult.Failed) return result;
         }
         return result;
@@ -213,6 +218,7 @@ public sealed class DeckRegistry : IDeckLinks
             if (removed && links!.Count == 0) _links.Remove(deviceId);
         }
         if (!removed) return;
+        if (Find(deviceId) is null) Tiles.Forget(deviceId);
         _log.Write(LogLevel.Info, $"deck {deviceId}: {session.Kind} link down ({reason})");
         SafeRaise(() => Changed?.Invoke());
     }
