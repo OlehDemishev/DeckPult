@@ -3,7 +3,8 @@ import DeckPultProtocol
 import Foundation
 import os
 
-/// A question Claude's app shows at the end of a turn, as the Claude Code plugin reports it (D-071).
+/// A question of an agent that waits on this Mac, as the Claude Code plugin reports it (D-071). With answers it is the one
+/// Claude's app shows at the end of a turn; without, it is only shown, with a key that opens the agent.
 public struct ClaudeQuestion: Sendable, Equatable {
     public struct Answer: Sendable, Equatable {
         /// For the deck.
@@ -20,15 +21,20 @@ public struct ClaudeQuestion: Sendable, Equatable {
     }
 
     public var id: String
-    /// Claude Code's session id.
+    /// "claude", "codex" or "antigravity".
+    public var agent: String
+    /// The agent's session id.
     public var sessionId: String
     public var project: String
     public var text: String
-    /// One or two, in the order of Claude's buttons.
+    /// None, or one or two in the order of Claude's buttons.
     public var answers: [Answer]
 
-    public init(id: String, sessionId: String, project: String, text: String, answers: [Answer]) {
+    var shownOnly: Bool { answers.isEmpty }
+
+    public init(id: String, agent: String = "claude", sessionId: String, project: String, text: String, answers: [Answer]) {
         self.id = id
+        self.agent = agent
         self.sessionId = sessionId
         self.project = project
         self.text = text
@@ -39,7 +45,7 @@ public struct ClaudeQuestion: Sendable, Equatable {
         guard let id = json["id"]?.stringValue, (1...23).contains(id.utf8.count),
               let session = json["sessionId"]?.stringValue, (1...128).contains(session.utf8.count),
               let text = json["text"]?.stringValue, !text.isEmpty,
-              case .array(let list)? = json["answers"], (1...2).contains(list.count)
+              case .array(let list)? = json["answers"], list.count <= 2
         else { return nil }
         var answers: [Answer] = []
         for one in list {
@@ -48,7 +54,7 @@ public struct ClaudeQuestion: Sendable, Equatable {
             guard !answer.text.isEmpty, answer.label.isEmpty != answer.action.isEmpty else { return nil }
             answers.append(answer)
         }
-        self.init(id: id, sessionId: session, project: json["project"]?.stringValue ?? "", text: text, answers: answers)
+        self.init(id: id, agent: json["agent"]?.stringValue ?? "claude", sessionId: session, project: json["project"]?.stringValue ?? "", text: text, answers: answers)
     }
 }
 
@@ -74,20 +80,24 @@ public final class DeckQuestions {
     public static let claudeBundleId = "com.anthropic.claudefordesktop"
 
     public struct Texts: Sendable {
-        public var title, back, next, open, elsewhere, notSent: String
+        public var title, back, next, open, elsewhere, notSent, openApp: String
 
-        public init(title: String, back: String, next: String, open: String, elsewhere: String, notSent: String) {
+        public init(title: String, back: String, next: String, open: String, elsewhere: String, notSent: String,
+                    openApp: String) {
             self.title = title
             self.back = back
             self.next = next
             self.open = open
             self.elsewhere = elsewhere
             self.notSent = notSent
+            self.openApp = openApp
         }
     }
 
     private let registry: DeviceRegistry
     private let window: any ClaudeWindow
+    /// Opens the app of an agent, for a question that is only shown.
+    private let openAgent: @MainActor (_ agent: String) throws -> Void
     private let texts: Texts
     /// Pages on which a question opens by itself.
     private let pages: @MainActor (_ deviceId: String) -> [String]
@@ -117,6 +127,7 @@ public final class DeckQuestions {
 
     public init(registry: DeviceRegistry, window: any ClaudeWindow, texts: Texts, interval: Duration = .seconds(1),
                 patience: Duration = .seconds(6), linger: Duration = .seconds(5),
+                openAgent: @escaping @MainActor (String) throws -> Void = { try AgentApp.open($0) },
                 pages: @escaping @MainActor (_ deviceId: String) -> [String]) {
         self.registry = registry
         self.window = window
@@ -124,6 +135,7 @@ public final class DeckQuestions {
         self.interval = interval
         self.patience = patience
         self.linger = linger
+        self.openAgent = openAgent
         self.pages = pages
     }
 
@@ -179,17 +191,9 @@ public final class DeckQuestions {
             watch = nil
             inView = nil
             sendAll()
-            guard watching, rest == nil else { return }
-            rest = Task { [weak self, linger] in
-                try? await Task.sleep(for: linger)
-                guard !Task.isCancelled, let self else { return }
-                rest = nil
-                setWatching(false)
-            }
+            leaveWindow()
             return
         }
-        rest?.cancel()
-        rest = nil
         // Without a deck that can show them, nobody needs Claude's window.
         updateWatching()
         guard watch == nil else {
@@ -212,15 +216,32 @@ public final class DeckQuestions {
     }
 
     private func updateWatching() {
+        // A question that is only shown needs nothing of Claude's window.
+        guard questions.contains(where: { !$0.shownOnly }) else { return leaveWindow() }
+        rest?.cancel()
+        rest = nil
         let shown = registry.devices.contains { !$0.firmwareMismatch && $0.hello.capabilities.questions }
-        if !questions.isEmpty { setWatching(shown && messages != nil) }
+        setWatching(shown && messages != nil)
+    }
+
+    /// Lets go of Claude's window a little later: the next question often follows at once.
+    private func leaveWindow() {
+        guard watching, rest == nil else { return }
+        rest = Task { [weak self, linger] in
+            try? await Task.sleep(for: linger)
+            guard !Task.isCancelled, let self else { return }
+            rest = nil
+            setWatching(false)
+        }
     }
 
     private func refresh() async {
         updateWatching()
-        let view = await window.sessionInView()
+        let view = watching ? await window.sessionInView() : nil
         var can: Set<String> = []
-        for question in questions where await window.canOpen(question.sessionId) { can.insert(question.sessionId) }
+        for question in questions where !question.shownOnly {
+            if await window.canOpen(question.sessionId) { can.insert(question.sessionId) }
+        }
         if view != inView, view != nil { chosen.removeAll() }
         inView = view
         openable = can
@@ -273,16 +294,19 @@ public final class DeckQuestions {
         if failed.contains(question.id) {
             from = [texts.notSent]
         } else {
-            if !here { from.append(texts.elsewhere) }
+            if !here, !question.shownOnly { from.append(texts.elsewhere) }
             if questions.count > 1 { from.append("\(place)/\(questions.count)") }
         }
         return .with {
             $0.id = question.id
-            $0.title = Self.fit(texts.title, 47)
+            // The panel's title names the agent: `texts.title` is Claude's.
+            $0.title = Self.fit(["codex": "Codex", "antigravity": "Antigravity"][question.agent] ?? texts.title, 47)
             $0.source = Self.fit(from.filter { !$0.isEmpty }.joined(separator: " · "), 63)
             $0.text = Self.fit(question.text, 255)
             $0.back = Self.fit(texts.back, 47)
-            if here {
+            if question.shownOnly {
+                $0.open = Self.fit(texts.openApp, 47)
+            } else if here {
                 $0.answers = question.answers.map { Self.fit($0.text, 47) }
             } else if openable.contains(question.sessionId) {
                 $0.open = Self.fit(texts.open, 47)
@@ -321,7 +345,11 @@ public final class DeckQuestions {
             busy = true
             defer { busy = false }
             do {
-                try await window.open(question.sessionId)
+                if question.shownOnly {
+                    try openAgent(question.agent)
+                } else {
+                    try await window.open(question.sessionId)
+                }
             } catch {
                 Self.log.error("session not opened: \(String(describing: error), privacy: .public)")
                 failed.insert(question.id)

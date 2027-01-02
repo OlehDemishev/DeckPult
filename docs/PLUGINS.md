@@ -219,6 +219,12 @@ the same in both: it goes to `"$HOME/.deckpult"` (Git's curl cannot open a path 
   request is refused.
 - A port that cannot be used is logged and shown on the status tile (`Hook port error`). Changing the port takes effect at once.
 
+### Codex and Antigravity hooks
+
+The same server, paths `/hook/codex/<kind>` and `/hook/antigravity/<kind>`, the same secret. The dialog shows what to add to
+`~/.codex/hooks.json` (trust it with `/hooks`) and `~/.gemini/config/hooks.json`. What each agent allows:
+docs/CLAUDE-QUESTIONS.md, "Other agents". Neither snippet has been run in a shell on Windows.
+
 ## Opening applications
 
 Not part of the plugins, but the same question: what may a layout from somebody else start? `openApp` opens applications in

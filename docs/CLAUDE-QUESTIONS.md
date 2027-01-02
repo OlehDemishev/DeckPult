@@ -3,6 +3,22 @@
 Built: protocol, firmware, virtual deck, plugin and Mac app. Off until the user turns on "Show Claude's questions on the deck"
 (Settings > General) and restarts DeckPult: only then does the app announce the feature and look at Claude's window.
 
+## Other agents (2027-01-02)
+One model for all: the plugin turns each agent's hooks into the shape of Claude Code's (`plugins/claude-code/agents.ts`),
+the same queue answers permission requests with the Confirm, Cancel and Stop keys, and the same question panel shows
+questions. The other agents' names stand before the project ("Codex · garden"); Claude's show the project, as before. Hooks are pasted from the editor's Plugins
+dialog; DeckPult writes into no agent's settings.
+
+| Agent | Permission request | Question | Checked how |
+|---|---|---|---|
+| Claude (app and Code) | shown, answered | end-of-turn box: answered on the Mac (switch below), shown on Windows. `AskUserQuestion`: shown | tests; the permission path and the Mac box live earlier |
+| Codex | shown, answered (no `interrupt`, Codex would fail closed) | none: its hooks have no event for the model's questions | Codex's hook documentation and tests; **not run live** |
+| Antigravity | not shown: no hook fires for its permission prompt, only before every tool call | `ask_question`: shown | payload from a real `agy` 1.6.7 run in a temporary folder, then tests; **not seen on a deck** |
+
+A shown question has one key, which opens the agent's app (a session in a terminal is not found this way). It leaves when
+the tool has run, the turn ends, the session ends, or after 10 minutes. Gemini CLI is not covered: Google refuses its
+sign-in for personal accounts, so "Gemini" here means Antigravity.
+
 ## What the user sees
 - The session with the question is in view in Claude: project, question and its answer keys (the first green, the second grey).
 - Another session: the question and one key, "Open session". The answer keys come once that session is proven to be in view.

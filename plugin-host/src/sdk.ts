@@ -94,19 +94,21 @@ export interface PluginRequest {
 }
 
 /**
- * A question on Claude's screen (D-071). The app shows it on the decks and answers it in Claude's window, if that session
- * is in view there; the plugin takes it back when the session goes on.
+ * A question of an agent that waits on the computer (D-071). The app shows it on the decks. One with answers is answered in
+ * Claude's window, if that session is in view there; one without answers is only shown, with a key that opens the agent.
+ * The plugin takes it back when the session goes on.
  */
 export interface PluginQuestion {
   /** At most 23 bytes. A changed question gets a new id. */
   id: string;
-  /** Claude Code's session id, as its hooks name it. */
+  agent: "claude" | "codex" | "antigravity";
+  /** The agent's session id, as its hooks name it. */
   sessionId: string;
-  /** Folder name of the session's project. May be empty. */
+  /** The agent's name and the folder name of the session's project. */
   project: string;
   text: string;
   /**
-   * One or two, in the order of Claude's buttons. `text` is for the deck. `label` is what the button says, or `action`
+   * None (shown only), or one or two in the order of Claude's buttons. `text` is for the deck. `label` is what the button says, or `action`
    * names a button of Claude's own; the other one is empty.
    */
   answers: Array<{ text: string; label: string; action: string }>;

@@ -1,7 +1,7 @@
 <script lang="ts">
   // Manage installed DeckPult plugins and edit their local computer-only settings (D-060).
   import type { PluginField, PluginManifest } from "../lib/bridge/types";
-  import { claudeHookSettings, hookPortFrom } from "../lib/host/claude-hook";
+  import { antigravityHookSettings, claudeHookSettings, codexHookSettings, hookPortFrom } from "../lib/host/claude-hook";
   import type { Editor } from "../lib/store/editor.svelte";
   import { LAMP_PLUGIN } from "../lib/host/lamps";
   import Dialog from "./Dialog.svelte";
@@ -13,7 +13,7 @@
   let draft = $state<Record<string, unknown>>({});
   let loadingSettings = $state(false);
   let saving = $state(false);
-  let copiedSnippet = $state(false);
+  let copiedSnippet = $state("");
 
   const selected = $derived<PluginManifest | undefined>(
     plugins.find((p) => p.id === selectedId) ?? plugins[0],
@@ -80,13 +80,21 @@
     }
   }
 
-  const claudeHookSnippet = $derived(claudeHookSettings(hookPortFrom(draft.hookPort), ed.platform));
+  /** What connects each agent to the deck: pasted by the user, DeckPult writes into none of these files. */
+  const hookSnippets = $derived.by(() => {
+    const port = hookPortFrom(draft.hookPort);
+    return [
+      { agent: "claude", title: "editor.plugins.claude_hook_title" as const, hint: "editor.plugins.claude_hook_hint" as const, text: claudeHookSettings(port, ed.platform) },
+      { agent: "codex", title: "editor.plugins.codex_hook_title" as const, hint: "editor.plugins.codex_hook_hint" as const, text: codexHookSettings(port, ed.platform) },
+      { agent: "antigravity", title: "editor.plugins.antigravity_hook_title" as const, hint: "editor.plugins.antigravity_hook_hint" as const, text: antigravityHookSettings(port, ed.platform) },
+    ];
+  });
 
-  async function copySnippet() {
+  async function copySnippet(agent: string, text: string) {
     try {
-      await navigator.clipboard?.writeText(claudeHookSnippet);
-      copiedSnippet = true;
-      setTimeout(() => (copiedSnippet = false), 2000);
+      await navigator.clipboard?.writeText(text);
+      copiedSnippet = agent;
+      setTimeout(() => (copiedSnippet = ""), 2000);
     } catch {
       // Clipboard unavailable in test environment
     }
@@ -233,16 +241,18 @@
           </div>
 
           {#if selected.id === "claude-code"}
-            <div class="section hook-box">
-              <div class="hook-head">
-                <span class="sec-title">{ed.t("editor.plugins.claude_hook_title")}</span>
-                <button class="btn tiny ghost" onclick={() => void copySnippet()}>
-                  {ed.t(copiedSnippet ? "editor.plugins.copied" : "editor.plugins.copy_snippet")}
-                </button>
+            {#each hookSnippets as snippet (snippet.agent)}
+              <div class="section hook-box">
+                <div class="hook-head">
+                  <span class="sec-title">{ed.t(snippet.title)}</span>
+                  <button class="btn tiny ghost" onclick={() => void copySnippet(snippet.agent, snippet.text)}>
+                    {ed.t(copiedSnippet === snippet.agent ? "editor.plugins.copied" : "editor.plugins.copy_snippet")}
+                  </button>
+                </div>
+                <p class="hint">{ed.t(snippet.hint)}</p>
+                <pre class="snippet">{snippet.text}</pre>
               </div>
-              <p class="hint">{ed.t("editor.plugins.claude_hook_hint")}</p>
-              <pre class="snippet">{claudeHookSnippet}</pre>
-            </div>
+            {/each}
           {/if}
         </div>
       {/if}

@@ -275,7 +275,7 @@ final class AppModel {
             hub.questions = DeckQuestions(registry: links.registry, window: window, texts: .init(
                 title: strings["shell.question.title"], back: strings["shell.question.back"], next: strings["shell.question.next"],
                 open: strings["shell.question.open"], elsewhere: strings["shell.question.elsewhere"],
-                notSent: strings["shell.question.not_sent"]
+                notSent: strings["shell.question.not_sent"], openApp: strings["shell.question.open_app"]
             )) { [weak engine] in engine?.claudePages(of: $0) ?? [] }
             hub.questions?.start()
         }
