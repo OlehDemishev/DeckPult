@@ -3,12 +3,12 @@
 <!-- summary:start -->
 **Stage:** preparing the first Mac release 0.1.0; a local signed build of it runs on the Mac mini. Phases 0–5 are in `main`; the
 ESP32-2424S012 never ran yet
-**Updated:** 2027-01-01
+**Updated:** 2027-01-02
 
 **Now:**
 - First Mac release, `docs/LEFT-MAC.md`: everything an agent can do is done
 - The installed app is a local 0.1.0 build of `main` (pull/97); the ES3C35P runs the same firmware, the 7B that of pull/76
-- Mac first: no further Windows stage without asking Oleh
+- Windows app: closing the gaps to the Mac app, in the order of `docs/LEFT-WINDOWS.md` (Oleh, 2027-01-02)
 
 **Next:**
 - Oleh's part of `docs/LEFT-MAC.md`, then publish 0.1.0 (the build then includes the above)
@@ -27,6 +27,12 @@ ESP32-2424S012 never ran yet
   accessibility mode; main-page keys for the Claude and Smart home tiles; Tuya client id
 - Free space on the Mac mini went between 6 and 14 GB on 2027-01-01; builds need 10
 <!-- summary:end -->
+
+## 2027-01-02 — What the Windows app lacks (branch `docs/windows-gaps`)
+
+Done: Oleh gave the word for Windows; the two apps compared by code; the list in order is `docs/LEFT-WINDOWS.md`.
+Checked: reading the code only.
+Left: everything on the list.
 
 ## 2027-01-01 — New build installed, ES3C35P flashed (branch `docs/installed-clock`)
 
