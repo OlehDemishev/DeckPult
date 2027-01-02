@@ -361,7 +361,7 @@ public partial class App : System.Windows.Application
         {
             var info = new AppInfo("windows", _version, _strings.Language);
             _editor = new EditorWindow(_strings, _layouts, info, Path.Combine(_dataDirectory, "WebView2"), _log, _actions,
-                _windowsActions is { } windowsActions ? windowsActions.ListApps : null, _plugins, _display);
+                _windowsActions is { } windowsActions ? windowsActions.ListApps : null, _plugins, _display, _registry?.Tiles);
             _editor.Closed += (_, _) => _editor = null;
         }
         _editor.ShowFor(deviceId);

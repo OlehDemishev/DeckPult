@@ -158,7 +158,7 @@ Sync   {state: "none" | "draft" | "pending" | "sending" | "pulling" | "synced" |
 ```
 `LiveTile`: what the computer shows on a tile now, over the layout's own look: `{pageId, keyId, label?, valueText?, progress?,
 bgColor?, iconId?, on?}`; a missing field was never sent. The list is empty while the deck is not connected and after a new
-layout, until the values come again. An app without `tiles.get` (Windows) answers `unknown_method`: the preview shows no values.
+layout, until the values come again. An app without `tiles.get` answers `unknown_method`: the preview shows no values.
 
 `light`: the deck shows light colours (D-058), the preview too; missing = dark. A change comes as `devices.changed`.
 The default name of a deck is "DeckPult " + the last 4 digits of its id in upper case. Icon uploads do not change `state`.

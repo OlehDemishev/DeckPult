@@ -9,7 +9,7 @@ have. Compared by code with `main` after pull/99. One module = one PR, in this o
    colour key of the side strip; night dimming; the time for the status bar; the clock while asleep; `light` for the editor.
 2. ~~**Settings window**~~ (2027-01-02):: General (open at login, language, version and update check, data folder) and Decks (the above, screen
    off and wake, pages follow apps). Only one copy of the app runs.
-3. **Live values in the editor's preview** (`tiles.get`, `tiles.changed`).
+3. ~~**Live values in the editor's preview** (`tiles.get`, `tiles.changed`).~~ (2027-01-02)
 4. **`system-media` on Windows**: volume, microphone, the figures of the statistics pages, what plays.
 5. **Weather panel**: the service and its settings.
 6. **Settings, the rest**: pages by app, approved commands, plugins.

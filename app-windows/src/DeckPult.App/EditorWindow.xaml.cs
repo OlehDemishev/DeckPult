@@ -44,7 +44,7 @@ public partial class EditorWindow : Window
 
     public EditorWindow(Strings strings, LayoutSync sync, AppInfo info, string userDataFolder, ILinkLog log,
         ActionEngine? actions = null, Func<IReadOnlyList<InstalledAppInfo>>? listApps = null, PluginHub? plugins = null,
-        DeckDisplayService? display = null)
+        DeckDisplayService? display = null, TileMemory? tiles = null)
     {
         _strings = strings;
         _log = log;
@@ -52,7 +52,7 @@ public partial class EditorWindow : Window
         InitializeComponent();
         Title = strings["shell.editor.title"];
         _origin = ChooseOrigin(log);
-        _bridge = new EditorBridge(sync, info, PostFromAnyThread, log, actions, listApps, plugins, display);
+        _bridge = new EditorBridge(sync, info, PostFromAnyThread, log, actions, listApps, plugins, display, tiles);
         Loaded += OnLoaded;
         Closing += OnClosing;
         Closed += OnClosed;

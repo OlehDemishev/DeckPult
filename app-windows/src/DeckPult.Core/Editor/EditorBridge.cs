@@ -27,6 +27,10 @@ public sealed class EditorBridge : IDisposable
     private readonly ActionEngine? _actions;
     private readonly PluginHub? _plugins;
     private readonly DeckDisplayService? _display;
+    private readonly TileMemory? _tiles;
+    /// <summary>The deck whose live values the preview shows.</summary>
+    private volatile string? _watched;
+    private int _tilesDue;
     private readonly Func<IReadOnlyList<InstalledAppInfo>> _listApps;
     private readonly AppInfo _info;
     private readonly Action<string> _post;
@@ -36,8 +40,10 @@ public sealed class EditorBridge : IDisposable
 
     public EditorBridge(LayoutSync sync, AppInfo info, Action<string> post, ILinkLog log,
         ActionEngine? actions = null, Func<IReadOnlyList<InstalledAppInfo>>? listApps = null, PluginHub? plugins = null,
-        DeckDisplayService? display = null)
+        DeckDisplayService? display = null, TileMemory? tiles = null)
     {
+        _tiles = tiles;
+        if (tiles is not null) tiles.Changed += OnTilesChanged;
         _display = display;
         if (display is not null) display.AppearanceChanged += OnDevicesChanged;
         _sync = sync;
@@ -58,10 +64,15 @@ public sealed class EditorBridge : IDisposable
         _sync.SyncChanged -= OnSyncChanged;
         _sync.LayoutChanged -= OnLayoutChanged;
         if (_display is not null) _display.AppearanceChanged -= OnDevicesChanged;
+        if (_tiles is not null) _tiles.Changed -= OnTilesChanged;
     }
 
     /// <summary>The page is (re)loading: no events until it asked for <c>app.info</c> again.</summary>
-    public void Reset() => _infoAnswered = false;
+    public void Reset()
+    {
+        _infoAnswered = false;
+        _watched = null;
+    }
 
     /// <summary>The user chose a deck in the app's menu.</summary>
     public void SelectDevice(string deviceId)
@@ -149,6 +160,13 @@ public sealed class EditorBridge : IDisposable
                 var selected = _selected;
                 if (selected is not null && devices.All(d => d.DeviceId != selected)) selected = null;
                 return new JsonObject { ["devices"] = DevicesJson(devices, IsLight), ["selected"] = selected };
+            }
+            case "tiles.get" when _tiles is not null:
+            {
+                p.Only("deviceId");
+                var deviceId = p.DeviceId();
+                _watched = deviceId;
+                return new JsonObject { ["tiles"] = TilesJson(_tiles.For(deviceId)) };
             }
             case "device.rename":
                 p.Only("deviceId", "name");
@@ -314,6 +332,33 @@ public sealed class EditorBridge : IDisposable
                 throw new BridgeException(BridgeError.UnknownMethod, method);
         }
     }
+
+    // ---- live values ----
+
+    /// <summary>Several changes in a row become one event, for the deck in the preview only.</summary>
+    private void OnTilesChanged(string deviceId)
+    {
+        if (!_infoAnswered || deviceId != _watched || Interlocked.Exchange(ref _tilesDue, 1) == 1) return;
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(100).ConfigureAwait(false);
+            Interlocked.Exchange(ref _tilesDue, 0);
+            if (_watched is { } watched && _tiles is not null)
+                SendEvent("tiles.changed", new JsonObject { ["deviceId"] = watched, ["tiles"] = TilesJson(_tiles.For(watched)) });
+        });
+    }
+
+    private static JsonArray TilesJson(IEnumerable<TileUpdate> tiles) => new(tiles.Select(tile =>
+    {
+        var json = new JsonObject { ["pageId"] = tile.PageId, ["keyId"] = tile.KeyId };
+        if (tile.HasLabel) json["label"] = tile.Label;
+        if (tile.HasValueText) json["valueText"] = tile.ValueText;
+        if (tile.HasProgress) json["progress"] = tile.Progress;
+        if (tile.HasBgColor) json["bgColor"] = tile.BgColor;
+        if (tile.HasIconId) json["iconId"] = tile.IconId;
+        if (tile.HasToggleState) json["on"] = tile.ToggleState;
+        return (JsonNode)json;
+    }).ToArray());
 
     // ---- events ----
 

@@ -53,6 +53,32 @@ public sealed class BridgeTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task TheLiveValuesOfOneDeckAreAnsweredAndThenTold()
+    {
+        var memory = new TileMemory();
+        var posted = new List<JsonObject>();
+        using var bridge = new EditorBridge(_h.Sync, new AppInfo("windows", "0.3.0", "de"), text =>
+        {
+            lock (posted) posted.Add(JsonNode.Parse(text)!.AsObject());
+        }, _h.Log, tiles: memory);
+        void Show(string value) => memory.Remember(Id, new DeckPult.Protocol.Envelope
+        {
+            TileUpdate = new DeckPult.Protocol.TileUpdate { PageId = "home", KeyId = "k1", ValueText = value },
+        });
+        await bridge.HandleAsync("{\"id\":1,\"method\":\"app.info\"}");
+        Show("1%");
+        await bridge.HandleAsync("{\"id\":2,\"method\":\"tiles.get\",\"params\":{\"deviceId\":\"" + Id + "\"}}");
+        lock (posted) Assert.Equal("1%", (string?)posted[^1]["result"]!["tiles"]![0]!["valueText"]);
+        Show("2%");
+        List<JsonObject> Told()
+        {
+            lock (posted) return posted.Where(m => (string?)m["event"] == "tiles.changed").ToList();
+        }
+        await TestWaits.UntilAsync(() => Told().Count > 0);
+        Assert.Equal("2%", (string?)Told()[^1]["params"]!["tiles"]![0]!["valueText"]);
+    }
+
+    [Fact]
     public async Task AppInfoAnswersAndOpensTheEventGate()
     {
         await _h.ConnectAsync(); // events before app.info are dropped
