@@ -154,6 +154,17 @@ public sealed class EditorBridge : IDisposable
                 p.Only();
                 return new JsonObject { ["platform"] = _info.Platform, ["appVersion"] = _info.AppVersion, ["language"] = _info.Language };
             case "devices.list":
+                // Not with app.info: the editor drops events until it has that answer.
+                if (_smartHomeWanted)
+                {
+                    _smartHomeWanted = false;
+                    OpenSmartHome();
+                }
+                if (_presetsWanted)
+                {
+                    _presetsWanted = false;
+                    OpenPresets();
+                }
             {
                 p.Only();
                 var devices = await _sync.ListDevicesAsync().ConfigureAwait(false);
@@ -331,6 +342,25 @@ public sealed class EditorBridge : IDisposable
             default:
                 throw new BridgeException(BridgeError.UnknownMethod, method);
         }
+    }
+
+    // ---- asked for by the app ----
+
+    private volatile bool _smartHomeWanted;
+    private volatile bool _presetsWanted;
+
+    /// <summary>The user chose "Smart home" in the app: its window opens in the editor, once the page is there.</summary>
+    public void OpenSmartHome()
+    {
+        if (_infoAnswered) SendEvent("home.open", []);
+        else _smartHomeWanted = true;
+    }
+
+    /// <summary>The setup guide offers ready-made pages: their dialog opens in the editor, once the page is there.</summary>
+    public void OpenPresets()
+    {
+        if (_infoAnswered) SendEvent("presets.open", []);
+        else _presetsWanted = true;
     }
 
     // ---- live values ----

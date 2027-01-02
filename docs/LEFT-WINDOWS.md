@@ -12,7 +12,7 @@ have. Compared by code with `main` after pull/99. One module = one PR, in this o
 3. ~~**Live values in the editor's preview** (`tiles.get`, `tiles.changed`).~~ (2027-01-02)
 4. ~~**`system-media` on Windows**~~ (2027-01-02):: volume, microphone, the figures of the statistics pages, what plays.
 5. ~~**Weather panel**~~ (2027-01-02):: the service and its settings.
-6. **Settings, the rest**: pages by app, approved commands, plugins.
+6. ~~**Settings, the rest**~~ (2027-01-02):: pages by app, approved commands, plugins.
 7. **Tray menu**: show a page, brightness, follow apps, smart home.
 8. **First-run guide**.
 9. **Firmware update over USB**.

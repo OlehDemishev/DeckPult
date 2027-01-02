@@ -611,6 +611,9 @@ public sealed class HostActionStore
     }
 }
 
+/// <summary>A command this computer was told to run, and one key that runs it.</summary>
+public sealed record ApprovedCommand(string Hash, string Command, string Place);
+
 public sealed partial class ActionEngine : IDisposable
 {
     private readonly HostActionStore _store;
@@ -673,6 +676,36 @@ public sealed partial class ActionEngine : IDisposable
         var config = GetConfig(deviceId);
         if (config.AutoSwitchEnabled == follows) return;
         SaveConfig(deviceId, new HostActionsConfig(config.Bindings, config.AppRules, follows));
+    }
+
+    /// <summary>Switches one "page by app" rule on or off, or removes it (null).</summary>
+    public void ChangeRule(string deviceId, string ruleId, bool? enabled)
+    {
+        var config = GetConfig(deviceId);
+        var rules = config.AppRules
+            .Where(r => enabled is not null || r.Id != ruleId)
+            .Select(r => r.Id == ruleId && enabled is { } on ? r with { Enabled = on } : r).ToList();
+        SaveConfig(deviceId, new HostActionsConfig(config.Bindings, rules, config.AutoSwitchEnabled));
+    }
+
+    /// <summary>
+    /// The approved commands that a key on one of these decks runs. The allowlist keeps hashes only, so a command no
+    /// key names any more cannot be shown, only counted.
+    /// </summary>
+    public (IReadOnlyList<ApprovedCommand> Shown, int Others) ApprovedCommands(IEnumerable<(string Id, string Name)> decks)
+    {
+        var hashes = ApprovedHashes.ToHashSet(StringComparer.Ordinal);
+        var shown = new Dictionary<string, ApprovedCommand>(StringComparer.Ordinal);
+        foreach (var (id, name) in decks)
+        {
+            foreach (var (key, action) in GetConfig(id).Bindings.OrderBy(b => b.Key, StringComparer.Ordinal))
+            {
+                if (action.Kind != "shell") continue;
+                var hash = CommandAllowlist.ComputeHash(action.Command, action.WorkingDir);
+                if (hashes.Contains(hash)) shown.TryAdd(hash, new ApprovedCommand(hash, action.Command, $"{name} · {key}"));
+            }
+        }
+        return (shown.Values.OrderBy(c => c.Place, StringComparer.Ordinal).ToList(), hashes.Count(h => !shown.ContainsKey(h)));
     }
 
     public void ForgetDevice(string deviceId)

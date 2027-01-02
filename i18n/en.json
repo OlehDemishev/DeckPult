@@ -915,6 +915,7 @@
   "security.allow_command": "Allow this command to run from DeckPult?",
   "settings.commands": "Approved commands",
   "settings.commands.explain": "A key runs a command only after it was approved on this Mac. A revoked command asks again the next time its key is pressed.",
+  "settings.commands.explain_windows": "A key runs a command only after it was approved on this computer. A revoked command asks again the next time its key is pressed.",
   "settings.commands.none": "No command has been approved on this Mac.",
   "settings.commands.others": "{n} more approved, no longer used by any key",
   "settings.commands.revoke": "Revoke",

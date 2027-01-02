@@ -71,6 +71,10 @@ public partial class EditorWindow : Window
     }
 
     /// <summary>Shows the window (again) with the deck chosen in the menu, if any.</summary>
+    public void OpenSmartHome() => _bridge.OpenSmartHome();
+
+    public void OpenPresets() => _bridge.OpenPresets();
+
     public void ShowFor(string? deviceId)
     {
         _closeTimer?.Stop();
