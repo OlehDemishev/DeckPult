@@ -7,9 +7,9 @@ ESP32-2424S012 never ran yet
 
 **Now:**
 - First Mac release, `docs/LEFT-MAC.md`: everything an agent can do is done
-- The installed app is a local 0.1.0 build of `main` (pull/97); the ES3C35P runs the same firmware, the 7B that of pull/76
+- The installed app is a local 0.1.0 build of `main` (pull/115, installed 2027-01-02); the ES3C35P runs the firmware of pull/97, the 7B that of pull/76
 - Windows app: every item of `docs/LEFT-WINDOWS.md` is in `main` (pull/100–113), checked by tests, not used on a real laptop
-- Questions of Claude, Codex and Antigravity on the deck, Mac and Windows (pull/114); the installed Mac app predates it
+- Questions of Claude, Codex and Antigravity on the deck, Mac and Windows (pull/114); the installed Mac app has them
 
 **Next:**
 - Oleh's part of `docs/LEFT-MAC.md`, then publish 0.1.0 (the build then includes the above)
@@ -25,12 +25,19 @@ ESP32-2424S012 never ran yet
 - 🔧 Plug in the ESP32-2424S012 (USB-A – USB-C cable). With other devices: 7B on USB, two computers on Bluetooth, web deck and
   iPad app, Matter, web flasher
 - 🔧 Windows: run `scripts\package-windows.ps1` on a PC with Microsoft's .NET 8 SDK, then look at every window there
-- 🔧 Agent questions (after updating the Mac app): an Antigravity question on the deck; Codex permission request, trusting
+- 🔧 Agent questions: an Antigravity question on the deck; Codex permission request, trusting
   the hooks in `/hooks` first (never run live)
 - To choose: where the web flasher page is published; lamps with the computer off (D-090); calendar appointments; Claude's
   accessibility mode; main-page keys for the Claude and Smart home tiles; Tuya client id
 - Free space on the Mac mini went between 6 and 14 GB on 2027-01-01; builds need 10
 <!-- summary:end -->
+
+## 2027-01-02 — Updated Mac app installed (branch `docs/installed-questions`)
+
+Done: on Oleh's word, the local signed 0.1.0 of `main` (pull/115) replaced the app in `~/Applications`. The old app and its
+data are in `~/Library/Application Support/DeckPult-backup-2027-01-02-0.1.0`. Nothing flashed, no agent settings changed.
+Checked: signature verifies; the app and its plugin host start; the ES3C35P is connected over USB and Bluetooth.
+Left: no question was shown on the deck with this build.
 
 ## 2027-01-02 — Windows app and agent questions merged (branch `docs/windows-merged`)
 
