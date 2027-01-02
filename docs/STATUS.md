@@ -14,6 +14,8 @@ ESP32-2424S012 never ran yet
 **Next:**
 - Oleh's part of `docs/LEFT-MAC.md`, then publish 0.1.0 (the build then includes the above)
 - Hardware check of the ESP32-2424S012 when it is connected
+- Chosen on 2027-01-02: Claude and Smart home keys on the main page of Oleh's deck; first real trial of Claude's questions
+  (accessibility mode); web flasher on GitHub Pages
 
 **Needs Oleh** (hand checks, one list):
 - 🔧 Release: firmware key, "Developer ID Application" certificate and `notarytool store-credentials`, vulnerability reporting
@@ -27,10 +29,24 @@ ESP32-2424S012 never ran yet
 - 🔧 Windows: run `scripts\package-windows.ps1` on a PC with Microsoft's .NET 8 SDK, then look at every window there
 - 🔧 Agent questions: an Antigravity question on the deck; Codex permission request, trusting
   the hooks in `/hooks` first (never run live)
-- To choose: where the web flasher page is published; lamps with the computer off (D-090); calendar appointments; Claude's
-  accessibility mode; main-page keys for the Claude and Smart home tiles; Tuya client id
+- Send Tuya the request for an own client id (draft at the end of `docs/TUYA-KEYS.md`)
+- Before the web flasher page goes public on GitHub Pages: a separate "yes"
 - Free space on the Mac mini went between 6 and 14 GB on 2027-01-01; builds need 10
 <!-- summary:end -->
+
+## 2027-01-02 — Oleh's answers to the open choices (branch `chore/record-open-choices`)
+
+Done: Oleh chose, one question at a time:
+1. Web flasher page: GitHub Pages. Publishing it still needs its own "yes".
+2. Lamps from the phone while the computer is off (open in D-090): yes, after the release.
+3. Appointments in the deck's calendar: yes, after the release.
+4. Claude's accessibility mode: DeckPult may switch it on by itself, only while a question waits.
+5. Main page of Oleh's deck: add both the Claude and the Smart home key.
+6. Tuya: ask for an own client id (option B of `docs/TUYA-KEYS.md`). Oleh sends the request.
+
+Checked: documentation only, no project checks run locally.
+Left: nothing built, published, sent or changed on a deck. `docs/LEFT-MAC.md`, D-075, D-090 and `docs/CLAUDE-QUESTIONS.md`
+("Open") still call choices 1, 2 and 4 open.
 
 ## 2027-01-02 — Updated Mac app installed (branch `docs/installed-questions`)
 
