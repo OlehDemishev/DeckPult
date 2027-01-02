@@ -915,6 +915,7 @@
   "security.allow_command": "Diesen Befehl von DeckPult aus ausführen lassen?",
   "settings.commands": "Erlaubte Befehle",
   "settings.commands.explain": "Eine Taste führt einen Befehl erst aus, wenn er auf diesem Mac erlaubt wurde. Ein widerrufener Befehl fragt beim nächsten Tastendruck wieder.",
+  "settings.commands.explain_windows": "Eine Taste führt einen Befehl erst aus, nachdem er auf diesem Computer erlaubt wurde. Ein widerrufener Befehl fragt beim nächsten Tastendruck erneut.",
   "settings.commands.none": "Auf diesem Mac wurde noch kein Befehl erlaubt.",
   "settings.commands.others": "{n} weitere erlaubt, von keiner Taste mehr benutzt",
   "settings.commands.revoke": "Widerrufen",

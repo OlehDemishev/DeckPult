@@ -13,6 +13,7 @@ using DeckPult.Core.Actions;
 using DeckPult.Core.Display;
 using DeckPult.Core.Layouts;
 using DeckPult.Core.Link;
+using DeckPult.Core.Plugins;
 using DeckPult.Windows;
 
 namespace DeckPult.App;
@@ -27,7 +28,10 @@ internal sealed record SettingsContext(
     DeckDisplayService Display,
     ActionEngine? Actions,
     Action Restart,
-    WeatherService Weather);
+    WeatherService Weather,
+    PluginHub? Plugins,
+    Action<string?> OpenEditor,
+    Action OpenSmartHome);
 
 /// <summary>The Mac app's Settings: General and Decks. Built in code; all text comes from i18n/.</summary>
 internal sealed class SettingsWindow : Window
@@ -37,6 +41,9 @@ internal sealed class SettingsWindow : Window
     private string _chosen = "";
     /// <summary>While controls are filled with what is stored, their change events mean nothing.</summary>
     private bool _building;
+    private readonly StackPanel _pages = new() { Margin = new Thickness(16) };
+    private readonly StackPanel _extensions = new() { Margin = new Thickness(16) };
+    private readonly StackPanel _commands = new() { Margin = new Thickness(16) };
     private readonly TabItem _weather;
 
     public void ShowWeather() => _weather.IsSelected = true;
@@ -54,6 +61,14 @@ internal sealed class SettingsWindow : Window
         tabs.Items.Add(new TabItem { Header = T("settings.decks"), Content = Scroll(_decks) });
         _weather = new TabItem { Header = T("settings.weather"), Content = Scroll(Weather()) };
         tabs.Items.Add(_weather);
+        tabs.Items.Add(new TabItem { Header = T("settings.pages_by_app"), Content = Scroll(_pages) });
+        tabs.Items.Add(new TabItem { Header = T("settings.plugins"), Content = Scroll(_extensions) });
+        tabs.Items.Add(new TabItem { Header = T("settings.commands"), Content = Scroll(_commands) });
+        // These lists change elsewhere (the editor, the menu): they are read again when their tab is opened.
+        tabs.SelectionChanged += (_, e) =>
+        {
+            if (ReferenceEquals(e.OriginalSource, tabs)) OnChanged();
+        };
         Content = tabs;
 
         if (context.Layouts is not null) context.Layouts.DevicesChanged += OnChanged;
@@ -236,6 +251,106 @@ internal sealed class SettingsWindow : Window
             ShowDeck(decks[index]);
         }
         _building = false;
+        ShowPages(decks);
+        ShowPlugins();
+        ShowCommands(decks);
+    }
+
+    // ---- Pages by app, plugins, approved commands ----
+
+    private void ShowPages(List<(string Id, string Name, DeckSnapshot? Link)> decks)
+    {
+        _pages.Children.Clear();
+        if (_context.Actions is not { } actions || decks.Count == 0)
+        {
+            _pages.Children.Add(Note(T("settings.decks.none_windows")));
+            return;
+        }
+        var index = Math.Max(0, decks.FindIndex(d => d.Id == _chosen));
+        var id = decks[index].Id;
+        var picker = Choice(decks.Select(d => d.Name), index);
+        picker.SelectionChanged += (_, _) =>
+        {
+            if (picker.SelectedIndex < 0) return;
+            _chosen = decks[picker.SelectedIndex].Id;
+            OnChanged();
+        };
+        _pages.Children.Add(Row(T("settings.decks.deck"), picker));
+        var config = actions.GetConfig(id);
+        var follow = new CheckBox { Content = T("settings.pages.follow"), IsChecked = config.AutoSwitchEnabled };
+        follow.Click += (_, _) =>
+        {
+            TrySave(() => actions.SetFollowsApps(id, follow.IsChecked == true));
+            OnChanged();
+        };
+        _pages.Children.Add(follow);
+        _pages.Children.Add(new TextBlock { Text = T("settings.pages.rules"), FontWeight = FontWeights.Bold, Margin = new Thickness(0, 14, 0, 4) });
+        if (config.AppRules.Count == 0) _pages.Children.Add(Note(T("settings.pages.no_rules")));
+        foreach (var rule in config.AppRules)
+        {
+            var app = rule.AppName.Length > 0 ? rule.AppName : rule.App;
+            var enabled = new CheckBox
+            {
+                Content = _context.Strings.Get("settings.pages.rule", new Dictionary<string, string> { ["app"] = app, ["page"] = rule.PageId }),
+                IsChecked = rule.Enabled, VerticalAlignment = VerticalAlignment.Center,
+            };
+            enabled.Click += (_, _) =>
+            {
+                TrySave(() => actions.ChangeRule(id, rule.Id, enabled.IsChecked == true));
+                OnChanged();
+            };
+            var remove = Button(T("settings.pages.remove"), () =>
+            {
+                TrySave(() => actions.ChangeRule(id, rule.Id, null));
+                OnChanged();
+            });
+            var line = new DockPanel();
+            DockPanel.SetDock(remove, Dock.Right);
+            line.Children.Add(remove);
+            line.Children.Add(enabled);
+            _pages.Children.Add(line);
+        }
+        _pages.Children.Add(Button(T("settings.pages.edit"), () => _context.OpenEditor(id)));
+    }
+
+    private void ShowPlugins()
+    {
+        _extensions.Children.Clear();
+        var names = (_context.Plugins?.Manifests() ?? []).Select(m => (string?)m?["name"]).OfType<string>().ToList();
+        if (_context.Plugins?.HostProblem?.Invoke() is { } problem) _extensions.Children.Add(Note(T("settings.plugins.problem." + problem)));
+        else if (names.Count == 0) _extensions.Children.Add(Note(T("settings.plugins.starting")));
+        // First-party plugins name an i18n key; a third-party one its own text.
+        foreach (var name in names) _extensions.Children.Add(new TextBlock { Text = T(name), Margin = new Thickness(0, 2, 0, 2) });
+        _extensions.Children.Add(Note(T("settings.plugins.explain")));
+        _extensions.Children.Add(Button(T("editor.home.open"), _context.OpenSmartHome));
+        _extensions.Children.Add(Button(T("settings.plugins.open"), () => _context.OpenEditor(null)));
+    }
+
+    private void ShowCommands(List<(string Id, string Name, DeckSnapshot? Link)> decks)
+    {
+        _commands.Children.Clear();
+        if (_context.Actions is not { } actions) return;
+        var (shown, others) = actions.ApprovedCommands(decks.Select(d => (d.Id, d.Name)));
+        if (shown.Count == 0 && others == 0) _commands.Children.Add(Note(T("settings.commands.none")));
+        foreach (var command in shown)
+        {
+            var text = new StackPanel();
+            text.Children.Add(new TextBlock { Text = command.Command, TextWrapping = TextWrapping.Wrap });
+            text.Children.Add(Note(command.Place));
+            var revoke = Button(T("settings.commands.revoke"), () =>
+            {
+                TrySave(() => actions.RevokeHash(command.Hash));
+                OnChanged();
+            });
+            revoke.VerticalAlignment = VerticalAlignment.Top;
+            var line = new DockPanel();
+            DockPanel.SetDock(revoke, Dock.Right);
+            line.Children.Add(revoke);
+            line.Children.Add(text);
+            _commands.Children.Add(line);
+        }
+        if (others > 0) _commands.Children.Add(Note(T("settings.commands.others", "n", others.ToString(CultureInfo.CurrentCulture))));
+        _commands.Children.Add(Note(T("settings.commands.explain_windows")));
     }
 
     private async Task<List<(string Id, string Name, DeckSnapshot? Link)>> KnownDecksAsync()

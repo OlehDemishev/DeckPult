@@ -372,6 +372,12 @@ public partial class App : System.Windows.Application
         _editor.ShowFor(deviceId);
     }
 
+    private void OpenSmartHome()
+    {
+        OpenEditor(null);
+        _editor?.OpenSmartHome();
+    }
+
     private void OpenSettings() => OpenSettings(weather: false);
 
     private void OpenSettings(bool weather)
@@ -380,7 +386,8 @@ public partial class App : System.Windows.Application
         if (_settings is null)
         {
             _settings = new SettingsWindow(new SettingsContext(_strings, _dataDirectory, _version, _registry, _layouts,
-                _display, _actions, Restart, _weather));
+                _display, _actions, Restart, _weather, _plugins,
+                OpenEditor, OpenSmartHome));
             _settings.Closed += (_, _) => _settings = null;
         }
         if (weather) _settings.ShowWeather();

@@ -28,6 +28,12 @@ ESP32-2424S012 never ran yet
 - Free space on the Mac mini went between 6 and 14 GB on 2027-01-01; builds need 10
 <!-- summary:end -->
 
+## 2027-01-02 — The other Settings sections on Windows (branch `feat/windows-settings-rest`)
+
+Done: tabs for pages by app, plugins and approved commands; the app can open smart home and the ready-made pages in the editor.
+Checked: engine tests and translations; CI builds the window. The window was not looked at.
+Left: nothing of the module.
+
 ## 2027-01-02 — Weather panel from the Windows app (branch `feat/windows-weather`)
 
 Done: the weather service of the Mac app, ported, with a Weather tab in Settings and a tray entry.

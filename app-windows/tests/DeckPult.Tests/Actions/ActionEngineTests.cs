@@ -158,4 +158,34 @@ public sealed class ActionEngineTests
             Directory.Delete(dir, true);
         }
     }
+
+    [Fact]
+    public void RulesAreSwitchedAndRemovedAndApprovedCommandsAreListed()
+    {
+        var dir = Directory.CreateTempSubdirectory("deckpult-rules").FullName;
+        try
+        {
+            const string id = "dp-a1b2c3d4e5f6";
+            using var engine = new ActionEngine(new HostActionStore(dir), new FakeActionLinks(), new FakeExecutor());
+            engine.SaveConfig(id, new HostActionsConfig(
+                new() { ["home/k1"] = new HostAction("shell", Command: "build") },
+                [new AppRule("a", "Code.exe", "dev"), new AppRule("b", "notepad.exe", "text")]));
+            engine.ChangeRule(id, "a", false);
+            engine.ChangeRule(id, "b", null);
+            var rule = Assert.Single(engine.GetConfig(id).AppRules);
+            Assert.False(rule.Enabled);
+
+            engine.ApproveCommand("build");
+            engine.ApproveCommand("gone");
+            var (shown, others) = engine.ApprovedCommands([(id, "Desk")]);
+            Assert.Equal(("build", "Desk · home/k1"), (Assert.Single(shown).Command, shown[0].Place));
+            Assert.Equal(1, others);
+            engine.RevokeHash(shown[0].Hash);
+            Assert.Empty(engine.ApprovedCommands([(id, "Desk")]).Shown);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
 }
