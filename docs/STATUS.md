@@ -28,6 +28,12 @@ ESP32-2424S012 never ran yet
 - Free space on the Mac mini went between 6 and 14 GB on 2027-01-01; builds need 10
 <!-- summary:end -->
 
+## 2027-01-02 — Weather panel from the Windows app (branch `feat/windows-weather`)
+
+Done: the weather service of the Mac app, ported, with a Weather tab in Settings and a tray entry.
+Checked: tests in CI with a fake Open-Meteo. The window was not looked at; no deck.
+Left: a city chosen on Windows and a swipe down on a deck.
+
 ## 2027-01-02 — Live preview values and system-media on Windows (branches `feat/windows-live-tiles`, `feat/windows-system-media`)
 
 Done: the editor's preview in the Windows app shows what the computer shows on the deck (`tiles.get`). `system-media` reads

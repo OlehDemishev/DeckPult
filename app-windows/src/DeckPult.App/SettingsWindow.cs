@@ -26,7 +26,8 @@ internal sealed record SettingsContext(
     LayoutSync? Layouts,
     DeckDisplayService Display,
     ActionEngine? Actions,
-    Action Restart);
+    Action Restart,
+    WeatherService Weather);
 
 /// <summary>The Mac app's Settings: General and Decks. Built in code; all text comes from i18n/.</summary>
 internal sealed class SettingsWindow : Window
@@ -36,6 +37,9 @@ internal sealed class SettingsWindow : Window
     private string _chosen = "";
     /// <summary>While controls are filled with what is stored, their change events mean nothing.</summary>
     private bool _building;
+    private readonly TabItem _weather;
+
+    public void ShowWeather() => _weather.IsSelected = true;
 
     public SettingsWindow(SettingsContext context)
     {
@@ -48,6 +52,8 @@ internal sealed class SettingsWindow : Window
         var tabs = new TabControl();
         tabs.Items.Add(new TabItem { Header = T("settings.general"), Content = Scroll(General()) });
         tabs.Items.Add(new TabItem { Header = T("settings.decks"), Content = Scroll(_decks) });
+        _weather = new TabItem { Header = T("settings.weather"), Content = Scroll(Weather()) };
+        tabs.Items.Add(_weather);
         Content = tabs;
 
         if (context.Layouts is not null) context.Layouts.DevicesChanged += OnChanged;
@@ -134,6 +140,69 @@ internal sealed class SettingsWindow : Window
         panel.Children.Add(open);
         panel.Children.Add(Note(T("settings.general.updates.explain")));
         panel.Children.Add(Button(T("settings.general.show_data_windows"), () => Open(_context.DataFolder)));
+        return panel;
+    }
+
+    // ---- Weather ----
+
+    private StackPanel Weather()
+    {
+        var service = _context.Weather;
+        var panel = new StackPanel { Margin = new Thickness(16) };
+        panel.Children.Add(Note(T("weather.explain")));
+        var current = new TextBlock { Margin = new Thickness(0, 0, 0, 8) };
+        var name = new TextBox();
+        var problem = Note("");
+        var places = new StackPanel();
+        var turnOff = new Button { Content = T("weather.turn_off"), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(10, 3, 10, 3) };
+        static string Called(WeatherCity city) => city.Region.Length == 0 ? city.Name : $"{city.Name}, {city.Region}";
+        void Show()
+        {
+            current.Text = service.City is { } city ? T("weather.current_city", "city", Called(city)) : "";
+            turnOff.Visibility = service.City is null ? Visibility.Collapsed : Visibility.Visible;
+        }
+        void Choose(WeatherCity? city)
+        {
+            if (!TrySave(() => service.SetCity(city))) return;
+            places.Children.Clear();
+            name.Text = "";
+            Show();
+        }
+        var search = new Button { Content = T("weather.search"), Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(8, 0, 0, 0) };
+        async void Search()
+        {
+            var query = name.Text.Trim();
+            if (query.Length == 0 || !search.IsEnabled) return;
+            search.IsEnabled = false;
+            problem.Text = "";
+            places.Children.Clear();
+            try
+            {
+                var found = await service.SearchAsync(query);
+                if (found.Count == 0) problem.Text = T("weather.not_found");
+                foreach (var place in found) places.Children.Add(Button(Called(place), () => Choose(place)));
+            }
+            catch (Exception)
+            {
+                problem.Text = T("weather.no_answer");
+            }
+            search.IsEnabled = true;
+        }
+        search.Click += (_, _) => Search();
+        name.KeyDown += (_, e) => { if (e.Key == Key.Enter) Search(); };
+        turnOff.Click += (_, _) => Choose(null);
+        var row = new DockPanel();
+        DockPanel.SetDock(search, Dock.Right);
+        row.Children.Add(search);
+        row.Children.Add(name);
+        panel.Children.Add(current);
+        panel.Children.Add(new TextBlock { Text = T("weather.city"), Margin = new Thickness(0, 0, 0, 4) });
+        panel.Children.Add(row);
+        panel.Children.Add(problem);
+        panel.Children.Add(places);
+        panel.Children.Add(Note(T("weather.source")));
+        panel.Children.Add(turnOff);
+        Show();
         return panel;
     }
 

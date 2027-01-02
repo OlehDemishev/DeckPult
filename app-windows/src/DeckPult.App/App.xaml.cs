@@ -53,6 +53,7 @@ public partial class App : System.Windows.Application
     private EditorWindow? _editor;
     private ActionEngine? _actions;
     private DeckDisplayService? _display;
+    private WeatherService? _weather;
     private WindowsActions? _windowsActions;
     private ForegroundAppWatcher? _foreground;
     private PluginHub? _plugins;
@@ -139,6 +140,8 @@ public partial class App : System.Windows.Application
         _display.Start();
         SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
         SystemEvents.TimeChanged += OnTimeChanged;
+        _weather = new WeatherService(dataDirectory, _registry, _strings.Language, _strings.Get, time, _log);
+        _weather.Start();
 
         _serialPorts = new WindowsSerialPorts(_log);
         _usb = new UsbLinkManager(_serialPorts, _registry, host, time, _log);
@@ -249,6 +252,7 @@ public partial class App : System.Windows.Application
         else if (e.Mode == PowerModes.Resume)
         {
             _usb?.Resume();
+            _weather?.SystemDidWake();
             _bluetooth?.Resume();
         }
     }
@@ -304,6 +308,7 @@ public partial class App : System.Windows.Application
         }
 
         _menu.Items.Add(new ToolStripSeparator());
+        _menu.Items.Add(_strings["weather.menu"], null, (_, _) => OpenSettings(weather: true));
         _menu.Items.Add(_strings["settings.menu"], null, (_, _) => OpenSettings());
         _menu.Items.Add(_strings["menu.quit"], null, (_, _) => Shutdown());
     }
@@ -367,15 +372,18 @@ public partial class App : System.Windows.Application
         _editor.ShowFor(deviceId);
     }
 
-    private void OpenSettings()
+    private void OpenSettings() => OpenSettings(weather: false);
+
+    private void OpenSettings(bool weather)
     {
-        if (_registry is null || _display is null) return;
+        if (_registry is null || _display is null || _weather is null) return;
         if (_settings is null)
         {
             _settings = new SettingsWindow(new SettingsContext(_strings, _dataDirectory, _version, _registry, _layouts,
-                _display, _actions, Restart));
+                _display, _actions, Restart, _weather));
             _settings.Closed += (_, _) => _settings = null;
         }
+        if (weather) _settings.ShowWeather();
         _settings.Show();
         if (_settings.WindowState == WindowState.Minimized) _settings.WindowState = WindowState.Normal;
         _settings.Activate();
@@ -408,6 +416,7 @@ public partial class App : System.Windows.Application
         SystemEvents.UserPreferenceChanged -= OnPreferenceChanged;
         SystemEvents.TimeChanged -= OnTimeChanged;
         _display?.Dispose();
+        _weather?.Dispose();
         _foreground?.Dispose();
         _actions?.Dispose();
         _tray?.Dispose(); // removes the icon from the tray immediately
