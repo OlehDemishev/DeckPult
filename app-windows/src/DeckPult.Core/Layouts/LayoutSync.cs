@@ -88,6 +88,9 @@ public sealed class LayoutSync : IAsyncDisposable
     /// <summary>The i18n string <c>shell.deck.default_name</c>; set before <see cref="Start"/>.</summary>
     public string DefaultNameFormat { get; init; } = DeckNames.DefaultFormat;
 
+    /// <summary>Whether a deck with this id has been used with this computer.</summary>
+    public bool Knows(string deviceId) => _names.ContainsKey(deviceId);
+
     public string NameOf(string deviceId) => _names.TryGetValue(deviceId, out var name) ? name : deviceId;
 
     // ---- requests (from the bridge) ----

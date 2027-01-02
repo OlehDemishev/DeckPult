@@ -28,6 +28,13 @@ ESP32-2424S012 never ran yet
 - Free space on the Mac mini went between 6 and 14 GB on 2027-01-01; builds need 10
 <!-- summary:end -->
 
+## 2027-01-02 — DeckPult on a new board from the Windows app (branch `feat/windows-board-setup`)
+
+Done: the Mac app's flasher and window, ported: `boards\` and `tools\esptool.exe` next to the app; the app lets go of
+ports without a deck while esptool works.
+Checked: tests with a fake esptool. No board was written from Windows.
+Left: packaging (module 13) puts the images and esptool next to the app.
+
 ## 2027-01-02 — Firmware update from the Windows app (branch `feat/windows-firmware`)
 
 Done: the Mac app's updater, ported: reads `firmware\*.dpfw` next to the app, sends it over USB only, says how it went;

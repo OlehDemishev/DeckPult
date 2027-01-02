@@ -33,6 +33,9 @@ public interface ISerialPortProvider
 /// </summary>
 public sealed class UsbLinkManager : IAsyncDisposable
 {
+    /// <summary>The serial chip in front of some boards (CH340 and its family).</summary>
+    private const int WchVendorId = 0x1A86;
+
     private readonly ISerialPortProvider _provider;
     private readonly DeckRegistry _registry;
     private readonly HostIdentity _host;
@@ -44,6 +47,7 @@ public sealed class UsbLinkManager : IAsyncDisposable
     private ITimer? _timer;
     private bool _suspended;
     private bool _disposed;
+    private bool _held;
     private int _rescanQueued;
 
     public UsbLinkManager(ISerialPortProvider provider, DeckRegistry registry, HostIdentity host, TimeProvider time, ILinkLog log)
@@ -85,6 +89,50 @@ public sealed class UsbLinkManager : IAsyncDisposable
         QueueRescan();
     }
 
+    /// <summary>USB serial ports of the chips DeckPult runs on that hold no deck: where a new board can be.</summary>
+    public IReadOnlyList<string> BoardPorts()
+    {
+        var ports = _provider.GetPorts().Where(p => p.VendorId is LinkLimits.EspressifVendorId or WchVendorId).ToList();
+        lock (_gate)
+            return ports.Where(p => !_ports.TryGetValue(Key(p), out var e) || e.Session?.Hello is null && !e.DeckAnswered)
+                .Select(p => p.PortName).Order(StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>
+    /// Lets go of every port without a deck and opens none until <see cref="Release"/>: a flashing tool needs them, also
+    /// when the board restarts and its port comes back.
+    /// </summary>
+    public async Task HoldAsync()
+    {
+        await _scanLock.WaitAsync().ConfigureAwait(false);
+        var sessions = new List<HostSession>();
+        try
+        {
+            lock (_gate)
+            {
+                _held = true;
+                foreach (var (key, entry) in _ports.ToList())
+                {
+                    if (entry.Session?.Hello is not null) continue;
+                    if (entry.Session is { } session) sessions.Add(session);
+                    _ports.Remove(key);
+                }
+            }
+        }
+        finally
+        {
+            _scanLock.Release();
+        }
+        foreach (var session in sessions) session.Close(CloseReason.Requested);
+        await Task.WhenAll(sessions.Select(s => s.Completion)).ConfigureAwait(false);
+    }
+
+    public void Release()
+    {
+        lock (_gate) _held = false;
+        QueueRescan();
+    }
+
     /// <summary>For tests: runs one scan now.</summary>
     public Task RescanAsync() => ScanAsync();
 
@@ -104,7 +152,7 @@ public sealed class UsbLinkManager : IAsyncDisposable
         try
         {
             lock (_gate)
-                if (_suspended || _disposed) return;
+                if (_suspended || _disposed || _held) return;
             IReadOnlyList<SerialPortInfo> present;
             try
             {

@@ -18,17 +18,19 @@ internal sealed class GuideWindow : Window
     private readonly Func<string, string> _nameOf;
     private readonly Action<string> _openPresets;
     private readonly Action<string> _openEditor;
+    private readonly Action? _openBoardSetup;
     private readonly StackPanel _content = new() { Margin = new Thickness(20) };
     private int _step;
 
     public GuideWindow(Strings strings, DeckRegistry registry, Func<string, string> nameOf, Action<string> openPresets,
-        Action<string> openEditor)
+        Action<string> openEditor, Action? openBoardSetup)
     {
         _strings = strings;
         _registry = registry;
         _nameOf = nameOf;
         _openPresets = openPresets;
         _openEditor = openEditor;
+        _openBoardSetup = openBoardSetup;
         Title = strings["guide.title"];
         Width = 560;
         Height = 420;
@@ -52,6 +54,11 @@ internal sealed class GuideWindow : Window
             case "deck":
                 Add(_strings["guide.deck.text_windows"]);
                 Add(decks.Count > 0 ? Connected("guide.deck.connected", decks[0]) : _strings["guide.deck.waiting"]);
+                if (decks.Count == 0 && _openBoardSetup is { } setUp)
+                {
+                    Add(_strings["guide.deck.new"]);
+                    _content.Children.Add(Button(_strings["board.menu"], setUp));
+                }
                 break;
             case "bluetooth":
                 Add(_strings["guide.bluetooth.text_windows"]);
