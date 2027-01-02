@@ -28,6 +28,13 @@ ESP32-2424S012 never ran yet
 - Free space on the Mac mini went between 6 and 14 GB on 2027-01-01; builds need 10
 <!-- summary:end -->
 
+## 2027-01-02 — Firmware update from the Windows app (branch `feat/windows-firmware`)
+
+Done: the Mac app's updater, ported: reads `firmware\*.dpfw` next to the app, sends it over USB only, says how it went;
+in Settings (Decks) and in the tray menu.
+Checked: tests with a fake deck. No real deck was updated from Windows.
+Left: the packaging step (module 13) has to put the update files next to the app.
+
 ## 2027-01-02 — First-run guide on Windows (branch `feat/windows-guide`)
 
 Done: three steps as on the Mac (deck, Bluetooth, ready-made pages); opens once, and again from Settings.

@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Forms;
 using DeckPult.Core;
+using DeckPult.Core.Firmware;
 using DeckPult.Core.Actions;
 using DeckPult.Core.Bluetooth;
 using DeckPult.Core.Display;
@@ -37,6 +38,7 @@ public partial class App : System.Windows.Application
     private RegisteredWaitHandle? _openSettingsWait;
     private SettingsWindow? _settings;
     private GuideWindow? _guide;
+    private FirmwareUpdater? _firmware;
     private bool _restart;
     private NotifyIcon? _tray;
     private ContextMenuStrip? _menu;
@@ -143,6 +145,13 @@ public partial class App : System.Windows.Application
         SystemEvents.TimeChanged += OnTimeChanged;
         _weather = new WeatherService(dataDirectory, _registry, _strings.Language, _strings.Get, time, _log);
         _weather.Start();
+        _firmware = new FirmwareUpdater(_registry, new FirmwareLibrary(Path.Combine(AppContext.BaseDirectory, "firmware")), time, _log);
+        // Progress comes in many small steps: the window and the menu are redrawn on the UI thread.
+        _firmware.Changed += () => Dispatcher.InvokeAsync(() =>
+        {
+            RebuildMenu();
+            _settings?.OnChanged();
+        });
 
         _serialPorts = new WindowsSerialPorts(_log);
         _usb = new UsbLinkManager(_serialPorts, _registry, host, time, _log);
@@ -322,6 +331,14 @@ public partial class App : System.Windows.Application
     private void AddDeckControls(ToolStripMenuItem item, DeckSnapshot deck)
     {
         var deviceId = deck.DeviceId;
+        if (_firmware is { } firmware)
+        {
+            var state = firmware.StateOf(deviceId);
+            if (state?.IsRunning == true)
+                item.DropDownItems.Add(new ToolStripLabel(FirmwareText.Of(_strings!, state)));
+            else if (firmware.OfferFor(deviceId) is not null)
+                item.DropDownItems.Add(_strings!["firmware.menu"], null, (_, _) => OpenSettings());
+        }
         if (_display is { } display && !deck.VersionMismatch)
         {
             var brightness = new ToolStripMenuItem(_strings["settings.decks.brightness"]);
@@ -489,7 +506,7 @@ public partial class App : System.Windows.Application
         {
             _settings = new SettingsWindow(new SettingsContext(_strings, _dataDirectory, _version, _registry, _layouts,
                 _display, _actions, Restart, _weather, _plugins,
-                OpenEditor, OpenSmartHome, OpenGuide));
+                OpenEditor, OpenSmartHome, OpenGuide, _firmware));
             _settings.Closed += (_, _) => _settings = null;
         }
         if (weather) _settings.ShowWeather();
@@ -526,6 +543,7 @@ public partial class App : System.Windows.Application
         SystemEvents.TimeChanged -= OnTimeChanged;
         _display?.Dispose();
         _weather?.Dispose();
+        _firmware?.Dispose();
         _foreground?.Dispose();
         _actions?.Dispose();
         _tray?.Dispose(); // removes the icon from the tray immediately

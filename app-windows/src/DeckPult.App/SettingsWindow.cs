@@ -9,6 +9,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using DeckPult.Core;
+using DeckPult.Core.Firmware;
 using DeckPult.Core.Actions;
 using DeckPult.Core.Display;
 using DeckPult.Core.Layouts;
@@ -32,7 +33,8 @@ internal sealed record SettingsContext(
     PluginHub? Plugins,
     Action<string?> OpenEditor,
     Action OpenSmartHome,
-    Action OpenGuide);
+    Action OpenGuide,
+    FirmwareUpdater? Firmware);
 
 /// <summary>The Mac app's Settings: General and Decks. Built in code; all text comes from i18n/.</summary>
 internal sealed class SettingsWindow : Window
@@ -225,7 +227,7 @@ internal sealed class SettingsWindow : Window
 
     // ---- Decks ----
 
-    private void OnChanged() => Dispatcher.InvokeAsync(ShowDecksAsync);
+    internal void OnChanged() => Dispatcher.InvokeAsync(ShowDecksAsync);
 
     private async Task ShowDecksAsync()
     {
@@ -473,6 +475,23 @@ internal sealed class SettingsWindow : Window
             };
             _decks.Children.Add(follow);
         }
+
+        if (_context.Firmware is { } firmware && deck.Link is { } linked)
+        {
+            Heading(T("firmware.title"));
+            var version = linked.Hello.FirmwareVersion;
+            _decks.Children.Add(Row(T("firmware.installed"), new TextBlock { Text = version.Length > 0 ? version : "—" }));
+            var state = firmware.StateOf(id);
+            if (state is not null) _decks.Children.Add(Note(FirmwareText.Of(_context.Strings, state)));
+            if (state?.IsRunning != true && firmware.OfferFor(id) is { } offer)
+            {
+                var update = Button(_context.Strings.Get("firmware.update", new Dictionary<string, string> { ["version"] = offer.Version }),
+                    () => firmware.Update(id));
+                update.IsEnabled = !offer.NeedsUsb;
+                _decks.Children.Add(update);
+                _decks.Children.Add(Note(T(offer.NeedsUsb ? "firmware.needs_usb" : "firmware.explain")));
+            }
+        }
     }
 
     private void Change(string deviceId, Func<DeckDisplaySettings, DeckDisplaySettings> change, bool redraw = false)
@@ -602,4 +621,14 @@ internal sealed class SettingsWindow : Window
             // Nothing opens it.
         }
     }
+}
+
+/// <summary>What to say about a firmware update, in Settings and in the tray menu.</summary>
+internal static class FirmwareText
+{
+    public static string Of(Strings strings, FirmwareProgress state) => strings.Get(state.TextKey, new Dictionary<string, string>
+    {
+        ["percent"] = ((int)(state.Part * 100)).ToString(CultureInfo.CurrentCulture),
+        ["version"] = state.Version,
+    });
 }
