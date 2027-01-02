@@ -1,3 +1,4 @@
+using DeckPult.Protocol;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -22,6 +23,50 @@ public sealed class WindowsActions : IHostActionExecutor
     private readonly WindowsVolume _volume;
     private readonly WindowsMedia _media;
     private readonly CpuMeter _cpu = new(WindowsLoad.ReadCpuTimes, TimeProvider.System);
+
+    /// <summary>For decks that are no keyboards. Windows drops the input for an elevated window: nothing to be done.</summary>
+    public async Task PressAsync(HidAction action)
+    {
+        foreach (var group in KeyStrokes.For(action))
+        {
+            var inputs = group.Select(ToInput).ToArray();
+            if (SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>()) != inputs.Length)
+                throw new InvalidOperationException("Windows refused the key press");
+            // Long enough for programs that look at the keyboard now and then (games, remote desktops).
+            await Task.Delay(8).ConfigureAwait(false);
+        }
+    }
+
+    private static Input ToInput(KeyStroke key) => new()
+    {
+        Type = 1, // INPUT_KEYBOARD
+        Keyboard = new KeyboardInput
+        {
+            VirtualKey = key.VirtualKey,
+            Scan = key.Scan,
+            Flags = (key.Extended ? 0x1u : 0) | (key.Up ? 0x2u : 0) | (key.Unicode ? 0x4u : key.VirtualKey == 0 ? 0x8u : 0),
+        },
+    };
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct KeyboardInput
+    {
+        public ushort VirtualKey, Scan;
+        public uint Flags, Time;
+        public IntPtr ExtraInfo;
+        // INPUT is as big as its largest member, the mouse one: eight bytes more than this.
+        private readonly uint _pad1, _pad2;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Input
+    {
+        public uint Type;
+        public KeyboardInput Keyboard;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint SendInput(uint count, Input[] inputs, int size);
 
     public WindowsActions(ILinkLog log)
     {

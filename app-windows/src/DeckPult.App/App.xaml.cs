@@ -41,6 +41,8 @@ public partial class App : System.Windows.Application
     private FirmwareUpdater? _firmware;
     private BoardFlasher? _flasher;
     private BoardWindow? _boardWindow;
+    private WebDeckWindow? _webDeckWindow;
+    private bool _hasWebDeck;
     private bool _restart;
     private NotifyIcon? _tray;
     private ContextMenuStrip? _menu;
@@ -164,7 +166,10 @@ public partial class App : System.Windows.Application
         StartBluetooth(host, time);
 
         _advertiser = new DnsSdAdvertiser(_log);
-        _wifi = new WifiHost(keys, _registry, host, _advertiser, LocalAddress.ChooseForThisComputer, new WifiServerOptions(), time, _log);
+        var webDeck = WebDeckFiles.Load(Path.Combine(AppContext.BaseDirectory, "webdeck"));
+        _hasWebDeck = webDeck is not null;
+        _wifi = new WifiHost(keys, _registry, host, _advertiser, LocalAddress.ChooseForThisComputer,
+            new WifiServerOptions { WebDeck = webDeck }, time, _log);
         _wifi.Start();
         _wifiSetup = new WifiSetup(_registry, keys, _wifi, host, LocalAddress.ChooseForThisComputer, _log);
 
@@ -325,6 +330,7 @@ public partial class App : System.Windows.Application
 
         _menu.Items.Add(new ToolStripSeparator());
         if (_layouts is not null) _menu.Items.Add(_strings["editor.home.button"], null, (_, _) => OpenSmartHome());
+        if (_hasWebDeck) _menu.Items.Add(_strings["webdeck.menu"], null, (_, _) => OpenWebDeck(null));
         if (_flasher is not null) _menu.Items.Add(_strings["board.menu"], null, (_, _) => OpenBoardSetup());
         _menu.Items.Add(_strings["weather.menu"], null, (_, _) => OpenSettings(weather: true));
         _menu.Items.Add(_strings["settings.menu"], null, (_, _) => OpenSettings());
@@ -335,6 +341,8 @@ public partial class App : System.Windows.Application
     private void AddDeckControls(ToolStripMenuItem item, DeckSnapshot deck)
     {
         var deviceId = deck.DeviceId;
+        if (_hasWebDeck && deck.Hello.BoardId == WebDeckInvitation.BoardId)
+            item.DropDownItems.Add(_strings["webdeck.show_code"], null, (_, _) => OpenWebDeck(deviceId));
         if (_firmware is { } firmware)
         {
             var state = firmware.StateOf(deviceId);
@@ -524,6 +532,19 @@ public partial class App : System.Windows.Application
         }
         _boardWindow.Show();
         _boardWindow.Activate();
+    }
+
+    private void OpenWebDeck(string? existing)
+    {
+        if (_wifi is not { } wifi || _registry is null) return;
+        _webDeckWindow?.Close();
+        _webDeckWindow = new WebDeckWindow(_strings, wifi, _registry, LocalAddress.ChooseForThisComputer, OpenEditor, existing);
+        _webDeckWindow.Closed += (sender, _) =>
+        {
+            if (ReferenceEquals(sender, _webDeckWindow)) _webDeckWindow = null;
+        };
+        _webDeckWindow.Show();
+        _webDeckWindow.Activate();
     }
 
     private void OpenSmartHome()

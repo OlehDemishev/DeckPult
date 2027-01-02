@@ -28,6 +28,13 @@ ESP32-2424S012 never ran yet
 - Free space on the Mac mini went between 6 and 14 GB on 2027-01-01; builds need 10
 <!-- summary:end -->
 
+## 2027-01-02 — Web deck on Windows (branch `feat/windows-web-deck`)
+
+Done: the app serves the web deck's page on the Wi-Fi port, invites a phone or tablet with a QR code, and presses the keys
+of decks without USB or Bluetooth. New dependency: QRCoder 1.6.0 (MIT).
+Checked: tests of the server rules, the code, key strokes and pages. Not tried with a phone; no key was pressed on Windows.
+Left: packaging (module 13) puts the page next to the app; Windows may ask to allow it through the firewall.
+
 ## 2027-01-02 — DeckPult on a new board from the Windows app (branch `feat/windows-board-setup`)
 
 Done: the Mac app's flasher and window, ported: `boards\` and `tools\esptool.exe` next to the app; the app lets go of

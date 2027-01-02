@@ -44,7 +44,8 @@ Settings (tray menu, double click on the icon, or starting the app again; only o
 through the user's Run key, language, version and update check, data folder) and Decks (the above, name, screen off and
 wake, whether pages follow the application in front).
 
-What else is missing: [docs/LEFT-WINDOWS.md](../docs/LEFT-WINDOWS.md). The weather panel (`Weather.cs`) has its own tab in Settings, as on the Mac. The app has not run on a real Windows computer; the
+What else is missing: [docs/LEFT-WINDOWS.md](../docs/LEFT-WINDOWS.md). The web deck (`Wifi/WebDeck.cs`) needs the build of `deck-web/` in `webdeck\` next to the app; the app then presses that
+deck's keys itself (`SendInput`), which Windows drops while a window run as administrator is in front. The weather panel (`Weather.cs`) has its own tab in Settings, as on the Mac. The app has not run on a real Windows computer; the
 logic in Core is tested on macOS, and CI runs parts of `DeckPult.Windows` on a Windows server (`tests/DeckPult.Windows.Tests`).
 
 ## Layouts, icons, editor (DeckPult.Core, tested on macOS/Linux)

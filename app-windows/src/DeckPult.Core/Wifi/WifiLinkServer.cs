@@ -21,6 +21,9 @@ public sealed class WifiServerOptions
     public int MaxUnauthenticated { get; init; } = LinkLimits.WifiMaxUnauthenticated;
     public TimeSpan AuthTimeout { get; init; } = LinkLimits.WifiAuthTimeout;
     public int MaxRequestHeadBytes { get; init; } = 8 * 1024;
+
+    /// <summary>The page of the web deck, handed out on the same port; null: none, and no web page may connect.</summary>
+    public WebDeckFiles? WebDeck { get; init; }
 }
 
 /// <summary>
@@ -160,7 +163,12 @@ public sealed class WifiLinkServer : IAsyncDisposable
             var stream = client.GetStream();
             var head = await WebSocketUpgrade.ReadHeadAsync(stream, _options.MaxRequestHeadBytes, token).ConfigureAwait(false);
             if (head is null) return;
-            var outcome = WebSocketUpgrade.Check(head, LinkLimits.WifiPath, out var wsKey);
+            var outcome = WebSocketUpgrade.Check(head, LinkLimits.WifiPath, out var wsKey, out var page, _options.WebDeck is not null);
+            if (outcome == UpgradeOutcome.Page)
+            {
+                await stream.WriteAsync(_options.WebDeck!.Response(page), token).ConfigureAwait(false);
+                return;
+            }
             if (outcome != UpgradeOutcome.Accept)
             {
                 _log.Write(LogLevel.Debug, $"wifi {remote}: refused ({outcome})");

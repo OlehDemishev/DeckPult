@@ -493,6 +493,9 @@ public sealed class CommandAllowlist
 
 public interface IHostActionExecutor
 {
+    /// <summary>Presses keys for a deck that is no keyboard.</summary>
+    Task PressAsync(HidAction action) => throw new NotSupportedException("this computer cannot press keys");
+
     /// <summary>Whether opening this application needs the user's approval on this computer (<see cref="AppLocator"/>).</summary>
     bool AppNeedsApproval(string app);
 
@@ -793,6 +796,7 @@ public sealed partial class ActionEngine : IDisposable
             }
             if (ev.Press != PressType.Down) return;
             NotePage(msg.DeviceId, ev.PageId);
+            if (PressKeys(msg.DeviceId, ev.PageId, ev.KeyId)) return;
             _ = RunBindingAsync(msg.DeviceId, ev.PageId, ev.KeyId);
         }
         else if (msg.Envelope.BodyCase == Envelope.BodyOneofCase.EncoderEvent)
