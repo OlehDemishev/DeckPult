@@ -222,8 +222,10 @@ public sealed class PluginHostProcess : IAsyncDisposable
     public static string? FindNode()
     {
         var name = OperatingSystem.IsWindows() ? "node.exe" : "node";
+        // A packaged app brings its own (D-049, scripts/package-windows.ps1); else the computer's.
         var folders = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator)
             .Select(f => f.Trim().Trim('"'))
+            .Prepend(Path.Combine(AppContext.BaseDirectory, "node"))
             .Append(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "nodejs"));
         return folders.Where(Path.IsPathFullyQualified).Select(f => Path.Combine(f, name)).FirstOrDefault(File.Exists);
     }

@@ -28,6 +28,14 @@ ESP32-2424S012 never ran yet
 - Free space on the Mac mini went between 6 and 14 GB on 2027-01-01; builds need 10
 <!-- summary:end -->
 
+## 2027-01-02 — Icon and packaging for Windows (branch `feat/windows-package`)
+
+Done: the app's own icon (tray and exe); `scripts/package-windows.ps1` builds a self-contained folder and zip with its own
+Node.js 24.24.0, the web deck and optionally firmware, board images and esptool 5.7.0. Claude's questions (module 12) are
+left out, reason in docs/LEFT-WINDOWS.md.
+Checked: PowerShell parses the script on the RedmiBook; it was not run (no .NET SDK there).
+Left: run it once, which needs Microsoft's .NET 8 SDK on a Windows computer.
+
 ## 2027-01-02 — Web deck on Windows (branch `feat/windows-web-deck`)
 
 Done: the app serves the web deck's page on the Wi-Fi port, invites a phone or tablet with a QR code, and presses the keys

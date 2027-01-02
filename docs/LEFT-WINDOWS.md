@@ -18,8 +18,12 @@ have. Compared by code with `main` after pull/99. One module = one PR, in this o
 9. ~~**Firmware update over USB**~~ (2027-01-02):.
 10. ~~**DeckPult on a new board**~~ (2027-01-02): (esptool).
 11. ~~**Web deck and iPad**~~ (2027-01-02):: the app serves the page, and presses keys for decks without USB or Bluetooth keyboard.
-12. **Questions from Claude on the deck** (D-071): reading Claude's Windows app; can only be checked with that app and a deck.
-13. **Packaging**: own tray icon, a script that builds a folder with its own Node.js (D-049). No release.
+12. **Questions from Claude on the deck** (D-071): **left out on 2027-01-02.** On the Mac the reference itself is off and was
+    never tried with the real Claude app or a deck, and whether DeckPult may switch Claude's accessibility mode on by itself
+    is not decided (docs/CLAUDE-QUESTIONS.md, "Open"). A copy reading Claude's Windows window through UI Automation would be
+    built blind. It comes after that trial on the Mac.
+13. ~~**Packaging**~~ (2027-01-02): own icon, `scripts/package-windows.ps1` (folder with its own Node.js, D-049). No release.
+    The script has not run yet: it needs Microsoft's .NET 8 SDK, which the RedmiBook does not have.
 
 ## Already there
 

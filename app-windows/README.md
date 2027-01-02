@@ -33,7 +33,10 @@ Per deck the tray menu also has Screen → Off / Wake (`Link/DeckScreen.cs`, D-0
 
 What a plugin waits for (a Claude Code tool call) is in the tray menu with Approve and Deny.
 
-Plugins need Node.js 22.13 or later on the computer. The build copies `plugin-host/dist` (from `npm ci && npm run build` in
+A folder to hand to somebody, with its own Node.js, the web deck and (if given) firmware and board images:
+`scripts\package-windows.ps1 <version>` (see its head). Nothing is signed or published.
+
+Plugins need Node.js 22.13 or later: the packaged app brings it, a development build takes the computer's. The build copies `plugin-host/dist` (from `npm ci && npm run build` in
 `plugin-host/`) to `plugin-host\dist\` in the output when it exists; the editor's Plugins dialog says what is missing.
 
 Screen settings of a deck (`DeckPult.Core/Display/`, file `%LOCALAPPDATA%\DeckPult\deck-settings.json`, the Mac app's
