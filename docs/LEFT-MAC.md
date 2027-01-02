@@ -18,5 +18,5 @@ In build order. Scope is `docs/SPEC.md`; nothing is added to it.
 5. Publish: run `scripts/release-mac.sh 0.1.0` with the three variables, then the `gh release create` command it prints.
 
 ## Not part of this release
-Windows (waits for Oleh's word), the web flasher page (where to publish it is open), the iPhone app's own release,
+Windows (being built now, docs/LEFT-WINDOWS.md), the web flasher page (where to publish it is open), the iPhone app's own release,
 the ESP32-2424S012 hardware gate (the release notes say it was never run).
