@@ -4,6 +4,7 @@ import { statfs } from "node:fs/promises";
 import { cpus, freemem, totalmem, uptime } from "node:os";
 import { promisify } from "node:util";
 import type { DeckPultPlugin, KeyActionEvent, PluginContext, PluginManifest } from "../../plugin-host/src/sdk.js";
+import { powershell, windowsDriver } from "./windows.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -265,7 +266,12 @@ export const SYSTEM_MEDIA_MANIFEST: PluginManifest = {
   settings: [],
 };
 
-export function createSystemMediaPlugin(driver: SystemMediaDriver = defaultDriver, clockNow: () => Date = () => new Date()): DeckPultPlugin {
+/** On Windows the helper starts with the first thing it is asked. */
+function platformDriver(): SystemMediaDriver {
+  return process.platform === "win32" ? { ...defaultDriver, ...windowsDriver(powershell()) } : defaultDriver;
+}
+
+export function createSystemMediaPlugin(driver: SystemMediaDriver = platformDriver(), clockNow: () => Date = () => new Date()): DeckPultPlugin {
   const watched = new Map<string, KeyActionEvent>();
   let ctxRef: PluginContext | null = null;
   let timer: ReturnType<typeof setInterval> | undefined;

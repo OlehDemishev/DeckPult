@@ -3,7 +3,8 @@
 How plugins (`plugin-host/` + `plugins/`, and third-party executables) talk to the DeckPult host app (`app-macos`, `app-windows`). Implements **D-060** through **D-067**.
 
 State: the macOS app and the Windows app run the plugins. The Windows side is tested by CI on a Windows server only, not yet on a
-computer with a deck. On Windows `system-media` cannot read or control anything yet; use the app's own volume tile and dial.
+computer with a deck. On Windows `system-media` asks one PowerShell that stays open (`plugins/system-media/windows.ts`); tried on a real laptop,
+reading only.
 
 ## Processes
 

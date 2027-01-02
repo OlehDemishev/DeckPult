@@ -28,6 +28,15 @@ ESP32-2424S012 never ran yet
 - Free space on the Mac mini went between 6 and 14 GB on 2027-01-01; builds need 10
 <!-- summary:end -->
 
+## 2027-01-02 — Live preview values and system-media on Windows (branches `feat/windows-live-tiles`, `feat/windows-system-media`)
+
+Done: the editor's preview in the Windows app shows what the computer shows on the deck (`tiles.get`). `system-media` reads
+volume, microphone, swap, graphics, network, the busiest program and what plays through one PowerShell that stays open, and
+presses the media keys.
+Checked: on the RedmiBook the PowerShell helper answered every reading (volume set to the level it had); the media keys and
+the microphone switch were not pressed. Tests in CI; none were built on the Mac (disk below 10 GB).
+Left: a look at the values on a deck.
+
 ## 2027-01-02 — Settings window in the Windows app (branch `feat/windows-settings`)
 
 Done: a Settings window with General (open at login, language, version and update check, data folder) and Decks (screen
