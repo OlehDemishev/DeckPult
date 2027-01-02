@@ -8,7 +8,8 @@ ESP32-2424S012 never ran yet
 **Now:**
 - First Mac release, `docs/LEFT-MAC.md`: everything an agent can do is done
 - The installed app is a local 0.1.0 build of `main` (pull/97); the ES3C35P runs the same firmware, the 7B that of pull/76
-- Windows app: closing the gaps to the Mac app, in the order of `docs/LEFT-WINDOWS.md` (Oleh, 2027-01-02)
+- Windows app: every item of `docs/LEFT-WINDOWS.md` is in `main` (pull/100–113), checked by tests, not used on a real laptop
+- Questions of Claude, Codex and Antigravity on the deck, Mac and Windows (pull/114); the installed Mac app predates it
 
 **Next:**
 - Oleh's part of `docs/LEFT-MAC.md`, then publish 0.1.0 (the build then includes the above)
@@ -23,10 +24,20 @@ ESP32-2424S012 never ran yet
   sleep time) and "Dim at night"; the window management pack
 - 🔧 Plug in the ESP32-2424S012 (USB-A – USB-C cable). With other devices: 7B on USB, two computers on Bluetooth, web deck and
   iPad app, Matter, web flasher
+- 🔧 Windows: run `scripts\package-windows.ps1` on a PC with Microsoft's .NET 8 SDK, then look at every window there
+- 🔧 Agent questions (after updating the Mac app): an Antigravity question on the deck; Codex permission request, trusting
+  the hooks in `/hooks` first (never run live)
 - To choose: where the web flasher page is published; lamps with the computer off (D-090); calendar appointments; Claude's
   accessibility mode; main-page keys for the Claude and Smart home tiles; Tuya client id
 - Free space on the Mac mini went between 6 and 14 GB on 2027-01-01; builds need 10
 <!-- summary:end -->
+
+## 2027-01-02 — Windows app and agent questions merged (branch `docs/windows-merged`)
+
+Done: pull/104–114 are in `main`, in order. GitHub closed pull/105 when the branch under it was deleted; it was reopened on
+`main` and passed again. One rerun on pull/107: "Mac release build" was never given a runner.
+Checked: every CI job on every PR passed before its merge. Nothing new was looked at on the RedmiBook or a deck.
+Left: the Windows windows and `package-windows.ps1` have not run on a real PC; Codex hooks have not run live.
 
 ## 2027-01-02 — Questions of Claude, Codex and Antigravity on the deck (branch `feat/agent-questions`)
 
