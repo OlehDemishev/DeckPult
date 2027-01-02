@@ -31,7 +31,8 @@ internal sealed record SettingsContext(
     WeatherService Weather,
     PluginHub? Plugins,
     Action<string?> OpenEditor,
-    Action OpenSmartHome);
+    Action OpenSmartHome,
+    Action OpenGuide);
 
 /// <summary>The Mac app's Settings: General and Decks. Built in code; all text comes from i18n/.</summary>
 internal sealed class SettingsWindow : Window
@@ -123,7 +124,7 @@ internal sealed class SettingsWindow : Window
         {
             if (language.SelectedIndex < 0) return;
             var code = choices[language.SelectedIndex].Code;
-            if (!TrySave(() => new AppPreferences(code).Save(_context.DataFolder))) return;
+            if (!TrySave(() => (AppPreferences.Load(_context.DataFolder) with { Language = code }).Save(_context.DataFolder))) return;
             restart.Visibility = code == preferences.Language ? Visibility.Collapsed : Visibility.Visible;
         };
         panel.Children.Add(Row(T("settings.general.language"), language));
@@ -154,6 +155,7 @@ internal sealed class SettingsWindow : Window
         panel.Children.Add(result);
         panel.Children.Add(open);
         panel.Children.Add(Note(T("settings.general.updates.explain")));
+        panel.Children.Add(Button(T("guide.title"), _context.OpenGuide));
         panel.Children.Add(Button(T("settings.general.show_data_windows"), () => Open(_context.DataFolder)));
         return panel;
     }

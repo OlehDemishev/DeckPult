@@ -4,7 +4,8 @@ namespace DeckPult.Core;
 
 /// <summary>What the app itself is set to, in <c>preferences.json</c> next to the log.</summary>
 /// <param name="Language">"" = the language of Windows, else a catalog's code.</param>
-public sealed record AppPreferences(string Language = "")
+/// <param name="GuideShown">The first-run guide opened once and does not open by itself again.</param>
+public sealed record AppPreferences(string Language = "", bool GuideShown = false)
 {
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     public static IReadOnlyList<string> Languages { get; } = ["en", "de", "uk"];

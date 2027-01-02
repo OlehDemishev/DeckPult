@@ -36,6 +36,7 @@ public partial class App : System.Windows.Application
     private EventWaitHandle? _openSettings;
     private RegisteredWaitHandle? _openSettingsWait;
     private SettingsWindow? _settings;
+    private GuideWindow? _guide;
     private bool _restart;
     private NotifyIcon? _tray;
     private ContextMenuStrip? _menu;
@@ -156,6 +157,8 @@ public partial class App : System.Windows.Application
         _wifiSetup = new WifiSetup(_registry, keys, _wifi, host, LocalAddress.ChooseForThisComputer, _log);
 
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        // After start-up, so the tray icon is there first.
+        Dispatcher.InvokeAsync(OpenFirstRunGuide, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
 
     /// <summary>
@@ -435,6 +438,42 @@ public partial class App : System.Windows.Application
         _editor.ShowFor(deviceId);
     }
 
+    /// <summary>The setup guide. Once it was shown it does not open by itself again.</summary>
+    private void OpenGuide()
+    {
+        if (_registry is null || _strings is null) return;
+        if (_guide is null)
+        {
+            _guide = new GuideWindow(_strings, _registry,
+                id => _layouts?.NameOf(id) ?? DeckNames.Default(id, _strings["shell.deck.default_name"]),
+                id =>
+                {
+                    OpenEditor(id);
+                    _editor?.OpenPresets();
+                },
+                OpenEditor);
+            _guide.Closed += (_, _) => _guide = null;
+        }
+        _guide.Show();
+        _guide.Activate();
+    }
+
+    private void OpenFirstRunGuide()
+    {
+        if (_dataDirectory is not { } root) return;
+        var preferences = AppPreferences.Load(root);
+        if (preferences.GuideShown) return;
+        try
+        {
+            (preferences with { GuideShown = true }).Save(root);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _log?.Write(LogLevel.Warning, "cannot save that the guide was shown");
+        }
+        OpenGuide();
+    }
+
     private void OpenSmartHome()
     {
         OpenEditor(null);
@@ -450,7 +489,7 @@ public partial class App : System.Windows.Application
         {
             _settings = new SettingsWindow(new SettingsContext(_strings, _dataDirectory, _version, _registry, _layouts,
                 _display, _actions, Restart, _weather, _plugins,
-                OpenEditor, OpenSmartHome));
+                OpenEditor, OpenSmartHome, OpenGuide));
             _settings.Closed += (_, _) => _settings = null;
         }
         if (weather) _settings.ShowWeather();
