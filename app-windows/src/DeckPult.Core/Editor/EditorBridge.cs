@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DeckPult.Core.Actions;
+using DeckPult.Core.Display;
 using DeckPult.Core.Layouts;
 using DeckPult.Core.Link;
 using DeckPult.Core.Plugins;
@@ -25,6 +26,7 @@ public sealed class EditorBridge : IDisposable
     private readonly LayoutSync _sync;
     private readonly ActionEngine? _actions;
     private readonly PluginHub? _plugins;
+    private readonly DeckDisplayService? _display;
     private readonly Func<IReadOnlyList<InstalledAppInfo>> _listApps;
     private readonly AppInfo _info;
     private readonly Action<string> _post;
@@ -33,8 +35,11 @@ public sealed class EditorBridge : IDisposable
     private volatile string? _selected;
 
     public EditorBridge(LayoutSync sync, AppInfo info, Action<string> post, ILinkLog log,
-        ActionEngine? actions = null, Func<IReadOnlyList<InstalledAppInfo>>? listApps = null, PluginHub? plugins = null)
+        ActionEngine? actions = null, Func<IReadOnlyList<InstalledAppInfo>>? listApps = null, PluginHub? plugins = null,
+        DeckDisplayService? display = null)
     {
+        _display = display;
+        if (display is not null) display.AppearanceChanged += OnDevicesChanged;
         _sync = sync;
         _actions = actions;
         _plugins = plugins;
@@ -52,6 +57,7 @@ public sealed class EditorBridge : IDisposable
         _sync.DevicesChanged -= OnDevicesChanged;
         _sync.SyncChanged -= OnSyncChanged;
         _sync.LayoutChanged -= OnLayoutChanged;
+        if (_display is not null) _display.AppearanceChanged -= OnDevicesChanged;
     }
 
     /// <summary>The page is (re)loading: no events until it asked for <c>app.info</c> again.</summary>
@@ -142,7 +148,7 @@ public sealed class EditorBridge : IDisposable
                 var devices = await _sync.ListDevicesAsync().ConfigureAwait(false);
                 var selected = _selected;
                 if (selected is not null && devices.All(d => d.DeviceId != selected)) selected = null;
-                return new JsonObject { ["devices"] = DevicesJson(devices), ["selected"] = selected };
+                return new JsonObject { ["devices"] = DevicesJson(devices, IsLight), ["selected"] = selected };
             }
             case "device.rename":
                 p.Only("deviceId", "name");
@@ -322,7 +328,7 @@ public sealed class EditorBridge : IDisposable
         try
         {
             var devices = await _sync.ListDevicesAsync().ConfigureAwait(false);
-            SendEvent("devices.changed", new JsonObject { ["devices"] = DevicesJson(devices) });
+            SendEvent("devices.changed", new JsonObject { ["devices"] = DevicesJson(devices, IsLight) });
         }
         catch (BridgeException)
         {
@@ -356,9 +362,12 @@ public sealed class EditorBridge : IDisposable
 
     // ---- JSON shapes ----
 
-    public static JsonArray DevicesJson(IEnumerable<DeviceInfo> devices) => new(devices.Select(d => (JsonNode)DeviceJson(d)).ToArray());
+    private bool IsLight(string deviceId) => _display?.IsLight(deviceId) ?? false;
 
-    public static JsonObject DeviceJson(DeviceInfo device)
+    public static JsonArray DevicesJson(IEnumerable<DeviceInfo> devices, Func<string, bool>? isLight = null) =>
+        new(devices.Select(d => (JsonNode)DeviceJson(d, isLight?.Invoke(d.DeviceId) ?? false)).ToArray());
+
+    public static JsonObject DeviceJson(DeviceInfo device, bool light = false)
     {
         var hello = device.Hello ?? new Hello();
         var caps = hello.Capabilities ?? new Capabilities();
@@ -383,6 +392,8 @@ public sealed class EditorBridge : IDisposable
             },
             ["firmwareVersion"] = hello.FirmwareVersion,
             ["firmwareMismatch"] = device.FirmwareMismatch,
+            // The deck shows light colours, so the preview does too (D-058).
+            ["light"] = light,
             ["sync"] = SyncJson(device.Sync),
         };
     }

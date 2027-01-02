@@ -86,7 +86,7 @@ public sealed class BridgeTests : IAsyncLifetime
         var device = result["devices"]!.AsArray().Single()!.AsObject();
         Assert.Equal(
             ["deviceId", "name", "boardId", "width", "height", "shape", "usbHid", "ble", "wifi", "connected", "link",
-             "firmwareVersion", "firmwareMismatch", "sync"],
+             "firmwareVersion", "firmwareMismatch", "light", "sync"],
             device.Select(p => p.Key));
         Assert.Equal("round", (string?)device["shape"]);
         Assert.Equal("usb", (string?)device["link"]);

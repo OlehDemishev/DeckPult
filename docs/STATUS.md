@@ -28,6 +28,13 @@ ESP32-2424S012 never ran yet
 - Free space on the Mac mini went between 6 and 14 GB on 2027-01-01; builds need 10
 <!-- summary:end -->
 
+## 2027-01-02 — Screen settings of decks in the Windows app (branch `feat/windows-deck-screen`)
+
+Done: the logic of the Mac app's screen settings, ported: brightness, sleep, colours (also as Windows or on a schedule), the
+deck's colour key, night dimming, the clock, the language; `light` for the editor's preview. No window to change them yet.
+Checked: `DeckPult.Tests` on the Mac; CI builds and tests on a Windows server. Not with a deck.
+Left: the Settings window (next).
+
 ## 2027-01-02 — What the Windows app lacks (branch `docs/windows-gaps`)
 
 Done: Oleh gave the word for Windows; the two apps compared by code; the list in order is `docs/LEFT-WINDOWS.md`.
