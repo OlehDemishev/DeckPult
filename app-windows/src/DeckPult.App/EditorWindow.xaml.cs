@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Threading;
 using DeckPult.Core;
 using DeckPult.Core.Actions;
+using DeckPult.Core.Display;
 using DeckPult.Core.Editor;
 using DeckPult.Core.Layouts;
 using DeckPult.Core.Link;
@@ -42,7 +43,8 @@ public partial class EditorWindow : Window
     private bool _closing;
 
     public EditorWindow(Strings strings, LayoutSync sync, AppInfo info, string userDataFolder, ILinkLog log,
-        ActionEngine? actions = null, Func<IReadOnlyList<InstalledAppInfo>>? listApps = null, PluginHub? plugins = null)
+        ActionEngine? actions = null, Func<IReadOnlyList<InstalledAppInfo>>? listApps = null, PluginHub? plugins = null,
+        DeckDisplayService? display = null)
     {
         _strings = strings;
         _log = log;
@@ -50,7 +52,7 @@ public partial class EditorWindow : Window
         InitializeComponent();
         Title = strings["shell.editor.title"];
         _origin = ChooseOrigin(log);
-        _bridge = new EditorBridge(sync, info, PostFromAnyThread, log, actions, listApps, plugins);
+        _bridge = new EditorBridge(sync, info, PostFromAnyThread, log, actions, listApps, plugins, display);
         Loaded += OnLoaded;
         Closing += OnClosing;
         Closed += OnClosed;

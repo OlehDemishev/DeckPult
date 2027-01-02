@@ -36,7 +36,11 @@ What a plugin waits for (a Claude Code tool call) is in the tray menu with Appro
 Plugins need Node.js 22.13 or later on the computer. The build copies `plugin-host/dist` (from `npm ci && npm run build` in
 `plugin-host/`) to `plugin-host\dist\` in the output when it exists; the editor's Plugins dialog says what is missing.
 
-Not there on Windows yet: the weather panel. The app has not run on a real Windows computer; the
+Screen settings of a deck (`DeckPult.Core/Display/`, file `%LOCALAPPDATA%\DeckPult\deck-settings.json`, the Mac app's
+format): brightness, sleep, dark, light, as Windows or on a schedule, the colour key of the side strip, less light over night,
+the time and the clock while asleep, the app's language. The Settings window that changes them is still to come.
+
+What else is missing: [docs/LEFT-WINDOWS.md](../docs/LEFT-WINDOWS.md). Not there on Windows yet: the weather panel. The app has not run on a real Windows computer; the
 logic in Core is tested on macOS, and CI runs parts of `DeckPult.Windows` on a Windows server (`tests/DeckPult.Windows.Tests`).
 
 ## Layouts, icons, editor (DeckPult.Core, tested on macOS/Linux)

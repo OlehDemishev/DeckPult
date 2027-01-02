@@ -10,6 +10,7 @@ using System.Windows.Forms;
 using DeckPult.Core;
 using DeckPult.Core.Actions;
 using DeckPult.Core.Bluetooth;
+using DeckPult.Core.Display;
 using DeckPult.Core.Editor;
 using DeckPult.Core.Layouts;
 using DeckPult.Core.Link;
@@ -42,6 +43,7 @@ public partial class App : System.Windows.Application
     private LayoutSync? _layouts;
     private EditorWindow? _editor;
     private ActionEngine? _actions;
+    private DeckDisplayService? _display;
     private WindowsActions? _windowsActions;
     private ForegroundAppWatcher? _foreground;
     private PluginHub? _plugins;
@@ -105,6 +107,15 @@ public partial class App : System.Windows.Application
         }
 
         StartActions(dataDirectory);
+
+        // Screen settings are this computer's: they include its clock and colours. Before any link, as the others.
+        _display = new DeckDisplayService(dataDirectory, _registry, time, _log, _strings.Language)
+        {
+            SystemIsLight = WindowsTheme.IsLight(),
+        };
+        _display.Start();
+        SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
+        SystemEvents.TimeChanged += OnTimeChanged;
 
         _serialPorts = new WindowsSerialPorts(_log);
         _usb = new UsbLinkManager(_serialPorts, _registry, host, time, _log);
@@ -219,6 +230,17 @@ public partial class App : System.Windows.Application
         }
     }
 
+    private void OnPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category == UserPreferenceCategory.General && _display is not null) _display.SystemIsLight = WindowsTheme.IsLight();
+    }
+
+    private void OnTimeChanged(object? sender, EventArgs e)
+    {
+        TimeZoneInfo.ClearCachedData();
+        _display?.Check();
+    }
+
     private void RebuildMenu()
     {
         if (_menu is null) return;
@@ -315,7 +337,7 @@ public partial class App : System.Windows.Application
         {
             var info = new AppInfo("windows", _version, _strings.Language);
             _editor = new EditorWindow(_strings, _layouts, info, Path.Combine(_dataDirectory, "WebView2"), _log, _actions,
-                _windowsActions is { } windowsActions ? windowsActions.ListApps : null, _plugins);
+                _windowsActions is { } windowsActions ? windowsActions.ListApps : null, _plugins, _display);
             _editor.Closed += (_, _) => _editor = null;
         }
         _editor.ShowFor(deviceId);
@@ -339,6 +361,9 @@ public partial class App : System.Windows.Application
     protected override void OnExit(ExitEventArgs e)
     {
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        SystemEvents.UserPreferenceChanged -= OnPreferenceChanged;
+        SystemEvents.TimeChanged -= OnTimeChanged;
+        _display?.Dispose();
         _foreground?.Dispose();
         _actions?.Dispose();
         _tray?.Dispose(); // removes the icon from the tray immediately
