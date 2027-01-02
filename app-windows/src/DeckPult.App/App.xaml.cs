@@ -92,7 +92,8 @@ public partial class App : System.Windows.Application
         _tray = new NotifyIcon
         {
             // Placeholder until the project has its own icon.
-            Icon = SystemIcons.Application,
+            // The program's own icon, which the build puts into the exe.
+            Icon = (Environment.ProcessPath is { } exe ? System.Drawing.Icon.ExtractAssociatedIcon(exe) : null) ?? SystemIcons.Application,
             Text = _strings["app.name"],
             ContextMenuStrip = _menu,
             Visible = true,

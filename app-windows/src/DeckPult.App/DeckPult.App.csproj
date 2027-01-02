@@ -11,6 +11,8 @@
     <!-- WPF and WinForms implicit usings clash (Application, MessageBox, …); keep usings explicit. -->
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>DeckPult</AssemblyName>
+    <!-- The tiles of the iPhone app's icon; also the tray icon. -->
+    <ApplicationIcon>DeckPult.ico</ApplicationIcon>
     <RootNamespace>DeckPult.App</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
