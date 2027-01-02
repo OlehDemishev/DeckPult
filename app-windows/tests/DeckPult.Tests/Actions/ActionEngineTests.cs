@@ -137,4 +137,25 @@ public sealed class ActionEngineTests
             Directory.Delete(dir, true);
         }
     }
+
+    [Fact]
+    public void WhetherPagesFollowTheAppIsKeptWithTheRules()
+    {
+        var dir = Directory.CreateTempSubdirectory("deckpult-follow").FullName;
+        try
+        {
+            using (var engine = new ActionEngine(new HostActionStore(dir), new FakeActionLinks(), new FakeExecutor()))
+            {
+                engine.SaveConfig("dp-a1b2c3d4e5f6", new HostActionsConfig(appRules: [new AppRule("r", "Code.exe", "dev")]));
+                engine.SetFollowsApps("dp-a1b2c3d4e5f6", false);
+            }
+            var stored = new HostActionStore(dir).LoadAll()["dp-a1b2c3d4e5f6"];
+            Assert.False(stored.AutoSwitchEnabled);
+            Assert.Single(stored.AppRules);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
 }

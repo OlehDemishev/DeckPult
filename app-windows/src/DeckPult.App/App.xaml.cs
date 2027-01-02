@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Forms;
@@ -28,6 +30,13 @@ namespace DeckPult.App;
 /// </summary>
 public partial class App : System.Windows.Application
 {
+    private const string InstanceName = @"Local\DeckPult";
+    private const string OpenSettingsName = @"Local\DeckPult.Settings";
+    private Mutex? _instance;
+    private EventWaitHandle? _openSettings;
+    private RegisteredWaitHandle? _openSettingsWait;
+    private SettingsWindow? _settings;
+    private bool _restart;
     private NotifyIcon? _tray;
     private ContextMenuStrip? _menu;
     private Strings _strings = null!;
@@ -57,7 +66,19 @@ public partial class App : System.Windows.Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        _strings = Strings.System();
+        // One copy only: two would share the decks' ports. Starting it again opens the running one's settings.
+        _openSettings = new EventWaitHandle(false, EventResetMode.AutoReset, OpenSettingsName);
+        _instance = new Mutex(initiallyOwned: true, InstanceName, out var first);
+        if (!first)
+        {
+            _openSettings.Set();
+            _instance.Dispose();
+            _instance = null;
+            Shutdown();
+            return;
+        }
+        _dataDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeckPult");
+        _strings = Strings.System(AppPreferences.Load(_dataDirectory).Language);
 
         _menu = new ContextMenuStrip();
         _tray = new NotifyIcon
@@ -68,14 +89,16 @@ public partial class App : System.Windows.Application
             ContextMenuStrip = _menu,
             Visible = true,
         };
+        _tray.DoubleClick += (_, _) => OpenSettings();
         RebuildMenu();
         StartLinks();
+        _openSettingsWait = ThreadPool.RegisterWaitForSingleObject(_openSettings,
+            (_, _) => Dispatcher.InvokeAsync(OpenSettings), null, Timeout.Infinite, executeOnlyOnce: false);
     }
 
     private void StartLinks()
     {
-        var dataDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeckPult");
-        _dataDirectory = dataDirectory;
+        var dataDirectory = _dataDirectory;
         var time = TimeProvider.System;
         _log = new FileLinkLog(Path.Combine(dataDirectory, "logs", "deckpult.log"), time);
         var version = typeof(App).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
@@ -281,6 +304,7 @@ public partial class App : System.Windows.Application
         }
 
         _menu.Items.Add(new ToolStripSeparator());
+        _menu.Items.Add(_strings["settings.menu"], null, (_, _) => OpenSettings());
         _menu.Items.Add(_strings["menu.quit"], null, (_, _) => Shutdown());
     }
 
@@ -343,6 +367,26 @@ public partial class App : System.Windows.Application
         _editor.ShowFor(deviceId);
     }
 
+    private void OpenSettings()
+    {
+        if (_registry is null || _display is null) return;
+        if (_settings is null)
+        {
+            _settings = new SettingsWindow(new SettingsContext(_strings, _dataDirectory, _version, _registry, _layouts,
+                _display, _actions, Restart));
+            _settings.Closed += (_, _) => _settings = null;
+        }
+        _settings.Show();
+        if (_settings.WindowState == WindowState.Minimized) _settings.WindowState = WindowState.Normal;
+        _settings.Activate();
+    }
+
+    private void Restart()
+    {
+        _restart = true;
+        Shutdown();
+    }
+
     private void OpenWifiSetup(string deviceId, string name)
     {
         if (_wifiSetup is null || _registry is null) return;
@@ -389,7 +433,12 @@ public partial class App : System.Windows.Application
         _advertiser?.Dispose();
         _serialPorts?.Dispose();
         _bluetoothDevices?.Dispose();
+        _openSettingsWait?.Unregister(null);
+        _openSettings?.Dispose();
         _log?.Write(LogLevel.Info, "DeckPult stopped");
+        // Released first, so that the new copy is not taken for a second one.
+        _instance?.Dispose();
+        if (_restart && Environment.ProcessPath is { } executable) Process.Start(executable)?.Dispose();
         base.OnExit(e);
     }
 }
