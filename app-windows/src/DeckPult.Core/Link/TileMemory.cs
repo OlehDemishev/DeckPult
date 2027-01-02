@@ -11,16 +11,35 @@ public sealed class TileMemory
     private readonly object _gate = new();
     private readonly Dictionary<string, Dictionary<(string Page, string Key), TileUpdate>> _decks = new(StringComparer.Ordinal);
 
+    private readonly Dictionary<string, List<Page>> _staged = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<Page>> _pages = new(StringComparer.Ordinal);
+
+    /// <summary>A page of the layout this computer last sent to the deck, or null.</summary>
+    public Page? SentPage(string deviceId, string pageId)
+    {
+        lock (_gate) return _pages.GetValueOrDefault(deviceId)?.FirstOrDefault(p => p.PageId == pageId);
+    }
+
     /// <summary>The values of a deck changed; raised outside the lock.</summary>
     public event Action<string>? Changed;
 
     /// <summary>A message that went to a deck.</summary>
     public void Remember(string deviceId, Envelope sent)
     {
-        if (sent.BodyCase == Envelope.BodyOneofCase.LayoutCommit)
+        switch (sent.BodyCase)
         {
-            Forget(deviceId);
-            return;
+            case Envelope.BodyOneofCase.LayoutBegin:
+                lock (_gate) _staged[deviceId] = [];
+                return;
+            case Envelope.BodyOneofCase.LayoutPage:
+                lock (_gate)
+                    if (_staged.TryGetValue(deviceId, out var pages) && sent.LayoutPage.Page is { } page) pages.Add(page.Clone());
+                return;
+            case Envelope.BodyOneofCase.LayoutCommit:
+                Forget(deviceId);
+                lock (_gate)
+                    if (_staged.Remove(deviceId, out var staged)) _pages[deviceId] = staged;
+                return;
         }
         // "@...": the deck's own panels, not tiles of the layout.
         if (sent.BodyCase != Envelope.BodyOneofCase.TileUpdate || sent.TileUpdate.PageId.StartsWith('@')) return;
@@ -45,7 +64,10 @@ public sealed class TileMemory
     public void Forget(string deviceId)
     {
         lock (_gate)
+        {
+            _pages.Remove(deviceId);
             if (!_decks.Remove(deviceId)) return;
+        }
         Changed?.Invoke(deviceId);
     }
 

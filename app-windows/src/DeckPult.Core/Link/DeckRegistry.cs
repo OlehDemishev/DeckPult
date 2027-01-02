@@ -30,6 +30,9 @@ public interface IDeckLinks
     IReadOnlyList<DeckSnapshot> Decks { get; }
     DeckSnapshot? Find(string deviceId);
 
+    /// <summary>A page of the layout this computer last sent to the deck, or null.</summary>
+    Page? SentPage(string deviceId, string pageId) => null;
+
     /// <summary>
     /// Sends on the best live link, or only on the link session <paramref name="only"/> if given (Closed if that one is
     /// gone), and tells which link and seq carried the message.
@@ -53,6 +56,8 @@ public sealed class DeckRegistry : IDeckLinks
 
     /// <summary>The live values each deck's tiles show from this computer.</summary>
     public TileMemory Tiles { get; } = new();
+
+    public Page? SentPage(string deviceId, string pageId) => Tiles.SentPage(deviceId, pageId);
 
     /// <summary>The set of decks or their links changed.</summary>
     public event Action? Changed;

@@ -21,6 +21,8 @@
     <!-- WebView2 loader + managed wrappers; BSD-style licence (LICENSE.txt in the package), see app-windows/README.md.
          The WebView2 runtime itself is part of Windows (Evergreen) and not shipped with the app. -->
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <!-- MIT: the QR code that makes a phone or tablet a deck. -->
+    <PackageReference Include="QRCoder" Version="1.6.0" />
   </ItemGroup>
   <!-- The editor (editor/dist, built with `npm run build` in editor/) is copied to editor\ next to DeckPult.exe. Without
        it the app still builds, and its editor window says the editor is missing. -->

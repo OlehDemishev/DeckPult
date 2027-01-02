@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using DeckPult.Core.Link;
 
 namespace DeckPult.Core.Wifi;
@@ -28,7 +29,7 @@ public sealed class NoServiceAdvertiser : IServiceAdvertiser
 /// </summary>
 public sealed class WifiHost : IAsyncDisposable
 {
-    private readonly ILinkKeyStore _keys;
+    private readonly InvitedKeys _keys;
     private readonly DeckRegistry _registry;
     private readonly HostIdentity _host;
     private readonly IServiceAdvertiser _advertiser;
@@ -45,7 +46,7 @@ public sealed class WifiHost : IAsyncDisposable
     public WifiHost(ILinkKeyStore keys, DeckRegistry registry, HostIdentity host, IServiceAdvertiser advertiser,
         Func<IPAddress?> localAddress, WifiServerOptions options, TimeProvider time, ILinkLog log)
     {
-        _keys = keys;
+        _keys = new InvitedKeys(keys);
         _registry = registry;
         _host = host;
         _advertiser = advertiser;
@@ -153,8 +154,44 @@ public sealed class WifiHost : IAsyncDisposable
         foreach (var session in sessions) session.Close(CloseReason.Requested);
     }
 
+    /// <summary>Starts listening and makes a new web deck's id and key. <see cref="Withdraw"/> ends the invitation if nobody used it.</summary>
+    /// <exception cref="SocketException">No port could be bound.</exception>
+    public async Task<WebDeckInvitation> InviteAsync()
+    {
+        var id = WebDeckInvitation.NewDeviceId();
+        var key = RandomNumberGenerator.GetBytes(WifiHandshake.KeyLength);
+        _keys.Invite(id, key);
+        try
+        {
+            return new WebDeckInvitation(id, await EnsureRunningAsync().ConfigureAwait(false), key);
+        }
+        catch
+        {
+            Withdraw(id);
+            throw;
+        }
+    }
+
+    /// <summary>The invitation of a web deck that connected before, to open it again on its device. Null without its key.</summary>
+    public async Task<WebDeckInvitation?> InvitationAsync(string deviceId) =>
+        _keys.Get(deviceId) is { } key ? new WebDeckInvitation(deviceId, await EnsureRunningAsync().ConfigureAwait(false), key) : null;
+
+    public void Withdraw(string deviceId)
+    {
+        if (_keys.Withdraw(deviceId)) _ = UpdateAsync();
+    }
+
     private void OnAuthenticated(WifiEnvelopeChannel channel)
     {
+        try
+        {
+            _keys.Accept(channel.DeviceId);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
+        {
+            // It stays invited until the window closes or the app quits.
+            _log.Write(LogLevel.Error, $"wifi: storing the key of a web deck failed ({ex.GetType().Name})");
+        }
         var session = new HostSession(channel, _host, _time, _log, channel.DeviceId);
         _registry.Track(session);
         lock (_sessions) _sessions.Add(session);

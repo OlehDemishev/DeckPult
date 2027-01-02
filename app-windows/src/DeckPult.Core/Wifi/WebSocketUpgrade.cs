@@ -13,6 +13,8 @@ public enum UpgradeOutcome
     Forbidden,
     /// <summary>404: any path but <c>/deck</c>.</summary>
     NotFound,
+    /// <summary>A request for a file of the web deck's page (only with a web deck).</summary>
+    Page,
 }
 
 /// <summary>
@@ -41,8 +43,15 @@ public static class WebSocketUpgrade
         return null;
     }
 
-    public static UpgradeOutcome Check(string head, string path, out string? secWebSocketKey)
+    public static UpgradeOutcome Check(string head, string path, out string? secWebSocketKey) =>
+        Check(head, path, out secWebSocketKey, out _);
+
+    /// <param name="webDeck">This server also hands out the web deck (D-091): plain requests ask for its files, and its page
+    /// may connect. No other web page may.</param>
+    /// <param name="requested">The path asked for, for <see cref="UpgradeOutcome.Page"/>.</param>
+    public static UpgradeOutcome Check(string head, string path, out string? secWebSocketKey, out string requested, bool webDeck = false)
     {
+        requested = "";
         secWebSocketKey = null;
         var lines = head.Split("\r\n");
         var request = lines[0].Split(' ');
@@ -60,7 +69,17 @@ public static class WebSocketUpgrade
         }
 
         // Order matters for the answer, not for safety: a browser page is refused whatever it asked for.
-        if (headers.ContainsKey("Origin") || headers.ContainsKey("Sec-WebSocket-Origin")) return UpgradeOutcome.Forbidden;
+        var host = headers.GetValueOrDefault("Host");
+        if (headers.ContainsKey("Sec-WebSocket-Origin")) return UpgradeOutcome.Forbidden;
+        if (headers.TryGetValue("Origin", out var origin)
+            && !(webDeck && host is not null && IsLocal(host) && origin.Equals("http://" + host, StringComparison.OrdinalIgnoreCase)))
+            return UpgradeOutcome.Forbidden;
+        if (webDeck && !headers.ContainsKey("Upgrade") && request[1] != path)
+        {
+            if (request[0] != "GET" || host is null || !IsLocal(host)) return UpgradeOutcome.BadRequest;
+            requested = request[1];
+            return UpgradeOutcome.Page;
+        }
         if (request[1] != path) return UpgradeOutcome.NotFound;
         if (request[0] != "GET") return UpgradeOutcome.BadRequest;
         if (!headers.TryGetValue("Upgrade", out var upgrade) || !upgrade.Equals("websocket", StringComparison.OrdinalIgnoreCase))
@@ -74,6 +93,20 @@ public static class WebSocketUpgrade
         if (!Convert.TryFromBase64String(key, decoded, out var n) || n != 16) return UpgradeOutcome.BadRequest;
         secWebSocketKey = key;
         return UpgradeOutcome.Accept;
+    }
+
+    /// <summary>
+    /// An IPv4 address or a name of the local network. Any other name could be a web site that points to this computer
+    /// ("DNS rebinding").
+    /// </summary>
+    public static bool IsLocal(string host)
+    {
+        var parts = host.ToLowerInvariant().Split(':');
+        if (parts.Length > 2 || parts.Length == 2 && !ushort.TryParse(parts[1], out _)) return false;
+        var name = parts[0];
+        if (name == "localhost" || name.EndsWith(".local", StringComparison.Ordinal) && name.Length > 6) return true;
+        var numbers = name.Split('.');
+        return numbers.Length == 4 && numbers.All(n => byte.TryParse(n, out _));
     }
 
     public static string AcceptValue(string secWebSocketKey) =>
