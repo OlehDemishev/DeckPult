@@ -402,14 +402,15 @@ internal sealed class SettingsWindow : Window
         _decks.Children.Add(Row(T("settings.decks.status"), new TextBlock { Text = status }));
         if (deck.Link is null) _decks.Children.Add(Note(T("settings.decks.sent_later")));
 
-        var brightness = Level(settings.Brightness, value => Change(id, s => With(s, brightness: value)));
+        var brightness = Level(settings.Brightness, value => Change(id, s => s.WithBrightness(value)));
         _decks.Children.Add(Row(T("settings.decks.brightness"), brightness));
 
         var sleeps = DeckDisplaySettings.SleepChoices.Contains(settings.SleepAfterSeconds)
             ? DeckDisplaySettings.SleepChoices.ToList()
             : DeckDisplaySettings.SleepChoices.Append(settings.SleepAfterSeconds).Order().ToList();
         var sleep = Choice(sleeps.Select(SleepName), sleeps.IndexOf(settings.SleepAfterSeconds));
-        sleep.SelectionChanged += (_, _) => Change(id, s => With(s, sleep: sleeps[Math.Max(0, sleep.SelectedIndex)]), redraw: true);
+        sleep.SelectionChanged += (_, _) => Change(id, s => new DeckDisplaySettings(s.Brightness,
+            sleeps[Math.Max(0, sleep.SelectedIndex)], s.Appearance, s.LightHours, s.SwitchedFrom, s.NightDim, s.ClockWhenIdle), redraw: true);
         _decks.Children.Add(Row(T("settings.decks.sleep"), sleep));
         if (settings.SleepAfterSeconds > 0)
         {
@@ -472,10 +473,6 @@ internal sealed class SettingsWindow : Window
         }
     }
 
-    private static DeckDisplaySettings With(DeckDisplaySettings s, int? brightness = null, int? sleep = null) =>
-        new(brightness ?? s.Brightness, sleep ?? s.SleepAfterSeconds, s.Appearance, s.LightHours, s.SwitchedFrom, s.NightDim,
-            s.ClockWhenIdle);
-
     private void Change(string deviceId, Func<DeckDisplaySettings, DeckDisplaySettings> change, bool redraw = false)
     {
         if (_building) return;
@@ -531,7 +528,21 @@ internal sealed class SettingsWindow : Window
             Minimum = 5, Maximum = 100, Value = value, TickFrequency = 5, IsSnapToTickEnabled = true,
             AutoToolTipPlacement = System.Windows.Controls.Primitives.AutoToolTipPlacement.TopLeft,
         };
-        slider.ValueChanged += (_, e) => changed((int)Math.Round(e.NewValue));
+        // Taken when let go: the deck writes its settings to flash on every change.
+        var dragging = false;
+        void Take() => changed((int)Math.Round(slider.Value));
+        slider.AddHandler(System.Windows.Controls.Primitives.Thumb.DragStartedEvent,
+            new System.Windows.Controls.Primitives.DragStartedEventHandler((_, _) => dragging = true));
+        slider.AddHandler(System.Windows.Controls.Primitives.Thumb.DragCompletedEvent,
+            new System.Windows.Controls.Primitives.DragCompletedEventHandler((_, _) =>
+            {
+                dragging = false;
+                Take();
+            }));
+        slider.ValueChanged += (_, _) =>
+        {
+            if (!dragging) Take();
+        };
         return slider;
     }
 

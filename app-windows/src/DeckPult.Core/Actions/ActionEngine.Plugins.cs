@@ -110,6 +110,9 @@ public sealed partial class ActionEngine
         if (_lastKnownPage.TryGetValue(deviceId, out var back) && back != held.PageId) _ = SendActivePageAsync(deviceId, back);
     }
 
+    /// <summary>Shows a page on the deck, as a key with "go to page" would. The deck does not report its page back.</summary>
+    public Task ShowPageAsync(string deviceId, string pageId) => SwitchPageAsync(deviceId, pageId);
+
     private Task SwitchPageAsync(string deviceId, string pageId)
     {
         // Sent under the lock: it is queued before this returns, so the deck ends on the page noted last.

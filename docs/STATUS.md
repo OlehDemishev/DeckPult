@@ -28,6 +28,13 @@ ESP32-2424S012 never ran yet
 - Free space on the Mac mini went between 6 and 14 GB on 2027-01-01; builds need 10
 <!-- summary:end -->
 
+## 2027-01-02 — The tray menu on Windows (branch `feat/windows-tray`)
+
+Done: per deck brightness, pages follow apps and "Show page"; "Smart home" in the menu; the brightness sliders in Settings
+send when let go.
+Checked: CI builds it; the menu was not looked at.
+Left: nothing of the module.
+
 ## 2027-01-02 — The other Settings sections on Windows (branch `feat/windows-settings-rest`)
 
 Done: tabs for pages by app, plugins and approved commands; the app can open smart home and the ready-made pages in the editor.
